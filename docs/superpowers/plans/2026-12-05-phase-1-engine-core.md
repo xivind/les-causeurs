@@ -3804,3 +3804,11 @@ One ruff format pass over engine.py after the first check flagged it; no behavio
 Commit: Add the beat loop: pick, compose under the ceiling, store, publish, and cap.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 134 passed).
 No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 13: The simulations
+
+Wrote tests/test_simulations.py (13 tests) only; no source change.
+No red step: the plan says these pass as soon as Tasks 1-12 match the plan, so the first run was 13 passed (5.2 s).
+Commit: Add engine simulations for the floor, the modes, the caps and the ceiling.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 147 passed).
+No deviation from the plan; no DirectorSettings default or bound changed. Nothing left undone. No open questions.
