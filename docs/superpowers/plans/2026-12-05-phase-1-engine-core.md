@@ -3701,3 +3701,11 @@ Write in the log: "Needs the owner: run `./causeurs.sh demo --model <name>` on t
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit's summary line, the check result, any deviation from the plan and why, anything left undone, open questions. Plain text, no code blocks: the check runs ruff over Python code blocks in Markdown files too.*
+
+### Task 1: Dependencies and settings
+
+Created the branch phase-1-engine-core and added peewee, openai and pydantic with uv add.
+Wrote src/causeurs/settings.py (Settings, SettingsError, load_settings, the phase-1 default constants) and tests/test_settings.py (5 tests; watched them fail on ModuleNotFoundError, then pass).
+Commit: Add settings from the environment and the engine's dependencies.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 13 passed).
+No deviation from the plan. Nothing left undone. No open questions.
