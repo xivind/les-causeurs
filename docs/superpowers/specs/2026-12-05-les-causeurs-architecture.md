@@ -1,0 +1,144 @@
+# Les Causeurs — Architecture
+
+*How the design (`2026-12-04-les-causeurs-design.md`) is built. Decided together, one topic at a time; each decision records why.*
+
+## Baseline (owner, 2026-12-05)
+
+FastAPI, Jinja2, htmx, Docker Compose with a single container.
+
+## Principle: a public repo that works anywhere
+
+The repo is public and must work for people outside the owner's home.
+
+- The app depends only on an OpenAI-compatible model endpoint (base URL and key), a decision model for the Director (e.g. Jev via OpenRouter, directly or through a gateway), and its own data folder. LiteLLM is recommended in the README, not required; other gateway-specific extras are used when present, never assumed.
+- No dependency on anyone's particular infrastructure: no external database, secret store or hostname is required. Facts about one home — its gateway key, team and budget, its paths — stay out of this repo.
+- Secrets (model key, decision-model key, entry password, session-signing secret) reach the container only as environment variables. The repo ships `.env.example`; `.env` is gitignored. The control script `causeurs.sh` reads them from `.env` (`SECRETS_SOURCE=env`, the default) or, optionally, from an external secret store over HTTP (`SECRETS_SOURCE=store`, with the store's address in `.env` and its token in a private file outside the repo). The README presents option A (`.env`) as the default and option B (a secret store) as optional.
+
+## Decisions
+
+### 1. The engine runs in the web process
+
+- One background task inside the FastAPI process owns the one running salon. It runs whether or not a browser is connected, so a salon the Chair has left carries on.
+- Every message, state change and counter is written to the database before it is shown, so a restart loses nothing.
+- Browsers only watch and send the Chair's moves in as events.
+- The engine is built testable from the start: an injectable clock, a fake model client and seeded randomness, so a test can run many beats in milliseconds, for free.
+- **Why:** one process is the least to run and coordinate on a Pi, and "leave keeps running" rules out an engine tied to the browser. A separate worker would survive web restarts, but that is not worth a second process for a single-user app.
+
+- **One running salon, enforced:** starting or resuming a salon while another runs is refused; the Chair pauses or closes the running one first. Any number can be paused. **Why:** explicit control — a salon never stops without the Chair knowing why.
+
+### 2. Persistence: SQLite with Peewee
+
+- One SQLite file in the data folder, WAL mode, accessed through Peewee (the owner's house ORM). Tests use a fresh in-memory database.
+- The database holds the structured data: salons, agents (including memory, split into user-written and agent-written), messages, reactions, states, counters.
+- Files hold what a user drops in or opens: agent documents (including images) and each salon's Workspace (including the Rapporteur's reports).
+- Ownership: documents, avatar and memory belong to the agent and follow it into every salon; the Workspace and the Whiteboard belong to the salon.
+- **Why:** no extra service, one file to back up, no network dependency; writes are tiny and come from one process, far below SQLite's limits. Peewee is synchronous, so each query briefly blocks the event loop — negligible at this scale; anything heavy goes to a thread.
+
+### 3. The live room: htmx and server-sent events
+
+- The server pushes one event stream (SSE) to the browser, carrying server-rendered HTML fragments, each named for what it updates (message, reaction, agent state, typing line, counters, Whiteboard, toast). htmx swaps them in. The Chair's moves are ordinary form posts.
+- Every room event has a sequence number. On reconnect the browser sends the last one it saw (`Last-Event-ID`) and the server replays the rest from the database.
+- The engine publishes to an in-process hub; each connected browser subscribes. The engine knows nothing about browsers, so it is testable without the web layer.
+- htmx, its SSE extension and other front-end libraries are vendored as static files by default — no build step, one clean clone. Fetching from a CDN is allowed where justified; the app needs the internet for its models anyway.
+- Animations are CSS, with plain JavaScript only where needed.
+- **Why:** SSE is one-way, which fits — the server talks a lot, the Chair rarely. It reconnects by itself, passes proxies, and is simple to test. WebSockets add a duplex channel we do not need.
+
+### 4. Admin feedback is toasts, kept apart from the room
+
+- Two channels: **room events** (seen by agents, kept in the transcript) and **admin feedback** (for the user only, never in any agent's context).
+- Admin feedback is shown as toasts, in a proven design: success, warning, error; a coloured header, the message, a countdown bar. Success and warning hide after a few seconds; errors stay until dismissed.
+- A toast answering a user action arrives in the response's `HX-Trigger` header; a toast about something that happened by itself (a failed model call, a cap reached) arrives over the SSE stream.
+
+### 5. Bootstrap, Lucide icons, design tokens
+
+- Bootstrap 5 as the CSS base, repainted through its CSS variables by the design profile's tokens, so it does not look like stock Bootstrap. Its responsive grid serves phone and desktop; its offcanvas panel is the Side bar on a phone.
+- Lucide icons (SVG, ISC licence). Side bar states get their own icon and colour (e.g. `pen-line` composing, `ear` sharpening ears, `hand` hand up, `presentation` at the Whiteboard, `notebook-pen` updating memory, `satellite-dish` searching, `moon` dozing, `bell-off` snoozed, `battery-low` spent). Emoji are for what agents say — reactions and emoji-only messages — not for the interface.
+- **Why:** a familiar, well-documented stack; little to write; toasts and the offcanvas come for free.
+
+### 6. Model calls
+
+- One model client behind one interface, used by everything that calls a model (agents, the Rapporteur, the speaker-picker). It uses the official `openai` Python library against any OpenAI-compatible base URL. Tests use a fake client.
+- Our own retry rule, the library's retries off: a fixed timeout, at most one retry on a timeout or 5xx, none on budget or rate-limit errors. A failed call means the agent skips the beat; the user gets a toast; the room carries on.
+- A global ceiling on calls in flight, set in settings. It is a roof, not a target: traits and the conversation decide how many compose at once.
+- The model dropdown lists what the endpoint's standard `/v1/models` returns for the app's key. Which models that is, is set up on the gateway side.
+- **Tokens only.** Counters and caps are in tokens, from each response's `usage`. No prices or money in the app: money is capped in the gateway or provider account (for the owner, the LiteLLM key's budget). **Why:** prices drift and would need upkeep in several places; tokens are exact and provider-neutral.
+- **Prompt order for caching**, least-changing first: persona, traits and positions → knowledge (documents, free text, knowledge notes) → memory as at wake-up → the salon (topic, Workspace, running summary) → recent messages. Knowledge and memory notes written during the session are attached near the end, so the cached start stays valid; at the next wake-up they move up into their sections. Pinning a model to one host (which keeps the provider's cache) is gateway configuration, not the app's concern.
+
+### 7. An agent acts through one structured reply
+
+- Each call returns one structured reply (validated JSON): an optional message (with what it quotes), reactions, hand up or down, Whiteboard drawing, memory and knowledge notes, a request to re-read a document, an avatar change, a Workspace file — and its explicit references: whom it @-mentions and what it quotes.
+- Each field maps to one action handler. Adding an action is one handler and one field; switching an action off for an agent removes its field from that agent's reply schema and prompt. The per-agent switches in Tech map one to one onto actions.
+- Real tools that must return a result before the agent speaks (search, later) use native tool calls. Re-reading a document does not: the agent asks in its reply and the document is attached to its next call.
+- A reply that fails validation gets one repair attempt; then the call counts as failed.
+- **Why:** one call and one round trip per turn, predictable tokens, and trivially testable — the fake client returns canned replies. Relevance and challenge are judged by the Director's decision model (decision 9).
+
+### 8. Agents are independent loops; the beat governs only the floor
+
+- Each awake agent runs its own small async loop with its own state (listening, composing, updating memory, searching…), so several activities run at once and the Side bar shows them truthfully.
+- The **beat** is the floor's cycle: the Director decides who speaks; the chosen compose; their messages land.
+- **Listening:** each new message triggers a listen call for every awake agent — the same structured reply with speaking switched off — on the global listening model, with a slim prompt: persona, traits, positions and the last few messages. Dozing agents make no listen calls; the Director wakes them (decision 9).
+- Under the global ceiling on calls in flight, speaking calls go first; listening calls wait.
+- Token counters keep listening and speaking apart.
+- **Why:** authenticity — agents that react and raise hands of their own accord, in character. The slim prompt and cheap model keep listening from draining token caps.
+
+### 9. The Director
+
+- The Director hands out the floor and judges engagement. Two implementations behind one interface: a **decision model** (required configuration — no salon starts without one) and **rules**, used as the fallback when a decision call fails and as the predictable Director in tests.
+- **Engagement:** after each message the Director scores each agent's engagement — relevance to its role, expertise and positions, weighted by traits. Sustained low engagement puts an agent to doze (curiosity slows this); one relevant enough message wakes it; being named always does. High engagement is the "sharpening ears" state.
+- **Jev judges, rules decide.** Researched 2026-12-05 (OpenRouter docs: `guides/community/jev.md`, `guides/features/decisions.md`, `decisions-schema.md`):
+  - Endpoint `POST /api/alpha/decisions` — separate from chat, and **alpha**. For the owner, reached through LiteLLM's `/openrouter` pass-through, which counts its spend (to verify on the gateway).
+  - Request: `state` (free text or JSON — the slim view of the room and short agent profiles) and a map of `questions`, each `noul` (probability of yes), `choice` (options with probabilities) or `score` (a scale). Accuracy drops above about 32 KB of text.
+  - One call per new message asks, for each agent, whether the message is relevant to its role, expertise or positions and whether it challenges them, plus who should take the floor. From the answers, the rule set derives engagement, dozing, waking and the floor, weighed with traits, waiting time, hands, @-mentions and the mode.
+  - Price $0.042 per million input tokens; output free. No explanations, no seed.
+  - A refused or missing answer means "not answered", never "no"; that question falls back to rules. The alpha API sits behind one small adapter.
+- **Message labels shrink to the explicit facts:** @-mentions and quotes. Relevance and challenge are judged by the decision model rather than by the speaker about its own message.
+- Its inputs are typed facts: traits, time since each agent last spoke, hands, the message labels, @-mentions, mode and salon switches.
+- **@-mentions:** the mode sets the default — Free floor: the named agent goes to the front; Town hall: it jumps the hand queue unless the Chair has given the floor; Chair-led: it only raises the named agent's hand. A few salon switches can adjust this.
+
+### 10. Models with fixed jobs live in global settings
+
+- Each agent has one model of its own, for composing, drawing and other creative work.
+- Global settings hold the **decision model** (the Director), the **listening model** (shared by all agents — the persona in the prompt carries the character, not the model), and a small **utility model** for small jobs: one-line summaries for salon tiles, titles for saved discussions, summaries of long documents. The Rapporteur's model is in its own configuration.
+- Names are generated from built-in lists of neutral first and last names, not by a model: free, instant, testable, and never "Furious Fred".
+
+### 11. Files, drawings and avatars
+
+- Data folder:
+  ```
+  data/
+    causeurs.db
+    agents/<id>/documents/      uploads, with extracted markdown beside each
+    salons/<id>/workspace/      shared files, the Rapporteur's reports, exported boards
+  ```
+- **Extraction once, on upload:** PDF, Word and PowerPoint become markdown with `markitdown` (only those extras installed); prompts use the markdown, so they stay byte-stable for caching. Images go to the model as images.
+- **A visible size budget:** the builder shows each agent's knowledge size in tokens, estimated from text length (no tokenizer dependency), and warns above a limit set in settings. Files added mid-session attach near the end of the prompt, like notes.
+- **Safe handling:** file names sanitised, an upload size limit, files served as downloads and never executed.
+- **Drawings are data:** avatars and Whiteboard boards are JSON in the database, in a small vocabulary (box, circle, arrow, line, text, simple path; colours). The server renders safe SVG on the fly; model-written SVG is never shown.
+- **The Whiteboard evolves:** a salon holds several boards. An agent edits by a list of operations — new board; add, change or remove a shape by id — after seeing the board's current shapes with their ids. Every edit makes a new version; each shape keeps its author. When a salon is saved, its boards are exported as SVG into the Workspace.
+- **Avatars** use the same vocabulary in a small square. Default: the agent's initials on a colour derived from its id, from the design palette.
+
+### 12. The container
+
+- One image on `python:3.11-slim`, dependencies installed with `uv` from the lock file, running as a non-root user. Works on a Raspberry Pi (arm64).
+- **Exactly one Uvicorn worker.** The engine lives in the web process; two workers would run two engines on the same salon. A hard rule.
+- `docker-compose.yml`, one service: the data folder mounted from `${CAUSEURS_DATA_DIR:-./data}` (each installation picks its own), settings and secrets from `.env`, required values failing loudly (`${VAR:?set VAR}`), a health check on `/health`, `restart: unless-stopped`.
+- `causeurs.sh` is the one entry point: start, stop, logs, check (below), loading secrets as in the principle above.
+- **Restart:** every salon keeps its state; a salon that was running comes back paused.
+- **Logs:** `%(asctime)s - %(levelname)s - %(message)s` with `%Y-%m-%d %H:%M:%S` (e.g. `2026-12-05 01:37:19 - INFO - Salon paused: Ogden and Richards`). No emojis in logs.
+
+### 13. Testing and quality
+
+- **No test calls a real model.** Fake model and decision clients return scripted replies; a fake clock drives time; randomness is seeded. Tests are free and deterministic.
+- Four layers:
+  1. **Units** — Director rules, engagement thresholds, names, drawing operations, reply validation, token counting, the prompt order (pinned by a test, so caching cannot silently break).
+  2. **Engine simulations** — a scripted salon run for many beats in milliseconds, asserting invariants: no one holds the floor; Chair-led never bursts; caps wind the salon down; the ceiling on calls in flight is never exceeded; agents in a burst see each other's lines next beat.
+  3. **Web** — routes, the password gate, toasts in `HX-Trigger`, SSE replay after a reconnect.
+  4. **Live smoke tests** — marked `live`, skipped by default; a handful of real calls with tiny caps, run by hand.
+- Tools: `pytest`, `pytest-asyncio`, `httpx`; `ruff` (a broad rule set, for linting and formatting) and `mypy` (type checking — the strongest net for an executor model).
+- A design-token contrast checker (WCAG 2.1) checks the design profile, with its own tests.
+- **One local gate:** `./causeurs.sh check` runs ruff, mypy and pytest; it must be green before every commit. No git hooks and no CI for now (GitHub Actions can be added later; for a public repo it needs no personal token).
+- Visual checks in a browser stay manual for now.
+
+## To discuss
+
+- How the auto-mode Chair and the Director work together
