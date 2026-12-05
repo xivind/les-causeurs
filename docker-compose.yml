@@ -3,6 +3,7 @@ name: causeurs
 services:
   app:
     build: .
+    container_name: les-causeurs
     image: causeurs:local
     restart: unless-stopped
     ports:

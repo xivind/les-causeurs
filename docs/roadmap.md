@@ -109,7 +109,7 @@ Everything before the room. Needs the design track.
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 | The gateway key and the models offered (the owner's gateway setup) | Phase 1's demo |
-| The decision route: LiteLLM's `/v1/systemone` (OpenRouter's shape, recommended) or `/v1/decisions`; whether the gateway's route keeps its policies (host pinning, zero data retention, the key's model list), else the chat-model fallback; and which decision model | Phase 2 |
+| Whether the gateway's decision route (`/v1/systemone`, chosen) keeps its policies (host pinning, zero data retention, the key's model list), else the chat-model fallback; and which decision model | Phase 2 |
 
 ## Prior art to study
 
