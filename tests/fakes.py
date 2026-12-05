@@ -6,6 +6,8 @@ from collections import deque
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
+from causeurs.director import RoomView
+from causeurs.hub import Hub, HubItem
 from causeurs.model_client import ChatRequest, ChatResult
 
 
@@ -62,3 +64,34 @@ class FakeModelClient:
             return ChatResult(item, self._prompt_tokens, self._completion_tokens)
         finally:
             self.in_flight -= 1
+
+
+class ScriptedDirector:
+    """Returns the scripted picks in order, then nobody."""
+
+    def __init__(self, picks: Iterable[list[int]]) -> None:
+        self._picks = deque(picks)
+        self.views: list[RoomView] = []
+
+    def pick(self, view: RoomView) -> list[int]:
+        self.views.append(view)
+        return self._picks.popleft() if self._picks else []
+
+
+class EveryoneDirector:
+    """Gives the floor to every candidate at once (to test the ceiling)."""
+
+    def pick(self, view: RoomView) -> list[int]:
+        return [candidate.agent_id for candidate in view.candidates]
+
+
+class RecordingHub(Hub):
+    """A hub that also keeps everything published, in order."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.published: list[HubItem] = []
+
+    def publish(self, item: HubItem) -> None:
+        self.published.append(item)
+        super().publish(item)

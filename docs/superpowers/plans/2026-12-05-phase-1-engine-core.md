@@ -3794,3 +3794,13 @@ Ruling applied: module constants _MAX_EMOJI_LENGTH = 16 and _ASCII_LIMIT = 128 i
 Commit: Add the action handlers for speaking, quoting, mentioning, reacting and raising a hand.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 117 passed).
 Deviation: the is_emoji constants, per the reviewer's ruling. Nothing else. No open questions.
+
+### Task 12: The beat loop
+
+Added ScriptedDirector, EveryoneDirector and RecordingHub to tests/fakes.py.
+Wrote tests/test_engine.py (17 tests) and src/causeurs/engine.py (RUNNING_STATES, EngineOptions, SalonEngine with run, run_beat, _turn, _refresh_spent, _make_spent, _pause_at_cap, give_floor).
+Watched test_engine.py fail on ModuleNotFoundError: No module named 'causeurs.engine', then pass (17 passed).
+One ruff format pass over engine.py after the first check flagged it; no behaviour change.
+Commit: Add the beat loop: pick, compose under the ceiling, store, publish, and cap.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 134 passed).
+No deviation from the plan. Nothing left undone. No open questions.
