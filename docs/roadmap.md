@@ -44,12 +44,13 @@ Agents that live in parallel and a Director that judges.
 
 - Each agent as its own loop with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent.
 - Listen calls on the global listening model, with the slim prompt; reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
-- The decision-model adapter (OpenRouter's Decisions API, or a LiteLLM gateway's native decision route; architecture decision 9) and its fake; the decision model's name and the cap on its input as settings; engagement, dozing and waking; per-question fallback to rules.
+- The decision-model adapter (OpenRouter's Decisions API, or a LiteLLM gateway's native decision route; architecture decision 9) and its fake; the decision model's name and the cap on its input as settings; engagement, dozing and waking; per-question fallback to rules. The decision model is optional: with none configured, salons run on rules alone, with a notice. `.env.example` and `print-env` then mark the two decision-model names as optional.
 - Bursts, interjections and outbursts, per mode.
 - Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
+- A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6).
 
-**Done when:** simulations cover dozing and waking, call priority under the ceiling, and the decision model failing; the owner has run a live check of the decision model and a demo with listening.
+**Done when:** simulations cover dozing and waking, call priority under the ceiling, the decision model failing or absent, and a budget error pausing the salon; the owner has run a live check of the decision model and a demo with listening.
 
 ### Design track — in parallel with phases 1 and 2
 

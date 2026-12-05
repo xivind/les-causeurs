@@ -58,7 +58,7 @@ The repo is public and must work for people outside the owner's home.
 ### 6. Model calls
 
 - One model client behind one interface, used by everything that calls a model (agents, the Rapporteur, the speaker-picker). It uses the official `openai` Python library against any OpenAI-compatible base URL. Tests use a fake client.
-- Our own retry rule, the library's retries off: a fixed timeout, at most one retry on a timeout or 5xx, none on budget or rate-limit errors. A failed call means the agent skips the beat; the user gets a toast; the room carries on.
+- Our own retry rule, the library's retries off: a fixed timeout, at most one retry on a timeout or 5xx, none on budget or rate-limit errors. A failed call means the agent skips the beat; the user gets a toast; the room carries on. Except a **budget error**: the money is gone, so the salon pauses at once, with one toast, and makes no further calls until the Chair resumes it. A gateway may answer 400 or 429 to a spent budget, and 429 also means a rate limit, so the client tells them apart by the error's text (it names the budget); a rate limit stays an ordinary failed call. (Settled 2026-12-05.)
 - A global ceiling on calls in flight, set in settings. It is a roof, not a target: traits and the conversation decide how many compose at once.
 - The model dropdown lists what the endpoint's standard `/v1/models` returns for the app's key. Which models that is, is set up on the gateway side. On a gateway the same key may also list the decision model: the dropdown leaves out the configured decision model's name, and anything that is not a chat model.
 - **Tokens only.** Counters and caps are in tokens, from each response's `usage`. No prices or money in the app: money is capped in the gateway or provider account (for the owner, the LiteLLM key's budget). **Why:** prices drift and would need upkeep in several places; tokens are exact and provider-neutral.
@@ -83,7 +83,7 @@ The repo is public and must work for people outside the owner's home.
 
 ### 9. The Director
 
-- The Director hands out the floor and judges engagement. Two implementations behind one interface: a **decision model** (required configuration — no salon starts without one) and **rules**, used as the fallback when a decision call fails and as the predictable Director in tests.
+- The Director hands out the floor and judges engagement. Two implementations behind one interface: a **decision model** (optional configuration) and **rules**, used as the fallback when a decision call fails and as the predictable Director in tests. With no decision model configured, salons run on rules alone and the salon screen says so; this keeps the app usable before a gateway's decision route is verified. (Settled 2026-12-05; it replaces "no salon starts without one".)
 - **Engagement:** after each message the Director scores each agent's engagement — relevance to its role, expertise and positions, weighted by traits. Sustained low engagement puts an agent to doze (curiosity slows this); one relevant enough message wakes it; being named always does. High engagement is the "sharpening ears" state.
 - **The decision model judges, rules decide.** Researched 2026-12-05 (OpenRouter: `guides/features/decisions.md`, `decisions-schema.md`), corrected 2026-12-05 (LiteLLM: `docs/decisions`):
   - **How it is reached.** Separate from chat, and **alpha** at OpenRouter. Two ways, one adapter:
