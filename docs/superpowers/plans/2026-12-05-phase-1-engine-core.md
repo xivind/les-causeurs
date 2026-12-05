@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 >
-> **For the builder (opencode):** you follow `CLAUDE.md`, section *How the builder works*. Do the tasks in order, one commit each, on the branch `phase-1-engine-core`. After each task, append to the *Progress log* at the end of this file. If a step fails in a way this plan does not describe, write it in the log and stop.
+> **For the builder (opencode):** you follow `CLAUDE.md`, section *How the builder works*. Do the tasks in order, one commit each, on the branch `phase-1-engine-core`. After each task's check passes and before its commit, append the task's entry to the *Progress log* at the end of this file; every commit step adds this file too. If a step fails in a way this plan does not describe, write it in the log and stop.
 
 **Goal:** The salon's engine without any UI: agents with traits take the floor by the Director's rules, compose through one model client in a fixed prompt order, reply in validated JSON, and are stored, counted and capped in SQLite. Proven by simulations; the Director's numbers gathered in one settings object and tried from the terminal at no cost; seen working in a terminal demo against the real endpoint.
 
@@ -178,7 +178,7 @@ Expected: 5 passed.
 
 ```bash
 ./causeurs.sh check
-git add pyproject.toml uv.lock src/causeurs/settings.py tests/test_settings.py
+git add pyproject.toml uv.lock src/causeurs/settings.py tests/test_settings.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add settings from the environment and the engine's dependencies"
 ```
 
@@ -529,7 +529,7 @@ Expected: 5 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/models.py src/causeurs/db.py tests/conftest.py tests/factories.py tests/test_models.py
+git add src/causeurs/models.py src/causeurs/db.py tests/conftest.py tests/factories.py tests/test_models.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the SQLite database and the engine's data models"
 ```
 
@@ -640,7 +640,7 @@ Expected: 5 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/names.py tests/test_names.py
+git add src/causeurs/names.py tests/test_names.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the name generator"
 ```
 
@@ -754,7 +754,7 @@ Expected: 3 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/clock.py tests/fakes.py tests/test_clock.py
+git add src/causeurs/clock.py tests/fakes.py tests/test_clock.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the injected clock and a fake one for tests"
 ```
 
@@ -1080,7 +1080,7 @@ Expected: 13 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/model_client.py tests/fakes.py tests/test_model_client.py
+git add src/causeurs/model_client.py tests/fakes.py tests/test_model_client.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the model client with our retry rule, and a fake for tests"
 ```
 
@@ -1301,7 +1301,7 @@ Expected: 13 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/reply.py tests/test_reply.py
+git add src/causeurs/reply.py tests/test_reply.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the structured reply with validation and one repair attempt"
 ```
 
@@ -1417,7 +1417,7 @@ Expected: 3 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/hub.py tests/test_hub.py
+git add src/causeurs/hub.py tests/test_hub.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the in-process hub, with room updates and toasts as separate types"
 ```
 
@@ -1751,7 +1751,7 @@ Expected: 13 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/prompt.py tests/test_prompt.py
+git add src/causeurs/prompt.py tests/test_prompt.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the prompt builder, its order pinned by a test"
 ```
 
@@ -1996,7 +1996,7 @@ Expected: 18 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/director.py tests/test_director.py
+git add src/causeurs/director.py tests/test_director.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the rules Director, its numbers gathered in DirectorSettings"
 ```
 
@@ -2375,7 +2375,7 @@ Expected: 19 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/room.py tests/test_room.py
+git add src/causeurs/room.py tests/test_room.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the room: reads for the Director and the prompt, writes stored before they are published"
 ```
 
@@ -2551,7 +2551,7 @@ Expected: 12 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/actions.py tests/test_actions.py
+git add src/causeurs/actions.py tests/test_actions.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the action handlers for speaking, quoting, mentioning, reacting and raising a hand"
 ```
 
@@ -2952,7 +2952,7 @@ Expected: 17 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/engine.py tests/fakes.py tests/test_engine.py
+git add src/causeurs/engine.py tests/fakes.py tests/test_engine.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the beat loop: pick, compose under the ceiling, store, publish, and cap"
 ```
 
@@ -3151,7 +3151,7 @@ Expected: 13 passed, in about 15 seconds or less. (These tests pass as soon as T
 
 ```bash
 ./causeurs.sh check
-git add tests/test_simulations.py
+git add tests/test_simulations.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add engine simulations for the floor, the modes, the caps and the ceiling"
 ```
 
@@ -3451,7 +3451,7 @@ Expected: a report that starts with `Simulated 20 beats, free floor, seed 0`.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/simulate.py causeurs.sh README.md tests/test_simulate.py tests/test_causeurs_sh.py
+git add src/causeurs/simulate.py causeurs.sh README.md tests/test_simulate.py tests/test_causeurs_sh.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the simulate command, to try the Director's settings without tokens"
 ```
 
@@ -3690,7 +3690,7 @@ Expected: 14 passed.
 
 ```bash
 ./causeurs.sh check
-git add src/causeurs/demo.py causeurs.sh README.md tests/test_demo.py tests/test_causeurs_sh.py
+git add src/causeurs/demo.py causeurs.sh README.md tests/test_demo.py tests/test_causeurs_sh.py docs/superpowers/plans/2026-12-05-phase-1-engine-core.md
 git commit -m "Add the terminal demo: a short salon against the real endpoint"
 ```
 
@@ -3700,4 +3700,4 @@ Write in the log: "Needs the owner: run `./causeurs.sh demo --model <name>` on t
 
 ## Progress log
 
-*The builder appends one entry per task, at most 15 lines: what was done, the commit, the check result, any deviation from the plan and why, anything left undone, open questions. Plain text, no code blocks: the check runs ruff over Python code blocks in Markdown files too.*
+*The builder appends one entry per task, at most 15 lines: what was done, the commit's summary line, the check result, any deviation from the plan and why, anything left undone, open questions. Plain text, no code blocks: the check runs ruff over Python code blocks in Markdown files too.*
