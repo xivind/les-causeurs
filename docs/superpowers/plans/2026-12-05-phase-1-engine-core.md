@@ -3768,3 +3768,11 @@ Ruling applied: module constants _LOW_MAX = 3 and _MIDDLE_MAX = 6 in trait_text 
 Commit: Add the prompt builder, its order pinned by a test.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 68 passed).
 Deviation: the trait_text band constants, per the reviewer's ruling. Nothing else. No open questions.
+
+### Task 9: The Director (rules)
+
+Wrote tests/test_director.py (18 tests) and src/causeurs/director.py (DirectorSettings, Candidate, RoomView, Director, RulesDirector).
+Watched test_director.py fail on ModuleNotFoundError: No module named 'causeurs.director', then pass (18 passed).
+Commit: Add the rules Director, its numbers gathered in DirectorSettings.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 86 passed).
+No deviation from the plan; DirectorSettings defaults untouched. Nothing left undone. No open questions.
