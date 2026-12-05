@@ -3743,3 +3743,11 @@ Watched it first trip ruff's PLR2004 on the plan's bare 500; per the reviewer's 
 Commit: Add the model client with our retry rule, and a fake for tests.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 39 passed).
 Deviation: the plan's exact line `status_code >= 500` cannot pass the check; replaced by the _SERVER_ERROR constant on the reviewer's ruling. Nothing else left undone. No open questions.
+
+### Task 6: The structured reply
+
+Wrote tests/test_reply.py (13 tests) and src/causeurs/reply.py (REPAIR_TEXT, ReplyError, ReactionItem, Reply, extract_json, parse_reply, ReplyOutcome, get_reply).
+Watched test_reply.py fail on ModuleNotFoundError: No module named 'causeurs.reply', then pass (13 passed).
+Commit: Add the structured reply with validation and one repair attempt.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 52 passed).
+No deviation from the plan. Nothing left undone. No open questions.
