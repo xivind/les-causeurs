@@ -1028,6 +1028,8 @@ Expected: FAIL, `ModuleNotFoundError: No module named 'causeurs.model_client'`.
 
 Module docstring: `"""The model client: one interface for every model call, and an OpenAI-compatible client."""`
 
+A module constant `_SERVER_ERROR = 500` follows the logger. (Reviewer's ruling, 2026-12-05: the plan left this constant out; ruff's PLR2004 forbids the bare `500`.)
+
 The three dataclasses, the protocol and the error as in *Interfaces*. `ModelCallError` docstring: `"""A model call failed; str(error) says why, without any prompt text."""`.
 
 `estimate_tokens(text)` returns `math.ceil(len(text) / 4)` (docstring: `"""Rough token count from text length, for responses that report no usage."""`).
@@ -1066,7 +1068,7 @@ response = await self._client.chat.completions.create(
   | Caught | Raised |
   |---|---|
   | `openai.APITimeoutError` | `ModelCallError("timed out", retryable=True)` |
-  | `openai.APIStatusError` | `ModelCallError(f"HTTP {status_code}", retryable=status_code >= 500)` |
+  | `openai.APIStatusError` | `retryable = error.status_code >= _SERVER_ERROR`, then `ModelCallError(f"HTTP {error.status_code}", retryable=retryable)` |
   | `openai.APIConnectionError` | `ModelCallError("connection failed")` |
 
   Then: the text is `response.choices[0].message.content` (or `None` when there are no choices); a missing or empty text raises `ModelCallError("empty response")`. If `response.usage` is `None`, log at WARNING `"Model response had no usage; tokens estimated"` and return `ChatResult(text, estimate_tokens(<all message contents joined with "">), estimate_tokens(text))`. Otherwise return `ChatResult(text, usage.prompt_tokens, usage.completion_tokens)`.
@@ -1731,7 +1733,7 @@ NOBODY_YET = "No one has spoken yet."
 
 The two dataclasses as in *Interfaces* (`reactions` holds `(emoji, name of who reacted)` pairs). Then these functions; the tests pin every character of their output:
 
-- `trait_text(value, texts)` (docstring `"""0-3 low, 4-6 middle, 7-10 high."""`): returns `texts[0]` for 0–3, `texts[1]` for 4–6, `texts[2]` for 7–10.
+- `trait_text(value, texts)` (docstring `"""0-3 low, 4-6 middle, 7-10 high."""`): module constants `_LOW_MAX = 3` and `_MIDDLE_MAX = 6`; returns `texts[0]` when `value <= _LOW_MAX`, `texts[1]` when `value <= _MIDDLE_MAX`, else `texts[2]`. (Reviewer's ruling, 2026-12-05: the plan left these constants out; ruff's PLR2004 forbids the bare literals.)
 - `position_lines(positions)` (docstring `"""One position per non-blank line; a leading "- " is dropped."""`): each line stripped; blank lines skipped; a leading `"- "` removed, then stripped again.
 - `persona_section(agent) -> str`: lines `# Who you are`, `Name: {name}`, `Role: {role}` (only if not empty), `Company: {company}` (only if not empty), `Keep your whole reply under {max_tokens} tokens; anything longer is cut off.`; joined with `\n`.
 - `temperament_section(agent) -> str`: `# Your temperament`, `Each trait is on a scale from 0 to 10.`, then for Politeness, Intensity, Verbosity, Curiosity, Contrarianism in that order: `- {Trait} {value}/10: {trait_text(value, TRAIT_TEXTS[Trait])}`.
@@ -2536,7 +2538,7 @@ Expected: FAIL, `ModuleNotFoundError: No module named 'causeurs.actions'`.
 Module docstring: `"""Action handlers: each field of the structured reply maps to one handler.\n\nAdding an action is one field in Reply and one handler here.\n"""`
 
 - `resolve_mentions` (docstring: agents whose full name or first name matches, ignoring case and a leading "@"; unknown names and the author are left out; the result follows the cast's order): each wanted name is stripped, a leading `@` removed, stripped again, and casefolded. An agent matches when its full name casefolded, or its first name (the part before the first space) casefolded, is among the wanted names, and it is not the author (by id). No duplicates: walk the cast once.
-- `is_emoji(text)` (docstring `"""1 to 16 characters, none of them ASCII. Enough to keep words out of reactions."""`): `0 < len(text) <= 16` and every character has `ord(ch) >= 128`.
+- `is_emoji(text)` (docstring `"""1 to 16 characters, none of them ASCII. Enough to keep words out of reactions."""`): module constants `_MAX_EMOJI_LENGTH = 16` and `_ASCII_LIMIT = 128`; returns `0 < len(text) <= _MAX_EMOJI_LENGTH` and `all(ord(ch) >= _ASCII_LIMIT for ch in text)`. (Reviewer's ruling, 2026-12-05: the plan left these constants out; ruff's PLR2004 forbids the bare literals.)
 - `handle_message` (docstring `"""Post the message with its quote and @-mentions. In Chair-led, a mention raises a hand."""`): nothing if `reply.message` is `None`. The quote is kept only if `room.find_message(reply.quote)` finds it; else `None`. Mentions are `resolve_mentions(reply.mentions, room.cast(), agent)`. Calls `room.post_message(agent, reply.message, quote_seq=..., mentions=..., beat=beat)`. Then, if the salon's mode is Chair-led, `room.set_hand(other, raised=True)` for each mentioned agent.
 - `handle_reactions` (docstring `"""React to existing messages; unknown messages and non-emoji are skipped."""`): for each item, find the message by `seq`; if found and `is_emoji(item.emoji)`, `room.add_reaction(message, agent, item.emoji)`.
 - `handle_hand`: if `reply.hand` is not `None`, `room.set_hand(agent, raised=reply.hand == "up")`.
@@ -3733,3 +3735,11 @@ Watched test_clock.py fail on ModuleNotFoundError: No module named 'causeurs.clo
 Commit: Add the injected clock and a fake one for tests.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 26 passed).
 No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 5: The model client
+
+Wrote tests/fakes.py (FakeModelClient) and tests/test_model_client.py (13 tests); watched it fail on ModuleNotFoundError: No module named 'causeurs.model_client', then pass with src/causeurs/model_client.py.
+Watched it first trip ruff's PLR2004 on the plan's bare 500; per the reviewer's ruling (2026-12-05) added module constant _SERVER_ERROR = 500 and used retryable = error.status_code >= _SERVER_ERROR. Amended the plan's Task 5 text to match.
+Commit: Add the model client with our retry rule, and a fake for tests.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 39 passed).
+Deviation: the plan's exact line `status_code >= 500` cannot pass the check; replaced by the _SERVER_ERROR constant on the reviewer's ruling. Nothing else left undone. No open questions.
