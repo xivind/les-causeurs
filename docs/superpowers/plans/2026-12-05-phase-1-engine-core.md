@@ -3759,3 +3759,12 @@ Wrote the module and the test together by mistake, then observed the failure the
 Commit: Add the in-process hub, with room updates and toasts as separate types.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 55 passed).
 Deviation: none in the code; a process slip only (test and code written in the same step, failure then observed). Nothing left undone. No open questions.
+
+### Task 8: The prompt builder
+
+Wrote tests/test_prompt.py (13 tests) and src/causeurs/prompt.py (PREAMBLE, TRAIT_TEXTS, MODE_TEXTS, the text constants, TranscriptLine, Transcript, the section builders, build_request).
+Watched test_prompt.py fail on ModuleNotFoundError: No module named 'causeurs.prompt', then pass (13 passed).
+Ruling applied: module constants _LOW_MAX = 3 and _MIDDLE_MAX = 6 in trait_text (the plan's bare literals would fail ruff's PLR2004); plan text amended to match.
+Commit: Add the prompt builder, its order pinned by a test.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 68 passed).
+Deviation: the trait_text band constants, per the reviewer's ruling. Nothing else. No open questions.
