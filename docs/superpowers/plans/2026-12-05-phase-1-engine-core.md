@@ -3776,3 +3776,12 @@ Watched test_director.py fail on ModuleNotFoundError: No module named 'causeurs.
 Commit: Add the rules Director, its numbers gathered in DirectorSettings.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 86 passed).
 No deviation from the plan; DirectorSettings defaults untouched. Nothing left undone. No open questions.
+
+### Task 10: The room
+
+Wrote tests/test_room.py (19 tests) and src/causeurs/room.py (salon_label, Room with the reads and the writes).
+Watched test_room.py fail on ModuleNotFoundError: No module named 'causeurs.room', then pass (19 passed).
+One ruff C416 on the plan's `{author_id: seq for author_id, seq in last_rows}`; rewrote it as `dict(last_rows)`, same behaviour.
+Commit: Add the room: reads for the Director and the prompt, writes stored before they are published.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 105 passed).
+Deviation: the dict-comprehension rewrite, to satisfy ruff. Nothing left undone. No open questions.
