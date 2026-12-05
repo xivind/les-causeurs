@@ -56,6 +56,12 @@ uv sync
 ./causeurs.sh dev     # run locally with auto-reload at http://127.0.0.1:8000
 ```
 
+To see how the Director shares the floor, and try other settings for it, run a simulated salon. It uses a stand-in model and costs nothing; `--help` lists every setting.
+
+```bash
+./causeurs.sh simulate --beats 200 --jitter 0.5
+```
+
 Tests never call a real model; they use fakes and cost nothing. See `CLAUDE.md` for the rules of the codebase.
 
 There is no CI yet: the check runs locally.

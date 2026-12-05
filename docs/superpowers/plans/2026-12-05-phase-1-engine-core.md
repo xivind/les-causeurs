@@ -3812,3 +3812,13 @@ No red step: the plan says these pass as soon as Tasks 1-12 match the plan, so t
 Commit: Add engine simulations for the floor, the modes, the caps and the ceiling.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 147 passed).
 No deviation from the plan; no DirectorSettings default or bound changed. Nothing left undone. No open questions.
+
+### Task 14: The simulate command
+
+Wrote tests/test_simulate.py (9 tests) and src/causeurs/simulate.py (UNLIMITED, MODE_NAMES, SimulatedModelClient, FloorStats, floor_stats, parse_args, settings_from_args, run_simulation, format_report, main); added the simulate command to causeurs.sh and the README, and test_usage_lists_every_command to tests/test_causeurs_sh.py.
+Watched test_simulate.py fail on ModuleNotFoundError: No module named 'causeurs.simulate' and test_causeurs_sh.py fail on '#   simulate ', then both pass (17 passed).
+One ruff C420 on the plan's `{agent_id: 0 for agent_id in agent_ids}`; rewrote it as `dict.fromkeys(agent_ids, 0)`, same behaviour.
+./causeurs.sh simulate --beats 20 starts with "Simulated 20 beats, free floor, seed 0" as the plan expects.
+Commit: Add the simulate command, to try the Director's settings without tokens.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 157 passed).
+Deviation: the dict.fromkeys rewrite, to satisfy ruff. Nothing left undone. No open questions.
