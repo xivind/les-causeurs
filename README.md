@@ -52,7 +52,7 @@ You need [uv](https://docs.astral.sh/uv/). Docker is only needed to build the co
 
 ```bash
 uv sync
-./causeurs.sh check   # ruff, mypy and the tests: must pass before every commit
+./causeurs.sh check   # ruff, mypy, shellcheck and the tests: must pass before every commit
 ./causeurs.sh dev     # run locally with auto-reload at http://127.0.0.1:8000
 ```
 

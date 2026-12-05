@@ -7,7 +7,7 @@ update this table (version and SHA-256).
 | File | Library | Version | Licence | Source |
 |---|---|---|---|---|
 | `htmx.min.js` | htmx | 2.0.11 | 0BSD | `https://cdn.jsdelivr.net/npm/htmx.org@<version>/dist/htmx.min.js` |
-| `htmx-ext-sse.min.js` | htmx SSE extension | 2.2.4 | **none stated** (see below) | `https://cdn.jsdelivr.net/npm/htmx-ext-sse@<version>/dist/sse.min.js` |
+| `htmx-ext-sse.min.js` | htmx SSE extension | 2.2.4 | none stated (see below) | `https://cdn.jsdelivr.net/npm/htmx-ext-sse@<version>/dist/sse.min.js` |
 | `bootstrap.min.css` | Bootstrap | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/css/bootstrap.min.css` |
 | `bootstrap.bundle.min.js` | Bootstrap (with Popper) | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/js/bootstrap.bundle.min.js` |
 
@@ -20,6 +20,6 @@ d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717  htmx.min.js
 4ad2ad30a7df1fa0a615c4cfeb1aeffbe92019a8dff0262c99464acbd56dca5c  bootstrap.bundle.min.js
 ```
 
-**Open question:** the SSE extension states no licence (npm, its repository and the file itself, checked 2026-12-05), while htmx itself is 0BSD. Before the first public push the owner decides: keep it, or replace it with a small SSE client of our own.
+**Kept by decision (owner, 2026-12-05):** the SSE extension states no licence (npm, its repository and the file itself, checked 2026-12-05), while htmx itself is 0BSD. It is the htmx team's official, maintained extension, published for this use; the risk was judged negligible.
 
 Lucide icons are added with the design profile: only the icons used, as SVG files.

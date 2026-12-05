@@ -36,8 +36,9 @@ export_lines() {
 
 load_settings_and_secrets() {
   local env_file="${CAUSEURS_ENV_FILE:-$CAUSEURS_ROOT/.env}" name
+  local label="$env_file"
   [ -f "$env_file" ] || die 2 "no $env_file: copy .env.example to .env and fill it in"
-  export_lines "$env_file" <"$env_file"
+  export_lines "$label" <"$env_file"
   case "${SECRETS_SOURCE:-env}" in
     env) ;;
     command)

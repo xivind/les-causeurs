@@ -136,7 +136,7 @@ The repo is public and must work for people outside the owner's home.
   4. **Live smoke tests** — marked `live`, skipped by default; a handful of real calls with tiny caps, run by hand.
 - Tools: `pytest`, `pytest-asyncio`, `httpx`; `ruff` (a broad rule set, for linting and formatting) and `mypy` (type checking — the strongest net for an executor model).
 - A design-token contrast checker (WCAG 2.1) checks the design profile, with its own tests.
-- **One local gate:** `./causeurs.sh check` runs ruff, mypy and pytest; it must be green before every commit. No git hooks and no CI for now (GitHub Actions can be added later; for a public repo it needs no personal token).
+- **One local gate:** `./causeurs.sh check` runs ruff, mypy, shellcheck and pytest; it must be green before every commit. No git hooks and no CI for now (GitHub Actions can be added later; for a public repo it needs no personal token).
 - Visual checks in a browser stay manual for now.
 
 ## To discuss

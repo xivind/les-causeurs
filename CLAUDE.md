@@ -32,7 +32,7 @@ Stack: Python 3.11, FastAPI, Jinja2, htmx with server-sent events, Bootstrap 5, 
 ## Commands
 
 - Install: `uv sync`. Add a package with `uv add <name>` (`uv add --dev <name>` for tools). Never edit `uv.lock` by hand.
-- **The check:** `./causeurs.sh check` runs ruff (lint and format), mypy (strict) and pytest. It needs no secrets.
+- **The check:** `./causeurs.sh check` runs ruff (lint and format), mypy (strict), shellcheck and pytest. It needs no secrets.
 - Format: `uv run ruff format .`
 - One test: `uv run pytest tests/test_health.py -v`
 - Run locally: `cp .env.example .env` once and fill it in, then `./causeurs.sh dev`, and open http://127.0.0.1:8000.

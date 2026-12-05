@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Les Causeurs control script: the one entry point for checks, local runs and the container.
 # Usage: ./causeurs.sh <command>
-#   check      ruff, mypy and the tests; must pass before every commit (no secrets needed)
+#   check      ruff, mypy, shellcheck and the tests; must pass before every commit (no secrets needed)
 #   dev        run the app locally with auto-reload, at http://127.0.0.1:8000
 #   up         build and start the container
 #   down       stop the container
@@ -22,6 +22,7 @@ case "${1:-}" in
     uv run ruff check .
     uv run ruff format --check .
     uv run mypy
+    uv run shellcheck -x causeurs.sh scripts/lib.sh
     uv run pytest ;;
   dev)
     load_settings_and_secrets
