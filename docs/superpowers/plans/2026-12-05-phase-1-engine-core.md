@@ -3725,3 +3725,11 @@ Watched test_names.py fail on ModuleNotFoundError: No module named 'causeurs.nam
 Commit: Add the name generator.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 23 passed).
 No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 4: The injected clock
+
+Wrote tests/fakes.py (FakeClock only, for now) and tests/test_clock.py (3 tests), then src/causeurs/clock.py (the Clock protocol and SystemClock).
+Watched test_clock.py fail on ModuleNotFoundError: No module named 'causeurs.clock', then pass (3 passed).
+Commit: Add the injected clock and a fake one for tests.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 26 passed).
+No deviation from the plan. Nothing left undone. No open questions.
