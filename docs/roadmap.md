@@ -5,7 +5,7 @@ How the first version gets built, phase by phase. What the product does is in `d
 ## Now
 
 - **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md).
-- **Next:** the plan for phase 1, then the builder builds it. Meanwhile, the design track.
+- **Next:** the builder builds phase 1 from `docs/superpowers/plans/2026-12-05-phase-1-engine-core.md`. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -29,10 +29,11 @@ The salon's heart, proven by simulation.
 - The model client: the interface, the OpenAI-compatible implementation with our retry rule, and the fake.
 - The structured reply: schema, validation, one repair attempt; action handlers for speaking, quoting, reacting and raising a hand.
 - The prompt builder, in the fixed order, pinned by a test.
-- The Director with rules only: modes, waiting, the penalty for having just spoken, hands, @-mentions.
+- The Director with rules only: modes, waiting, the penalty for having just spoken, hands, @-mentions. Every number that shapes it lives in one settings object (`DirectorSettings`), ready to become global settings.
 - The beat loop for one salon: pick, compose in parallel under the ceiling, store, publish to the in-process hub.
 - Token caps per agent and per room; the Spent state; reaching the room cap pauses the salon (the Rapporteur's graceful wind-down comes in phase 5).
 - Simulation tests for the invariants (architecture decision 13).
+- **A simulate command:** `./causeurs.sh simulate` runs a salon against a stand-in model with any Director settings and prints how the floor was shared (bursts, longest silence, busiest to quietest). Tuning costs no tokens.
 - **A terminal demo:** `./causeurs.sh demo` runs a small salon against the real endpoint and prints the conversation, under a hard token cap. The owner runs it: the first time the agents really talk.
 
 **Done when:** the check is green, the simulations pass, and the owner has watched the demo conversation.
@@ -43,9 +44,9 @@ Agents that live in parallel and a Director that judges.
 
 - Each agent as its own loop with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent.
 - Listen calls on the global listening model, with the slim prompt; reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
-- The decision-model adapter (OpenRouter's Decisions API) and its fake; engagement, dozing and waking; per-question fallback to rules.
+- The decision-model adapter (OpenRouter's Decisions API, or a LiteLLM gateway's native decision route; architecture decision 9) and its fake; the decision model's name and the cap on its input as settings; engagement, dozing and waking; per-question fallback to rules.
 - Bursts, interjections and outbursts, per mode.
-- Global settings stored in the database: the models with fixed jobs, the ceiling, default caps.
+- Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
 
 **Done when:** simulations cover dozing and waking, call priority under the ceiling, and the decision model failing; the owner has run a live check of the decision model and a demo with listening.
@@ -64,8 +65,9 @@ Everything before the room. Needs the design track.
 
 - The landing page and the password gate; the session.
 - The salon overview with tiles; creating a salon (topic, cast, mode).
-- The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models`.
+- The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (without the configured decision model).
 - Global settings and the Rapporteur's configuration.
+- A Director section in global settings: each value with its limits, its default, a one-line explanation, and a reset to defaults.
 - Toasts (architecture decision 4).
 - The container verified on the host.
 
@@ -107,6 +109,7 @@ Everything before the room. Needs the design track.
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 | The gateway key and the models offered (the owner's gateway setup) | Phase 1's demo |
+| The decision route: LiteLLM's `/v1/systemone` (OpenRouter's shape, recommended) or `/v1/decisions`; whether the gateway's route keeps its policies (host pinning, zero data retention, the key's model list), else the chat-model fallback; and which decision model | Phase 2 |
 
 ## Prior art to study
 
