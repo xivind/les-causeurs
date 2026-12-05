@@ -1,0 +1,97 @@
+"""The terminal demo, run against the fake model client."""
+
+import io
+import json
+import random
+
+import pytest
+from fakes import FakeClock, FakeModelClient
+from peewee import SqliteDatabase
+
+from causeurs.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
+from causeurs.hub import RoomUpdate, Toast
+from causeurs.models import Agent
+
+
+def test_parse_args_defaults() -> None:
+    args = parse_args(["--model", "some-model"])
+
+    assert args.model == "some-model"
+    assert args.topic == DEFAULT_TOPIC
+    assert args.cap == 30_000
+    assert args.beats == 12
+    assert DEFAULT_TOPIC == "The practical implications of Ogden and Richards's triangle of meaning"
+
+
+def test_model_is_required() -> None:
+    with pytest.raises(SystemExit):
+        parse_args([])
+
+
+def test_format_update() -> None:
+    def update(kind: str, **payload: object) -> RoomUpdate:
+        return RoomUpdate(salon_id=1, seq=1, kind=kind, payload=payload)
+
+    assert (
+        format_update(update("message", seq=3, author_name="Ida Holm", text="Yes.", quote_seq=None))
+        == "#3 Ida Holm: Yes."
+    )
+    assert (
+        format_update(update("message", seq=4, author_name="Tom Berg", text="No.", quote_seq=3))
+        == "#4 Tom Berg (quoting #3): No."
+    )
+    assert (
+        format_update(update("reaction", author_name="Ida Holm", emoji="🤔", message_seq=4))
+        == "    Ida Holm reacted 🤔 to #4"
+    )
+    assert format_update(update("hand", agent_name="Tom Berg", raised=True)) == (
+        "    Tom Berg raised a hand"
+    )
+    assert format_update(update("hand", agent_name="Tom Berg", raised=False)) is None
+    assert format_update(update("salon_state", state="paused")) == "Salon paused."
+    assert format_update(update("tokens", agent_id=1)) is None
+    assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
+        "[error] Ida Holm skipped a turn: the model call failed."
+    )
+
+
+async def test_run_demo_prints_the_salon(db: SqliteDatabase) -> None:
+    out = io.StringIO()
+    client = FakeModelClient([json.dumps({"message": "Shall we begin?", "hand": "up"})])
+    args = parse_args(["--model", "some-model", "--beats", "3"])
+
+    await run_demo(args, client, FakeClock(), random.Random(4), out)
+
+    text = out.getvalue()
+    lines = text.splitlines()
+    names = [a.name for a in Agent.select().order_by(Agent.id)]
+    assert lines[0] == f"Salon: {DEFAULT_TOPIC}"
+    assert lines[1] == (
+        f"Cast: {names[0]} (semiotician), {names[1]} (software architect), "
+        f"{names[2]} (primary school teacher)"
+    )
+    assert len(set(names)) == 3
+    assert "#1 " in text
+    assert ": Shall we begin?" in text
+    assert "raised a hand" in text
+    assert all(r.model == "some-model" for r in client.requests)
+    assert f"Tokens used: {120 * len(client.requests)} of 30000" in text
+
+
+async def test_run_demo_stops_at_the_cap(db: SqliteDatabase) -> None:
+    out = io.StringIO()
+    args = parse_args(["--model", "m", "--cap", "300", "--beats", "50"])
+
+    await run_demo(args, FakeModelClient(), FakeClock(), random.Random(4), out)
+
+    assert "Salon paused." in out.getvalue()
+    assert "[warning] " in out.getvalue()
+
+
+def test_main_needs_the_model_endpoint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CAUSEURS_MODEL_BASE_URL", raising=False)
+
+    assert main(["--model", "m"]) == 2
+    assert "CAUSEURS_MODEL_BASE_URL is not set" in capsys.readouterr().err

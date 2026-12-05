@@ -3822,3 +3822,12 @@ One ruff C420 on the plan's `{agent_id: 0 for agent_id in agent_ids}`; rewrote i
 Commit: Add the simulate command, to try the Director's settings without tokens.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 157 passed).
 Deviation: the dict.fromkeys rewrite, to satisfy ruff. Nothing left undone. No open questions.
+
+### Task 15: The terminal demo
+
+Wrote tests/test_demo.py (6 tests) and src/causeurs/demo.py (DEFAULT_TOPIC, DEFAULT_CAP, DEFAULT_BEATS, PERSONAS, parse_args, create_demo_salon, format_update, run_demo, main); added the demo command to causeurs.sh and the README, and "demo" to test_usage_lists_every_command.
+Watched test_demo.py fail on ModuleNotFoundError: No module named 'causeurs.demo' and test_causeurs_sh.py fail on '#   demo ', then both pass (14 passed).
+Commit: Add the terminal demo: a short salon against the real endpoint.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 163 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+Needs the owner: run `./causeurs.sh demo --model <name>` on the host and watch the conversation. The phase is done when the owner has.
