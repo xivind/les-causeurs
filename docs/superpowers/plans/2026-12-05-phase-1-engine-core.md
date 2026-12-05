@@ -3717,3 +3717,11 @@ Watched test_models.py fail on ModuleNotFoundError: No module named 'causeurs.db
 Commit: Add the SQLite database and the engine's data models.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 18 passed).
 No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 3: The name generator
+
+Wrote tests/test_names.py (5 tests) and src/causeurs/names.py (the 48 first and 48 last names, generate_name).
+Watched test_names.py fail on ModuleNotFoundError: No module named 'causeurs.names', then pass (5 passed).
+Commit: Add the name generator.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 23 passed).
+No deviation from the plan. Nothing left undone. No open questions.
