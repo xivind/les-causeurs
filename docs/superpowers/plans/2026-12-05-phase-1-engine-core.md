@@ -3709,3 +3709,11 @@ Wrote src/causeurs/settings.py (Settings, SettingsError, load_settings, the phas
 Commit: Add settings from the environment and the engine's dependencies.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 13 passed).
 No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 2: The database and the data models
+
+Wrote tests/conftest.py (the db fixture), tests/factories.py (T0, make_agent, make_salon), tests/test_models.py (5 tests), src/causeurs/models.py (enums, UtcDateTimeField, the eight models, MODELS) and src/causeurs/db.py (init_db, open_database).
+Watched test_models.py fail on ModuleNotFoundError: No module named 'causeurs.db', then pass (5 passed).
+Commit: Add the SQLite database and the engine's data models.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 18 passed).
+No deviation from the plan. Nothing left undone. No open questions.
