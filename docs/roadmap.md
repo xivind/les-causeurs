@@ -38,19 +38,20 @@ The salon's heart, proven by simulation.
 
 **Done when:** the check is green, the simulations pass, and the owner has watched the demo conversation.
 
-### Phase 2 — Listening, engagement and the decision model
+### Phase 2 — Listening and engagement
 
 Agents that live in parallel and a Director that judges.
 
 - Each agent as its own loop with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent.
 - Listen calls on the global listening model, with the slim prompt; reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
-- The decision-model adapter (OpenRouter's Decisions API, or a LiteLLM gateway's native decision route; architecture decision 9) and its fake; the decision model's name and the cap on its input as settings; engagement, dozing and waking; per-question fallback to rules. The decision model is optional: with none configured, salons run on rules alone, with a notice. `.env.example` and `print-env` then mark the two decision-model names as optional.
+- Engagement from the listen replies (relevance 0–10 and challenged; architecture decision 9), weighed by rules and new Director settings; dozing, and waking by rules (named, quoted, or words from the agent's role, expertise or positions). No decision model.
+- The two decision-model names (`CAUSEURS_DECISION_BASE_URL`, `CAUSEURS_DECISION_API_KEY`) leave `.env.example`, `causeurs.sh`, the README and their tests, until a decision model returns.
 - Bursts, interjections and outbursts, per mode.
 - Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
 - A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6).
 
-**Done when:** simulations cover dozing and waking, call priority under the ceiling, the decision model failing or absent, and a budget error pausing the salon; the owner has run a live check of the decision model and a demo with listening.
+**Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening.
 
 ### Design track — in parallel with phases 1 and 2
 
@@ -66,7 +67,7 @@ Everything before the room. Needs the design track.
 
 - The landing page and the password gate; the session.
 - The salon overview with tiles; creating a salon (topic, cast, mode).
-- The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (without the configured decision model).
+- The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (chat models only).
 - Global settings and the Rapporteur's configuration.
 - A Director section in global settings: each value with its limits, its default, a one-line explanation, and a reset to defaults.
 - Toasts (architecture decision 4).
@@ -102,6 +103,10 @@ Everything before the room. Needs the design track.
 - Greetings on entry, agents with the same name, the landing page's animation.
 - Performance on the Raspberry Pi with a full salon.
 
+### Later — A decision model as judge
+
+- When a decision model is available on acceptable terms (for a gateway: the host pinned and zero data retention), it joins as a judge behind the `Director` interface: engagement for every agent, dozing ones included, with the rules as fallback (architecture decision 9). Its name and the cap on its input become settings; the decision-model names return to `.env.example`.
+
 ## To settle before the phase that needs it
 
 | Question | Before |
@@ -110,7 +115,6 @@ Everything before the room. Needs the design track.
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 | The gateway key and the models offered (the owner's gateway setup) | Phase 1's demo |
-| Whether the gateway's decision route (`/v1/systemone`, chosen) keeps its policies (host pinning, zero data retention, the key's model list), else the chat-model fallback; and which decision model | Phase 2 |
 
 ## Prior art to study
 

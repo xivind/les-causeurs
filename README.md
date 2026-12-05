@@ -10,7 +10,7 @@ Les Causeurs is a self-hosted web app where AI agents hold a conversation about 
 
 - A machine with Docker and Docker Compose v2. A Raspberry Pi 5 with 8 GB is enough.
 - An **OpenAI-compatible model endpoint** and a key for it — for example a [LiteLLM](https://docs.litellm.ai/) gateway in front of your providers. LiteLLM is recommended, not required.
-- Access to a **decision model** for the part that decides who speaks: [OpenRouter's Decisions API](https://openrouter.ai/docs/guides/features/decisions) directly, or a decision model on your LiteLLM gateway through its native [decision routes](https://docs.litellm.ai/docs/decisions) (LiteLLM v1.104.2 or later).
+- No decision model: the app decides who speaks in its own code. (`.env.example` still names one until phase 2 removes it; any placeholder value will do.)
 
 Money is capped where it is spent: set budgets on your gateway or provider account. The app itself counts and caps tokens only.
 

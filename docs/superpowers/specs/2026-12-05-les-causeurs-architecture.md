@@ -10,9 +10,9 @@ FastAPI, Jinja2, htmx, Docker Compose with a single container.
 
 The repo is public and must work for people outside the owner's home.
 
-- The app depends only on an OpenAI-compatible model endpoint (base URL and key), a decision model for the Director (reached at OpenRouter directly or through a gateway's native decisions route; see decision 9), and its own data folder. LiteLLM is recommended in the README, not required; other gateway-specific extras are used when present, never assumed.
+- The app depends only on an OpenAI-compatible model endpoint (base URL and key) and its own data folder. No decision model is needed (decision 9). LiteLLM is recommended in the README, not required; other gateway-specific extras are used when present, never assumed.
 - No dependency on anyone's particular infrastructure: no external database, secret store or hostname is required. Facts about one home — its gateway key, team and budget, its paths — stay out of this repo.
-- Secrets (model key, decision-model key, entry password, session-signing secret) reach the container only as environment variables. The repo ships `.env.example`; `.env` is gitignored. The control script `causeurs.sh` reads them from `.env` (`SECRETS_SOURCE=env`, the default) or, optionally, from a command the user keeps outside the repo (`SECRETS_SOURCE=command`, `SECRETS_COMMAND=<path>`), which prints `NAME=value` lines — so any secret store can be used without the repo knowing about it. Only the known secret names are accepted from the command. The README presents option A (`.env`) as the default and option B (a command) as optional.
+- Secrets (model key, entry password, session-signing secret) reach the container only as environment variables. The repo ships `.env.example`; `.env` is gitignored. The control script `causeurs.sh` reads them from `.env` (`SECRETS_SOURCE=env`, the default) or, optionally, from a command the user keeps outside the repo (`SECRETS_SOURCE=command`, `SECRETS_COMMAND=<path>`), which prints `NAME=value` lines — so any secret store can be used without the repo knowing about it. Only the known secret names are accepted from the command. The README presents option A (`.env`) as the default and option B (a command) as optional.
 
 ## Decisions
 
@@ -60,7 +60,7 @@ The repo is public and must work for people outside the owner's home.
 - One model client behind one interface, used by everything that calls a model (agents, the Rapporteur, the speaker-picker). It uses the official `openai` Python library against any OpenAI-compatible base URL. Tests use a fake client.
 - Our own retry rule, the library's retries off: a fixed timeout, at most one retry on a timeout or 5xx, none on budget or rate-limit errors. A failed call means the agent skips the beat; the user gets a toast; the room carries on. Except a **budget error**: the money is gone, so the salon pauses at once, with one toast, and makes no further calls until the Chair resumes it. A gateway may answer 400 or 429 to a spent budget, and 429 also means a rate limit, so the client tells them apart by the error's text (it names the budget); a rate limit stays an ordinary failed call. (Settled 2026-12-05.)
 - A global ceiling on calls in flight, set in settings. It is a roof, not a target: traits and the conversation decide how many compose at once.
-- The model dropdown lists what the endpoint's standard `/v1/models` returns for the app's key. Which models that is, is set up on the gateway side. On a gateway the same key may also list the decision model: the dropdown leaves out the configured decision model's name, and anything that is not a chat model.
+- The model dropdown lists what the endpoint's standard `/v1/models` returns for the app's key. Which models that is, is set up on the gateway side. The dropdown leaves out anything that is not a chat model.
 - **Tokens only.** Counters and caps are in tokens, from each response's `usage`. No prices or money in the app: money is capped in the gateway or provider account (for the owner, the LiteLLM key's budget). **Why:** prices drift and would need upkeep in several places; tokens are exact and provider-neutral.
 - **Prompt order for caching**, least-changing first: persona, traits and positions → knowledge (documents, free text, knowledge notes) → memory as at wake-up → the salon (topic, Workspace, running summary) → recent messages. Knowledge and memory notes written during the session are attached near the end, so the cached start stays valid; at the next wake-up they move up into their sections. Pinning a model to one host (which keeps the provider's cache) is gateway configuration, not the app's concern.
 
@@ -70,39 +70,32 @@ The repo is public and must work for people outside the owner's home.
 - Each field maps to one action handler. Adding an action is one handler and one field; switching an action off for an agent removes its field from that agent's reply schema and prompt. The per-agent switches in Tech map one to one onto actions.
 - Real tools that must return a result before the agent speaks (search, later) use native tool calls. Re-reading a document does not: the agent asks in its reply and the document is attached to its next call.
 - A reply that fails validation gets one repair attempt; then the call counts as failed.
-- **Why:** one call and one round trip per turn, predictable tokens, and trivially testable — the fake client returns canned replies. Relevance and challenge are judged by the Director's decision model (decision 9).
+- **Why:** one call and one round trip per turn, predictable tokens, and trivially testable — the fake client returns canned replies. Relevance and challenge are judged by the listeners (decisions 8 and 9).
 
 ### 8. Agents are independent loops; the beat governs only the floor
 
 - Each awake agent runs its own small async loop with its own state (listening, composing, updating memory, searching…), so several activities run at once and the Side bar shows them truthfully.
 - The **beat** is the floor's cycle: the Director decides who speaks; the chosen compose; their messages land.
-- **Listening:** each new message triggers a listen call for every awake agent — the same structured reply with speaking switched off — on the global listening model, with a slim prompt: persona, traits, positions and the last few messages. Dozing agents make no listen calls; the Director wakes them (decision 9).
+- **Listening:** each new message triggers a listen call for every awake agent — the same structured reply with speaking switched off — on the global listening model, with a slim prompt: persona, traits, positions and the last few messages. The listen reply also judges the new message: its relevance to the agent and whether it challenges the agent's positions (decision 9). Dozing agents make no listen calls; rules wake them (decision 9).
 - Under the global ceiling on calls in flight, speaking calls go first; listening calls wait.
 - Token counters keep listening and speaking apart.
 - **Why:** authenticity — agents that react and raise hands of their own accord, in character. The slim prompt and cheap model keep listening from draining token caps.
 
 ### 9. The Director
 
-- The Director hands out the floor and judges engagement. Two implementations behind one interface: a **decision model** (optional configuration) and **rules**, used as the fallback when a decision call fails and as the predictable Director in tests. With no decision model configured, salons run on rules alone and the salon screen says so; this keeps the app usable before a gateway's decision route is verified. (Settled 2026-12-05; it replaces "no salon starts without one".)
-- **Engagement:** after each message the Director scores each agent's engagement — relevance to its role, expertise and positions, weighted by traits. Sustained low engagement puts an agent to doze (curiosity slows this); one relevant enough message wakes it; being named always does. High engagement is the "sharpening ears" state.
-- **The decision model judges, rules decide.** Researched 2026-12-05 (OpenRouter: `guides/features/decisions.md`, `decisions-schema.md`), corrected 2026-12-05 (LiteLLM: `docs/decisions`):
-  - **How it is reached.** Separate from chat, and **alpha** at OpenRouter. Two ways, one adapter:
-    - OpenRouter directly: `POST /api/alpha/decisions`.
-    - A LiteLLM gateway's native decision routes (LiteLLM v1.104.2 or later), with the app's normal key, so the gateway's budgets, rate limits and spend logs apply. Never a pass-through route: a pass-through skips the gateway's allowlist and policies. LiteLLM has two formats: `/v1/systemone` (System One) has OpenRouter's shape — `state`, a map of named questions, `noul`/`choice`/`score` — so the same adapter can serve both with only the path changed; `/v1/decisions` ("OpenAI Decisions") has another shape (`input`, an array of questions, `predicate` instead of `noul`). Through a gateway, the app uses `/v1/systemone` (settled 2026-12-05).
-  - **The model is configuration.** The decision model is a model name in global settings, never a hard-coded id. Candidates differ: Jev 1.14 (262k context) and Cloudflare Clef Flash (24k context), among others.
-  - **Only what every candidate supports.** Questions use `noul` (probability of yes), `choice` (options with probabilities) and `score` (a scale). No model-specific features (such as `box` questions, which only some Jev models answer). No provider routing in the request (a gateway pins the host); no streaming (neither offers it).
-  - **Input size is a setting.** The slim view of the room and short agent profiles go in `state`, capped by a setting whose default stays well under the smallest candidate's context (24k tokens).
-  - One call per new message asks, for each agent, whether the message is relevant to its role, expertise or positions and whether it challenges them, plus who should take the floor. From the answers, the rule set derives engagement, dozing, waking and the floor, weighed with traits, waiting time, hands, @-mentions and the mode.
-  - A refused or missing answer means "not answered", never "no"; that question falls back to rules. The responses differ in detail (OpenRouter returns a `refusal` answer; LiteLLM's System One route leaves the question out), and the adapter reads both as "not answered". Tokens come from `usage`, as for chat; no prices.
-  - **Fallback if the route is unfit.** If a gateway's decision route does not keep its own policies (host pinning, zero data retention, the key's model list), a third Director implementation behind the same interface asks a chat model through `/v1/chat/completions` with structured output. Rules stay the fallback for all of them.
-- **Message labels shrink to the explicit facts:** @-mentions and quotes. Relevance and challenge are judged by the decision model rather than by the speaker about its own message.
+- The Director hands out the floor and judges engagement, in the app's own code: rules, behind one interface (`Director`), so another implementation can join later. No model picks the speaker.
+- **Engagement comes from the listeners.** Each awake agent's listen reply (decision 8) carries two judgements about the new message: its **relevance** to the agent's role, expertise and positions (0–10), and whether it **challenges** the agent's positions. The agent knows its own role and positions better than an outside judge, and it costs no extra call. The rules weigh these with traits (curiosity, contrarianism) and with Director settings, which can damp an agent's tendency to find everything relevant.
+- **Dozing and waking are rules.** Sustained low relevance puts an agent to doze (curiosity slows this). A dozing agent makes no listen calls, so rules wake it: being named or quoted always does; a message that shares words with its role, expertise or positions can (a plain word match; curiosity lowers the bar). High relevance is the "sharpening ears" state.
+- **The floor** is phase 1's rules — waiting, intensity, hands, @-mentions, the mode, the penalty for having just spoken — with engagement added: a challenged or highly engaged agent ranks higher. Every number is a Director setting.
+- **A decision model, later.** Decision models (OpenRouter's Decisions API; LiteLLM's `/v1/systemone`) were the first plan, researched 2026-12-05. Through a LiteLLM gateway that route reaches OpenRouter without the provider settings, so a gateway can neither pin the host nor require zero data retention; the app is built without one. When one is available on acceptable terms, it joins as a judge behind the same interface — engagement for every agent, dozing ones included — with the rules as fallback. For that phase: the model is configuration, never a hard-coded id; only question types every candidate supports (no `box`); its input capped by a setting; no provider routing, no streaming; a refused or missing answer means "not answered", never "no". (Settled 2026-12-05; replaces "the decision model judges, rules decide".)
+- **Message labels shrink to the explicit facts:** @-mentions and quotes. Relevance and challenge are judged by the listeners, not by the speaker about its own message.
 - Its inputs are typed facts: traits, time since each agent last spoke, hands, the message labels, @-mentions, mode and salon switches.
 - **@-mentions:** the mode sets the default — Free floor: the named agent goes to the front; Town hall: it jumps the hand queue unless the Chair has given the floor; Chair-led: it only raises the named agent's hand. A few salon switches can adjust this.
 
 ### 10. Models with fixed jobs live in global settings
 
 - Each agent has one model of its own, for composing, drawing and other creative work.
-- Global settings hold the **decision model** (the Director), the **listening model** (shared by all agents — the persona in the prompt carries the character, not the model), and a small **utility model** for small jobs: one-line summaries for salon tiles, titles for saved discussions, summaries of long documents. The Rapporteur's model is in its own configuration.
+- Global settings hold the **listening model** (shared by all agents — the persona in the prompt carries the character, not the model), and a small **utility model** for small jobs: one-line summaries for salon tiles, titles for saved discussions, summaries of long documents. The Rapporteur's model is in its own configuration.
 - Names are generated from built-in lists of neutral first and last names, not by a model: free, instant, testable, and never "Furious Fred".
 
 ### 11. Files, drawings and avatars
@@ -132,7 +125,7 @@ The repo is public and must work for people outside the owner's home.
 
 ### 13. Testing and quality
 
-- **No test calls a real model.** Fake model and decision clients return scripted replies; a fake clock drives time; randomness is seeded. Tests are free and deterministic.
+- **No test calls a real model.** A fake model client returns scripted replies; a fake clock drives time; randomness is seeded. Tests are free and deterministic.
 - Four layers:
   1. **Units** — Director rules, engagement thresholds, names, drawing operations, reply validation, token counting, the prompt order (pinned by a test, so caching cannot silently break).
   2. **Engine simulations** — a scripted salon run for many beats in milliseconds, asserting invariants: no one holds the floor; Chair-led never bursts; caps wind the salon down; the ceiling on calls in flight is never exceeded; agents in a burst see each other's lines next beat.

@@ -39,7 +39,7 @@ Single user, reached with a password — no usernames.
 
 - Runs on the owner's own host alongside existing services; must run on a Raspberry Pi 5 with 8 GB RAM.
 - The GUI works on both mobile and desktop.
-- Model calls go to an OpenAI-compatible endpoint (for the owner, the LiteLLM gateway). A decision model is required: the Director depends on it.
+- Model calls go to an OpenAI-compatible endpoint (for the owner, the LiteLLM gateway). The Director works in the app's own code; a decision model may join later (architecture decision 9).
 - No Node/npm: no JavaScript build step.
 - A configurable limit on how many agents compose at once, to respect the gateway's rate limits and the host's resources.
 - Generated names are neutral.
@@ -130,7 +130,7 @@ Two forces decide, and the pick is fair over time:
 - **Who is addressed** — an agent is addressed when it is named, when someone disputes one of its positions, or when its expertise or role is touched. Curiosity widens what counts as "about me" (tangents, questions); contrarianism makes an opposing claim count.
 - **@-mentions** — anyone can address an agent directly with @name. By default the named agent goes ahead of raised hands, unless the Chair or the Director decides otherwise. The mode sets how much an @-mention weighs (below); the salon can adjust it with a few switches.
 
-The **Director** — the part of the app that hands out the floor — weighs all of this. After each message, a decision model judges how relevant the message is to each agent and whether it challenges them; a rule set weighs those judgements with traits, waiting time, hands, @-mentions and the mode. The Director works through a decision model, with simple rules as a fallback when a call fails.
+The **Director** — the part of the app that hands out the floor — weighs all of this. After each message, every awake agent judges, as it listens, how relevant the message is to it and whether it challenges it; a rule set weighs those judgements with traits, waiting time, hands, @-mentions and the mode. A dozing agent is woken by rules: being named or quoted, or a message close to its role or positions. A decision model may later join as judge (architecture decision 9).
 
 The pick favours agents who have waited and penalises the one who just spoke, so no one holds the floor. Raised hands weigh in. Each speaker sees everything said before it, so the room is **mostly one voice at a time, with occasional bursts of two or three** when several are provoked. Agents in a burst answer the same moment and cannot see each other's lines — but they read them before the next beat.
 
@@ -199,7 +199,7 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 
 Global settings, reached from the salon overview:
 
-- The model endpoint, and the models with fixed jobs: the **decision model** (the Director), the **listening model** (shared by all agents), and a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents).
+- The model endpoint, and the models with fixed jobs: the **listening model** (shared by all agents), and a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents).
 - The Rapporteur's configuration.
 - The ceiling on model calls in flight, default token caps, and the size above which an agent's knowledge gets a warning.
 
