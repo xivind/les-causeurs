@@ -3751,3 +3751,11 @@ Watched test_reply.py fail on ModuleNotFoundError: No module named 'causeurs.rep
 Commit: Add the structured reply with validation and one repair attempt.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 52 passed).
 No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 7: The in-process hub
+
+Wrote tests/test_hub.py (3 tests) and src/causeurs/hub.py (RoomUpdate, Toast, HubItem, Hub).
+Wrote the module and the test together by mistake, then observed the failure the plan asks for by moving hub.py aside: ModuleNotFoundError: No module named 'causeurs.hub'; restored, 3 passed.
+Commit: Add the in-process hub, with room updates and toasts as separate types.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 55 passed).
+Deviation: none in the code; a process slip only (test and code written in the same step, failure then observed). Nothing left undone. No open questions.
