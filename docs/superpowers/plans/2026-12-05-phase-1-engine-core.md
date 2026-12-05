@@ -3785,3 +3785,12 @@ One ruff C416 on the plan's `{author_id: seq for author_id, seq in last_rows}`; 
 Commit: Add the room: reads for the Director and the prompt, writes stored before they are published.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 105 passed).
 Deviation: the dict-comprehension rewrite, to satisfy ruff. Nothing left undone. No open questions.
+
+### Task 11: The action handlers
+
+Wrote tests/test_actions.py (12 tests) and src/causeurs/actions.py (resolve_mentions, is_emoji, handle_message, handle_reactions, handle_hand, HANDLERS, apply_reply).
+Watched test_actions.py fail on ModuleNotFoundError: No module named 'causeurs.actions', then pass (12 passed).
+Ruling applied: module constants _MAX_EMOJI_LENGTH = 16 and _ASCII_LIMIT = 128 in is_emoji (the plan's bare literals would fail ruff's PLR2004); plan text amended to match.
+Commit: Add the action handlers for speaking, quoting, mentioning, reacting and raising a hand.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 117 passed).
+Deviation: the is_emoji constants, per the reviewer's ruling. Nothing else. No open questions.
