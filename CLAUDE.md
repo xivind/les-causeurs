@@ -15,7 +15,8 @@ Stack: Python 3.11, FastAPI, Jinja2, htmx with server-sent events, Bootstrap 5, 
 1. This file.
 2. `docs/superpowers/specs/2026-12-04-les-causeurs-design.md`: what the product does and why.
 3. `docs/superpowers/specs/2026-12-05-les-causeurs-architecture.md`: how it is built. Every decision there is binding.
-4. The plan you are implementing (`docs/superpowers/plans/`) and its progress log.
+4. `docs/roadmap.md`: the phases, and where the work stands.
+5. The plan you are implementing (`docs/superpowers/plans/`) and its progress log.
 
 ## Where things live
 
@@ -26,6 +27,7 @@ Stack: Python 3.11, FastAPI, Jinja2, htmx with server-sent events, Bootstrap 5, 
 | `tests/` | All tests. |
 | `config/` | Runtime configuration shipped with the app (the log config). |
 | `scripts/lib.sh` | Shared shell functions for `causeurs.sh`. |
+| `docs/roadmap.md` | The build phases and where the work stands. |
 | `docs/superpowers/specs/` | The design and the architecture. |
 | `docs/superpowers/plans/` | Implementation plans, one per phase, each with a progress log. |
 
