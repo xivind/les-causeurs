@@ -59,3 +59,7 @@ uv sync
 Tests never call a real model; they use fakes and cost nothing. See `CLAUDE.md` for the rules of the codebase.
 
 There is no CI yet: the check runs locally.
+
+## Licence
+
+MIT, see `LICENSE`. The vendored front-end libraries keep their own licences (`src/causeurs/static/vendor/README.md`).

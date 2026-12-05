@@ -37,7 +37,7 @@ The repo is public and must work for people outside the owner's home.
 ### 3. The live room: htmx and server-sent events
 
 - The server pushes one event stream (SSE) to the browser, carrying server-rendered HTML fragments, each named for what it updates (message, reaction, agent state, typing line, counters, Whiteboard, toast). htmx swaps them in. The Chair's moves are ordinary form posts.
-- Every room event has a sequence number. On reconnect the browser sends the last one it saw (`Last-Event-ID`) and the server replays the rest from the database.
+- Every room event has a sequence number. On reconnect the browser sends the last one it saw (`Last-Event-ID`) and the server replays the rest from the database. A connection that arrives without one — a new tab, or the htmx SSE extension opening a fresh connection after a hard failure (it does, and the fresh connection carries no `Last-Event-ID`) — gets a full refresh of the room instead: messages, states and counters as they are now.
 - The engine publishes to an in-process hub; each connected browser subscribes. The engine knows nothing about browsers, so it is testable without the web layer.
 - htmx, its SSE extension and other front-end libraries are vendored as static files by default — no build step, one clean clone. Fetching from a CDN is allowed where justified; the app needs the internet for its models anyway.
 - Animations are CSS, with plain JavaScript only where needed.
