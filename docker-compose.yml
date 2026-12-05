@@ -1,0 +1,25 @@
+name: causeurs
+
+services:
+  app:
+    build: .
+    image: causeurs:local
+    restart: unless-stopped
+    ports:
+      - "${CAUSEURS_BIND_ADDRESS:?set CAUSEURS_BIND_ADDRESS}:${CAUSEURS_PORT:-8000}:8000"
+    volumes:
+      - "${CAUSEURS_DATA_DIR:-./data}:/app/data"
+    environment:
+      CAUSEURS_MODEL_BASE_URL: ${CAUSEURS_MODEL_BASE_URL:?set CAUSEURS_MODEL_BASE_URL}
+      CAUSEURS_DECISION_BASE_URL: ${CAUSEURS_DECISION_BASE_URL:?set CAUSEURS_DECISION_BASE_URL}
+      CAUSEURS_PASSWORD: ${CAUSEURS_PASSWORD:?set CAUSEURS_PASSWORD}
+      CAUSEURS_SESSION_SECRET: ${CAUSEURS_SESSION_SECRET:?set CAUSEURS_SESSION_SECRET}
+      CAUSEURS_MODEL_API_KEY: ${CAUSEURS_MODEL_API_KEY:?set CAUSEURS_MODEL_API_KEY}
+      CAUSEURS_DECISION_API_KEY: ${CAUSEURS_DECISION_API_KEY:?set CAUSEURS_DECISION_API_KEY}
+      TZ: ${TZ:-UTC}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

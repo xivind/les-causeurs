@@ -1,0 +1,25 @@
+# Vendored front-end libraries
+
+Copied into the repo so the app needs no build step and no CDN at runtime. Do not edit these files;
+to update one, download the new pinned version from the URL pattern below, replace the file, and
+update this table (version and SHA-256).
+
+| File | Library | Version | Licence | Source |
+|---|---|---|---|---|
+| `htmx.min.js` | htmx | 2.0.11 | 0BSD | `https://cdn.jsdelivr.net/npm/htmx.org@<version>/dist/htmx.min.js` |
+| `htmx-ext-sse.min.js` | htmx SSE extension | 2.2.4 | **none stated** (see below) | `https://cdn.jsdelivr.net/npm/htmx-ext-sse@<version>/dist/sse.min.js` |
+| `bootstrap.min.css` | Bootstrap | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/css/bootstrap.min.css` |
+| `bootstrap.bundle.min.js` | Bootstrap (with Popper) | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/js/bootstrap.bundle.min.js` |
+
+SHA-256:
+
+```
+d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717  htmx.min.js
+98a46496de0c3605fbffdce9167ba427bdd9553184f83f149c261891a92c0136  htmx-ext-sse.min.js
+9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d  bootstrap.min.css
+4ad2ad30a7df1fa0a615c4cfeb1aeffbe92019a8dff0262c99464acbd56dca5c  bootstrap.bundle.min.js
+```
+
+**Open question:** the SSE extension states no licence (npm, its repository and the file itself, checked 2026-12-05), while htmx itself is 0BSD. Before the first public push the owner decides: keep it, or replace it with a small SSE client of our own.
+
+Lucide icons are added with the design profile: only the icons used, as SVG files.

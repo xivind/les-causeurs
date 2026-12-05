@@ -1,0 +1,18 @@
+# Secrets and local settings
+.env
+
+# The app's data folder (database, documents, workspaces)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
