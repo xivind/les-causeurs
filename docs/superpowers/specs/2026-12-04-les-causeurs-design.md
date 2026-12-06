@@ -44,24 +44,36 @@ Single user, reached with a password — no usernames.
 - A configurable limit on how many agents compose at once, to respect the gateway's rate limits and the host's resources.
 - Generated names are neutral.
 
+## Principles
+
+The product's own rules, settled with the owner on 2026-12-06. The architecture's principles are in its own document.
+
+1. **Agents are autonomous.** Only the agent itself, through its own reply, or the user changes an agent. The engine, the Director and the Rapporteur never do; the engine only carries out what an agent asked for. Every change is logged. An agent's blueprint can be copied; how it evolved cannot.
+2. **Spend is capped outside the app first.** The money cap is the gateway's or provider's budget; the app's token caps are a second layer, and nothing assumes they are the only one. Every model call — speaking, listening, repair attempts, retries, the Rapporteur, utility jobs — carries a maximum length and is counted. What goes into a prompt is bounded too, since a maximum length caps only the output. A cap counts as working only once a simulation shows it trips.
+3. **The Chair is never surprised.** A salon never starts, stops or changes of its own accord without a toast saying why. A failed call skips a turn and the room carries on; only a budget error — the money is gone — stops the room.
+4. **Behaviour comes from settings that cost nothing to try.** Every number that shapes how the salon behaves is a named setting with limits and a default, tried with `simulate` before it is tried with tokens.
+
 ## The parts we decided
 
 ### Entry and the salon overview
 
 - A landing page, visually appealing, with the feel of people in conversation — possibly an animated background, so it feels alive. A password field in the middle; no usernames.
-- Behind it, the **salon overview**: every salon as a tile with its metadata — topic, cast, mode, status, last activity, tokens used.
-- A salon must be created (topic optional, cast, mode) before it can be entered.
+- Behind it, the **salon overview**: every salon as a tile with its metadata — topic, cast, mode, status, last activity, tokens used. A salon without a topic gets a title for its tile from the utility model. Archived salons are left out of the overview, in a list of their own.
+- A salon must be created (cast and mode; Conversation topic and Conversation goal optional) before it can be entered.
 - Settings are reached from the overview (see *Settings*).
 
 ### Salons and their lifecycle
 
-- Several salons, each a room with its own cast, topic, Whiteboard and Workspace.
+- Several salons, each a room with its own cast, Whiteboard and Workspace.
+- **Conversation topic** and **Conversation goal**: both optional. Either can be set when the salon is created, and set or changed by the Chair while it runs; only the Chair sets them. With neither set, the agents talk about whatever they like — sometimes the most interesting salon of all.
 - Entering a salon wakes its agents and they start talking. Each greets the room — or not — in its own way, as its traits decide.
 - A salon is in one of these states:
   - **Running** — the Chair is in the room.
   - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps.
   - **Paused** — no activity; resumes where it stopped.
-  - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*).
+  - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*). A closed salon stays in the overview and is kept.
+  - **Archived** — a closed salon filed away: out of the overview, read-only. Only a closed salon can be archived; restoring it makes it closed again.
+- **Deleting** a salon, after a confirm, removes everything specific to it: transcript, Workspace, boards, streams and counters. What its agents carry stays with them: their memory, and their logged changes (no longer linked to the salon).
 - Only one salon runs (attended or not) at a time; any number can be paused or closed. To start another, the Chair first pauses or closes the running one.
 - After the app restarts, every salon keeps its state, except a running one, which comes back paused.
 
@@ -72,13 +84,31 @@ Single user, reached with a password — no usernames.
 - Agents have unique ids. If two agents in a salon share a name, they agree between themselves how to tell each other apart.
 - An agent can create its own **avatar**, change it, or remove it, at any time. The avatar is the same in every salon. Until it draws one, it has a default: its initials on a colour of its own.
 
+### How agents evolve
+
+Agents are autonomous (principle 1): they develop over time, and that development is theirs.
+
+- An agent may change any of its own fields — role, traits, positions, motivation, assumptions, knowledge notes, memory, avatar — except its name and its Tech. It changes them through its own reply, saying why.
+- **The change log:** every change, by the agent or by the user, is a stored record: what changed (from and to), who changed it, when, in which salon, and why. The first record is the agent as the user defined it on creation. The log is visible in the agent's configuration.
+- **Reset** returns the agent to its first record, as a new record, so no history is lost:
+  - **soft** (the default): every field back to the start, and the knowledge notes the agent wrote itself removed; the documents the user uploaded and the agent's memory stay;
+  - **hard** (a checkbox): the same, and its memory is deleted too.
+- **Duplicate** makes a new agent from another's first record: its blueprint, never its evolution — no memory, no knowledge notes of its own, a fresh change log.
+- A change made mid-salon takes effect in the agent's next call (architecture decision 6 says where it goes in the prompt).
+
+### Each agent's own stream
+
+- Every agent in a salon has a private stream of what it does: its states, what it said and did, its private thoughts, its judgements as it listens, its tool calls (later), its changes to itself.
+- **Private thoughts:** an agent may think before it speaks; the thought is part of its reply, goes into its own stream, and is never shown to another agent.
+- The stream is never part of any other agent's prompt. It feeds the Side bar and the Salon stream (below).
+
 ### The agent builder
 
 Four sections. Everything in them feeds the agent's prompt or its model call.
 
 - **Basics** — name, role, company (optional).
 - **Personality** — five traits, each a slider: Politeness, Intensity, Verbosity, Curiosity, Contrarianism. All five feed the engine (see *Who speaks*).
-- **Knowledge** — documents of any supported type (plain text, markdown, PDF, Word, PowerPoint, images) in the agent's own folder, read when it wakes and re-readable mid-discussion — keep them small; free text in markdown; knowledge notes the agent writes itself, in markdown; and **positions** — stances it holds and defends.
+- **Knowledge** — documents of any supported type (plain text, markdown, PDF, Word, PowerPoint, images) in the agent's own folder, read when it wakes and re-readable mid-discussion — keep them small; free text in markdown; knowledge notes the agent writes itself, in markdown; **positions** — stances it holds and defends; **motivation** — what drives it, and why it is in the room; and **assumptions** — what it takes for granted, which a good conversation may bring to light.
 - **Memory** — see below.
 - **Tech** — the agent's model, for composing, drawing and other creative work, picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which room actions it may use (e.g. the Whiteboard, changing its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message; Verbosity is a style. The two are independent.
 
@@ -113,7 +143,7 @@ Each salon has both, shared by everyone in it.
 
 - The floor is taken in turns, but agents act at the same time: while Fred composes, Sam can be searching, Nina updating her memory, and the rest listening. The Side bar shows all of it at once, because it is true.
 - Every awake agent listens to each new message and decides for itself, in character, whether to react, raise its hand, or take a note. Listening uses a cheap listening model, the same for all agents, and a slim view of the room.
-- **Engagement:** after each message the Director judges how relevant it is to each agent — its role, expertise and positions, weighted by its traits. High engagement shows as sharpening ears. Engagement that stays low over several messages lets an agent doze off (curious agents doze more slowly). A dozing agent does not listen, but a relevant enough message wakes it; being named always does.
+- **Engagement:** as it listens, each agent judges how relevant a new message is to it — its role, positions, motivation and assumptions — and whether it challenges them; the Director weighs those judgements with its traits. High engagement shows as sharpening ears. Engagement that stays low over several messages lets an agent doze off (curious agents doze more slowly). A dozing agent does not listen, but a relevant enough message wakes it; being named always does.
 
 ### Messages, typing and reactions
 
@@ -127,10 +157,10 @@ Each salon has both, shared by everyone in it.
 Two forces decide, and the pick is fair over time:
 
 - **Who wants the floor** — intensity raises it; contrarianism raises it when the last message contradicts one of the agent's positions; low politeness lowers the bar for jumping in uninvited; the longer an agent has been silent, the more it wants in.
-- **Who is addressed** — an agent is addressed when it is named, when someone disputes one of its positions, or when its expertise or role is touched. Curiosity widens what counts as "about me" (tangents, questions); contrarianism makes an opposing claim count.
+- **Who is addressed** — an agent is addressed when it is named, when someone disputes one of its positions or assumptions, or when its role or motivation is touched. Curiosity widens what counts as "about me" (tangents, questions); contrarianism makes an opposing claim count.
 - **@-mentions** — anyone can address an agent directly with @name. By default the named agent goes ahead of raised hands, unless the Chair or the Director decides otherwise. The mode sets how much an @-mention weighs (below); the salon can adjust it with a few switches.
 
-The **Director** — the part of the app that hands out the floor — weighs all of this. After each message, every awake agent judges, as it listens, how relevant the message is to it and whether it challenges it; a rule set weighs those judgements with traits, waiting time, hands, @-mentions and the mode. A dozing agent is woken by rules: being named or quoted, or a message close to its role or positions. A decision model may later join as judge (architecture decision 9).
+The **Director** — the part of the app that hands out the floor — weighs all of this. After each message, every awake agent judges, as it listens, how relevant the message is to it and whether it challenges it; a rule set weighs those judgements with traits, waiting time, hands, @-mentions and the mode. A dozing agent is woken by rules: being named or quoted, or a message that shares words with its role, positions, motivation or assumptions. A decision model may later join as judge (architecture decision 9).
 
 The pick favours agents who have waited and penalises the one who just spoke, so no one holds the floor. Raised hands weigh in. Each speaker sees everything said before it, so the room is **mostly one voice at a time, with occasional bursts of two or three** when several are provoked. Agents in a burst answer the same moment and cannot see each other's lines — but they read them before the next beat.
 
@@ -144,17 +174,19 @@ Intensity sets how forcefully it speaks; Verbosity how long.
 
 ### Modes
 
-Three points on a scale, set by the Chair:
+Five points on one scale, from chaos to the most order, set by the Chair and changeable while the salon runs (the change takes effect at the next beat, and the agents see it). Each mode is a preset of the Director's settings, so every mode can be tuned. How each one plays out over a conversation — its arc — is the subject of the conversation dynamics spec (see *Conversations have an arc*).
 
+- **Babylon** — no rules: everyone talks, barely minding the topic, if at all; a few keep the goal in mind. Chaos, on purpose.
 - **Free floor** — the engine picks freely from whoever is provoked; bursts, interjections and outbursts allowed; raised hands are hints; an @-mention sends the named agent to the front.
 - **Town hall** — one main speaker at a time, ordered from raised hands and provocation; outbursts allowed; an @-mention jumps the queue unless the Chair has given someone the floor; the Chair can jump the queue by calling on someone.
+- **Montaigne** — conversation in its purest form, as Michel de Montaigne described it in *Of the art of conference* (*Essais* III.8): no chair, the room governs itself. Orderly, frank and in good faith — contradiction welcomed, the thread followed, the truth given way to wherever it is found — rather than merely polite. Its rules are to be derived from a reading of the essay itself.
 - **Chair-led** — strictly one at a time, in the Chair's order; hands are a waiting list the Chair draws from; an @-mention only raises the named agent's hand. Agents' states still show in the Side bar, but nobody speaks until the Chair gives the floor.
 
 ### The Chair (the human)
 
 - The Chair is the human — dormant, only watching, or actively moderating. The agents read which and respond as to a real chair.
-- The Chair can set the topic (agents try to stay within it, as far as their traits allow), choose the mode, call on someone, post, react, and leave, pause or close the salon.
-- If no topic is set, the agents pick one themselves.
+- The Chair can set or change the Conversation topic and the Conversation goal (agents try to stay within them, as far as their traits and the mode allow), choose the mode, call on someone, post, react, and leave, pause or close the salon.
+- With no topic set, the agents talk about whatever they like; they do not set the topic themselves.
 - The Chair can hand the chair to **auto mode**, where the app chairs. How an automatic Chair behaves, and how it relates to the part that picks speakers, is still open.
 - The Chair is visually distinct and sits in the Side bar with the activity icons that apply to it (typing, hand up).
 
@@ -163,7 +195,8 @@ Three points on a scale, set by the Chair:
 - A built-in role, not a user-created agent, but configurable: model, verbosity, tools and more.
 - It keeps the record and the running summary, stays silent most of the time, and asks for clarification when it cannot follow something it must summarise.
 - When the whole room — Chair included — has been silent for five minutes, it asks whether anyone has more to say. If the room stays silent for a short beat more, it suggests concluding; the Chair confirms.
-- Its summary, with the key takeaways, is the discussion's summary. Every agent reads it, may update its memory from it, and may respond — in text, by quoting it, or with reactions.
+- Its summary is not a blunt digest: it condenses, and singles out the findings and highlights.
+- Its summary is the discussion's summary. Every agent reads it, may update its memory from it, and may respond — in text, by quoting it, or with reactions.
 - Concluding is gentle: if anyone posts again, the room wakes.
 - It is visually distinct and sits in the Side bar with the same activity icons.
 
@@ -181,6 +214,29 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 - **Snoozed** — benched by the user in this salon.
 - **Spent** — has reached its own cap; takes no part until the cap is raised.
 
+### The salon dashboard
+
+A panel that slides in and out of the room, for the user only — never shown to agents. Two views:
+
+- **Map and statistics** — figures about the salon and the conversation (from the database), and an **opinion map**: where the agents stand relative to each other — scattered, clustered, with outliers, or all alike. Every so many messages, one call on the utility model names two axes (each a pair of opposite poles) and places every agent on them. The axes stay put unless a new split clearly explains more, so the map does not jump; agents' movement over time shows the conversation's arc. The chart is drawn by our own code; its calls are counted like any other.
+- **Salon stream** — every agent's own stream merged in time order, with the room's status (the arc's phase, its heat): "John Tanaka raised his hand", "Nina Berg sent a message", "Fred Faraday updated his memory", "Sally Suede changed Politeness from 1 to 5". Each line is written from the app's own templates and names what happened, never its content, so the stream does not flood and never shows model text unescaped.
+
+The Side bar stays the friendlier, at-a-glance view of the same states.
+
+### Conversations have an arc
+
+A good conversation is not flat: it warms up, gains or loses intensity, escalates or reconciles — depending on the mode. Nor does it start in agreement: a salon where everyone agrees from the outset is not a good one, so the room should say when a cast all hold the same positions. The rules that shape this — a room-level state (heat, and the phase of the arc) moved by what the listeners report, changing the Director's weights and a short cue in the prompts — are the subject of their own spec, drawing on group psychology, with sources cited:
+
+- the alternation between working on the task and repairing the mood (R. F. Bales, *Interaction Process Analysis*, 1950);
+- forming, storming, norming, performing (B. W. Tuckman, "Developmental sequence in small groups", 1965);
+- agreement reached too early (I. L. Janis, *Victims of Groupthink*, 1972);
+- like minds pushing each other to extremes (C. R. Sunstein, "The law of group polarization", 2002);
+- a consistent minority moving the majority (S. Moscovici, minority influence, 1969 onward);
+- the stages of conflict escalation (F. Glasl, 1980s);
+- thesis, antithesis, synthesis (the dialectic).
+
+The citations are to be checked when the spec is written. Ideas are paraphrased in our own words; quotations of Montaigne come only from public-domain translations (Florio, 1603; Cotton, 1685).
+
 ### Stopping and cost
 
 - Caps and counters are in tokens only. Money is capped where it is spent — in the gateway or provider account — so the app never keeps prices that drift.
@@ -191,8 +247,9 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 
 ### End of a discussion
 
-- Closing runs the ending procedure: the Rapporteur writes its summary (into the Workspace), the agents read it and update their memory, and the user saves or discards the discussion.
-- Saving keeps the topic, cast, transcript, summary and Workspace, to be reopened later — to read, or to resume.
+- Closing runs the ending procedure: the Rapporteur writes its summary (into the Workspace), and the agents read it and update their memory.
+- The app, not the Rapporteur, exports the **complete transcript** into the Workspace: everything that was said or done in the room, in order — not the agents' private streams. A model could drop or smooth things; code does not. It is there to look things up and to diagnose.
+- A closed salon is kept — topic, goal, cast, transcript, summary and Workspace — to be reopened later, to read or to resume. Archiving and deleting are separate steps (see *Salons and their lifecycle*).
 - Resuming has a cost the user should see: a long transcript makes each beat expensive. Resuming leans on the summary and each agent's memory rather than replaying the whole transcript, and uses prompt caching where the gateway offers it.
 
 ### Settings
@@ -231,3 +288,6 @@ Global settings, reached from the salon overview:
 - More personality traits to make agents feel like thinking beings?
 - The gateway key: which team the app's key belongs to, given the gateway's own rules for new clients.
 - Reopening a salon: the caching and token strategy.
+- Guardrails: house rules in the salon's own rules that hold in every mode, Babylon included, rather than relying on the models alone; code enforces what code can check.
+- What goes in memory and what in knowledge: the line between them is blurred.
+- Montaigne mode: its rules, from a reading of *Of the art of conference*.

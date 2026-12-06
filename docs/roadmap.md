@@ -5,7 +5,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 ## Now
 
 - **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md); phase 1, built by the builder, reviewed, its demo run by the owner, and merged (2026-12-06).
-- **Next:** the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
+- **Done (2026-12-06):** the architecture principles; the prior art for phase 2; the owner's additions to the design (agents that evolve, with a change log, reset and duplicate; each agent's own stream; the salon dashboard with an opinion map and the Salon stream; Conversation topic and goal; archive and delete; the Babylon and Montaigne modes; conversation arcs).
+- **Next, in order:** (1) the conversation dynamics spec, as a session; (2) the architecture session on modules and concerns; (3) the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -42,14 +43,19 @@ The salon's heart, proven by simulation.
 
 Agents that live in parallel and a Director that judges.
 
-- Each agent as its own loop with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent.
+*Its exact scope follows the conversation dynamics spec and the architecture session: what of the modes (Babylon, Montaigne), the arc and the agents' own streams lands here is decided there.*
+
+- Each agent as its own loop, one call at a time (new messages pile up and are heard together; speaking before listening), with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent. The next pick waits until the listeners have heard the last messages.
 - Listen calls on the global listening model, with the slim prompt; reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
-- Engagement from the listen replies (relevance 0–10 and challenged; architecture decision 9), weighed by rules and new Director settings; dozing, and waking by rules (named, quoted, or words from the agent's role, expertise or positions). No decision model.
+- Engagement from the listen replies (relevance 0–10 and challenged; architecture decision 9), weighed by rules and new Director settings; dozing, and waking by rules (named, quoted, or words shared with the agent's role, positions, motivation or assumptions). No decision model.
+- The agent's new fields, motivation and assumptions; the salon's Conversation topic and Conversation goal, both optional (no topic: the agents talk freely).
+- From the prior art: only the last beat's messages count as @-mentions, and a message that names several agents splits `mention_bonus` between them.
 - The two decision-model names (`CAUSEURS_DECISION_BASE_URL`, `CAUSEURS_DECISION_API_KEY`) leave `.env.example`, `causeurs.sh`, the README and their tests, until a decision model returns.
-- Bursts, interjections and outbursts, per mode.
+- Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
 - Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
-- A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6).
+- A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6). Until the gateway's exact text is known: HTTP 402, or an error whose text contains "budget" or "credit", ignoring case. The engine checks its stop reasons (paused, budget error, room cap) before every call, not only at the start of a beat.
+- Pausing stops new calls; calls in flight finish, are counted and land. Global settings live in a table, with a list of each setting's limits, default and one-line explanation for phase 3's settings screen.
 - From the phase 1 demo (2026-12-06):
   - Reactions were all 👍: the prompt invites emoji that fit the reaction and the agent's temperament.
   - An agent reacted to its own message: reactions to one's own messages are dropped, with a test.
@@ -72,7 +78,8 @@ Agents that live in parallel and a Director that judges.
 Everything before the room. Needs the design track.
 
 - The landing page and the password gate; the session.
-- The salon overview with tiles; creating a salon (topic, cast, mode).
+- The salon overview with tiles; creating a salon (cast, mode; topic and goal optional); closing, archiving and restoring, deleting.
+- The agents' change log; reset, soft or hard; duplicate from the blueprint.
 - The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (chat models only).
 - Global settings and the Rapporteur's configuration.
 - A Director section in global settings: each value with its limits, its default, a one-line explanation, and a reset to defaults.
@@ -84,8 +91,9 @@ Everything before the room. Needs the design track.
 - The SSE stream to the browser: named fragments, replay by `Last-Event-ID`, a full refresh without it.
 - Messages: quotes, emoji-only messages shown larger, reactions.
 - The Side bar: states with their icons and colours, token counters (listening and speaking apart); the offcanvas on a phone.
+- The salon dashboard: map and statistics (the opinion map), and the Salon stream.
 - The typing line and its animation.
-- The Chair's moves: post, react, @-mention, set the topic, choose the mode, call on someone; leave, pause, close; the one-running-salon rule.
+- The Chair's moves: post, react, @-mention, set the topic and the goal, choose the mode, call on someone; leave, pause, close; the one-running-salon rule.
 
 ### Phase 5 — The Rapporteur, memory and endings
 
@@ -93,7 +101,8 @@ Everything before the room. Needs the design track.
 - The silence rule: asking, suggesting to conclude, the Chair confirming; an unattended salon falling silent.
 - Graceful wind-down as the room cap nears.
 - Memory and knowledge notes: written mid-discussion and at the end; memory in the agent's configuration, split and editable.
-- The ending procedure; save or discard; reopening to read or to resume, leaning on the summary and memory.
+- The ending procedure; the Rapporteur's highlights; the complete transcript exported by the app; reopening to read or to resume, leaning on the summary and memory.
+- Agents changing themselves (role, traits, positions, motivation, assumptions), logged.
 
 ### Phase 6 — Files and drawing
 
@@ -109,6 +118,10 @@ Everything before the room. Needs the design track.
 - Greetings on entry, agents with the same name, the landing page's animation.
 - Performance on the Raspberry Pi with a full salon.
 
+### Later — Continuous integration
+
+- A GitHub Actions job: build the container image, call `/health`, run the check. Not needed while the owner's host builds the image; useful for catching a commit that skipped the check, and for other users' images.
+
 ### Later — A decision model as judge
 
 - When a decision model is available on acceptable terms (for a gateway: the host pinned and zero data retention), it joins as a judge behind the `Director` interface: engagement for every agent, dozing ones included, with the rules as fallback (architecture decision 9). Its name and the cap on its input become settings; the decision-model names return to `.env.example`.
@@ -117,7 +130,12 @@ Everything before the room. Needs the design track.
 
 | Question | Before |
 |---|---|
-| Architecture principles: a short list of the rules every phase builds by, next to the architecture's decisions | Phase 2's plan |
+| The conversation dynamics: modes as presets, Babylon and Montaigne, the arc, what listeners report | Phase 2's plan |
+| Modules and concerns: how the code is split so it can grow (architecture, *To discuss*) | Phase 2's plan |
+| Where each agent's own stream is stored, if at all | Phase 2's plan |
+| Guardrails in the salon's own rules | The conversation dynamics spec |
+| The gateway's exact budget-error text (a temporary rule meanwhile) | When the owner has it |
+| What goes in memory and what in knowledge | Phase 5 |
 | More personality traits than the five? | Phase 3 (the builder's sliders) |
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
@@ -129,7 +147,9 @@ Related projects, to look at for ideas — not code — before the phase they co
 
 | Project | What to look at | Before |
 |---|---|---|
-| SillyTavern, group chats | Turn-taking: talkativeness, mentions, its "natural order" | Phase 2 |
-| AutoGen, group chat | Speaker selection strategies | Phase 2 |
+| SillyTavern, group chats | Turn-taking: talkativeness, mentions, its "natural order". *Studied 2026-12-06:* mentions count from the last message only (taken into phase 2) | Phase 2 |
+| AutoGen, group chat | Speaker selection strategies. *Studied 2026-12-06:* a custom selector that falls back to the model (our Director, later); stop conditions checked before every step (taken into phase 2) | Phase 2 |
+| Montaigne, *Of the art of conference* (*Essais* III.8; public-domain translations by Florio and Cotton) | The rules of Montaigne mode | The conversation dynamics spec |
+| Group psychology: Bales, Tuckman, Janis, Sunstein, Moscovici, Glasl (design, *Conversations have an arc*) | The arc, heat, escalation and reconciliation; cited, in our own words | The conversation dynamics spec |
 | Generative Agents (Stanford) and AI Town | Memory, reflection and how memories are chosen for a prompt | Phase 5 |
 | Multi-model group chats (Council, llm-group-chat, Hivemind) | How watching agents talk is presented | Phase 4 |

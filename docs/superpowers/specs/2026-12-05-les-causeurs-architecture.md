@@ -6,13 +6,33 @@
 
 FastAPI, Jinja2, htmx, Docker Compose with a single container.
 
-## Principle: a public repo that works anywhere
+## Principles
+
+The rules every phase builds by, next to the decisions below (settled 2026-12-06). The product's own principles are in the design.
+
+### 1. A public repo that works anywhere
 
 The repo is public and must work for people outside the owner's home.
 
 - The app depends only on an OpenAI-compatible model endpoint (base URL and key) and its own data folder. No decision model is needed (decision 9). LiteLLM is recommended in the README, not required; other gateway-specific extras are used when present, never assumed.
 - No dependency on anyone's particular infrastructure: no external database, secret store or hostname is required. Facts about one home — its gateway key, team and budget, its paths — stay out of this repo.
 - Secrets (model key, entry password, session-signing secret) reach the container only as environment variables. The repo ships `.env.example`; `.env` is gitignored. The control script `causeurs.sh` reads them from `.env` (`SECRETS_SOURCE=env`, the default) or, optionally, from a command the user keeps outside the repo (`SECRETS_SOURCE=command`, `SECRETS_COMMAND=<path>`), which prints `NAME=value` lines — so any secret store can be used without the repo knowing about it. Only the known secret names are accepted from the command. The README presents option A (`.env`) as the default and option B (a command) as optional.
+
+### 2. The database is the truth
+
+Store first, then show. The screen shows only what is stored; states are honest; a restart loses nothing.
+
+### 3. Reuse before build
+
+Assemble existing libraries (openai, htmx, Bootstrap, Lucide, markitdown), vendored or installed, never forked. Build only what is the salon's own: the Director, the engine, the prompts, the drawing vocabulary.
+
+### 4. Replaceable parts
+
+Picking who speaks, turning a persona into a prompt, summarising, memory and tools each sit behind their own interface, so one can be replaced without touching the rest. How the code is split into modules to keep it so is to be settled before phase 2 is built (see *To discuss*).
+
+## Constraints
+
+- **Private by default.** The app is published only on an address the user picks, never `0.0.0.0`, and only behind the password. A model sees only what was put into the salon. Logs never carry prompts or secrets.
 
 ## Decisions
 
@@ -45,6 +65,7 @@ The repo is public and must work for people outside the owner's home.
 
 ### 4. Admin feedback is toasts, kept apart from the room
 
+- **A third channel, each agent's own stream** (settled 2026-12-06): what the agent does, thinks and changes, private to it — never in another agent's prompt. It feeds the Side bar and the salon dashboard's Salon stream, whose lines are written from the app's own templates and never carry model text. Where it is stored, if at all, is to be settled (see *To discuss*).
 - Two channels: **room events** (seen by agents, kept in the transcript) and **admin feedback** (for the user only, never in any agent's context).
 - Admin feedback is shown as toasts, in a proven design: success, warning, error; a coloured header, the message, a countdown bar. Success and warning hide after a few seconds; errors stay until dismissed.
 - A toast answering a user action arrives in the response's `HX-Trigger` header; a toast about something that happened by itself (a failed model call, a cap reached) arrives over the SSE stream.
@@ -62,7 +83,7 @@ The repo is public and must work for people outside the owner's home.
 - A global ceiling on calls in flight, set in settings. It is a roof, not a target: traits and the conversation decide how many compose at once.
 - The model dropdown lists what the endpoint's standard `/v1/models` returns for the app's key. Which models that is, is set up on the gateway side. The dropdown leaves out anything that is not a chat model.
 - **Tokens only.** Counters and caps are in tokens, from each response's `usage`. No prices or money in the app: money is capped in the gateway or provider account (for the owner, the LiteLLM key's budget). **Why:** prices drift and would need upkeep in several places; tokens are exact and provider-neutral.
-- **Prompt order for caching**, least-changing first: persona, traits and positions → knowledge (documents, free text, knowledge notes) → memory as at wake-up → the salon (topic, Workspace, running summary) → recent messages. Knowledge and memory notes written during the session are attached near the end, so the cached start stays valid; at the next wake-up they move up into their sections. Pinning a model to one host (which keeps the provider's cache) is gateway configuration, not the app's concern.
+- **Prompt order for caching**, least-changing first: persona, traits and positions → knowledge (documents, free text, knowledge notes) → memory as at wake-up → the salon (topic, Workspace, running summary) → recent messages. Knowledge and memory notes written during the session are attached near the end, so the cached start stays valid; at the next wake-up they move up into their sections. The same holds for an agent's changes to itself (its role, traits, positions, motivation, assumptions) made mid-salon. Pinning a model to one host (which keeps the provider's cache) is gateway configuration, not the app's concern.
 
 ### 7. An agent acts through one structured reply
 
@@ -119,7 +140,7 @@ The repo is public and must work for people outside the owner's home.
 - One image on `python:3.11-slim`, dependencies installed with `uv` from the lock file, running as a non-root user. Works on a Raspberry Pi (arm64).
 - **Exactly one Uvicorn worker.** The engine lives in the web process; two workers would run two engines on the same salon. A hard rule.
 - `docker-compose.yml`, one service: the data folder mounted from `${CAUSEURS_DATA_DIR:-./data}` (each installation picks its own), settings and secrets from `.env`, required values failing loudly (`${VAR:?set VAR}`), a health check on `/health`, `restart: unless-stopped`.
-- `causeurs.sh` is the one entry point: start, stop, logs, check (below), loading secrets as in the principle above.
+- `causeurs.sh` is the one entry point: start, stop, logs, check (below), loading secrets as in principle 1 above.
 - **Restart:** every salon keeps its state; a salon that was running comes back paused.
 - **Logs:** `%(asctime)s - %(levelname)s - %(message)s` with `%Y-%m-%d %H:%M:%S` (e.g. `2026-12-05 01:37:19 - INFO - Salon paused: Ogden and Richards`). No emojis in logs.
 
@@ -139,3 +160,4 @@ The repo is public and must work for people outside the owner's home.
 ## To discuss
 
 - How the auto-mode Chair and the Director work together
+- Before phase 2 is built: how the code is split into modules and concerns, so the product can grow without changing everything — including where the new parts live: each agent's own stream and the Salon stream, the agents' change log, the transcript export, the dashboard's figures and opinion map, and the conversation dynamics (arc, heat, modes as presets)
