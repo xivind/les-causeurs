@@ -97,3 +97,17 @@ def test_refuses_an_unknown_secrets_source(tmp_path: Path) -> None:
 
     assert result.returncode == 2
     assert "SECRETS_SOURCE" in result.stderr
+
+
+def test_usage_lists_every_command() -> None:
+    result = subprocess.run(
+        [str(ROOT / "causeurs.sh")],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
+        check=False,
+    )
+
+    assert result.returncode == 1
+    for command in ("check", "dev", "simulate", "demo", "up", "down", "logs", "print-env"):
+        assert f"#   {command} " in result.stderr

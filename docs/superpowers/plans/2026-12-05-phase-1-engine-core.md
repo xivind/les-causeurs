@@ -1028,6 +1028,8 @@ Expected: FAIL, `ModuleNotFoundError: No module named 'causeurs.model_client'`.
 
 Module docstring: `"""The model client: one interface for every model call, and an OpenAI-compatible client."""`
 
+A module constant `_SERVER_ERROR = 500` follows the logger. (Reviewer's ruling, 2026-12-05: the plan left this constant out; ruff's PLR2004 forbids the bare `500`.)
+
 The three dataclasses, the protocol and the error as in *Interfaces*. `ModelCallError` docstring: `"""A model call failed; str(error) says why, without any prompt text."""`.
 
 `estimate_tokens(text)` returns `math.ceil(len(text) / 4)` (docstring: `"""Rough token count from text length, for responses that report no usage."""`).
@@ -1066,7 +1068,7 @@ response = await self._client.chat.completions.create(
   | Caught | Raised |
   |---|---|
   | `openai.APITimeoutError` | `ModelCallError("timed out", retryable=True)` |
-  | `openai.APIStatusError` | `ModelCallError(f"HTTP {status_code}", retryable=status_code >= 500)` |
+  | `openai.APIStatusError` | `retryable = error.status_code >= _SERVER_ERROR`, then `ModelCallError(f"HTTP {error.status_code}", retryable=retryable)` |
   | `openai.APIConnectionError` | `ModelCallError("connection failed")` |
 
   Then: the text is `response.choices[0].message.content` (or `None` when there are no choices); a missing or empty text raises `ModelCallError("empty response")`. If `response.usage` is `None`, log at WARNING `"Model response had no usage; tokens estimated"` and return `ChatResult(text, estimate_tokens(<all message contents joined with "">), estimate_tokens(text))`. Otherwise return `ChatResult(text, usage.prompt_tokens, usage.completion_tokens)`.
@@ -1731,7 +1733,7 @@ NOBODY_YET = "No one has spoken yet."
 
 The two dataclasses as in *Interfaces* (`reactions` holds `(emoji, name of who reacted)` pairs). Then these functions; the tests pin every character of their output:
 
-- `trait_text(value, texts)` (docstring `"""0-3 low, 4-6 middle, 7-10 high."""`): returns `texts[0]` for 0–3, `texts[1]` for 4–6, `texts[2]` for 7–10.
+- `trait_text(value, texts)` (docstring `"""0-3 low, 4-6 middle, 7-10 high."""`): module constants `_LOW_MAX = 3` and `_MIDDLE_MAX = 6`; returns `texts[0]` when `value <= _LOW_MAX`, `texts[1]` when `value <= _MIDDLE_MAX`, else `texts[2]`. (Reviewer's ruling, 2026-12-05: the plan left these constants out; ruff's PLR2004 forbids the bare literals.)
 - `position_lines(positions)` (docstring `"""One position per non-blank line; a leading "- " is dropped."""`): each line stripped; blank lines skipped; a leading `"- "` removed, then stripped again.
 - `persona_section(agent) -> str`: lines `# Who you are`, `Name: {name}`, `Role: {role}` (only if not empty), `Company: {company}` (only if not empty), `Keep your whole reply under {max_tokens} tokens; anything longer is cut off.`; joined with `\n`.
 - `temperament_section(agent) -> str`: `# Your temperament`, `Each trait is on a scale from 0 to 10.`, then for Politeness, Intensity, Verbosity, Curiosity, Contrarianism in that order: `- {Trait} {value}/10: {trait_text(value, TRAIT_TEXTS[Trait])}`.
@@ -2536,7 +2538,7 @@ Expected: FAIL, `ModuleNotFoundError: No module named 'causeurs.actions'`.
 Module docstring: `"""Action handlers: each field of the structured reply maps to one handler.\n\nAdding an action is one field in Reply and one handler here.\n"""`
 
 - `resolve_mentions` (docstring: agents whose full name or first name matches, ignoring case and a leading "@"; unknown names and the author are left out; the result follows the cast's order): each wanted name is stripped, a leading `@` removed, stripped again, and casefolded. An agent matches when its full name casefolded, or its first name (the part before the first space) casefolded, is among the wanted names, and it is not the author (by id). No duplicates: walk the cast once.
-- `is_emoji(text)` (docstring `"""1 to 16 characters, none of them ASCII. Enough to keep words out of reactions."""`): `0 < len(text) <= 16` and every character has `ord(ch) >= 128`.
+- `is_emoji(text)` (docstring `"""1 to 16 characters, none of them ASCII. Enough to keep words out of reactions."""`): module constants `_MAX_EMOJI_LENGTH = 16` and `_ASCII_LIMIT = 128`; returns `0 < len(text) <= _MAX_EMOJI_LENGTH` and `all(ord(ch) >= _ASCII_LIMIT for ch in text)`. (Reviewer's ruling, 2026-12-05: the plan left these constants out; ruff's PLR2004 forbids the bare literals.)
 - `handle_message` (docstring `"""Post the message with its quote and @-mentions. In Chair-led, a mention raises a hand."""`): nothing if `reply.message` is `None`. The quote is kept only if `room.find_message(reply.quote)` finds it; else `None`. Mentions are `resolve_mentions(reply.mentions, room.cast(), agent)`. Calls `room.post_message(agent, reply.message, quote_seq=..., mentions=..., beat=beat)`. Then, if the salon's mode is Chair-led, `room.set_hand(other, raised=True)` for each mentioned agent.
 - `handle_reactions` (docstring `"""React to existing messages; unknown messages and non-emoji are skipped."""`): for each item, find the message by `seq`; if found and `is_emoji(item.emoji)`, `room.add_reaction(message, agent, item.emoji)`.
 - `handle_hand`: if `reply.hand` is not `None`, `room.set_hand(agent, raised=reply.hand == "up")`.
@@ -3701,3 +3703,131 @@ Write in the log: "Needs the owner: run `./causeurs.sh demo --model <name>` on t
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit's summary line, the check result, any deviation from the plan and why, anything left undone, open questions. Plain text, no code blocks: the check runs ruff over Python code blocks in Markdown files too.*
+
+### Task 1: Dependencies and settings
+
+Created the branch phase-1-engine-core and added peewee, openai and pydantic with uv add.
+Wrote src/causeurs/settings.py (Settings, SettingsError, load_settings, the phase-1 default constants) and tests/test_settings.py (5 tests; watched them fail on ModuleNotFoundError, then pass).
+Commit: Add settings from the environment and the engine's dependencies.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 13 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 2: The database and the data models
+
+Wrote tests/conftest.py (the db fixture), tests/factories.py (T0, make_agent, make_salon), tests/test_models.py (5 tests), src/causeurs/models.py (enums, UtcDateTimeField, the eight models, MODELS) and src/causeurs/db.py (init_db, open_database).
+Watched test_models.py fail on ModuleNotFoundError: No module named 'causeurs.db', then pass (5 passed).
+Commit: Add the SQLite database and the engine's data models.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 18 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 3: The name generator
+
+Wrote tests/test_names.py (5 tests) and src/causeurs/names.py (the 48 first and 48 last names, generate_name).
+Watched test_names.py fail on ModuleNotFoundError: No module named 'causeurs.names', then pass (5 passed).
+Commit: Add the name generator.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 23 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 4: The injected clock
+
+Wrote tests/fakes.py (FakeClock only, for now) and tests/test_clock.py (3 tests), then src/causeurs/clock.py (the Clock protocol and SystemClock).
+Watched test_clock.py fail on ModuleNotFoundError: No module named 'causeurs.clock', then pass (3 passed).
+Commit: Add the injected clock and a fake one for tests.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 26 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 5: The model client
+
+Wrote tests/fakes.py (FakeModelClient) and tests/test_model_client.py (13 tests); watched it fail on ModuleNotFoundError: No module named 'causeurs.model_client', then pass with src/causeurs/model_client.py.
+Watched it first trip ruff's PLR2004 on the plan's bare 500; per the reviewer's ruling (2026-12-05) added module constant _SERVER_ERROR = 500 and used retryable = error.status_code >= _SERVER_ERROR. Amended the plan's Task 5 text to match.
+Commit: Add the model client with our retry rule, and a fake for tests.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 39 passed).
+Deviation: the plan's exact line `status_code >= 500` cannot pass the check; replaced by the _SERVER_ERROR constant on the reviewer's ruling. Nothing else left undone. No open questions.
+
+### Task 6: The structured reply
+
+Wrote tests/test_reply.py (13 tests) and src/causeurs/reply.py (REPAIR_TEXT, ReplyError, ReactionItem, Reply, extract_json, parse_reply, ReplyOutcome, get_reply).
+Watched test_reply.py fail on ModuleNotFoundError: No module named 'causeurs.reply', then pass (13 passed).
+Commit: Add the structured reply with validation and one repair attempt.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 52 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 7: The in-process hub
+
+Wrote tests/test_hub.py (3 tests) and src/causeurs/hub.py (RoomUpdate, Toast, HubItem, Hub).
+Wrote the module and the test together by mistake, then observed the failure the plan asks for by moving hub.py aside: ModuleNotFoundError: No module named 'causeurs.hub'; restored, 3 passed.
+Commit: Add the in-process hub, with room updates and toasts as separate types.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 55 passed).
+Deviation: none in the code; a process slip only (test and code written in the same step, failure then observed). Nothing left undone. No open questions.
+
+### Task 8: The prompt builder
+
+Wrote tests/test_prompt.py (13 tests) and src/causeurs/prompt.py (PREAMBLE, TRAIT_TEXTS, MODE_TEXTS, the text constants, TranscriptLine, Transcript, the section builders, build_request).
+Watched test_prompt.py fail on ModuleNotFoundError: No module named 'causeurs.prompt', then pass (13 passed).
+Ruling applied: module constants _LOW_MAX = 3 and _MIDDLE_MAX = 6 in trait_text (the plan's bare literals would fail ruff's PLR2004); plan text amended to match.
+Commit: Add the prompt builder, its order pinned by a test.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 68 passed).
+Deviation: the trait_text band constants, per the reviewer's ruling. Nothing else. No open questions.
+
+### Task 9: The Director (rules)
+
+Wrote tests/test_director.py (18 tests) and src/causeurs/director.py (DirectorSettings, Candidate, RoomView, Director, RulesDirector).
+Watched test_director.py fail on ModuleNotFoundError: No module named 'causeurs.director', then pass (18 passed).
+Commit: Add the rules Director, its numbers gathered in DirectorSettings.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 86 passed).
+No deviation from the plan; DirectorSettings defaults untouched. Nothing left undone. No open questions.
+
+### Task 10: The room
+
+Wrote tests/test_room.py (19 tests) and src/causeurs/room.py (salon_label, Room with the reads and the writes).
+Watched test_room.py fail on ModuleNotFoundError: No module named 'causeurs.room', then pass (19 passed).
+One ruff C416 on the plan's `{author_id: seq for author_id, seq in last_rows}`; rewrote it as `dict(last_rows)`, same behaviour.
+Commit: Add the room: reads for the Director and the prompt, writes stored before they are published.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 105 passed).
+Deviation: the dict-comprehension rewrite, to satisfy ruff. Nothing left undone. No open questions.
+
+### Task 11: The action handlers
+
+Wrote tests/test_actions.py (12 tests) and src/causeurs/actions.py (resolve_mentions, is_emoji, handle_message, handle_reactions, handle_hand, HANDLERS, apply_reply).
+Watched test_actions.py fail on ModuleNotFoundError: No module named 'causeurs.actions', then pass (12 passed).
+Ruling applied: module constants _MAX_EMOJI_LENGTH = 16 and _ASCII_LIMIT = 128 in is_emoji (the plan's bare literals would fail ruff's PLR2004); plan text amended to match.
+Commit: Add the action handlers for speaking, quoting, mentioning, reacting and raising a hand.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 117 passed).
+Deviation: the is_emoji constants, per the reviewer's ruling. Nothing else. No open questions.
+
+### Task 12: The beat loop
+
+Added ScriptedDirector, EveryoneDirector and RecordingHub to tests/fakes.py.
+Wrote tests/test_engine.py (17 tests) and src/causeurs/engine.py (RUNNING_STATES, EngineOptions, SalonEngine with run, run_beat, _turn, _refresh_spent, _make_spent, _pause_at_cap, give_floor).
+Watched test_engine.py fail on ModuleNotFoundError: No module named 'causeurs.engine', then pass (17 passed).
+One ruff format pass over engine.py after the first check flagged it; no behaviour change.
+Commit: Add the beat loop: pick, compose under the ceiling, store, publish, and cap.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 134 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+
+### Task 13: The simulations
+
+Wrote tests/test_simulations.py (13 tests) only; no source change.
+No red step: the plan says these pass as soon as Tasks 1-12 match the plan, so the first run was 13 passed (5.2 s).
+Commit: Add engine simulations for the floor, the modes, the caps and the ceiling.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 147 passed).
+No deviation from the plan; no DirectorSettings default or bound changed. Nothing left undone. No open questions.
+
+### Task 14: The simulate command
+
+Wrote tests/test_simulate.py (9 tests) and src/causeurs/simulate.py (UNLIMITED, MODE_NAMES, SimulatedModelClient, FloorStats, floor_stats, parse_args, settings_from_args, run_simulation, format_report, main); added the simulate command to causeurs.sh and the README, and test_usage_lists_every_command to tests/test_causeurs_sh.py.
+Watched test_simulate.py fail on ModuleNotFoundError: No module named 'causeurs.simulate' and test_causeurs_sh.py fail on '#   simulate ', then both pass (17 passed).
+One ruff C420 on the plan's `{agent_id: 0 for agent_id in agent_ids}`; rewrote it as `dict.fromkeys(agent_ids, 0)`, same behaviour.
+./causeurs.sh simulate --beats 20 starts with "Simulated 20 beats, free floor, seed 0" as the plan expects.
+Commit: Add the simulate command, to try the Director's settings without tokens.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 157 passed).
+Deviation: the dict.fromkeys rewrite, to satisfy ruff. Nothing left undone. No open questions.
+
+### Task 15: The terminal demo
+
+Wrote tests/test_demo.py (6 tests) and src/causeurs/demo.py (DEFAULT_TOPIC, DEFAULT_CAP, DEFAULT_BEATS, PERSONAS, parse_args, create_demo_salon, format_update, run_demo, main); added the demo command to causeurs.sh and the README, and "demo" to test_usage_lists_every_command.
+Watched test_demo.py fail on ModuleNotFoundError: No module named 'causeurs.demo' and test_causeurs_sh.py fail on '#   demo ', then both pass (14 passed).
+Commit: Add the terminal demo: a short salon against the real endpoint.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 163 passed).
+No deviation from the plan. Nothing left undone. No open questions.
+Needs the owner: run `./causeurs.sh demo --model <name>` on the host and watch the conversation. The phase is done when the owner has.

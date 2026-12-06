@@ -3,6 +3,8 @@
 # Usage: ./causeurs.sh <command>
 #   check      ruff, mypy, shellcheck and the tests; must pass before every commit (no secrets needed)
 #   dev        run the app locally with auto-reload, at http://127.0.0.1:8000
+#   simulate   try the Director's settings against a stand-in model (no tokens): simulate --help
+#   demo       a short salon against the real model endpoint (costs tokens): demo --model <name>
 #   up         build and start the container
 #   down       stop the container
 #   logs       follow the container's logs
@@ -28,6 +30,13 @@ case "${1:-}" in
     load_settings_and_secrets
     exec uv run uvicorn causeurs.app:create_app --factory --reload \
       --host 127.0.0.1 --port 8000 --log-config config/uvicorn_log_config.ini ;;
+  simulate)
+    shift
+    exec uv run python -m causeurs.simulate "$@" ;;
+  demo)
+    load_settings_and_secrets
+    shift
+    exec uv run python -m causeurs.demo "$@" ;;
   up)
     load_settings_and_secrets
     docker compose up --build --detach ;;
@@ -39,6 +48,6 @@ case "${1:-}" in
     load_settings_and_secrets
     for name in "${CAUSEURS_SECRETS[@]}"; do printf '%s set\n' "$name"; done ;;
   *)
-    sed -n '3,9p' "$0" >&2
+    sed -n '3,11p' "$0" >&2
     exit 1 ;;
 esac
