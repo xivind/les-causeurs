@@ -4,8 +4,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 ## Now
 
-- **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md); phase 1, built by the builder, reviewed, and its demo run by the owner (2026-12-06). The branch `phase-1-engine-core` is ready to merge.
-- **Next:** merge phase 1; then the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
+- **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md); phase 1, built by the builder, reviewed, its demo run by the owner, and merged (2026-12-06).
+- **Next:** the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -117,6 +117,7 @@ Everything before the room. Needs the design track.
 
 | Question | Before |
 |---|---|
+| Architecture principles: a short list of the rules every phase builds by, next to the architecture's decisions | Phase 2's plan |
 | More personality traits than the five? | Phase 3 (the builder's sliders) |
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
