@@ -4,8 +4,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 ## Now
 
-- **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md).
-- **Next:** the builder builds phase 1 from `docs/superpowers/plans/2026-12-05-phase-1-engine-core.md`. Meanwhile, the design track.
+- **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md); phase 1, built by the builder, reviewed, and its demo run by the owner (2026-12-06). The branch `phase-1-engine-core` is ready to merge.
+- **Next:** merge phase 1; then the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -18,7 +18,7 @@ Each phase ends with the app working and the check green. Nothing is half-built 
 
 ## The first version
 
-### Phase 1 — The engine core (no UI)
+### Phase 1 — The engine core (no UI) — done
 
 The salon's heart, proven by simulation.
 
@@ -50,6 +50,12 @@ Agents that live in parallel and a Director that judges.
 - Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
 - A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6).
+- From the phase 1 demo (2026-12-06):
+  - Reactions were all 👍: the prompt invites emoji that fit the reaction and the agent's temperament.
+  - An agent reacted to its own message: reactions to one's own messages are dropped, with a test.
+  - A model call came back empty: log the response's stop reason (`finish_reason`), to tell a reply cut off by hidden reasoning from a real failure.
+  - Messages ran long, each ending in several questions: tune the verbosity texts and the length limit for shorter, conversational turns.
+  - Nearly every message @-mentioned everyone, so the mention bonus decided most turns: revisit `mention_bonus` with `simulate` once listening is in.
 
 **Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening.
 
