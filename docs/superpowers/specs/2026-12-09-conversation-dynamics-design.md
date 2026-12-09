@@ -81,8 +81,8 @@ The design calls the modes "five points on one scale, from chaos to the most ord
 | Montaigne's norms in the prompt | no | no | no | yes | no |
 | Personal jabs and grudges | allowed, often | rare | never | never | never |
 | Glasl ceiling (default) | 5 | 4 | 2 | 2 | 2 |
-| Problems acted on | over the ceiling | all but scattering | all | all | over the ceiling; the rest shown only |
-| Midpoint remark | no | no | yes | yes | no |
+| Problems acted on | over the ceiling | all but scattering | all | all | all |
+| Midpoint remark | no | no | yes | yes | yes |
 
 **Hands belong to the agent.** In every mode an agent raises or lowers its own hand through its reply, when it feels engaged; the mode only sets what a hand weighs. In Chair-led an @-mention raises the named agent's hand for it, and the agent may lower it in its next reply, so it can decline.
 
@@ -91,6 +91,8 @@ The design calls the modes "five points on one scale, from chaos to the most ord
 **Town hall's order:** an @-mention first, then the earliest raised hand, then the highest score; a floor the Chair has given beats all three.
 
 **The Chair's control.** In every mode the Chair keeps the frame: pause, close, mode, topic and goal. Only Town hall (calling on someone) and Chair-led (giving the floor) let the Chair decide who speaks. The Chair's @-mention weighs exactly like an agent's in every mode.
+
+**Chair-led cannot quietly agree or stall.** The Chair decides who speaks, so the bonuses do little here; the Rapporteur remarks on every problem and makes the midpoint remark, as in Town hall. The remarks speak to the whole salon and never suggest whom the Chair should call on. A salon gone silent because no one has the floor is the silence rule's business (phase 5), in Chair-led as in every mode.
 
 **Babylon** has no mechanism of its own for minding the topic. Its prompt says the topic and goal are there for whoever wants them; the Curiosity trait does the rest ("You stay on the point at hand" keeps low-curiosity agents near it). Babylon is the one mode where the design's anti-goal "never noise" is set aside on purpose; the ceiling on calls in flight still holds.
 
@@ -180,7 +182,7 @@ The usual order is not a sequence the engine enforces. A salon may go from Debat
 
 ### Problems
 
-Checked each time the state is recomputed, once Opening is over. An **episode** of a problem starts when its condition first holds and ends when it stops holding. The Rapporteur remarks at most once per episode: when the condition has held for `patience` consecutive messages, or at once for crossing the ceiling. No remark of any kind comes within `remark_cooldown` messages of the last; a remark held back by the cooldown is made when it ends, if the episode is still going.
+Checked each time the state is recomputed, once Opening is over. An **episode** of a problem starts when its condition first holds and ends when it stops holding. The Rapporteur remarks at most once per episode: when the condition has held for `patience` consecutive messages, or at once for crossing the ceiling. No remark of any kind comes within `remark_cooldown` messages of the last, except the remark for crossing the ceiling, which always comes at once; a remark held back by the cooldown is made when it ends, if the episode is still going.
 
 - **Agreeing too early:** the salon is Converging and no one has been moved since debate; or the window holds at least `servile_min` servile reports. Real agreement comes after disagreement, with someone moved; or it reflects positions that genuinely coincide, which the cast check warned of at the start.
 - **Circling:** the share of repeats is at least `repeats_high`, and no *moved* report in the window.
@@ -203,7 +205,7 @@ An intervention is a short message by the Rapporteur in the salon, seen by agent
 
 - Written from our own texts, never by a model: a few variants per problem, picked with the injected random source. No tokens, testable, safe to show.
 - Phrased as observations, not orders, so they fit Montaigne mode. Example for early agreement: *"We agree quickly. Has anyone changed their mind, or did we never disagree?"*
-- **The midpoint remark** (Gersick: groups shift at the midpoint of their time): once, when half the salon cap is spent, in the modes that have it: *"Half our time is gone. What have we learned, and what is still open?"*
+- **The midpoint remark** (Gersick: groups shift at the midpoint of their time): once, when half the salon cap is spent, in the modes that have it: *"Half our time is gone. What have we learned, and what is still open?"* Every salon has a cap (a salon setting with a global default, which cannot be turned off), so the midpoint always comes.
 - Remarks are messages, so the prompt order does not change.
 
 ## The cast check
@@ -255,7 +257,7 @@ Everything in this spec is a business rule, and it must be easy to tweak without
 
 ## Changes to the design and the architecture
 
-To be applied when this spec is approved.
+Approved by the owner and applied on 2026-12-09.
 
 - **All docs:** *room* becomes *salon* (done 2026-12-09, see *Words*).
 - **Design, *Modes*:** each mode a global preset; a salon only chooses; the @-mention salon switches dropped; Babylon and Montaigne as above.
@@ -264,6 +266,7 @@ To be applied when this spec is approved.
 - **Design, *The Rapporteur*:** it also makes the remarks above.
 - **Design, *Settings*:** the mode presets (Glasl ceiling and patience editable, the rest shown), the guardrails, the guard model.
 - **Design, *Open*:** guardrails and Montaigne mode settled.
+- **Design, *Stopping and cost*:** every salon has a cap, which cannot be turned off.
 - **Architecture, decision 8:** listen calls use the agent's own model, at its lowest reasoning effort and `listen_max_tokens`.
 - **Architecture, decision 9:** the listen reply's reports are the six above; the Director adds the right of reply and the minority bonus; @-mentions follow the mode only.
 - **Architecture, decision 10:** the global listening model is dropped; the guard model joins the models with fixed jobs.
@@ -280,7 +283,7 @@ To be applied when this spec is approved.
 
 ## Sources
 
-Checked on 2026-12-08. Ideas are paraphrased; only Montaigne is quoted.
+Checked on 2026-12-08; Nemeth (1986) and Glasl (1980) confirmed on 2026-12-09. Ideas are paraphrased; only Montaigne is quoted.
 
 - Montaigne, M. de. *Of the art of conference* (*Essais* III.8). Trans. C. Cotton (1685), rev. W. C. Hazlitt (1877). Project Gutenberg #3600.
 - Bales, R. F., & Strodtbeck, F. L. (1951). Phases in group problem-solving. *Journal of Abnormal and Social Psychology*, 46(4), 485–495.
@@ -291,9 +294,9 @@ Checked on 2026-12-08. Ideas are paraphrased; only Montaigne is quoted.
 - Moscovici, S., & Zavalloni, M. (1969). The group as a polarizer of attitudes. *Journal of Personality and Social Psychology*, 12(2), 125–135.
 - Sunstein, C. R. (2002). The law of group polarization. *Journal of Political Philosophy*, 10(2), 175–195.
 - Moscovici, S., Lage, E., & Naffrechoux, M. (1969). Influence of a consistent minority on the responses of a majority in a color perception task. *Sociometry*, 32(4), 365–380.
-- Nemeth, C. J. (1986). Differential contributions of majority and minority influence. *Psychological Review*, 93(1), 23–32 (pages to confirm).
+- Nemeth, C. J. (1986). Differential contributions of majority and minority influence. *Psychological Review*, 93(1), 23–32.
 - Nemeth, C., Brown, K., & Rogers, J. (2001). Devil's advocate versus authentic dissent: stimulating quantity and quality. *European Journal of Social Psychology*, 31(6), 707–720.
-- Glasl, F. *Konfliktmanagement*. Haupt, Bern (first edition 1980, to confirm). In English: Glasl, F. (1982). The process of conflict escalation and roles of third parties. In G. B. J. Bomers & R. B. Peterson (Eds.), *Conflict Management and Industrial Relations*. Kluwer-Nijhoff.
+- Glasl, F. (1980). *Konfliktmanagement: Diagnose und Behandlung von Konflikten in Organisationen*. Haupt, Bern and Stuttgart. In English: Glasl, F. (1982). The process of conflict escalation and roles of third parties. In G. B. J. Bomers & R. B. Peterson (Eds.), *Conflict Management and Industrial Relations*. Kluwer-Nijhoff.
 - Mueller, G. E. (1958). The Hegel legend of "thesis-antithesis-synthesis". *Journal of the History of Ideas*, 19, 411–414.
 - Sharma, M., et al. (2023). Towards understanding sycophancy in language models. arXiv:2310.13548.
 - Weng, Z., Chen, G., & Wang, W. (2025). Do as we do, not as you think: the conformity of large language models. ICLR 2025. arXiv:2501.13381.

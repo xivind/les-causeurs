@@ -6,8 +6,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 - **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md); phase 1, built by the builder, reviewed, its demo run by the owner, and merged (2026-12-06).
 - **Done (2026-12-06):** the architecture principles; the prior art for phase 2; the owner's additions to the design (agents that evolve, with a change log, reset and duplicate; each agent's own stream; the salon dashboard with an opinion map and the Salon stream; Conversation topic and goal; archive and delete; the Babylon and Montaigne modes; conversation arcs).
-- **Drafted (2026-12-09):** the conversation dynamics spec (`docs/superpowers/specs/2026-12-09-conversation-dynamics-design.md`), written with the owner, awaiting the owner's review. Already applied: *room* became *salon* in the docs, and architecture principle 5 (rules apart from machinery).
-- **Next, in order:** (1) the owner's review of the dynamics spec, then its *Changes to the design and the architecture* applied; (2) the architecture session on modules and concerns; (3) the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
+- **Done (2026-12-09):** the conversation dynamics spec (`docs/superpowers/specs/2026-12-09-conversation-dynamics-design.md`), written with the owner, reviewed and approved; its changes applied to the design, the architecture and this roadmap (*salon* for *room* in the docs; architecture principle 5; one model per agent; the guard model; modes as global presets; every salon capped).
+- **Next, in order:** (1) the architecture session on modules and concerns, including which of the dynamics spec lands in phase 2; (2) the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -44,14 +44,16 @@ The salon's heart, proven by simulation.
 
 Agents that live in parallel and a Director that judges.
 
-*Its exact scope follows the conversation dynamics spec and the architecture session: what of the modes (Babylon, Montaigne), the arc and the agents' own streams lands here is decided there.*
+*Its exact scope follows the conversation dynamics spec and the architecture session: what of the spec lands here (the spec suggests one split, under* Left to the architecture session and the plans*), and where the agents' own streams live, is decided there.*
 
 - Each agent as its own loop, one call at a time (new messages pile up and are heard together; speaking before listening), with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent. The next pick waits until the listeners have heard the last messages.
-- Listen calls on the global listening model, with the slim prompt; reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
+- Listen calls on the agent's own model, at its lowest reasoning effort and `listen_max_tokens`, with the slim prompt; reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
+- The listeners' six reports (relevance, challenged, stance, thread, moved, tone), one set per message heard, stored (the dynamics spec, *What the listeners report*).
 - Engagement from the listen replies (relevance 0–10 and challenged; architecture decision 9), weighed by rules and new Director settings; dozing, and waking by rules (named, quoted, or words shared with the agent's role, positions, motivation or assumptions). No decision model.
 - The agent's new fields, motivation and assumptions; the salon's Conversation topic and Conversation goal, both optional (no topic: the agents talk freely).
 - From the prior art: only the last beat's messages count as @-mentions, and a message that names several agents splits `mention_bonus` between them.
 - The two decision-model names (`CAUSEURS_DECISION_BASE_URL`, `CAUSEURS_DECISION_API_KEY`) leave `.env.example`, `causeurs.sh`, the README and their tests, until a decision model returns.
+- *Room* renamed *salon* in the code (`room.py`, `Room`, `RoomView`, `RoomEvent`, `RoomUpdate`, `ROOM_TOKEN_CAP`, and "in the room" in the prompts).
 - Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
 - Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
@@ -82,8 +84,8 @@ Everything before the live salon. Needs the design track.
 - The salon overview with tiles; creating a salon (cast, mode; topic and goal optional); closing, archiving and restoring, deleting.
 - The agents' change log; reset, soft or hard; duplicate from the blueprint.
 - The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (chat models only).
-- Global settings and the Rapporteur's configuration.
-- A Director section in global settings: each value with its limits, its default, a one-line explanation, and a reset to defaults.
+- Global settings and the Rapporteur's configuration; salon settings with a global default, overridable per salon; every salon capped.
+- The modes in global settings: each preset with every value's limits, default and one-line explanation; the floor settings editable with a reset to defaults, the arc settings shown read-only except the Glasl ceiling (above 5 with a confirmation) and patience. The guardrails' switches and the guard model.
 - Toasts (architecture decision 4).
 - The container verified on the host.
 
@@ -131,10 +133,8 @@ Everything before the live salon. Needs the design track.
 
 | Question | Before |
 |---|---|
-| The conversation dynamics: modes as presets, Babylon and Montaigne, the arc, what listeners report | Phase 2's plan |
 | Modules and concerns: how the code is split so it can grow (architecture, *To discuss*) | Phase 2's plan |
 | Where each agent's own stream is stored, if at all | Phase 2's plan |
-| Guardrails in the salon's own rules | The conversation dynamics spec |
 | The gateway's exact budget-error text (a temporary rule meanwhile) | When the owner has it |
 | What goes in memory and what in knowledge | Phase 5 |
 | More personality traits than the five? | Phase 3 (the builder's sliders) |
@@ -150,7 +150,7 @@ Related projects, to look at for ideas — not code — before the phase they co
 |---|---|---|
 | SillyTavern, group chats | Turn-taking: talkativeness, mentions, its "natural order". *Studied 2026-12-06:* mentions count from the last message only (taken into phase 2) | Phase 2 |
 | AutoGen, group chat | Speaker selection strategies. *Studied 2026-12-06:* a custom selector that falls back to the model (our Director, later); stop conditions checked before every step (taken into phase 2) | Phase 2 |
-| Montaigne, *Of the art of conference* (*Essais* III.8; public-domain translations by Florio and Cotton) | The rules of Montaigne mode | The conversation dynamics spec |
-| Group psychology: Bales, Tuckman, Janis, Sunstein, Moscovici, Glasl (design, *Conversations have an arc*) | The arc, heat, escalation and reconciliation; cited, in our own words | The conversation dynamics spec |
+| Montaigne, *Of the art of conference* (*Essais* III.8; public-domain translations by Florio and Cotton) | The rules of Montaigne mode. *Studied 2026-12-08:* twelve rules, in the dynamics spec | The conversation dynamics spec |
+| Group psychology: Bales, Tuckman, Janis, Sunstein, Moscovici, Glasl (design, *Conversations have an arc*) | The arc, heat, escalation and reconciliation; cited, in our own words. *Studied 2026-12-08:* in the dynamics spec, with Gersick and Nemeth | The conversation dynamics spec |
 | Generative Agents (Stanford) and AI Town | Memory, reflection and how memories are chosen for a prompt | Phase 5 |
 | Multi-model group chats (Council, llm-group-chat, Hivemind) | How watching agents talk is presented | Phase 4 |
