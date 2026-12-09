@@ -30,6 +30,15 @@ Assemble existing libraries (openai, htmx, Bootstrap, Lucide, markitdown), vendo
 
 Picking who speaks, turning a persona into a prompt, summarising, memory and tools each sit behind their own interface, so one can be replaced without touching the rest. How the code is split into modules to keep it so is to be settled before phase 2 is built (see *To discuss*).
 
+### 5. Rules apart from machinery
+
+How the salon behaves — who gets the floor, engagement and dozing, the salon's state, phases and problems, the Rapporteur's remarks, the modes — is business rules, and it must be easy to change without rewriting the engine (settled 2026-12-09).
+
+- The rules are pure, typed functions: facts in, decisions out. No database, no model calls, no clock, no I/O.
+- The values are data: every number a setting (product principle 4), every text the agents or the user see in one place, each mode a preset of values. No code branches on which mode it is in.
+- The engine is machinery: it gathers the facts, asks the rules, and carries out their decisions. Changing the dynamics changes a rule or a value, proven by unit tests and `simulate`.
+- No rules engine or rule language: plain typed Python, checked by mypy.
+
 ## Constraints
 
 - **Private by default.** The app is published only on an address the user picks, never `0.0.0.0`, and only behind the password. A model sees only what was put into the salon. Logs never carry prompts or secrets.
@@ -54,19 +63,19 @@ Picking who speaks, turning a persona into a prompt, summarising, memory and too
 - Ownership: documents, avatar and memory belong to the agent and follow it into every salon; the Workspace and the Whiteboard belong to the salon.
 - **Why:** no extra service, one file to back up, no network dependency; writes are tiny and come from one process, far below SQLite's limits. Peewee is synchronous, so each query briefly blocks the event loop — negligible at this scale; anything heavy goes to a thread.
 
-### 3. The live room: htmx and server-sent events
+### 3. The live salon: htmx and server-sent events
 
 - The server pushes one event stream (SSE) to the browser, carrying server-rendered HTML fragments, each named for what it updates (message, reaction, agent state, typing line, counters, Whiteboard, toast). htmx swaps them in. The Chair's moves are ordinary form posts.
-- Every room event has a sequence number. On reconnect the browser sends the last one it saw (`Last-Event-ID`) and the server replays the rest from the database. A connection that arrives without one — a new tab, or the htmx SSE extension opening a fresh connection after a hard failure (it does, and the fresh connection carries no `Last-Event-ID`) — gets a full refresh of the room instead: messages, states and counters as they are now.
+- Every salon event has a sequence number. On reconnect the browser sends the last one it saw (`Last-Event-ID`) and the server replays the rest from the database. A connection that arrives without one — a new tab, or the htmx SSE extension opening a fresh connection after a hard failure (it does, and the fresh connection carries no `Last-Event-ID`) — gets a full refresh of the salon instead: messages, states and counters as they are now.
 - The engine publishes to an in-process hub; each connected browser subscribes. The engine knows nothing about browsers, so it is testable without the web layer.
 - htmx, its SSE extension and other front-end libraries are vendored as static files by default — no build step, one clean clone. Fetching from a CDN is allowed where justified; the app needs the internet for its models anyway.
 - Animations are CSS, with plain JavaScript only where needed.
 - **Why:** SSE is one-way, which fits — the server talks a lot, the Chair rarely. It reconnects by itself, passes proxies, and is simple to test. WebSockets add a duplex channel we do not need.
 
-### 4. Admin feedback is toasts, kept apart from the room
+### 4. Admin feedback is toasts, kept apart from the salon
 
 - **A third channel, each agent's own stream** (settled 2026-12-06): what the agent does, thinks and changes, private to it — never in another agent's prompt. It feeds the Side bar and the salon dashboard's Salon stream, whose lines are written from the app's own templates and never carry model text. Where it is stored, if at all, is to be settled (see *To discuss*).
-- Two channels: **room events** (seen by agents, kept in the transcript) and **admin feedback** (for the user only, never in any agent's context).
+- Two channels: **salon events** (seen by agents, kept in the transcript) and **admin feedback** (for the user only, never in any agent's context).
 - Admin feedback is shown as toasts, in a proven design: success, warning, error; a coloured header, the message, a countdown bar. Success and warning hide after a few seconds; errors stay until dismissed.
 - A toast answering a user action arrives in the response's `HX-Trigger` header; a toast about something that happened by itself (a failed model call, a cap reached) arrives over the SSE stream.
 
@@ -79,7 +88,7 @@ Picking who speaks, turning a persona into a prompt, summarising, memory and too
 ### 6. Model calls
 
 - One model client behind one interface, used by everything that calls a model (agents, the Rapporteur, the speaker-picker). It uses the official `openai` Python library against any OpenAI-compatible base URL. Tests use a fake client.
-- Our own retry rule, the library's retries off: a fixed timeout, at most one retry on a timeout or 5xx, none on budget or rate-limit errors. A failed call means the agent skips the beat; the user gets a toast; the room carries on. Except a **budget error**: the money is gone, so the salon pauses at once, with one toast, and makes no further calls until the Chair resumes it. A gateway may answer 400 or 429 to a spent budget, and 429 also means a rate limit, so the client tells them apart by the error's text (it names the budget); a rate limit stays an ordinary failed call. (Settled 2026-12-05.)
+- Our own retry rule, the library's retries off: a fixed timeout, at most one retry on a timeout or 5xx, none on budget or rate-limit errors. A failed call means the agent skips the beat; the user gets a toast; the salon carries on. Except a **budget error**: the money is gone, so the salon pauses at once, with one toast, and makes no further calls until the Chair resumes it. A gateway may answer 400 or 429 to a spent budget, and 429 also means a rate limit, so the client tells them apart by the error's text (it names the budget); a rate limit stays an ordinary failed call. (Settled 2026-12-05.)
 - A global ceiling on calls in flight, set in settings. It is a roof, not a target: traits and the conversation decide how many compose at once.
 - The model dropdown lists what the endpoint's standard `/v1/models` returns for the app's key. Which models that is, is set up on the gateway side. The dropdown leaves out anything that is not a chat model.
 - **Tokens only.** Counters and caps are in tokens, from each response's `usage`. No prices or money in the app: money is capped in the gateway or provider account (for the owner, the LiteLLM key's budget). **Why:** prices drift and would need upkeep in several places; tokens are exact and provider-neutral.
@@ -160,4 +169,4 @@ Picking who speaks, turning a persona into a prompt, summarising, memory and too
 ## To discuss
 
 - How the auto-mode Chair and the Director work together
-- Before phase 2 is built: how the code is split into modules and concerns, so the product can grow without changing everything — including where the new parts live: each agent's own stream and the Salon stream, the agents' change log, the transcript export, the dashboard's figures and opinion map, and the conversation dynamics (arc, heat, modes as presets)
+- Before phase 2 is built: how the code is split into modules and concerns, so the product can grow without changing everything — including where the new parts live: each agent's own stream and the Salon stream, the agents' change log, the transcript export, the dashboard's figures and opinion map, and the conversation dynamics (arc, heat, modes as presets), keeping the rules apart from the machinery (principle 5)

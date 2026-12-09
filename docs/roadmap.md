@@ -6,7 +6,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 - **Done:** the design and the architecture; the repository set up (tooling, the check, the container, CLAUDE.md); phase 1, built by the builder, reviewed, its demo run by the owner, and merged (2026-12-06).
 - **Done (2026-12-06):** the architecture principles; the prior art for phase 2; the owner's additions to the design (agents that evolve, with a change log, reset and duplicate; each agent's own stream; the salon dashboard with an opinion map and the Salon stream; Conversation topic and goal; archive and delete; the Babylon and Montaigne modes; conversation arcs).
-- **Next, in order:** (1) the conversation dynamics spec, as a session; (2) the architecture session on modules and concerns; (3) the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
+- **Drafted (2026-12-09):** the conversation dynamics spec (`docs/superpowers/specs/2026-12-09-conversation-dynamics-design.md`), written with the owner, awaiting the owner's review. Already applied: *room* became *salon* in the docs, and architecture principle 5 (rules apart from machinery).
+- **Next, in order:** (1) the owner's review of the dynamics spec, then its *Changes to the design and the architecture* applied; (2) the architecture session on modules and concerns; (3) the plan for phase 2, slimmer than phase 1's (exact tests, names and interfaces; code only for the subtle parts). Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -24,7 +25,7 @@ Each phase ends with the app working and the check green. Nothing is half-built 
 The salon's heart, proven by simulation.
 
 - Settings from the environment; the data folder; the SQLite database with Peewee (WAL).
-- Data models: agents (basics, traits, knowledge text, positions, tech), salons (topic, mode, state), invitations (with snooze), messages with sequence numbers, reactions, room events, token counters.
+- Data models: agents (basics, traits, knowledge text, positions, tech), salons (topic, mode, state), invitations (with snooze), messages with sequence numbers, reactions, salon events, token counters.
 - The name generator (built-in lists of neutral first and last names).
 - The injected clock and random source.
 - The model client: the interface, the OpenAI-compatible implementation with our retry rule, and the fake.
@@ -32,7 +33,7 @@ The salon's heart, proven by simulation.
 - The prompt builder, in the fixed order, pinned by a test.
 - The Director with rules only: modes, waiting, the penalty for having just spoken, hands, @-mentions. Every number that shapes it lives in one settings object (`DirectorSettings`), ready to become global settings.
 - The beat loop for one salon: pick, compose in parallel under the ceiling, store, publish to the in-process hub.
-- Token caps per agent and per room; the Spent state; reaching the room cap pauses the salon (the Rapporteur's graceful wind-down comes in phase 5).
+- Token caps per agent and per salon; the Spent state; reaching the salon cap pauses the salon (the Rapporteur's graceful wind-down comes in phase 5).
 - Simulation tests for the invariants (architecture decision 13).
 - **A simulate command:** `./causeurs.sh simulate` runs a salon against a stand-in model with any Director settings and prints how the floor was shared (bursts, longest silence, busiest to quietest). Tuning costs no tokens.
 - **A terminal demo:** `./causeurs.sh demo` runs a small salon against the real endpoint and prints the conversation, under a hard token cap. The owner runs it: the first time the agents really talk.
@@ -54,7 +55,7 @@ Agents that live in parallel and a Director that judges.
 - Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
 - Global settings stored in the database: the models with fixed jobs, the ceiling, default caps, and the Director's settings (phase 1's `DirectorSettings`, plus the new ones for engagement and dozing), with limits checked on save.
 - Pause and resume; on startup, a running salon comes back paused.
-- A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6). Until the gateway's exact text is known: HTTP 402, or an error whose text contains "budget" or "credit", ignoring case. The engine checks its stop reasons (paused, budget error, room cap) before every call, not only at the start of a beat.
+- A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6). Until the gateway's exact text is known: HTTP 402, or an error whose text contains "budget" or "credit", ignoring case. The engine checks its stop reasons (paused, budget error, salon cap) before every call, not only at the start of a beat.
 - Pausing stops new calls; calls in flight finish, are counted and land. Global settings live in a table, with a list of each setting's limits, default and one-line explanation for phase 3's settings screen.
 - From the phase 1 demo (2026-12-06):
   - Reactions were all 👍: the prompt invites emoji that fit the reaction and the agent's temperament.
@@ -68,14 +69,14 @@ Agents that live in parallel and a Director that judges.
 ### Design track — in parallel with phases 1 and 2
 
 - The design profile in Claude Design, as a Design System: starting from the owner's existing profile, with more colour and movement.
-- Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the room (Side bar, typing line, Whiteboard sliding in), toasts.
+- Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts.
 - Reviewed together, approved by the owner. Then into the repo: the tokens (`tokens.json`, `tokens.css`), the style guide, the chosen Lucide icons, the contrast checker and its tests.
 
 **Done when:** the owner has approved the profile and the sketches, and they are in the repo.
 
 ### Phase 3 — The web shell
 
-Everything before the room. Needs the design track.
+Everything before the live salon. Needs the design track.
 
 - The landing page and the password gate; the session.
 - The salon overview with tiles; creating a salon (cast, mode; topic and goal optional); closing, archiving and restoring, deleting.
@@ -86,7 +87,7 @@ Everything before the room. Needs the design track.
 - Toasts (architecture decision 4).
 - The container verified on the host.
 
-### Phase 4 — The live room
+### Phase 4 — The live salon
 
 - The SSE stream to the browser: named fragments, replay by `Last-Event-ID`, a full refresh without it.
 - Messages: quotes, emoji-only messages shown larger, reactions.
@@ -99,7 +100,7 @@ Everything before the room. Needs the design track.
 
 - The running summary, and its place in prompts.
 - The silence rule: asking, suggesting to conclude, the Chair confirming; an unattended salon falling silent.
-- Graceful wind-down as the room cap nears.
+- Graceful wind-down as the salon cap nears.
 - Memory and knowledge notes: written mid-discussion and at the end; memory in the agent's configuration, split and editable.
 - The ending procedure; the Rapporteur's highlights; the complete transcript exported by the app; reopening to read or to resume, leaning on the summary and memory.
 - Agents changing themselves (role, traits, positions, motivation, assumptions), logged.

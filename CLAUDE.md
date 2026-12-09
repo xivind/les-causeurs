@@ -49,7 +49,7 @@ These are not negotiable. If a task seems to require breaking one, stop and ask.
 3. **Exactly one Uvicorn worker.** The engine lives in the web process; a second worker would run a second engine on the same salon.
 4. **Time and randomness are injected.** Code in the engine and the Director never calls `time.time()`, `datetime.now()`, `asyncio.sleep()` on real time, or `random` directly; it uses the clock and random source it is given, so tests can control them. Datetimes are timezone-aware UTC.
 5. **Write first, then publish.** A message, state change or counter is stored in the database before any event about it is published to browsers.
-6. **Room events and admin feedback stay apart.** What agents see (room events, the transcript) never contains admin feedback (toasts, errors, settings changes), and toasts never carry room content.
+6. **Salon events and admin feedback stay apart.** What agents see (salon events, the transcript) never contains admin feedback (toasts, errors, settings changes), and toasts never carry salon content.
 7. **The prompt order is load-bearing.** Prompts are assembled in the order fixed in architecture decision 6, so the provider's cache stays valid. A test pins that order; do not change it without the reviewer.
 8. **Model output is untrusted.** Never render HTML or SVG written by a model. Text is escaped (Jinja autoescape stays on). Drawings and avatars are rendered from our own drawing vocabulary.
 9. **Tokens only.** Counters and caps are in tokens. No prices or money anywhere in the app.

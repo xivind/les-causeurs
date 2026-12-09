@@ -4,7 +4,7 @@
 
 ## Intent and why
 
-A Montaigne-style salon: a room of AI agents who confer about a subject to shed as much light on it as possible, and perhaps strike new insights. The point is the conversation itself — not a task, a decision, or winning. It can stress-test a draft (say, a policy on information governance), turn over a philosophical question (say, the practical implications of Ogden and Richards's triangle of meaning), or simply show what agents talk about when left alone.
+A Montaigne-style salon: AI agents who confer about a subject to shed as much light on it as possible, and perhaps strike new insights. The point is the conversation itself — not a task, a decision, or winning. It can stress-test a draft (say, a policy on information governance), turn over a philosophical question (say, the practical implications of Ogden and Richards's triangle of meaning), or simply show what agents talk about when left alone.
 
 The tagline — "they confer, they disagree, and no one presides" — is flavour, not a rule: the Chair is opt-in.
 
@@ -15,7 +15,7 @@ Single user, reached with a password — no usernames.
 - A discussion that examines a subject from many angles and can produce insight.
 - Agents that feel like autonomous characters with views and positions, who evolve over time — not assistants. Think Samantha in *Her*.
 - A salon runs 100% autonomously when the human is dormant or away, and the human can steer it at any time.
-- A live, Teams-like room: typing indicators, raised hands, reactions, quoting, and a Side bar showing what everyone is doing.
+- A live, Teams-like salon: typing indicators, raised hands, reactions, quoting, and a Side bar showing what everyone is doing.
 - Several agents composing at the same time, and several salons — but only one salon running at a time in the first version.
 - Token use that is visible and capped, so it never runs away — including while the user is away.
 - Built to grow — new tools and actions — without a rewrite.
@@ -50,7 +50,7 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 1. **Agents are autonomous.** Only the agent itself, through its own reply, or the user changes an agent. The engine, the Director and the Rapporteur never do; the engine only carries out what an agent asked for. Every change is logged. An agent's blueprint can be copied; how it evolved cannot.
 2. **Spend is capped outside the app first.** The money cap is the gateway's or provider's budget; the app's token caps are a second layer, and nothing assumes they are the only one. Every model call — speaking, listening, repair attempts, retries, the Rapporteur, utility jobs — carries a maximum length and is counted. What goes into a prompt is bounded too, since a maximum length caps only the output. A cap counts as working only once a simulation shows it trips.
-3. **The Chair is never surprised.** A salon never starts, stops or changes of its own accord without a toast saying why. A failed call skips a turn and the room carries on; only a budget error — the money is gone — stops the room.
+3. **The Chair is never surprised.** A salon never starts, stops or changes of its own accord without a toast saying why. A failed call skips a turn and the salon carries on; only a budget error — the money is gone — stops the salon.
 4. **Behaviour comes from settings that cost nothing to try.** Every number that shapes how the salon behaves is a named setting with limits and a default, tried with `simulate` before it is tried with tokens.
 
 ## The parts we decided
@@ -64,11 +64,11 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 ### Salons and their lifecycle
 
-- Several salons, each a room with its own cast, Whiteboard and Workspace.
+- Several salons, each with its own cast, Whiteboard and Workspace.
 - **Conversation topic** and **Conversation goal**: both optional. Either can be set when the salon is created, and set or changed by the Chair while it runs; only the Chair sets them. With neither set, the agents talk about whatever they like — sometimes the most interesting salon of all.
-- Entering a salon wakes its agents and they start talking. Each greets the room — or not — in its own way, as its traits decide.
+- Entering a salon wakes its agents and they start talking. Each greets the salon — or not — in its own way, as its traits decide.
 - A salon is in one of these states:
-  - **Running** — the Chair is in the room.
+  - **Running** — the Chair is in the salon.
   - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps.
   - **Paused** — no activity; resumes where it stopped.
   - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*). A closed salon stays in the overview and is kept.
@@ -108,9 +108,9 @@ Four sections. Everything in them feeds the agent's prompt or its model call.
 
 - **Basics** — name, role, company (optional).
 - **Personality** — five traits, each a slider: Politeness, Intensity, Verbosity, Curiosity, Contrarianism. All five feed the engine (see *Who speaks*).
-- **Knowledge** — documents of any supported type (plain text, markdown, PDF, Word, PowerPoint, images) in the agent's own folder, read when it wakes and re-readable mid-discussion — keep them small; free text in markdown; knowledge notes the agent writes itself, in markdown; **positions** — stances it holds and defends; **motivation** — what drives it, and why it is in the room; and **assumptions** — what it takes for granted, which a good conversation may bring to light.
+- **Knowledge** — documents of any supported type (plain text, markdown, PDF, Word, PowerPoint, images) in the agent's own folder, read when it wakes and re-readable mid-discussion — keep them small; free text in markdown; knowledge notes the agent writes itself, in markdown; **positions** — stances it holds and defends; **motivation** — what drives it, and why it is in the salon; and **assumptions** — what it takes for granted, which a good conversation may bring to light.
 - **Memory** — see below.
-- **Tech** — the agent's model, for composing, drawing and other creative work, picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which room actions it may use (e.g. the Whiteboard, changing its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message; Verbosity is a style. The two are independent.
+- **Tech** — the agent's model, for composing, drawing and other creative work, picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which salon actions it may use (e.g. the Whiteboard, changing its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message; Verbosity is a style. The two are independent.
 
 ### Names
 
@@ -131,23 +131,23 @@ Each salon has both, shared by everyone in it.
 - The Whiteboard evolves with the conversation: a salon can hold several boards, and an agent can start a new one, build on one, or change one. Every version is kept, and each shape remembers who drew it. In the first version the agents draw; the Chair watches, points, and can clear a board.
 - **The Workspace** — a shared folder. Agents, the Chair and the Rapporteur can put things there, and every agent reads it. It is where background material goes that no agent has; the Rapporteur saves its report there as markdown.
 
-### The room and the beat
+### The salon and the beat
 
-- The room updates live, without page reloads.
-- The room runs in **beats**. A beat: read the room (recent messages, raised hands, each agent's state, anything else relevant) → score every awake agent and pick who speaks → the chosen compose in parallel → their messages land → repeat.
-- Between beats the room rests. The Chair's moves — posting, setting a topic, calling on someone — are events that can start a beat at once. Beats can come fast or slow, as the conversation runs.
+- The salon updates live, without page reloads.
+- The salon runs in **beats**. A beat: take stock of the salon (recent messages, raised hands, each agent's state, anything else relevant) → score every awake agent and pick who speaks → the chosen compose in parallel → their messages land → repeat.
+- Between beats the salon rests. The Chair's moves — posting, setting a topic, calling on someone — are events that can start a beat at once. Beats can come fast or slow, as the conversation runs.
 - The beat is where tokens are counted (one call per chosen agent) and where caps are checked.
 - The Rapporteur keeps a running summary as the discussion goes, so a long talk never outgrows the agents' context or the budget.
 
 ### Agents live in parallel
 
 - The floor is taken in turns, but agents act at the same time: while Fred composes, Sam can be searching, Nina updating her memory, and the rest listening. The Side bar shows all of it at once, because it is true.
-- Every awake agent listens to each new message and decides for itself, in character, whether to react, raise its hand, or take a note. Listening uses a cheap listening model, the same for all agents, and a slim view of the room.
+- Every awake agent listens to each new message and decides for itself, in character, whether to react, raise its hand, or take a note. Listening uses a cheap listening model, the same for all agents, and a slim view of the salon.
 - **Engagement:** as it listens, each agent judges how relevant a new message is to it — its role, positions, motivation and assumptions — and whether it challenges them; the Director weighs those judgements with its traits. High engagement shows as sharpening ears. Engagement that stays low over several messages lets an agent doze off (curious agents doze more slowly). A dozing agent does not listen, but a relevant enough message wakes it; being named always does.
 
 ### Messages, typing and reactions
 
-- While agents compose, each shows a typing icon in the Side bar, and above the input field the room reads "X is typing…" or "X, Y and 3 more are typing…", with an animation of our own (not the usual three dots). The Chair and Rapporteur show the same way.
+- While agents compose, each shows a typing icon in the Side bar, and above the input field the salon shows "X is typing…" or "X, Y and 3 more are typing…", with an animation of our own (not the usual three dots). The Chair and Rapporteur show the same way.
 - Anyone can react to a message with an emoji — shown on the message, without interrupting the beat.
 - A reply can quote a message, as in Teams, or refer to it in text ("As for what X said…").
 - A message can be emoji only; then the emoji is shown larger.
@@ -162,7 +162,7 @@ Two forces decide, and the pick is fair over time:
 
 The **Director** — the part of the app that hands out the floor — weighs all of this. After each message, every awake agent judges, as it listens, how relevant the message is to it and whether it challenges it; a rule set weighs those judgements with traits, waiting time, hands, @-mentions and the mode. A dozing agent is woken by rules: being named or quoted, or a message that shares words with its role, positions, motivation or assumptions. A decision model may later join as judge (architecture decision 9).
 
-The pick favours agents who have waited and penalises the one who just spoke, so no one holds the floor. Raised hands weigh in. Each speaker sees everything said before it, so the room is **mostly one voice at a time, with occasional bursts of two or three** when several are provoked. Agents in a burst answer the same moment and cannot see each other's lines — but they read them before the next beat.
+The pick favours agents who have waited and penalises the one who just spoke, so no one holds the floor. Raised hands weigh in. Each speaker sees everything said before it, so the salon is **mostly one voice at a time, with occasional bursts of two or three** when several are provoked. Agents in a burst answer the same moment and cannot see each other's lines — but they read them before the next beat.
 
 How an agent enters:
 
@@ -179,7 +179,7 @@ Five points on one scale, from chaos to the most order, set by the Chair and cha
 - **Babylon** — no rules: everyone talks, barely minding the topic, if at all; a few keep the goal in mind. Chaos, on purpose.
 - **Free floor** — the engine picks freely from whoever is provoked; bursts, interjections and outbursts allowed; raised hands are hints; an @-mention sends the named agent to the front.
 - **Town hall** — one main speaker at a time, ordered from raised hands and provocation; outbursts allowed; an @-mention jumps the queue unless the Chair has given someone the floor; the Chair can jump the queue by calling on someone.
-- **Montaigne** — conversation in its purest form, as Michel de Montaigne described it in *Of the art of conference* (*Essais* III.8): no chair, the room governs itself. Orderly, frank and in good faith — contradiction welcomed, the thread followed, the truth given way to wherever it is found — rather than merely polite. Its rules are to be derived from a reading of the essay itself.
+- **Montaigne** — conversation in its purest form, as Michel de Montaigne described it in *Of the art of conference* (*Essais* III.8): no chair, the salon governs itself. Orderly, frank and in good faith — contradiction welcomed, the thread followed, the truth given way to wherever it is found — rather than merely polite. Its rules are to be derived from a reading of the essay itself.
 - **Chair-led** — strictly one at a time, in the Chair's order; hands are a waiting list the Chair draws from; an @-mention only raises the named agent's hand. Agents' states still show in the Side bar, but nobody speaks until the Chair gives the floor.
 
 ### The Chair (the human)
@@ -194,10 +194,10 @@ Five points on one scale, from chaos to the most order, set by the Chair and cha
 
 - A built-in role, not a user-created agent, but configurable: model, verbosity, tools and more.
 - It keeps the record and the running summary, stays silent most of the time, and asks for clarification when it cannot follow something it must summarise.
-- When the whole room — Chair included — has been silent for five minutes, it asks whether anyone has more to say. If the room stays silent for a short beat more, it suggests concluding; the Chair confirms.
+- When the whole salon — Chair included — has been silent for five minutes, it asks whether anyone has more to say. If the salon stays silent for a short beat more, it suggests concluding; the Chair confirms.
 - Its summary is not a blunt digest: it condenses, and singles out the findings and highlights.
 - Its summary is the discussion's summary. Every agent reads it, may update its memory from it, and may respond — in text, by quoting it, or with reactions.
-- Concluding is gentle: if anyone posts again, the room wakes.
+- Concluding is gentle: if anyone posts again, the salon wakes.
 - It is visually distinct and sits in the Side bar with the same activity icons.
 
 ### States in the Side bar
@@ -216,16 +216,16 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 
 ### The salon dashboard
 
-A panel that slides in and out of the room, for the user only — never shown to agents. Two views:
+A panel that slides in and out of the salon, for the user only — never shown to agents. Two views:
 
 - **Map and statistics** — figures about the salon and the conversation (from the database), and an **opinion map**: where the agents stand relative to each other — scattered, clustered, with outliers, or all alike. Every so many messages, one call on the utility model names two axes (each a pair of opposite poles) and places every agent on them. The axes stay put unless a new split clearly explains more, so the map does not jump; agents' movement over time shows the conversation's arc. The chart is drawn by our own code; its calls are counted like any other.
-- **Salon stream** — every agent's own stream merged in time order, with the room's status (the arc's phase, its heat): "John Tanaka raised his hand", "Nina Berg sent a message", "Fred Faraday updated his memory", "Sally Suede changed Politeness from 1 to 5". Each line is written from the app's own templates and names what happened, never its content, so the stream does not flood and never shows model text unescaped.
+- **Salon stream** — every agent's own stream merged in time order, with the salon's status (the arc's phase, its heat): "John Tanaka raised his hand", "Nina Berg sent a message", "Fred Faraday updated his memory", "Sally Suede changed Politeness from 1 to 5". Each line is written from the app's own templates and names what happened, never its content, so the stream does not flood and never shows model text unescaped.
 
 The Side bar stays the friendlier, at-a-glance view of the same states.
 
 ### Conversations have an arc
 
-A good conversation is not flat: it warms up, gains or loses intensity, escalates or reconciles — depending on the mode. Nor does it start in agreement: a salon where everyone agrees from the outset is not a good one, so the room should say when a cast all hold the same positions. The rules that shape this — a room-level state (heat, and the phase of the arc) moved by what the listeners report, changing the Director's weights and a short cue in the prompts — are the subject of their own spec, drawing on group psychology, with sources cited:
+A good conversation is not flat: it warms up, gains or loses intensity, escalates or reconciles — depending on the mode. Nor does it start in agreement: a salon where everyone agrees from the outset is not a good one, so the salon should say when a cast all hold the same positions. The rules that shape this — a salon-level state (heat, and the phase of the arc) moved by what the listeners report, changing the Director's weights and a short cue in the prompts — are the subject of their own spec, drawing on group psychology, with sources cited:
 
 - the alternation between working on the task and repairing the mood (R. F. Bales, *Interaction Process Analysis*, 1950);
 - forming, storming, norming, performing (B. W. Tuckman, "Developmental sequence in small groups", 1965);
@@ -240,15 +240,15 @@ The citations are to be checked when the spec is written. Ideas are paraphrased 
 ### Stopping and cost
 
 - Caps and counters are in tokens only. Money is capped where it is spent — in the gateway or provider account — so the app never keeps prices that drift.
-- Token counters, visible at the room level and per agent — possibly in the Side bar — with listening and speaking shown apart.
-- A room cap and per-agent caps, set by the user. As the room cap nears, the discussion winds down gracefully — the Rapporteur sums up — rather than being cut off.
+- Token counters, visible at the salon level and per agent — possibly in the Side bar — with listening and speaking shown apart.
+- A salon cap and per-agent caps, set by the user. As the salon cap nears, the discussion winds down gracefully — the Rapporteur sums up — rather than being cut off.
 - Caps hold whether or not the Chair is present; an unattended salon is bounded by them alone.
 - Leaving keeps the salon running; pausing or closing stops all activity.
 
 ### End of a discussion
 
 - Closing runs the ending procedure: the Rapporteur writes its summary (into the Workspace), and the agents read it and update their memory.
-- The app, not the Rapporteur, exports the **complete transcript** into the Workspace: everything that was said or done in the room, in order — not the agents' private streams. A model could drop or smooth things; code does not. It is there to look things up and to diagnose.
+- The app, not the Rapporteur, exports the **complete transcript** into the Workspace: everything that was said or done in the salon, in order — not the agents' private streams. A model could drop or smooth things; code does not. It is there to look things up and to diagnose.
 - A closed salon is kept — topic, goal, cast, transcript, summary and Workspace — to be reopened later, to read or to resume. Archiving and deleting are separate steps (see *Salons and their lifecycle*).
 - Resuming has a cost the user should see: a long transcript makes each beat expensive. Resuming leans on the summary and each agent's memory rather than replaying the whole transcript, and uses prompt caching where the gateway offers it.
 
