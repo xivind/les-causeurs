@@ -5,20 +5,22 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from causeurs.actions import ActionContext, apply_reply
+from causeurs.actions import SPECS, ActionContext, apply_reply
 from causeurs.clock import Clock
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import get_reply
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
-from causeurs.facts.records import AgentFacts, SalonFacts
+from causeurs.facts.records import AgentFacts, SalonFacts, Stretch
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import ModePreset
-from causeurs.prompts.builder import build_request
+from causeurs.prompts.builder import PromptInput, build_request
+from causeurs.prompts.conversation import jump_start
+from causeurs.prompts.settings import PromptSettings
 from causeurs.rules.floor import Director, FloorView, candidates
-from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING, RECENT_MESSAGES
+from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
@@ -43,8 +45,8 @@ class EngineDeps:
 class EngineOptions:
     ceiling: int = CALL_CEILING
     rest_seconds: float = BEAT_REST_SECONDS
-    recent_messages: int = RECENT_MESSAGES
     presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
+    prompt: PromptSettings = field(default_factory=PromptSettings)
 
 
 class SalonEngine:
@@ -80,6 +82,15 @@ class SalonEngine:
         if salon_store.salon_tokens(self.salon_id) >= salon.token_cap:
             self._pause_at_cap(salon)
             return []
+        events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
+        jump = jump_start(events, self.options.prompt)
+        if jump is not None and jump != salon.stretch.start_seq:
+            salon_store.set_stretch(
+                self.salon_id,
+                Stretch(jump, salon.topic, salon.mode, salon.state is SalonState.RUNNING),
+            )
+            salon = get_salon(self.salon_id)
+            events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         preset = self.options.presets[salon.mode]
         view = FloorView(
             preset,
@@ -95,20 +106,42 @@ class SalonEngine:
         agents = [get_agent(agent_id) for agent_id in picked]
         for agent in agents:
             self.recorder.mark_picked(agent, beat)
-        cast = tuple(
-            member.agent for member in salon_store.cast(self.salon_id) if not member.snoozed
-        )
-        transcript = salon_store.transcript(self.salon_id, self.options.recent_messages)
+        members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
+        cast = tuple(member.agent for member in members)
+        hands = {member.agent.id: member.hand_raised_at is not None for member in members}
         salon = get_salon(self.salon_id)
         turns = [
             (
-                build_request(agent, salon, cast, transcript),
+                build_request(
+                    PromptInput(
+                        agent,
+                        salon,
+                        others=tuple(other for other in cast if other.id != agent.id),
+                        events=tuple(events),
+                        hand_raised=hands[agent.id],
+                    ),
+                    SPECS,
+                    self.options.prompt,
+                ),
                 ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat),
             )
             for agent in agents
         ]
         await asyncio.gather(*(self._turn(request, ctx) for request, ctx in turns))
         return picked
+
+    def refresh_stretch(self) -> None:
+        """Bring the salon section up to date, keeping the conversation's start."""
+        salon = get_salon(self.salon_id)
+        salon_store.set_stretch(
+            self.salon_id,
+            Stretch(
+                salon.stretch.start_seq,
+                salon.topic,
+                salon.mode,
+                salon.state is SalonState.RUNNING,
+            ),
+        )
 
     async def _turn(self, request: ChatRequest, ctx: ActionContext) -> None:
         agent = ctx.agent

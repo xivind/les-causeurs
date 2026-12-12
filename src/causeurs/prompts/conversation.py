@@ -1,0 +1,72 @@
+"""Renders the salon's events as the conversation, which only ever grows at the end."""
+
+from collections.abc import Sequence
+
+from causeurs.facts.enums import EventKind, Mode, SalonChange
+from causeurs.facts.records import SalonEventFacts
+from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.tokens import estimate_tokens
+from causeurs.texts.prompt import (
+    CHANGE_TEXTS,
+    CONVERSATION_HEADER,
+    EARLIER_OMITTED,
+    MODE_TEXTS,
+)
+
+
+def excerpt(text: str, limit: int) -> str:
+    """Collapse whitespace; cut past `limit` characters and mark the cut with an ellipsis."""
+    collapsed = " ".join(text.split())
+    if len(collapsed) <= limit:
+        return collapsed
+    return collapsed[:limit].rstrip() + "…"
+
+
+def render_entry(event: SalonEventFacts, settings: PromptSettings) -> str:
+    """One event as one line of the conversation."""
+    data = event.data
+    if event.kind == EventKind.MESSAGE:
+        head = f"#{event.seq} {data['author_name']}"
+        if data["quote_seq"] is not None:
+            quote = excerpt(str(data["quote_text"]), settings.quote_max_chars)
+            head += f' (quoting #{data["quote_seq"]} {data["quote_author"]}: "{quote}")'
+        return f"{head}: {data['text']}"
+    if event.kind == EventKind.REACTION:
+        quote = excerpt(str(data["message_text"]), settings.quote_max_chars)
+        return (
+            f"{data['author_name']} reacted {data['emoji']} to "
+            f'#{data["message_seq"]} {data["message_author"]}: "{quote}"'
+        )
+    change = SalonChange(data["change"])
+    text = CHANGE_TEXTS[change]
+    if change == SalonChange.TOPIC:
+        return text.format(value=data["value"])
+    if change == SalonChange.MODE:
+        return text.format(mode_text=MODE_TEXTS[Mode(data["value"])])
+    return text
+
+
+def render_conversation(
+    events: Sequence[SalonEventFacts], earlier_omitted: bool, settings: PromptSettings
+) -> str:
+    """The header, the omission note and one line per event; no line changes once written."""
+    lines = [CONVERSATION_HEADER]
+    if earlier_omitted:
+        lines.append(EARLIER_OMITTED)
+    lines.extend(render_entry(event, settings) for event in events)
+    return "\n".join(lines)
+
+
+def jump_start(events: Sequence[SalonEventFacts], settings: PromptSettings) -> int | None:
+    """The seq a jump would start at, or None while the whole conversation fits."""
+    costs = [estimate_tokens(render_entry(event, settings)) for event in events]
+    if sum(costs) <= settings.conversation_max_tokens:
+        return None
+    kept = 0
+    earliest = events[-1].seq
+    for event, cost in zip(reversed(events), reversed(costs), strict=True):
+        if kept and kept + cost > settings.conversation_keep_tokens:
+            break
+        kept += cost
+        earliest = event.seq
+    return earliest

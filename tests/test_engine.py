@@ -26,6 +26,7 @@ from causeurs.store.salon import (
     floor_facts,
     get_salon,
 )
+from causeurs.texts.prompt import NOBODY_YET
 
 
 @dataclass
@@ -92,7 +93,7 @@ async def test_the_request_is_built_from_the_salon(db: SqliteDatabase) -> None:
     request = client.requests[1]
     assert request.model == "test-model"
     assert "Name: Sally Fisher" in request.messages[0].content
-    assert "In the room: Tom Berg (semiotician), and you." in request.messages[0].content
+    assert "In the salon: Tom Berg (semiotician), and you." in request.messages[0].content
     assert "#1 Tom Berg: Line 1" in request.messages[1].content
 
 
@@ -287,9 +288,10 @@ async def test_burst_members_compose_from_the_same_moment(db: SqliteDatabase) ->
     await r.engine.run_beat()
     await r.engine.run_beat()
 
-    first, second, third = (r.messages[1].content for r in client.requests)
-    assert "No one has spoken yet." in first
-    assert "No one has spoken yet." in second
+    first, second = (r.messages[2].content for r in client.requests[:2])
+    third = client.requests[2].messages[1].content
+    assert NOBODY_YET in first
+    assert NOBODY_YET in second
     assert "#1 Sally Fisher: Line 1" in third
     assert "#2 Tom Berg: Line 2" in third
     assert [m.beat for m in Message.select().order_by(Message.seq)] == [1, 1, 2]

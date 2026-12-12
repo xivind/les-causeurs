@@ -836,3 +836,12 @@ Deviations: actions/base.py imports Recorder only under TYPE_CHECKING (engine/__
 Commit: Replace the room with the store and a recorder; one module per action.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 206 passed; the golden test unchanged).
 Nothing left undone. No open questions.
+
+### Task 7: The prompt that only grows at the end
+
+Wrote tests/test_conversation.py (6 tests), rewrote tests/test_prompt.py (13 tests) and wrote tests/test_prompt_growth.py (the two decision-13 pins); watched them fail on the missing PromptInput, PromptSettings and conversation module.
+Created texts/prompt.py, prompts/settings.py and prompts/conversation.py; rewrote prompts/builder.py around PromptInput and three messages; deleted store.salon.transcript and its test; settings loses RECENT_MESSAGES and AGENT_MAX_TOKENS becomes 300; EngineOptions gains prompt; the engine jumps the stretch after the cap check and before the Director picks, uses one events list per beat, and gains refresh_stretch.
+Deviations: kept test_trait_bands and test_position_lines (phase 1 tests of functions that stay); dropped test_the_preamble_asks_for_json because PREAMBLE is gone and test_the_reply_format_comes_from_the_specs pins the exact head. In test_prompt_growth.py the rig helper is local (tests do not import each other) and the jump count is read from changes in the stored stretch start_seq. refresh_stretch has no test yet; Task 10 calls it. texts.prompt.MODE_NAMES is defined but unused until a later task, as the plan's text block gives it.
+Commit: Build prompts that only grow at the end, cut in jumps.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 212 passed; the golden test unchanged).
+Nothing left undone. No open questions.

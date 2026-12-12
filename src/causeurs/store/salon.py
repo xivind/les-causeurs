@@ -34,10 +34,10 @@ from causeurs.facts.records import (
     SalonFacts,
     Stretch,
 )
-from causeurs.prompts.builder import Transcript, TranscriptLine
 from causeurs.settings import SALON_TOKEN_CAP
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
+from causeurs.texts.prompt import CHAIR_NAME
 
 
 class Salon(BaseModel):
@@ -177,7 +177,7 @@ def event_facts(event: SalonEvent) -> SalonEventFacts:
 
 
 def author_name(message: Message) -> str:
-    return "The Chair" if message.author is None else message.author.name
+    return CHAIR_NAME if message.author is None else message.author.name
 
 
 def create_salon(
@@ -346,7 +346,7 @@ def add_message(salon_id: int, new: NewMessage) -> tuple[MessageFacts, SalonEven
         seq = (type_cast(int, last) if last is not None else 0) + 1
         kind = AuthorKind.AGENT if new.author is not None else AuthorKind.CHAIR
         author_id = new.author.id if new.author is not None else None
-        name = new.author.name if new.author is not None else "The Chair"
+        name = new.author.name if new.author is not None else CHAIR_NAME
         message = Message.create(
             salon=salon_id,
             seq=seq,
@@ -383,43 +383,6 @@ def find_message(salon_id: int, seq: int) -> MessageFacts | None:
 def messages(salon_id: int) -> list[MessageFacts]:
     rows = Message.select().where(Message.salon == salon_id).order_by(Message.seq)
     return [message_facts(row) for row in rows]
-
-
-def transcript(salon_id: int, limit: int) -> Transcript:
-    """The last `limit` messages, oldest first, with their reactions (three queries)."""
-    rows = list(
-        Message.select(Message, Agent)
-        .join(Agent)
-        .where(Message.salon == salon_id)
-        .order_by(Message.seq.desc())
-        .limit(limit + 1)
-    )
-    earlier_omitted = len(rows) > limit
-    rows = list(reversed(rows[:limit]))
-    ids = [row.id for row in rows]
-    id_to_seq = {row.id: row.seq for row in rows}
-    reaction_rows = type_cast(
-        Iterable[tuple[int, str, str]],
-        Reaction.select(Reaction.message, Reaction.emoji, Agent.name)
-        .join(Agent, on=(Reaction.author == Agent.id))
-        .where(Reaction.message.in_(ids))
-        .order_by(Reaction.id)
-        .tuples(),
-    )
-    by_seq: dict[int, list[tuple[str, str]]] = {}
-    for message_id, emoji, name in reaction_rows:
-        by_seq.setdefault(id_to_seq[message_id], []).append((emoji, name))
-    lines = tuple(
-        TranscriptLine(
-            seq=row.seq,
-            author=row.author.name if row.author is not None else "The Chair",
-            text=row.text,
-            quote_seq=row.quote_seq,
-            reactions=tuple(by_seq.get(row.seq, [])),
-        )
-        for row in rows
-    )
-    return Transcript(lines=lines, earlier_omitted=earlier_omitted)
 
 
 def add_reaction(
