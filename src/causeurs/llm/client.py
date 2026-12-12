@@ -1,6 +1,7 @@
 """The model client: one interface for every model call, and an OpenAI-compatible client."""
 
 import logging
+from dataclasses import replace
 from typing import Protocol
 
 import openai
@@ -14,14 +15,39 @@ from causeurs.settings import MODEL_TIMEOUT_SECONDS
 logger = logging.getLogger(__name__)
 
 _SERVER_ERROR = 500
+_BAD_REQUEST = 400
 
 
 class ModelCallError(Exception):
     """A model call failed; str(error) says why, without any prompt text."""
 
-    def __init__(self, reason: str, *, retryable: bool = False) -> None:
+    def __init__(self, reason: str, *, retryable: bool = False, budget: bool = False) -> None:
         super().__init__(reason)
         self.retryable = retryable
+        self.budget = budget
+
+
+class _ReasoningRefused(ModelCallError):
+    """The endpoint refused the reasoning_effort field."""
+
+
+PAYMENT_REQUIRED = 402
+BUDGET_WORDS = ("budget", "credit")
+
+
+def is_budget_error(status_code: int, text: str) -> bool:
+    """Whether the endpoint says the budget or the credits are spent."""
+    return status_code == PAYMENT_REQUIRED or any(word in text.casefold() for word in BUDGET_WORDS)
+
+
+def _innermost(error: BaseException) -> BaseException:
+    """The deepest exception behind a connection failure, by cause, else context."""
+    found = error
+    while found.__cause__ is not None:
+        found = found.__cause__
+    if found is error and error.__context__ is not None:
+        found = error.__context__
+    return found
 
 
 class ModelClient(Protocol):
@@ -79,8 +105,22 @@ class OpenAIModelClient:
         self._client = client or AsyncOpenAI(
             base_url=base_url, api_key=api_key, timeout=timeout, max_retries=0
         )
+        self._refused_reasoning: set[str] = set()
 
     async def chat(self, request: ChatRequest) -> ChatResult:
+        if request.model in self._refused_reasoning:
+            request = replace(request, reasoning_effort=None)
+        try:
+            return await self._call_with_retry(request)
+        except _ReasoningRefused:
+            self._refused_reasoning.add(request.model)
+            logger.info(
+                "Model refuses reasoning_effort, sent without it from now: %s", request.model
+            )
+            result = await self._call_with_retry(replace(request, reasoning_effort=None))
+            return replace(result, reasoning_dropped=True)
+
+    async def _call_with_retry(self, request: ChatRequest) -> ChatResult:
         try:
             return await self._call(request)
         except ModelCallError as error:
@@ -106,18 +146,27 @@ class OpenAIModelClient:
         except openai.APITimeoutError as error:
             raise ModelCallError("timed out", retryable=True) from error
         except openai.APIStatusError as error:
+            text = f"{error.message} {error.body}"
+            if is_budget_error(error.status_code, text):
+                raise ModelCallError(f"HTTP {error.status_code} (budget)", budget=True) from error
+            if (
+                error.status_code == _BAD_REQUEST
+                and request.reasoning_effort is not None
+                and "reasoning" in text.casefold()
+            ):
+                raise _ReasoningRefused(f"HTTP {error.status_code}") from error
             retryable = error.status_code >= _SERVER_ERROR
             raise ModelCallError(f"HTTP {error.status_code}", retryable=retryable) from error
         except openai.APIConnectionError as error:
-            raise ModelCallError("connection failed") from error
+            cause = _innermost(error)
+            reason = str(cause) or type(cause).__name__
+            raise ModelCallError(f"connection failed ({reason})") from error
         choice = response.choices[0] if response.choices else None
         finish_reason = choice.finish_reason if choice is not None else None
         logger.debug("Model call finished: %s, finish_reason %s", request.model, finish_reason)
         if finish_reason == "length":
             logger.warning("Model reply cut off at its length limit: %s", request.model)
-        text = choice.message.content if choice is not None else None
-        if not text:
-            raise ModelCallError(f"empty response (finish_reason: {finish_reason})")
+        text = (choice.message.content if choice is not None else None) or ""
         usage = response.usage
         if usage is None:
             logger.warning("Model response had no usage; tokens estimated")

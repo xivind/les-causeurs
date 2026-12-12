@@ -171,3 +171,57 @@ async def test_a_failed_repair_call_keeps_the_first_calls_tokens() -> None:
 
     assert outcome.failure == "call"
     assert outcome.usage == UsageNumbers(100, 0, 20)
+
+
+async def test_a_cut_off_reply_is_not_repaired() -> None:
+    client = FakeModelClient(
+        [ChatResult('{"message": "Half', 100, 400, reasoning_tokens=380, finish_reason="length")]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.reply is None
+    assert outcome.failure == "cut_off"
+    assert outcome.usage == UsageNumbers(100, 0, 400, 380)
+    assert len(client.requests) == 1
+
+
+async def test_an_empty_reply_fails_the_call_with_its_tokens() -> None:
+    client = FakeModelClient([ChatResult("", 100, 30, finish_reason="stop")])
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.failure == "call"
+    assert outcome.detail == "empty response (finish_reason: stop)"
+    assert outcome.usage == UsageNumbers(100, 0, 30)
+
+
+async def test_a_budget_error_is_its_own_failure() -> None:
+    client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)])
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.failure == "budget"
+    assert outcome.detail == "HTTP 402 (budget)"
+
+
+async def test_a_cut_off_repair_is_cut_off() -> None:
+    client = FakeModelClient(
+        [
+            "not json",
+            ChatResult('{"message": "Half', 100, 400, finish_reason="length"),
+        ]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.failure == "cut_off"
+    assert outcome.usage == UsageNumbers(200, 0, 420)
+
+
+async def test_reasoning_dropped_is_passed_on() -> None:
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.reasoning_dropped is True

@@ -627,3 +627,12 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Changed tests (as named in the plan): `test_a_newer_database_is_refused` (version 3, app version 2); `test_add_message_stores_the_mentions_and_one_event` (`mention_ids=(tom.id,)`).
 - Deviation: `playhouse.migrate` ships no stubs, so its import carries `# type: ignore[import-untyped]  # no stubs`.
 - Commit: "Add migration step 2: reports, engagement, motivation, assumptions and the goal".
+
+### Task 3 — budget errors, causes, cut-off replies, refused reasoning (2026-12-12)
+
+- Done: `ChatResult.reasoning_dropped`; `ModelCallError.budget`, `PAYMENT_REQUIRED`, `BUDGET_WORDS`, `is_budget_error`; budget errors raised as `HTTP <code> (budget)` and never retried; connection failures name the innermost cause; an empty reply is returned with its tokens; a model that refuses `reasoning_effort` is remembered and its calls go without the field, the retry marked `reasoning_dropped`; `UsageNumbers.reasoning_tokens`, `ReplyOutcome.failure` gains `budget`/`cut_off` and `reasoning_dropped`; `get_reply` fails a cut-off reply without repair and an empty one as a failed call; the engine treats the new failures like `"call"` until Task 4.
+- RED: `ImportError: cannot import name 'is_budget_error'`; then the changed empty-reply tests failed on the old raise.
+- Check: `./causeurs.sh check` exit 0; 285 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_an_empty_response_is_a_failed_call` → `test_an_empty_response_is_returned_with_its_tokens`; `test_an_empty_reply_names_its_finish_reason` → `test_an_empty_reply_keeps_its_finish_reason`; `test_a_connection_failure_is_not_retried` kept its `match="connection failed"`.
+- Deviation: the refusal log test captures INFO from `causeurs.llm.client` only, because httpx logs at INFO too.
+- Commit: "Tell budget errors, cut-off replies and refused reasoning apart in the model client".

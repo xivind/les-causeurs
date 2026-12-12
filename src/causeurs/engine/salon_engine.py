@@ -179,7 +179,7 @@ class SalonEngine:
             )
         elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
-        elif outcome.failure == "call":
+        elif outcome.failure in ("call", "budget", "cut_off"):
             logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
             self.recorder.toast("error", CALL_FAILED.format(name=agent.name))
         elif outcome.failure == "invalid":
