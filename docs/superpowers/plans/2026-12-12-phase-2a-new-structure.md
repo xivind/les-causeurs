@@ -854,3 +854,12 @@ Deviations: the overlong test filters the stream to TOO_LONG entries, since the 
 Commit: Fail overlong turns, record cached tokens, check stop reasons before every call.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 218 passed; the golden test unchanged).
 Nothing left undone. No open questions.
+
+### Task 9: Orders to the running engine
+
+Wrote tests/test_orders.py: one or more tests per row of the plan's table (state, salon events, exact result text), plus test_a_pause_lets_calls_in_flight_land (ceiling 2; the fake client applies Pause through engine.apply when the second call arrives; both messages land, no toast) and test_orders_on_a_salon_without_an_engine. Watched them fail on the missing causeurs.engine.orders.
+Created engine/orders.py (the eight frozen orders, Order, OrderResult, apply_order) and the result texts in texts/toasts.py; the engine's give_floor is replaced by apply(order), which calls apply_order with its recorder and presets. Post strips the text, keeps a quote only if it exists, resolves mentions against the non-snoozed cast and raises hands in presets whose mentions do.
+Deviations: apply_order dispatches each order to a small helper (ruff's branch/return limits); tests/test_simulations.py also called give_floor, though the plan's file list named only test_engine.py, so it now calls engine.apply(GiveFloor(...)). Added tests for a missing quote and for a blank post beyond the table's rows.
+Commit: Apply the Chair's moves as orders to the engine.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 239 passed; the golden test unchanged).
+Nothing left undone. No open questions.

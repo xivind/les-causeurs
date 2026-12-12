@@ -10,6 +10,7 @@ from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine.orders import GiveFloor
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, SalonState, StreamKind
 from causeurs.facts.records import CastMember
@@ -213,7 +214,7 @@ async def test_give_floor_sets_the_floor_agent(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom)
     r = rig(salon, FakeModelClient(), ScriptedDirector([]))
 
-    r.engine.give_floor(tom.id)
+    r.engine.apply(GiveFloor(tom.id))
 
     assert get_salon(salon.id).floor_agent_id == tom.id
     assert r.kinds() == ["floor"]

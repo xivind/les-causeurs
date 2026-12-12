@@ -9,6 +9,22 @@ SALON_CAP = "{label} paused: the salon's token cap is reached."
 MESSAGE_TOO_LONG = (
     "{name} skipped a turn: the message was {tokens} tokens, over the max length of {limit}."
 )
+PAUSED = "{label} paused."
+NOT_RUNNING = "{label} is not running."
+CLOSED = "{label} closed."
+ALREADY_CLOSED = "{label} is already closed."
+LEFT = "You left {label}; it carries on without you."
+NOT_IN = "You are not in {label}."
+RETURNED = "You are back in {label}."
+NOT_UNATTENDED = "{label} is not running without you."
+FLOOR_GIVEN = "{name} has the floor next."
+NOT_IN_THIS_SALON = "That agent is not in this salon."
+POSTED = "Your message is posted."
+WRITE_FIRST = "Write a message first."
+TOPIC_SET = "The topic is set."
+TOPIC_SAME = "The topic is already set to that."
+MODE_SET = "The mode is now {mode}."
+MODE_SAME = "{label} is already in {mode}."
 
 
 def salon_label(salon: SalonFacts) -> str:

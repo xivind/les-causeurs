@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
 from causeurs.clock import Clock
+from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import get_reply
 from causeurs.facts.chat import ChatRequest
@@ -222,6 +223,6 @@ class SalonEngine:
         logger.info("Salon paused: %s (salon token cap reached)", label)
         self.recorder.toast("warning", SALON_CAP.format(label=label))
 
-    def give_floor(self, agent_id: int) -> None:
-        """The Chair calls on an agent: it speaks next, alone, in any mode."""
-        self.recorder.set_floor(agent_id)
+    def apply(self, order: Order) -> OrderResult:
+        """Apply the Chair's order between the engine's awaits; it never races a beat."""
+        return apply_order(self.recorder, order, self.options.presets)

@@ -10,6 +10,7 @@ from fakes import EveryoneDirector, FakeClock, FakeModelClient, RecordingHub
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine.orders import GiveFloor
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
 from causeurs.rules.floor import RulesDirector
@@ -92,7 +93,7 @@ async def test_chair_led_never_bursts_and_waits_for_the_chair(
 
     for beat in range(1, 21):
         if beat % 2:
-            engine.give_floor(agents[beat % 4].id)
+            engine.apply(GiveFloor(agents[beat % 4].id))
         await engine.run_beat()
 
     beats = speakers_by_beat(salon)
