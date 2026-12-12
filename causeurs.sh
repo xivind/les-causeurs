@@ -21,8 +21,8 @@ export CAUSEURS_ROOT
 cd "$CAUSEURS_ROOT"
 case "${1:-}" in
   check)
-    uv run ruff check .
-    uv run ruff format --check .
+    uv run ruff check --no-cache .
+    uv run ruff format --no-cache --check .
     uv run mypy
     uv run shellcheck -x causeurs.sh scripts/lib.sh
     uv run pytest ;;
