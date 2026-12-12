@@ -9,11 +9,11 @@ from factories import make_agent, make_salon
 from fakes import EveryoneDirector, FakeClock, FakeModelClient, RecordingHub
 from peewee import SqliteDatabase
 
-from causeurs.director import RulesDirector
 from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
 from causeurs.room import Room
+from causeurs.rules.floor import RulesDirector
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Message, Salon
 

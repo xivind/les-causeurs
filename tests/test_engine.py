@@ -14,12 +14,16 @@ from causeurs.facts.enums import AgentState, SalonState
 from causeurs.hub import RoomUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.room import Room
+from causeurs.rules.floor import candidates
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (
     Invitation,
     Message,
     Salon,
     SalonEvent,
+    cast,
+    floor_facts,
+    get_salon,
 )
 
 
@@ -176,12 +180,13 @@ async def test_a_reply_can_raise_the_hand_again(db: SqliteDatabase) -> None:
 
 async def test_give_floor_sets_the_floor_agent(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
-    r = rig(make_salon(sally, tom), FakeModelClient(), ScriptedDirector([]))
+    salon = make_salon(sally, tom)
+    r = rig(salon, FakeModelClient(), ScriptedDirector([]))
 
     r.engine.give_floor(tom.id)
 
     assert r.room.salon.floor_agent == tom
-    assert r.room.view().floor_agent_id == tom.id
+    assert get_salon(salon.id).floor_agent_id == tom.id
     assert r.kinds() == ["floor"]
 
 
@@ -189,7 +194,8 @@ async def test_reaching_the_agent_cap_makes_it_spent(
     db: SqliteDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
     sally = make_agent("Sally Fisher", token_cap=200)
-    r = rig(make_salon(sally), FakeModelClient(), ScriptedDirector([[sally.id]] * 2))
+    salon = make_salon(sally)
+    r = rig(salon, FakeModelClient(), ScriptedDirector([[sally.id]] * 2))
 
     await r.engine.run_beat()
     assert r.room.invitation(sally).state == AgentState.LISTENING
@@ -199,7 +205,7 @@ async def test_reaching_the_agent_cap_makes_it_spent(
     assert r.room.invitation(sally).state == AgentState.SPENT
     assert r.toasts() == [Toast("warning", "Sally Fisher is spent: its token cap is reached.")]
     assert "Agent spent: Sally Fisher in The triangle of meaning" in caplog.text
-    assert r.room.view().candidates == ()
+    assert candidates(cast(salon.id), floor_facts(salon.id), beat=0) == ()
 
 
 async def test_raising_the_cap_brings_a_spent_agent_back(db: SqliteDatabase) -> None:

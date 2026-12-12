@@ -1,7 +1,7 @@
 """The salon's tables and the functions that read and write them."""
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -28,6 +28,7 @@ from causeurs.facts.enums import (
 from causeurs.facts.records import (
     AgentFacts,
     CastMember,
+    FloorFacts,
     MessageFacts,
     SalonEventFacts,
     SalonFacts,
@@ -268,6 +269,30 @@ def cast(salon_id: int) -> list[CastMember]:
         )
         for row in rows
     ]
+
+
+def floor_facts(salon_id: int) -> FloorFacts:
+    """What the floor rules read: the message count, each agent's last seq, and the mentions."""
+    total = Message.select().where(Message.salon == salon_id).count()
+    last_rows = type_cast(
+        Iterable[tuple[int, int]],
+        Message.select(Message.author, fn.MAX(Message.seq))
+        .where(Message.salon == salon_id)
+        .group_by(Message.author)
+        .tuples(),
+    )
+    mention_rows = type_cast(
+        Iterable[tuple[int, int, int | None]],
+        Mention.select(Mention.agent, Message.seq, Message.author)
+        .join(Message, on=(Mention.message == Message.id))
+        .where(Message.salon == salon_id)
+        .tuples(),
+    )
+    return FloorFacts(
+        total_messages=total,
+        last_seq=dict(last_rows),
+        mentions=tuple(mention_rows),
+    )
 
 
 def set_last_picked(salon_id: int, agent_id: int, beat: int) -> None:

@@ -6,9 +6,9 @@ from collections import deque
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from causeurs.director import RoomView
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
+from causeurs.rules.floor import FloorView
 
 
 class FakeClock:
@@ -78,9 +78,9 @@ class ScriptedDirector:
 
     def __init__(self, picks: Iterable[list[int]]) -> None:
         self._picks = deque(picks)
-        self.views: list[RoomView] = []
+        self.views: list[FloorView] = []
 
-    def pick(self, view: RoomView) -> list[int]:
+    def pick(self, view: FloorView) -> list[int]:
         self.views.append(view)
         return self._picks.popleft() if self._picks else []
 
@@ -88,7 +88,7 @@ class ScriptedDirector:
 class EveryoneDirector:
     """Gives the floor to every candidate at once (to test the ceiling)."""
 
-    def pick(self, view: RoomView) -> list[int]:
+    def pick(self, view: FloorView) -> list[int]:
         return [candidate.agent_id for candidate in view.candidates]
 
 

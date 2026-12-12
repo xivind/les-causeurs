@@ -9,8 +9,7 @@ from typing import Any, cast
 from peewee import fn
 
 from causeurs.clock import Clock
-from causeurs.director import Candidate, RoomView
-from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
+from causeurs.facts.enums import AgentState, SalonState, UsageKind
 from causeurs.hub import Hub, RoomUpdate
 from causeurs.prompt import Transcript, TranscriptLine
 from causeurs.store.agents import Agent
@@ -111,54 +110,6 @@ class Room:
             for row in rows
         )
         return Transcript(lines=lines, earlier_omitted=earlier_omitted)
-
-    def view(self) -> RoomView:
-        """What the Director sees: the candidates (not snoozed, not spent) and the floor."""
-        salon = self.salon
-        total = Message.select().where(Message.salon == self.salon_id).count()
-        last_rows = cast(
-            Iterable[tuple[int, int]],
-            Message.select(Message.author, fn.MAX(Message.seq))
-            .where(Message.salon == self.salon_id)
-            .group_by(Message.author)
-            .tuples(),
-        )
-        last_seq = dict(last_rows)
-        mention_rows = cast(
-            Iterable[tuple[int, int, int]],
-            Mention.select(Mention.agent, Message.seq, Message.author)
-            .join(Message, on=(Mention.message == Message.id))
-            .where(Message.salon == self.salon_id)
-            .tuples(),
-        )
-        candidates = []
-        for invitation in self.invitations():
-            if invitation.snoozed or invitation.state == AgentState.SPENT.value:
-                continue
-            agent = invitation.agent
-            last = last_seq.get(agent.id)
-            waited = total + 1 if last is None else total - last
-            own_last = last or 0
-            mentioned = any(
-                mentioned_id == agent.id and message_seq > own_last and message_author != agent.id
-                for mentioned_id, message_seq, message_author in mention_rows
-            )
-            candidates.append(
-                Candidate(
-                    agent_id=agent.id,
-                    intensity=agent.intensity,
-                    waited=waited,
-                    hand_raised_at=invitation.hand_raised_at,
-                    mentioned=mentioned,
-                    just_spoke=salon.beat > 0 and invitation.last_picked_beat == salon.beat,
-                )
-            )
-        floor = salon.floor_agent
-        return RoomView(
-            mode=Mode(salon.mode),
-            candidates=tuple(candidates),
-            floor_agent_id=floor.id if floor is not None else None,
-        )
 
     def _event(self, kind: str, payload: dict[str, Any]) -> None:
         last = (

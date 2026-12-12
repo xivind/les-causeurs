@@ -6,7 +6,7 @@ from dataclasses import fields
 from factories import T0
 from peewee import SqliteDatabase
 
-from causeurs.director import DirectorSettings
+from causeurs.modes.preset import DirectorSettings
 from causeurs.simulate import (
     FloorStats,
     floor_stats,

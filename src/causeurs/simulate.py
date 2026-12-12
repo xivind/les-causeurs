@@ -11,17 +11,19 @@ import json
 import random
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from itertools import pairwise
 from typing import TextIO
 
 from causeurs.clock import SystemClock
-from causeurs.director import DirectorSettings, RulesDirector
 from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Hub
+from causeurs.modes import PRESETS
+from causeurs.modes.preset import DirectorSettings
 from causeurs.room import Room
+from causeurs.rules.floor import RulesDirector
 from causeurs.store import init_db
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Invitation, Message, create_salon
@@ -146,9 +148,14 @@ async def run_simulation(args: argparse.Namespace) -> tuple[list[Agent], FloorSt
         args.hand_chance,
         args.mention_chance,
     )
-    director = RulesDirector(random.Random(args.seed), settings_from_args(args))
+    settings = settings_from_args(args)
+    presets = {mode: replace(preset, director=settings) for mode, preset in PRESETS.items()}
+    director = RulesDirector(random.Random(args.seed))
     engine = SalonEngine(
-        Room(salon.id, Hub(), clock), client, director, EngineOptions(rest_seconds=0)
+        Room(salon.id, Hub(), clock),
+        client,
+        director,
+        EngineOptions(rest_seconds=0, presets=presets),
     )
     await engine.run(max_beats=args.beats)
     beats: dict[int, list[int]] = {}

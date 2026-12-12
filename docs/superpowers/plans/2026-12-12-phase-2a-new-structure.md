@@ -807,3 +807,13 @@ Updated the remaining importers of the client (reply.py, engine.py, demo.py, tes
 Commit: Move the model client into llm, reading cached and reasoning tokens.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 200 passed; the golden test unchanged).
 No deviation. Nothing left undone. No open questions.
+
+### Task 4: Modes as presets and the floor rules
+
+Wrote tests/test_floor.py: phase-1's Director tests moved to FloorView and presets, the view tests of test_room.py rebuilt on FloorFacts as test_candidates_match_phase_1_* (the plan's test_candidates_match_phase_1, split by case), and test_no_code_branches_on_the_mode; watched it fail on ModuleNotFoundError: No module named 'causeurs.modes'.
+Created src/causeurs/modes/{__init__,preset,free_floor,town_hall,chair_led}.py and src/causeurs/rules/{__init__,floor}.py; added store.salon.floor_facts; deleted director.py, test_director.py and director from LEGACY.
+Engine builds a FloorView each beat from store.salon.cast and floor_facts (salon.beat before start_beat) and passes preset.mention_raises_hand through apply_reply to handle_message; EngineOptions.presets; RulesDirector takes only the rng; simulate builds every preset with replace(preset, director=settings_from_args(args)).
+Deviations: test_room.py's view tests left with test_floor.py, so test_room.py no longer imports Mode; test_engine's spent assertion now calls candidates(cast(...), floor_facts(...), beat=0) instead of Room.view().candidates; tests/test_floor.py's member builder carries a same-line noqa: PLR0913 (a builder, one parameter per field it can set).
+Commit: Turn the modes into presets and the Director into floor rules.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 201 passed; the golden test unchanged).
+No other deviation. Nothing left undone. No open questions.

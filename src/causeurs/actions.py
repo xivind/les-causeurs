@@ -5,12 +5,11 @@ Adding an action is one field in Reply and one handler here.
 
 from collections.abc import Callable, Sequence
 
-from causeurs.facts.enums import Mode
 from causeurs.reply import Reply
 from causeurs.room import Room
 from causeurs.store.agents import Agent
 
-Handler = Callable[[Room, Agent, Reply, int], None]
+Handler = Callable[[Room, Agent, Reply, int, bool], None]
 
 _MAX_EMOJI_LENGTH = 16
 _ASCII_LIMIT = 128
@@ -38,8 +37,10 @@ def is_emoji(text: str) -> bool:
     return 0 < len(text) <= _MAX_EMOJI_LENGTH and all(ord(ch) >= _ASCII_LIMIT for ch in text)
 
 
-def handle_message(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
-    """Post the message with its quote and @-mentions. In Chair-led, a mention raises a hand."""
+def handle_message(
+    room: Room, agent: Agent, reply: Reply, beat: int, mention_raises_hand: bool
+) -> None:
+    """Post the message with its quote and @-mentions; in Chair-led a mention raises a hand."""
     if reply.message is None:
         return
     quoted = room.find_message(reply.quote) if reply.quote is not None else None
@@ -51,12 +52,14 @@ def handle_message(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
         mentions=mentions,
         beat=beat,
     )
-    if room.salon.mode == Mode.CHAIR_LED.value:
+    if mention_raises_hand:
         for other in mentions:
             room.set_hand(other, raised=True)
 
 
-def handle_reactions(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
+def handle_reactions(
+    room: Room, agent: Agent, reply: Reply, beat: int, mention_raises_hand: bool
+) -> None:
     """React to existing messages; unknown messages and non-emoji are skipped."""
     for item in reply.reactions:
         message = room.find_message(item.message)
@@ -64,7 +67,9 @@ def handle_reactions(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
             room.add_reaction(message, agent, item.emoji)
 
 
-def handle_hand(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
+def handle_hand(
+    room: Room, agent: Agent, reply: Reply, beat: int, mention_raises_hand: bool
+) -> None:
     if reply.hand is not None:
         room.set_hand(agent, raised=reply.hand == "up")
 
@@ -72,6 +77,8 @@ def handle_hand(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
 HANDLERS: tuple[Handler, ...] = (handle_message, handle_reactions, handle_hand)
 
 
-def apply_reply(room: Room, agent: Agent, reply: Reply, beat: int) -> None:
+def apply_reply(
+    room: Room, agent: Agent, reply: Reply, beat: int, mention_raises_hand: bool
+) -> None:
     for handler in HANDLERS:
-        handler(room, agent, reply, beat)
+        handler(room, agent, reply, beat, mention_raises_hand)

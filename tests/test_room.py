@@ -6,7 +6,7 @@ from factories import make_agent, make_salon
 from fakes import FakeClock
 from peewee import SqliteDatabase
 
-from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
+from causeurs.facts.enums import AgentState, SalonState, UsageKind
 from causeurs.hub import Hub, HubItem, RoomUpdate
 from causeurs.room import Room, salon_label
 from causeurs.store.salon import (
@@ -213,75 +213,6 @@ def test_find_message_by_seq(db: SqliteDatabase) -> None:
     assert found is not None
     assert found.text == "Hello."
     assert room.find_message(2) is None
-
-
-def test_view_before_anyone_spoke(db: SqliteDatabase) -> None:
-    sally, tom = make_agent("Sally Fisher", intensity=8), make_agent("Tom Berg")
-    room = Room(make_salon(sally, tom, mode=Mode.TOWN_HALL.value).id, Hub(), FakeClock())
-
-    view = room.view()
-
-    assert view.mode == Mode.TOWN_HALL
-    assert view.floor_agent_id is None
-    assert [(c.agent_id, c.intensity, c.waited) for c in view.candidates] == [
-        (sally.id, 8, 1),
-        (tom.id, 5, 1),
-    ]
-    assert not any(c.mentioned or c.just_spoke or c.hand_raised_at for c in view.candidates)
-
-
-def test_view_counts_waiting_mentions_and_who_just_spoke(db: SqliteDatabase) -> None:
-    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
-    room = Room(make_salon(sally, tom, ida).id, Hub(), FakeClock())
-    beat = room.start_beat()
-    room.mark_picked(sally, beat)
-    room.post_message(sally, "One", quote_seq=None, mentions=[tom], beat=beat)
-    room.post_message(sally, "Two", quote_seq=None, mentions=[], beat=beat)
-    room.set_hand(ida, raised=True)
-
-    by_id = {c.agent_id: c for c in room.view().candidates}
-
-    assert (by_id[sally.id].waited, by_id[sally.id].just_spoke) == (0, True)
-    assert (by_id[tom.id].waited, by_id[tom.id].mentioned) == (3, True)
-    assert by_id[ida.id].waited == 3
-    assert by_id[ida.id].mentioned is False
-    assert by_id[ida.id].hand_raised_at == room.clock.now()
-
-
-def test_a_mention_is_answered_once_the_agent_speaks(db: SqliteDatabase) -> None:
-    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
-    room = Room(make_salon(sally, tom).id, Hub(), FakeClock())
-    room.post_message(sally, "@Tom Berg?", quote_seq=None, mentions=[tom], beat=1)
-    room.post_message(tom, "Yes.", quote_seq=None, mentions=[], beat=2)
-
-    by_id = {c.agent_id: c for c in room.view().candidates}
-
-    assert by_id[tom.id].mentioned is False
-    assert by_id[tom.id].waited == 0
-    assert by_id[sally.id].waited == 1
-
-
-def test_view_leaves_out_snoozed_and_spent_agents_and_shows_the_floor(
-    db: SqliteDatabase,
-) -> None:
-    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
-    salon = make_salon(sally, tom, ida, floor_agent=ida)
-    Invitation.update(snoozed=True).where(Invitation.agent == tom).execute()
-    Invitation.update(state=AgentState.SPENT.value).where(Invitation.agent == sally).execute()
-
-    view = Room(salon.id, Hub(), FakeClock()).view()
-
-    assert [c.agent_id for c in view.candidates] == [ida.id]
-    assert view.floor_agent_id == ida.id
-
-
-def test_just_spoke_lasts_one_beat(db: SqliteDatabase) -> None:
-    sally = make_agent()
-    room = Room(make_salon(sally).id, Hub(), FakeClock())
-    room.mark_picked(sally, room.start_beat())
-    room.start_beat()
-
-    assert room.view().candidates[0].just_spoke is False
 
 
 def test_salon_label_is_the_topic_or_the_id(db: SqliteDatabase) -> None:

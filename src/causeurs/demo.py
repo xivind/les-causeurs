@@ -15,7 +15,6 @@ from collections.abc import Sequence
 from typing import TextIO
 
 from causeurs.clock import Clock, SystemClock
-from causeurs.director import RulesDirector
 from causeurs.engine import SalonEngine
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.facts.records import SalonFacts
@@ -23,6 +22,7 @@ from causeurs.hub import Hub, HubItem, Toast
 from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.names import generate_name
 from causeurs.room import Room
+from causeurs.rules.floor import RulesDirector
 from causeurs.settings import SettingsError, load_settings
 from causeurs.store import init_db
 from causeurs.store.agents import Agent

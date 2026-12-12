@@ -2,18 +2,22 @@
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from causeurs.actions import apply_reply
-from causeurs.director import Director
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import AgentState, SalonState, UsageKind
+from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
 from causeurs.hub import Toast
 from causeurs.llm.client import ModelClient
+from causeurs.modes import PRESETS
+from causeurs.modes.preset import ModePreset
 from causeurs.prompt import build_request
 from causeurs.reply import get_reply
 from causeurs.room import Room, salon_label
+from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING, RECENT_MESSAGES
+from causeurs.store import salon as salon_store
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Salon
 
@@ -27,6 +31,7 @@ class EngineOptions:
     ceiling: int = CALL_CEILING
     rest_seconds: float = BEAT_REST_SECONDS
     recent_messages: int = RECENT_MESSAGES
+    presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
 
 
 class SalonEngine:
@@ -63,7 +68,17 @@ class SalonEngine:
         if self.room.room_tokens() >= salon.token_cap:
             self._pause_at_cap(salon)
             return []
-        picked = self.director.pick(self.room.view())
+        preset = self.options.presets[Mode(salon.mode)]
+        view = FloorView(
+            preset,
+            candidates(
+                salon_store.cast(salon.id),
+                salon_store.floor_facts(salon.id),
+                salon.beat,
+            ),
+            salon.floor_agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+        )
+        picked = self.director.pick(view)
         beat = self.room.start_beat()
         agents = [Agent.get_by_id(agent_id) for agent_id in picked]
         for agent in agents:
@@ -71,10 +86,17 @@ class SalonEngine:
         cast = self.room.cast()
         transcript = self.room.transcript(self.options.recent_messages)
         requests = [(agent, build_request(agent, salon, cast, transcript)) for agent in agents]
-        await asyncio.gather(*(self._turn(agent, request, beat) for agent, request in requests))
+        await asyncio.gather(
+            *(
+                self._turn(agent, request, beat, preset.mention_raises_hand)
+                for agent, request in requests
+            )
+        )
         return picked
 
-    async def _turn(self, agent: Agent, request: ChatRequest, beat: int) -> None:
+    async def _turn(
+        self, agent: Agent, request: ChatRequest, beat: int, mention_raises_hand: bool
+    ) -> None:
         self.room.set_agent_state(agent, AgentState.COMPOSING)
         async with self._ceiling:
             outcome = await get_reply(self.client, request)
@@ -83,7 +105,7 @@ class SalonEngine:
                 agent, UsageKind.SPEAKING, outcome.prompt_tokens, outcome.completion_tokens
             )
         if outcome.reply is not None:
-            apply_reply(self.room, agent, outcome.reply, beat)
+            apply_reply(self.room, agent, outcome.reply, beat, mention_raises_hand)
         elif outcome.failure == "call":
             logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
             self.room.hub.publish(
