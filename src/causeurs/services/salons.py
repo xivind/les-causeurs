@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
@@ -60,6 +61,7 @@ class SalonService:
         mode: Mode,
         agent_ids: Sequence[int],
         token_cap: int | None = None,
+        goal: str = "",
     ) -> SalonFacts:
         """Store a salon, paused, with the given agents invited."""
         salon = salon_store.create_salon(
@@ -67,7 +69,10 @@ class SalonService:
         )
         for agent_id in agent_ids:
             salon_store.invite(salon.id, agent_id)
-        return salon
+        if goal:
+            salon_store.set_goal(salon.id, goal)
+            salon_store.set_stretch(salon.id, replace(salon.stretch, goal=goal))
+        return salon_store.get_salon(salon.id)
 
     async def start(
         self, salon_id: int, attended: bool = True, max_beats: int | None = None

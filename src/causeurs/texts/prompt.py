@@ -69,6 +69,8 @@ CHAIR_NAME = "The Chair"
 CHAIR_PRESENT = "The Chair is in the salon."
 CHAIR_LEFT = "The Chair has left; the salon carries on without them."
 NO_TOPIC = "No topic has been set. Pick one together, or follow where the talk goes."
+GOAL_LINE = "Goal: {goal}"
+GOAL_CLEARED = "(The Chair cleared the goal.)"
 EARLIER_OMITTED = "(Earlier messages are not shown.)"
 NOBODY_YET = "No one has spoken yet."
 IN_THE_SALON = "In the salon: {names}, and you."
@@ -76,9 +78,12 @@ ALONE = "In the salon: only you."
 CONVERSATION_HEADER = "# The conversation so far"
 HAND_UP = "Your hand is up."
 YOUR_TURN = "You have the floor, {name}. Reply with the JSON object."
+MOTIVATION_HEADER = "# What drives you"
+ASSUMPTIONS_HEADER = "# What you take for granted"
 CHANGE_TEXTS = {
     SalonChange.CHAIR_LEFT: "(The Chair has left; the salon carries on without them.)",
     SalonChange.CHAIR_RETURNED: "(The Chair is back.)",
     SalonChange.TOPIC: "(The Chair set the topic: {value})",
     SalonChange.MODE: "(The Chair changed the mode. {mode_text})",
+    SalonChange.GOAL: "(The Chair set the goal: {value})",
 }

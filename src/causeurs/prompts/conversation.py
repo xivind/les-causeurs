@@ -10,6 +10,7 @@ from causeurs.texts.prompt import (
     CHANGE_TEXTS,
     CONVERSATION_HEADER,
     EARLIER_OMITTED,
+    GOAL_CLEARED,
     MODE_TEXTS,
 )
 
@@ -43,6 +44,9 @@ def render_entry(event: SalonEventFacts, settings: PromptSettings) -> str:
         return text.format(value=data["value"])
     if change == SalonChange.MODE:
         return text.format(mode_text=MODE_TEXTS[Mode(data["value"])])
+    if change == SalonChange.GOAL:
+        value = str(data["value"])
+        return text.format(value=value) if value else GOAL_CLEARED
     return text
 
 

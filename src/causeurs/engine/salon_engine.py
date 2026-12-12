@@ -97,7 +97,13 @@ class SalonEngine:
         if jump is not None and jump != salon.stretch.start_seq:
             salon_store.set_stretch(
                 self.salon_id,
-                Stretch(jump, salon.topic, salon.mode, salon.state is SalonState.RUNNING),
+                Stretch(
+                    jump,
+                    salon.topic,
+                    salon.mode,
+                    salon.state is SalonState.RUNNING,
+                    salon.goal,
+                ),
             )
             salon = get_salon(self.salon_id)
             events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
@@ -150,6 +156,7 @@ class SalonEngine:
                 salon.topic,
                 salon.mode,
                 salon.state is SalonState.RUNNING,
+                salon.goal,
             ),
         )
 

@@ -174,6 +174,20 @@ async def test_a_first_start_writes_no_entry(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).stretch.chair_present is True
 
 
+def test_create_salon_with_a_goal(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salons, _, _ = service()
+
+    salon = salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [sally.id], goal="Agree on one example"
+    )
+
+    stored = get_salon(salon.id)
+    assert salon.goal == "Agree on one example"
+    assert stored.goal == "Agree on one example"
+    assert stored.stretch.goal == "Agree on one example"
+
+
 def test_send_without_an_engine_uses_the_store(db: SqliteDatabase) -> None:
     salon = make_salon(make_agent(), state=SalonState.PAUSED.value)
     salons, hub, _ = service()

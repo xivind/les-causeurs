@@ -645,3 +645,12 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Changed tests (as named in the plan): `test_demo.py::test_format_update` (`reasoning_tokens=5`, `20 out (5 reasoning)`), `test_the_demo_prints_each_calls_tokens` (`20 out (0 reasoning)`), `test_recorder.py::test_usage_adds_up_per_agent_and_per_salon` (`"reasoning_tokens": 0`).
 - Needs a browser check: the budget and cut-off toasts in a real salon.
 - Commit: "Pause on a budget error, and say why a turn failed".
+
+### Task 5 — motivation, assumptions and the goal (2026-12-12)
+
+- Done: `MOTIVATION_HEADER`, `ASSUMPTIONS_HEADER`, `GOAL_LINE`, `GOAL_CLEARED`, `CHANGE_TEXTS[GOAL]`; `motivation_section`/`assumptions_section` in the builder, after positions and before knowledge; the salon section's goal line follows the topic; `render_entry` renders a goal change and its clearing; `SetGoal` with `GOAL_SET`, `GOAL_SAME`, `GOAL_CLEARED_RESULT`; the engine's jump and `refresh_stretch` carry the salon's goal into the stretch; `SalonService.create_salon(goal=...)`; the demo's personas gain motivation and assumptions.
+- RED: the new tests failed on the missing headings, `KeyError: SalonChange.GOAL`, the missing `SetGoal` import and the missing `goal` parameter.
+- Check: `./causeurs.sh check` exit 0; 297 tests passed; golden test unchanged.
+- Changed test (as named in the plan): `test_prompt_sections_keep_the_cache_order` now places `# What drives you` and `# What you take for granted` between positions and knowledge.
+- Deviation: `full_agent()` in `tests/test_prompt.py` gained a motivation and an assumption, so the order test has the new headings to pin; no existing assertion changed.
+- Commit: "Give agents motivation and assumptions, and salons a goal".

@@ -44,6 +44,8 @@ def full_agent() -> Agent:
         curiosity=4,
         contrarianism=7,
         positions="- Meaning lives in use.\n\n  Words are not things.  ",
+        motivation="  To show that meaning is never fixed in words alone.  ",
+        assumptions="Every reader brings a different thought to the same word.",
         knowledge="  Ogden and Richards, 1923.  ",
         max_tokens=600,
         temperature=0.5,
@@ -95,6 +97,8 @@ def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
         "# Who you are",
         "# Your temperament",
         "# Your positions",
+        "# What drives you",
+        "# What you take for granted",
         "# What you know",
         "# This salon",
     ]
@@ -193,6 +197,62 @@ def test_persona_temperament_positions_and_knowledge_texts(db: SqliteDatabase) -
         "- Meaning lives in use.\n- Words are not things."
     ) in system
     assert "# What you know\nOgden and Richards, 1923." in system
+
+
+def test_motivation_and_assumptions_follow_the_positions(db: SqliteDatabase) -> None:
+    row = make_agent(
+        "Sally Fisher",
+        positions="Meaning lives in use.",
+        motivation="  To show that meaning is never fixed in words alone.  ",
+        assumptions=(
+            "- Every reader brings a different thought to the same word.\nA word is a tool."
+        ),
+    )
+    agent = as_facts(row)
+
+    system = build_request(prompt_for(agent, salon_facts(row)), SPECS, SETTINGS).messages[0].content
+
+    headers = [
+        "# Your positions",
+        "# What drives you",
+        "# What you take for granted",
+        "# This salon",
+    ]
+    positions = [system.index(header) for header in headers]
+    assert positions == sorted(positions)
+    assert ("# What drives you\nTo show that meaning is never fixed in words alone.") in system
+    assert (
+        "# What you take for granted\n"
+        "- Every reader brings a different thought to the same word.\n"
+        "- A word is a tool."
+    ) in system
+
+    blank_row = make_agent("Tom Berg")
+    blank = as_facts(blank_row)
+    blank_system = build_request(prompt_for(blank, salon_facts(blank_row)), SPECS, SETTINGS)
+    assert "# What drives you" not in blank_system.messages[0].content
+    assert "# What you take for granted" not in blank_system.messages[0].content
+
+
+def test_the_goal_follows_the_topic(db: SqliteDatabase) -> None:
+    row = make_agent()
+    agent = as_facts(row)
+
+    with_goal = (
+        build_request(
+            prompt_for(agent, salon_facts(row, stretch_goal="Agree on one example")),
+            SPECS,
+            SETTINGS,
+        )
+        .messages[0]
+        .content
+    )
+    without = (
+        build_request(prompt_for(agent, salon_facts(row)), SPECS, SETTINGS).messages[0].content
+    )
+
+    assert "Topic: The triangle of meaning\nGoal: Agree on one example\n" in with_goal
+    assert "Goal:" not in without
 
 
 def test_empty_role_company_positions_and_knowledge_are_left_out(db: SqliteDatabase) -> None:

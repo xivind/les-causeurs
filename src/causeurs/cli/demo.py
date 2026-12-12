@@ -30,6 +30,8 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
         "politeness": 6, "intensity": 7, "verbosity": 5, "curiosity": 6, "contrarianism": 7,
         "positions": "Meaning lives in the relation between word, thought and thing, "
         "never in the word alone.",
+        "motivation": "To show that meaning is never fixed in words alone.",
+        "assumptions": "Every reader brings a different thought to the same word.",
         "knowledge": "Ogden and Richards, The Meaning of Meaning (1923): the triangle of "
         "symbol, thought (reference) and referent, with only an indirect, dotted link "
         "between symbol and referent.",
@@ -38,6 +40,8 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
         "role": "software architect",
         "politeness": 4, "intensity": 6, "verbosity": 4, "curiosity": 8, "contrarianism": 5,
         "positions": "Most failures in large systems are failures of shared vocabulary.",
+        "motivation": "To learn how teams can keep speaking the same language.",
+        "assumptions": "A shared vocabulary can be designed on purpose.",
         "knowledge": "Domain-driven design: a ubiquitous language agreed within each bounded "
         "context.",
     },
@@ -45,6 +49,8 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
         "role": "primary school teacher",
         "politeness": 8, "intensity": 4, "verbosity": 6, "curiosity": 7, "contrarianism": 3,
         "positions": "A word is learned through use, not through definitions.",
+        "motivation": "To find out what makes a new word stick for a child.",
+        "assumptions": "Children learn more from their mistakes than from definitions.",
         "knowledge": "How children learn words: by pointing, naming and getting it wrong.",
     },
 )  # fmt: skip
@@ -80,6 +86,8 @@ def create_personas(parts: Parts, model: str, rng: random.Random) -> list[AgentF
                     curiosity=int(persona["curiosity"]),
                     contrarianism=int(persona["contrarianism"]),
                     positions=str(persona["positions"]),
+                    motivation=str(persona["motivation"]),
+                    assumptions=str(persona["assumptions"]),
                     knowledge=str(persona["knowledge"]),
                 ),
             )

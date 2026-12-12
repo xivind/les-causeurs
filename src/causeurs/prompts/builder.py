@@ -1,8 +1,9 @@
 """Turns an agent and its salon into a model request, in the fixed order that keeps caching valid.
 
 Order (least-changing first): the ground rules and reply format → who the agent is, its
-temperament and positions → its knowledge → (memory, phase 5) → this salon as the stretch
-began → the conversation → the ending. A test pins it; do not change it without the reviewer.
+temperament, positions, motivation and assumptions → its knowledge → (memory, phase 5) → this
+salon as the stretch began → the conversation → the ending. A test pins it; do not change it
+without the reviewer.
 """
 
 from collections.abc import Sequence
@@ -16,13 +17,16 @@ from causeurs.prompts.conversation import render_conversation
 from causeurs.prompts.settings import PromptSettings
 from causeurs.texts.prompt import (
     ALONE,
+    ASSUMPTIONS_HEADER,
     CHAIR_LEFT,
     CHAIR_PRESENT,
+    GOAL_LINE,
     GROUND_RULES,
     HAND_UP,
     IN_THE_SALON,
     MESSAGE_LIMIT,
     MODE_TEXTS,
+    MOTIVATION_HEADER,
     NO_TOPIC,
     NOBODY_YET,
     REPLY_FORMAT_HEAD,
@@ -112,11 +116,29 @@ def knowledge_section(agent: AgentFacts) -> str | None:
     return f"# What you know\n{knowledge}"
 
 
+def motivation_section(agent: AgentFacts) -> str | None:
+    motivation = agent.profile.motivation.strip()
+    if not motivation:
+        return None
+    return f"{MOTIVATION_HEADER}\n{motivation}"
+
+
+def assumptions_section(agent: AgentFacts) -> str | None:
+    assumptions = position_lines(agent.profile.assumptions)
+    if not assumptions:
+        return None
+    lines = [ASSUMPTIONS_HEADER]
+    lines.extend(f"- {assumption}" for assumption in assumptions)
+    return "\n".join(lines)
+
+
 def salon_section(prompt: PromptInput) -> str:
     """The salon as it stood when the stretch began; changes arrive as conversation entries."""
     stretch = prompt.salon.stretch
     lines = ["# This salon"]
     lines.append(f"Topic: {stretch.topic}" if stretch.topic else NO_TOPIC)
+    if stretch.goal:
+        lines.append(GOAL_LINE.format(goal=stretch.goal))
     lines.append(f"Mode: {MODE_TEXTS[stretch.mode]}")
     lines.append(CHAIR_PRESENT if stretch.chair_present else CHAIR_LEFT)
     if prompt.others:
@@ -161,6 +183,8 @@ def build_request(
         persona_section(agent),
         temperament_section(agent),
         positions_section(agent),
+        motivation_section(agent),
+        assumptions_section(agent),
         knowledge_section(agent),
         salon_section(prompt),
     ]
