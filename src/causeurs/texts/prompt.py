@@ -16,7 +16,28 @@ Ask at most one question at a time.
 
 Messages in the salon are numbered, like "#12 Sally Fisher: ...". \
 Address someone directly with @ and their name."""
-REPLY_FORMAT_HEAD = "# How you reply\nReply with one JSON object and nothing else, in this shape:"
+REPLY_FORMAT_HEAD = (
+    "# How you reply\n"
+    "When you have the floor, reply with one JSON object and nothing else, in this shape:"
+)
+LISTEN_FORMAT_HEAD = (
+    "When you are listening, reply with one JSON object and nothing else, in this shape:"
+)
+LISTEN_GUIDE = """\
+# When you listen
+When someone else speaks, you listen. For each new message you hear, you report:
+- relevance: how much it bears on your role, your positions, your motivation and your \
+assumptions, from 0 (not at all) to 10 (it is about you).
+- challenged: true if it disputes one of your positions or assumptions, named or not.
+- stance: "agree", "disagree" or "neither".
+- thread: "answers" if it takes up the point being discussed, "forks" if it opens a new \
+line, "repeats" if it says again what was already said, "ignores" if it talks past it.
+- moved: true if it changed your mind, even a little.
+- tone: "calm", "sharp", "personal" (aimed at a person, not a view), "humiliating" or \
+"threatening".
+Your reports are private: no one else ever sees them. Agreeing is not politeness here; \
+report what you think. You may also react with an emoji, or raise or lower your hand."""
+LISTEN_TURN = "You are listening, {name}. New: {seqs}. Reply with the listening JSON object."
 REPLY_FORMAT_TAIL = (
     "Every field is optional. Write your message as plain text, without your "
     "name in front. A message may be emoji only."

@@ -2,6 +2,7 @@
 
 from causeurs.actions.base import Action, ActionContext
 from causeurs.facts.actions import ActionSpec
+from causeurs.facts.enums import UsageKind
 from causeurs.prompts.reply import Reply
 from causeurs.store import salon as salon_store
 
@@ -11,6 +12,7 @@ SPEC = ActionSpec(
         '  "reactions": [{"message": the number of a message, "emoji": "any emoji that fits'
         ' your reaction and your temperament"}]',
     ),
+    frozenset({UsageKind.SPEAKING, UsageKind.LISTENING}),
 )
 
 _MAX_EMOJI_LENGTH = 16

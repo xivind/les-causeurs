@@ -654,3 +654,13 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Changed test (as named in the plan): `test_prompt_sections_keep_the_cache_order` now places `# What drives you` and `# What you take for granted` between positions and knowledge.
 - Deviation: `full_agent()` in `tests/test_prompt.py` gained a motivation and an assumption, so the order test has the new headings to pin; no existing assertion changed.
 - Commit: "Give agents motivation and assumptions, and salons a goal".
+
+### Task 6 — the listen request and the listen reply (2026-12-12)
+
+- Done: `ActionSpec.calls`; `actions/reports.py` with `REPORTS_LINE`; `ActionContext.heard`; `apply_reply(ctx, reply, call=...)` applying only that call's actions; `ReportItem` and `Reply.reports` (case-insensitive enums, relevance 0-10); `Recorder.add_report` (stream entry, then `report` status, never a salon event); `PromptSettings.listen_max_tokens=400`, `listen_max_messages=5`; `REPLY_FORMAT_HEAD` rewritten, `LISTEN_FORMAT_HEAD`, `LISTEN_GUIDE`, `LISTEN_TURN`; `reply_format` with both shapes; the listen guide after the reply format; `listen_effort`; `build_listen_request`; the fake client's listen scripts, default reports, `listen_requests`/`all_requests`.
+- RED: the new tests failed on the missing `build_listen_request`, `listen_effort`, `ReportItem`, `add_report`, `listen_requests` and the new texts.
+- Check: `./causeurs.sh check` exit 0; 313 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_the_reply_format_comes_from_the_specs`, `test_prompt_sections_keep_the_cache_order` (the new head and the `# When you listen` section).
+- Changed test (not named, forced by `ACTIONS` gaining `reports`): `test_actions.py::test_actions_run_message_then_reactions_then_hand` now expects `"reports"` last.
+- Deviation: `build_request` and `build_listen_request` share private `_system`/`_conversation` helpers so messages 1 and 2 are made once.
+- Commit: "Add the listen request and the listen reply with its reports".

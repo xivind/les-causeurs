@@ -7,12 +7,12 @@ from peewee import SqliteDatabase
 from causeurs.actions import ACTIONS, apply_reply, is_emoji, resolve_mentions
 from causeurs.actions.base import ActionContext
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import Mode
+from causeurs.facts.enums import Mode, Stance, UsageKind
 from causeurs.facts.records import AgentFacts, CastMember
 from causeurs.modes import PRESETS
 from causeurs.prompts.reply import parse_reply
 from causeurs.store.agents import Agent, get_agent
-from causeurs.store.salon import Mention, Message, Reaction, cast, get_salon
+from causeurs.store.salon import Mention, Message, Reaction, cast, get_salon, reports
 
 
 def setup(mode: Mode = Mode.FREE_FLOOR) -> tuple[int, Agent, Agent, Agent]:
@@ -26,7 +26,9 @@ def member(salon_id: int, agent: Agent) -> CastMember:
     return next(m for m in cast(salon_id) if m.agent.id == agent.id)
 
 
-def context(salon_id: int, agent: Agent, beat: int = 1) -> ActionContext:
+def context(
+    salon_id: int, agent: Agent, beat: int = 1, heard: tuple[int, ...] = ()
+) -> ActionContext:
     salon = get_salon(salon_id)
     return ActionContext(
         recorder=Recorder(salon_id, RecordingHub(), FakeClock()),
@@ -35,6 +37,7 @@ def context(salon_id: int, agent: Agent, beat: int = 1) -> ActionContext:
         cast=tuple(m.agent for m in cast(salon_id) if not m.snoozed),
         agent=get_agent(agent.id),
         beat=beat,
+        heard=heard,
     )
 
 
@@ -48,7 +51,12 @@ def post(salon_id: int, agent: Agent, text: str, seq_beat: int = 1) -> None:
 
 
 def test_actions_run_message_then_reactions_then_hand() -> None:
-    assert [action.spec.name for action in ACTIONS] == ["message", "reactions", "hand"]
+    assert [action.spec.name for action in ACTIONS] == [
+        "message",
+        "reactions",
+        "hand",
+        "reports",
+    ]
 
 
 def test_resolves_full_and_first_names_ignoring_case_and_at(db: SqliteDatabase) -> None:
@@ -170,3 +178,68 @@ def test_hand_up_and_down(db: SqliteDatabase) -> None:
 
     assert raised is not None
     assert member(salon_id, sally).hand_raised_at is None
+
+
+def test_reports_are_stored_for_the_messages_heard(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "First.")
+    post(salon_id, tom, "Second.")
+
+    reply = parse_reply(
+        '{"reports": ['
+        '{"message": 1, "relevance": 7, "challenged": false, "stance": "agree",'
+        ' "thread": "answers", "moved": false, "tone": "calm"},'
+        '{"message": 2, "relevance": 3, "challenged": true, "stance": "disagree",'
+        ' "thread": "forks", "moved": true, "tone": "sharp"},'
+        '{"message": 9, "relevance": 5, "challenged": false, "stance": "neither",'
+        ' "thread": "repeats", "moved": false, "tone": "calm"}]}'
+    )
+    apply_reply(context(salon_id, sally, heard=(1, 2)), reply, call=UsageKind.LISTENING)
+
+    stored = reports(salon_id, (1, 2, 9))
+    assert [(report.message_seq, report.relevance) for report in stored] == [(1, 7), (2, 3)]
+    assert all(report.agent_id == sally.id for report in stored)
+
+
+def test_a_second_report_on_one_message_is_dropped(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "A claim.")
+
+    reply = parse_reply(
+        '{"reports": ['
+        '{"message": 1, "relevance": 7, "challenged": false, "stance": "agree",'
+        ' "thread": "answers", "moved": false, "tone": "calm"},'
+        '{"message": 1, "relevance": 2, "challenged": true, "stance": "disagree",'
+        ' "thread": "forks", "moved": true, "tone": "sharp"}]}'
+    )
+    apply_reply(context(salon_id, sally, heard=(1,)), reply, call=UsageKind.LISTENING)
+
+    assert [(report.relevance, report.stance) for report in reports(salon_id, (1,))] == [
+        (7, Stance.AGREE)
+    ]
+
+
+def test_listening_applies_no_message(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "A claim.")
+
+    reply = parse_reply(
+        '{"message": "I have the floor.", "reactions": [{"message": 1, "emoji": "👍"}]}'
+    )
+    apply_reply(context(salon_id, sally, beat=2, heard=(1,)), reply, call=UsageKind.LISTENING)
+
+    assert Message.select().count() == 1
+    assert [(reaction.author, reaction.emoji) for reaction in Reaction.select()] == [(sally, "👍")]
+
+
+def test_speaking_applies_no_reports(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "A claim.")
+
+    reply = parse_reply(
+        '{"reports": [{"message": 1, "relevance": 7, "challenged": false,'
+        ' "stance": "agree", "thread": "answers", "moved": false, "tone": "calm"}]}'
+    )
+    apply_reply(context(salon_id, sally, heard=(1,)), reply)
+
+    assert reports(salon_id, (1,)) == []

@@ -10,8 +10,17 @@ from peewee import SqliteDatabase
 
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import UsageNumbers
-from causeurs.facts.enums import AgentState, SalonChange, SalonState, StreamKind, UsageKind
-from causeurs.facts.records import AgentFacts, CastMember
+from causeurs.facts.enums import (
+    AgentState,
+    SalonChange,
+    SalonState,
+    Stance,
+    StreamKind,
+    Thread,
+    Tone,
+    UsageKind,
+)
+from causeurs.facts.records import AgentFacts, CastMember, ReportFacts
 from causeurs.hub import Hub, HubItem, SalonUpdate, StatusUpdate
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
@@ -265,6 +274,40 @@ def test_salon_events_hold_only_what_agents_see(db: SqliteDatabase) -> None:
         StreamKind.SALON_STATE,
         StreamKind.FLOOR,
     ]
+
+
+def test_a_report_goes_to_the_stream_and_the_hub_not_the_salon(db: SqliteDatabase) -> None:
+    sally = make_agent()
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+    report = ReportFacts(
+        message_seq=3,
+        agent_id=sally.id,
+        relevance=7,
+        challenged=True,
+        stance=Stance.DISAGREE,
+        thread=Thread.FORKS,
+        moved=False,
+        tone=Tone.SHARP,
+    )
+
+    recorder.add_report(facts(sally), report)
+
+    payload = {
+        "message_seq": 3,
+        "relevance": 7,
+        "challenged": True,
+        "stance": "disagree",
+        "thread": "forks",
+        "moved": False,
+        "tone": "sharp",
+    }
+    assert [entry.kind for entry in entries(salon.id)] == [StreamKind.REPORT]
+    assert [dict(entry.data) for entry in entries(salon.id)] == [payload]
+    assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
+        {"agent_id": sally.id, "agent_name": "Sally Fisher", **payload}
+    ]
+    assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
 
 
 def test_every_write_is_stored_before_it_is_published(db: SqliteDatabase) -> None:

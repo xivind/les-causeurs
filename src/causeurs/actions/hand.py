@@ -2,11 +2,13 @@
 
 from causeurs.actions.base import Action, ActionContext
 from causeurs.facts.actions import ActionSpec
+from causeurs.facts.enums import UsageKind
 from causeurs.prompts.reply import Reply
 
 SPEC = ActionSpec(
     "hand",
     ('  "hand": "up" to ask for the floor later, "down" to lower your hand, or null',),
+    frozenset({UsageKind.SPEAKING, UsageKind.LISTENING}),
 )
 
 

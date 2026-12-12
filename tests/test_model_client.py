@@ -374,3 +374,63 @@ async def test_a_400_about_something_else_is_a_failed_call() -> None:
         await gateway.client().chat(reasoning_request())
 
     assert len(gateway.bodies) == 1
+
+
+def listen_request(ending: str | None = None) -> ChatRequest:
+    return ChatRequest(
+        model="test-model",
+        messages=(
+            ChatMessage("system", "# Who you are\nName: Sally Fisher"),
+            ChatMessage("user", "# The conversation so far\n#1 Tom Berg: Hi."),
+            ChatMessage(
+                "user",
+                ending
+                or "You are listening, Sally Fisher. New: #3, #4. "
+                "Reply with the listening JSON object.",
+            ),
+        ),
+        temperature=0.8,
+        max_tokens=2400,
+    )
+
+
+async def test_fake_client_answers_listen_calls_apart() -> None:
+    fake = FakeModelClient()
+    request = listen_request()
+
+    result = await fake.chat(request)
+
+    assert json.loads(result.text) == {
+        "reports": [
+            {
+                "message": seq,
+                "relevance": 5,
+                "challenged": False,
+                "stance": "neither",
+                "thread": "answers",
+                "moved": False,
+                "tone": "calm",
+            }
+            for seq in (3, 4)
+        ]
+    }
+    assert (result.prompt_tokens, result.completion_tokens, result.cached_tokens) == (100, 20, 0)
+    assert fake.requests == []
+    assert fake.listen_requests == [request]
+    assert fake.all_requests == [request]
+
+    repair = ChatRequest(
+        model=request.model,
+        messages=(
+            *request.messages,
+            ChatMessage("assistant", "not json"),
+            ChatMessage("user", "Your reply was not valid. Reply again."),
+        ),
+        temperature=request.temperature,
+        max_tokens=request.max_tokens,
+    )
+    await fake.chat(repair)
+
+    assert fake.requests == []
+    assert fake.listen_requests == [request, repair]
+    assert fake.all_requests == [request, repair]

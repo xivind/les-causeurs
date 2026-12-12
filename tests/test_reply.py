@@ -5,6 +5,7 @@ from fakes import FakeModelClient
 
 from causeurs.engine.reply import UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
+from causeurs.facts.enums import Stance, Thread, Tone
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, parse_reply
 
@@ -48,6 +49,42 @@ def test_forgiving_about_null_lists_hand_case_and_extra_fields() -> None:
     assert reply.mentions == []
     assert reply.reactions == []
     assert reply.hand == "up"
+
+
+def test_null_reports_are_empty() -> None:
+    assert parse_reply('{"reports": null}').reports == []
+
+
+def test_reports_are_parsed_ignoring_case() -> None:
+    reply = parse_reply(
+        '{"reports": [{"message": 3, "relevance": 7, "challenged": true, "stance": "Disagree",'
+        ' "thread": " FORKS ", "moved": false, "tone": "Sharp"}]}'
+    )
+
+    report = reply.reports[0]
+    assert (report.message, report.relevance, report.challenged) == (3, 7, True)
+    assert (report.stance, report.thread, report.moved, report.tone) == (
+        Stance.DISAGREE,
+        Thread.FORKS,
+        False,
+        Tone.SHARP,
+    )
+
+
+def test_a_relevance_above_10_is_a_reply_error() -> None:
+    with pytest.raises(ReplyError, match="relevance"):
+        parse_reply(
+            '{"reports": [{"message": 3, "relevance": 11, "challenged": false,'
+            ' "stance": "agree", "thread": "answers", "moved": false, "tone": "calm"}]}'
+        )
+
+
+def test_a_report_missing_a_field_is_a_reply_error() -> None:
+    with pytest.raises(ReplyError, match="tone"):
+        parse_reply(
+            '{"reports": [{"message": 3, "relevance": 7, "challenged": false,'
+            ' "stance": "agree", "thread": "answers", "moved": false}]}'
+        )
 
 
 def test_strips_a_code_fence() -> None:

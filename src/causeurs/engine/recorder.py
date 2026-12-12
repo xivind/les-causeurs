@@ -6,7 +6,7 @@ from typing import Literal
 from causeurs.clock import Clock
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import AgentState, SalonChange, SalonState, StreamKind, UsageKind
-from causeurs.facts.records import AgentFacts, MessageFacts
+from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
@@ -110,6 +110,29 @@ class Recorder:
                     "agent_tokens": salon_store.agent_tokens(self.salon_id, agent.id),
                     "salon_tokens": salon_store.salon_tokens(self.salon_id),
                 },
+            )
+        )
+
+    def add_report(self, agent: AgentFacts, report: ReportFacts) -> None:
+        """Store a private report; it goes to the agent's stream and the screen, not the salon."""
+        now = self.clock.now()
+        if not salon_store.add_report(self.salon_id, report, now):
+            return
+        data = {
+            "message_seq": report.message_seq,
+            "relevance": report.relevance,
+            "challenged": report.challenged,
+            "stance": report.stance.value,
+            "thread": report.thread.value,
+            "moved": report.moved,
+            "tone": report.tone.value,
+        }
+        streams.add_entry(self.salon_id, agent.id, StreamKind.REPORT, data, now)
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "report",
+                {"agent_id": agent.id, "agent_name": agent.name, **data},
             )
         )
 
