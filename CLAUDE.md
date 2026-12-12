@@ -22,7 +22,7 @@ Stack: Python 3.11, FastAPI, Jinja2, htmx with server-sent events, Bootstrap 5, 
 
 | Path | Contents |
 |---|---|
-| `src/causeurs/` | The application package. `app.py` holds `create_app()`. |
+| `src/causeurs/` | The application package, in layers (architecture decision 15): `web/` and `cli/`; `services/`, `engine/`, `actions/`; `facts/`, `rules/`, `modes/`, `texts/`, `prompts/`; `store/`, `llm/`. `wiring.py` builds the parts; `web/app.py` holds `create_app()`. |
 | `src/causeurs/static/vendor/` | Vendored front-end libraries. Never edit them; see its `README.md`. |
 | `tests/` | All tests. |
 | `config/` | Runtime configuration shipped with the app (the log config). |

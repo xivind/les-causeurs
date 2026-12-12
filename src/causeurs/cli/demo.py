@@ -14,24 +14,11 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from causeurs.clock import Clock, SystemClock
-from causeurs.engine import EngineDeps, SalonEngine
-from causeurs.facts.enums import Mode, SalonState
-from causeurs.facts.records import SalonFacts
-from causeurs.hub import Hub, HubItem, Toast
-from causeurs.llm.client import ModelClient, OpenAIModelClient
+from causeurs.facts.enums import Mode
+from causeurs.facts.records import AgentFacts, AgentProfile
+from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.names import generate_name
-from causeurs.rules.floor import RulesDirector
-from causeurs.settings import SettingsError, load_settings
-from causeurs.store import init_db
-from causeurs.store.agents import Agent
-from causeurs.store.salon import (
-    Invitation,
-    agent_tokens,
-    cast,
-    create_salon,
-    salon_tokens,
-)
+from causeurs.wiring import Parts, WiringError, build
 
 DEFAULT_TOPIC = "The practical implications of Ogden and Richards's triangle of meaning"
 DEFAULT_CAP = 30_000
@@ -69,41 +56,47 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     )
     parser.add_argument("--model", required=True, help="model name, as the endpoint lists it")
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
-    parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help="room token cap")
+    parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help="salon token cap")
     parser.add_argument("--beats", type=int, default=DEFAULT_BEATS, help="at most this many")
     return parser.parse_args(argv)
 
 
-def create_demo_salon(
-    model: str, topic: str, cap: int, rng: random.Random, clock: Clock
-) -> SalonFacts:
-    """Three agents with generated names, in a free-floor salon the Chair has left."""
-    salon = create_salon(topic, Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, cap, clock.now())
+def create_personas(parts: Parts, model: str, rng: random.Random) -> list[AgentFacts]:
+    """Three agents with generated names, each with its persona."""
     names: list[str] = []
+    members: list[AgentFacts] = []
     for persona in PERSONAS:
         name = generate_name(rng, avoid=names)
         names.append(name)
-        agent = Agent.create(
-            name=name,
-            role=str(persona["role"]),
-            politeness=int(persona["politeness"]),
-            intensity=int(persona["intensity"]),
-            verbosity=int(persona["verbosity"]),
-            curiosity=int(persona["curiosity"]),
-            contrarianism=int(persona["contrarianism"]),
-            positions=str(persona["positions"]),
-            knowledge=str(persona["knowledge"]),
-            model=model,
-            created_at=clock.now(),
+        members.append(
+            parts.agents.create(
+                name,
+                model=model,
+                profile=AgentProfile(
+                    role=str(persona["role"]),
+                    politeness=int(persona["politeness"]),
+                    intensity=int(persona["intensity"]),
+                    verbosity=int(persona["verbosity"]),
+                    curiosity=int(persona["curiosity"]),
+                    contrarianism=int(persona["contrarianism"]),
+                    positions=str(persona["positions"]),
+                    knowledge=str(persona["knowledge"]),
+                ),
+            )
         )
-        Invitation.create(salon=salon.id, agent=agent)
-    return salon
+    return members
 
 
 def format_update(item: HubItem) -> str | None:
     """One printed line for what matters to a reader; None for the rest."""
     if isinstance(item, Toast):
         return f"[{item.level}] {item.text}"
+    if isinstance(item, SalonUpdate):
+        return _format_salon_update(item)
+    return _format_status(item)
+
+
+def _format_salon_update(item: SalonUpdate) -> str | None:
     payload = item.payload
     if item.kind == "message":
         quoted = (
@@ -114,24 +107,35 @@ def format_update(item: HubItem) -> str | None:
         return (
             f"    {payload['author_name']} reacted {payload['emoji']} to #{payload['message_seq']}"
         )
+    return None
+
+
+def _format_status(item: StatusUpdate) -> str | None:
+    payload = item.payload
     if item.kind == "hand":
         return f"    {payload['agent_name']} raised a hand" if payload["raised"] else None
     if item.kind == "salon_state":
         return f"Salon {payload['state']}."
+    if item.kind == "tokens":
+        return (
+            f"    tokens: {payload['agent_name']} {payload['kind']}: "
+            f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
+            f"{payload['completion_tokens']} out"
+        )
     return None
 
 
 async def run_demo(
     args: argparse.Namespace,
-    client: ModelClient,
-    clock: Clock,
+    parts: Parts,
     rng: random.Random,
     out: TextIO,
 ) -> None:
-    salon = create_demo_salon(args.model, args.topic, args.cap, rng, clock)
-    hub = Hub()
-    queue = hub.subscribe()
-    members = [member.agent for member in cast(salon.id) if not member.snoozed]
+    members = create_personas(parts, args.model, rng)
+    salon = parts.salons.create_salon(
+        args.topic, Mode.FREE_FLOOR, [agent.id for agent in members], token_cap=args.cap
+    )
+    queue = parts.hub.subscribe()
     print(f"Salon: {args.topic}", file=out)
     print(
         "Cast: " + ", ".join(f"{agent.name} ({agent.profile.role})" for agent in members),
@@ -147,8 +151,8 @@ async def run_demo(
 
     task = asyncio.create_task(printer())
     try:
-        deps = EngineDeps(hub=hub, clock=clock, client=client, director=RulesDirector(rng))
-        await SalonEngine(salon.id, deps).run(max_beats=args.beats)
+        await parts.salons.start(salon.id, attended=False, max_beats=args.beats)
+        await parts.salons.wait()
     finally:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -158,9 +162,9 @@ async def run_demo(
             if line is not None:
                 print(line, file=out, flush=True)
     print(file=out)
-    print(f"Tokens used: {salon_tokens(salon.id)} of {args.cap}", file=out)
+    print(f"Tokens used: {parts.salons.salon_tokens(salon.id)} of {args.cap}", file=out)
     for agent in members:
-        print(f"    {agent.name}: {agent_tokens(salon.id, agent.id)}", file=out)
+        print(f"    {agent.name}: {parts.salons.agent_tokens(salon.id, agent.id)}", file=out)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -172,14 +176,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     logging.getLogger("causeurs").setLevel(logging.INFO)
     try:
-        settings = load_settings(os.environ)
-    except SettingsError as error:
+        parts = build(os.environ, in_memory=True)
+    except WiringError as error:
         print(f"causeurs demo: {error}", file=sys.stderr)
         return 2
-    init_db(":memory:")
-    client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
     try:
-        asyncio.run(run_demo(args, client, SystemClock(), random.Random(), sys.stdout))
+        asyncio.run(run_demo(args, parts, random.Random(), sys.stdout))
     except KeyboardInterrupt:
         print("Stopped.", file=sys.stderr)
         return 130

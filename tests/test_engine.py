@@ -84,7 +84,7 @@ class PausingClient(FakeModelClient):
 async def test_a_beat_stores_the_message_and_counts_tokens(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
-    client = FakeModelClient(['{"message": "Hello, room."}'])
+    client = FakeModelClient(['{"message": "Hello, salon."}'])
     r = rig(salon, client, ScriptedDirector([[sally.id]]))
 
     picked = await r.engine.run_beat()
@@ -92,7 +92,7 @@ async def test_a_beat_stores_the_message_and_counts_tokens(db: SqliteDatabase) -
     assert picked == [sally.id]
     message = Message.get()
     assert (message.author, message.text, message.seq, message.beat) == (
-        sally, "Hello, room.", 1, 1,
+        sally, "Hello, salon.", 1, 1,
     )  # fmt: skip
     assert agent_tokens(salon.id, sally.id) == 120
     assert member(salon.id, sally).state == AgentState.LISTENING

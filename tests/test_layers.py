@@ -16,7 +16,6 @@ LAYERS: dict[str, str] = {
     "clock": "infrastructure", "settings": "infrastructure",
 }  # fmt: skip
 EXEMPT = {"wiring"}
-LEGACY = {"demo", "simulate"}
 ALLOWED_LAYERS = {
     "presentation": {"presentation", "application", "domain"},
     "application": {"application", "domain", "infrastructure"},
@@ -37,11 +36,6 @@ def _module_name(path: Path) -> str | None:
     return relative.parts[0] if len(relative.parts) > 1 else relative.stem
 
 
-def _is_legacy(path: Path) -> bool:
-    relative = path.relative_to(SRC)
-    return len(relative.parts) == 1 and relative.stem in LEGACY
-
-
 def _targets(node: ast.Import | ast.ImportFrom) -> list[str]:
     if isinstance(node, ast.Import):
         names = [alias.name for alias in node.names]
@@ -59,7 +53,7 @@ def _targets(node: ast.Import | ast.ImportFrom) -> list[str]:
 
 def test_imports_follow_the_layers() -> None:
     for path in _files():
-        if path == SRC / "__init__.py" or _is_legacy(path):
+        if path == SRC / "__init__.py":
             continue
         name = _module_name(path)
         assert name is not None
@@ -71,10 +65,6 @@ def test_imports_follow_the_layers() -> None:
             if not isinstance(node, ast.Import | ast.ImportFrom):
                 continue
             for imported in _targets(node):
-                if imported in LEGACY:
-                    pytest.fail(
-                        f"{path}:{node.lineno}: {name} imports the legacy module {imported}"
-                    )
                 layer = LAYERS.get(imported)
                 allowed = ALLOWED_LAYERS[own_layer]
                 ok = layer in allowed or imported in ALLOWED_EXTRA.get(own_layer, set())
@@ -88,7 +78,7 @@ def test_every_module_has_a_layer() -> None:
             continue
         name = _module_name(path)
         assert name is not None
-        assert name in LAYERS or name in EXEMPT or _is_legacy(path), f"{path}: no layer"
+        assert name in LAYERS or name in EXEMPT, f"{path}: no layer"
 
 
 def test_no_relative_imports() -> None:
@@ -101,7 +91,7 @@ def test_no_relative_imports() -> None:
 
 def test_only_the_store_imports_peewee() -> None:
     for path in _files():
-        if path == SRC / "__init__.py" or _is_legacy(path):
+        if path == SRC / "__init__.py":
             continue
         name = _module_name(path)
         assert name is not None

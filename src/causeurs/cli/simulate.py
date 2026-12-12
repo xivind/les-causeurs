@@ -15,17 +15,13 @@ from dataclasses import dataclass, fields, replace
 from itertools import pairwise
 from typing import TextIO
 
-from causeurs.clock import SystemClock
-from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine import EngineOptions
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import Mode, SalonState
-from causeurs.hub import Hub
+from causeurs.facts.enums import Mode
+from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
-from causeurs.rules.floor import RulesDirector
-from causeurs.store import init_db
-from causeurs.store.agents import Agent
-from causeurs.store.salon import Invitation, Message, create_salon
+from causeurs.wiring import SystemClock, build_in_memory
 
 UNLIMITED = 10**12
 MODE_NAMES = {Mode.FREE_FLOOR: "free floor", Mode.TOWN_HALL: "town hall"}
@@ -120,50 +116,42 @@ def settings_from_args(args: argparse.Namespace) -> DirectorSettings:
     return DirectorSettings(**{f.name: getattr(args, f.name) for f in fields(DirectorSettings)})
 
 
-async def run_simulation(args: argparse.Namespace) -> tuple[list[Agent], FloorStats]:
-    """Needs an initialised database. Caps are unlimited and nobody rests between beats."""
-    clock = SystemClock()
-    salon = create_salon(
-        "Simulation",
-        Mode(args.mode),
-        SalonState.RUNNING_UNATTENDED,
-        UNLIMITED,
-        clock.now(),
-    )
-    agents = []
-    for index, intensity in enumerate(args.intensities.split(","), start=1):
-        agent = Agent.create(
-            name=f"Agent {index}",
-            model="simulated",
-            intensity=int(intensity),
-            token_cap=UNLIMITED,
-            created_at=clock.now(),
-        )
-        Invitation.create(salon=salon.id, agent=agent)
-        agents.append(agent)
+async def run_simulation(args: argparse.Namespace) -> tuple[list[AgentFacts], FloorStats]:
+    """Run a salon against the stand-in model; caps are unlimited and nobody rests between beats."""
+    names = [f"Agent {index}" for index, _ in enumerate(args.intensities.split(","), start=1)]
     client = SimulatedModelClient(
-        [agent.name for agent in agents],
-        random.Random(args.seed + 1),
-        args.hand_chance,
-        args.mention_chance,
+        names, random.Random(args.seed + 1), args.hand_chance, args.mention_chance
     )
     settings = settings_from_args(args)
     presets = {mode: replace(preset, director=settings) for mode, preset in PRESETS.items()}
-    director = RulesDirector(random.Random(args.seed))
-    engine = SalonEngine(
-        salon.id,
-        EngineDeps(hub=Hub(), clock=clock, client=client, director=director),
+    parts = build_in_memory(
+        client,
+        SystemClock(),
+        random.Random(args.seed),
         EngineOptions(rest_seconds=0, presets=presets),
     )
-    await engine.run(max_beats=args.beats)
+    agents = [
+        parts.agents.create(
+            f"Agent {index}",
+            "simulated",
+            profile=AgentProfile(intensity=int(intensity)),
+            token_cap=UNLIMITED,
+        )
+        for index, intensity in enumerate(args.intensities.split(","), start=1)
+    ]
+    salon = parts.salons.create_salon(
+        "Simulation", Mode(args.mode), [agent.id for agent in agents], token_cap=UNLIMITED
+    )
+    await parts.salons.start(salon.id, attended=False, max_beats=args.beats)
+    await parts.salons.wait()
     beats: dict[int, list[int]] = {}
-    for message in Message.select().where(Message.salon == salon.id).order_by(Message.seq):
-        if message.author is not None:
-            beats.setdefault(message.beat, []).append(message.author.id)
+    for message in parts.salons.messages(salon.id):
+        if message.author_id is not None:
+            beats.setdefault(message.beat, []).append(message.author_id)
     return agents, floor_stats(beats, [agent.id for agent in agents], args.beats)
 
 
-def format_report(args: argparse.Namespace, agents: Sequence[Agent], stats: FloorStats) -> str:
+def format_report(args: argparse.Namespace, agents: Sequence[AgentFacts], stats: FloorStats) -> str:
     settings = settings_from_args(args)
     lines = [f"Simulated {args.beats} beats, {MODE_NAMES[Mode(args.mode)]}, seed {args.seed}"]
     director = ", ".join(
@@ -174,7 +162,9 @@ def format_report(args: argparse.Namespace, agents: Sequence[Agent], stats: Floo
     lines.append("")
     lines.append("Agent      Intensity  Messages")
     for agent in agents:
-        lines.append(f"{agent.name:<10} {agent.intensity:>9}  {stats.messages[agent.id]:>8}")
+        lines.append(
+            f"{agent.name:<10} {agent.profile.intensity:>9}  {stats.messages[agent.id]:>8}"
+        )
     lines.append("")
     percent = round(100 * stats.bursts / args.beats) if args.beats else 0
     lines.append(f"Bursts: {stats.bursts} of {args.beats} beats ({percent}%)")
@@ -190,7 +180,6 @@ def format_report(args: argparse.Namespace, agents: Sequence[Agent], stats: Floo
 
 def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    init_db(":memory:")
     agents, stats = asyncio.run(run_simulation(args))
     print(format_report(args, agents, stats), file=out)
     return 0

@@ -4,7 +4,7 @@ import io
 
 import pytest
 
-from causeurs.simulate import main
+from causeurs.cli.simulate import main
 
 CASES: list[tuple[list[str], str]] = [
     (

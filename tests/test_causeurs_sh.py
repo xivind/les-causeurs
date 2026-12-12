@@ -9,7 +9,6 @@ SECRETS = {
     "CAUSEURS_PASSWORD": "pw",
     "CAUSEURS_SESSION_SECRET": "ss",
     "CAUSEURS_MODEL_API_KEY": "mk",
-    "CAUSEURS_DECISION_API_KEY": "dk",
 }
 
 
@@ -37,6 +36,17 @@ def test_loads_secrets_from_env_and_prints_names_only(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "CAUSEURS_MODEL_API_KEY set" in result.stdout
     assert "mk" not in result.stdout
+
+
+def test_print_env_lists_only_the_known_secrets(tmp_path: Path) -> None:
+    result = run_env(tmp_path, ["SECRETS_SOURCE=env", *secret_lines()])
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "CAUSEURS_PASSWORD set",
+        "CAUSEURS_SESSION_SECRET set",
+        "CAUSEURS_MODEL_API_KEY set",
+    ]
 
 
 def test_refuses_a_missing_secret(tmp_path: Path) -> None:
@@ -77,7 +87,7 @@ def test_loads_secrets_from_a_command(tmp_path: Path) -> None:
     result = run_env(tmp_path, ["SECRETS_SOURCE=command", f"SECRETS_COMMAND={command}"])
 
     assert result.returncode == 0, result.stderr
-    assert "CAUSEURS_DECISION_API_KEY set" in result.stdout
+    assert "CAUSEURS_MODEL_API_KEY set" in result.stdout
 
 
 def test_command_may_not_set_other_variables(tmp_path: Path) -> None:

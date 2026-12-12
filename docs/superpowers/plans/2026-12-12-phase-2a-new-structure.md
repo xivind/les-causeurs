@@ -873,3 +873,14 @@ Deviations: test_a_salon_runs_until_paused pauses through a fake client that sen
 Commit: Add the services, the composition root and start-up.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 248 passed; the golden test unchanged).
 Nothing left undone. No open questions.
+
+### Task 11: The commands through the services; the decision-model names go
+
+Updated the tests first: test_demo.py takes (args, parts, rng, out) and prints each call's tokens; test_causeurs_sh.py drops the decision names and pins print-env's three lines; test_simulate.py and test_floor_golden.py import from causeurs.cli; test_layers.py loses LEGACY. Watched them fail on the missing causeurs.cli.
+Moved simulate and demo to cli/, both building through build_in_memory/build and the services; deleted the top-level modules; causeurs.sh runs python -m causeurs.cli.*.
+Removed CAUSEURS_DECISION_* from .env.example, scripts/lib.sh and docker-compose.yml; README now says three secrets; CLAUDE.md's row for src/causeurs/ is the plan's text.
+Deviations: step 4's grep -rniw "room|rooms" src tests found three prose uses, not the legacy module (a docstring in actions/base.py and "Hello, room." in test_engine.py); both now say salon. wiring.py re-exports SystemClock, since presentation may import wiring but not clock (mypy strict rejects the implicit re-export). The test helpers' kind parameter is renamed so the tokens payload's kind key can pass. simulate keeps its own lowercase MODE_NAMES: texts.prompt's are capitalised for toasts, and the report is golden.
+Needs the owner: ./causeurs.sh demo --model <model> against the real endpoint (cached tokens visible); ./causeurs.sh up on the host (the container starts and /health answers).
+Commit: Run the commands through the services; drop the decision-model names.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 250 passed; the golden test unchanged; simulate --beats 200 --seed 0 prints the first golden report).
+Nothing left undone. No open questions.

@@ -32,11 +32,11 @@ case "${1:-}" in
       --host 127.0.0.1 --port 8000 --log-config config/uvicorn_log_config.ini ;;
   simulate)
     shift
-    exec uv run python -m causeurs.simulate "$@" ;;
+    exec uv run python -m causeurs.cli.simulate "$@" ;;
   demo)
     load_settings_and_secrets
     shift
-    exec uv run python -m causeurs.demo "$@" ;;
+    exec uv run python -m causeurs.cli.demo "$@" ;;
   up)
     load_settings_and_secrets
     docker compose up --build --detach ;;

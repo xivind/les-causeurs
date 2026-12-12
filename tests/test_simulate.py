@@ -6,8 +6,7 @@ from dataclasses import fields
 from factories import T0
 from peewee import SqliteDatabase
 
-from causeurs.modes.preset import DirectorSettings
-from causeurs.simulate import (
+from causeurs.cli.simulate import (
     FloorStats,
     floor_stats,
     format_report,
@@ -16,7 +15,8 @@ from causeurs.simulate import (
     run_simulation,
     settings_from_args,
 )
-from causeurs.store.agents import Agent
+from causeurs.modes.preset import DirectorSettings
+from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import database
 
 
@@ -65,8 +65,8 @@ def test_floor_stats_ratio_and_ties() -> None:
 
 def test_format_report(db: SqliteDatabase) -> None:
     agents = [
-        Agent.create(name="Agent 1", model="m", intensity=1, created_at=T0),
-        Agent.create(name="Agent 2", model="m", intensity=10, created_at=T0),
+        agent_facts(Agent.create(name="Agent 1", model="m", intensity=1, created_at=T0)),
+        agent_facts(Agent.create(name="Agent 2", model="m", intensity=10, created_at=T0)),
     ]
     stats = FloorStats(
         messages={agents[0].id: 4, agents[1].id: 8}, bursts=2, longest_silence=3,
@@ -92,7 +92,7 @@ def test_format_report(db: SqliteDatabase) -> None:
 
 
 def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
-    agent = Agent.create(name="Agent 1", model="m", created_at=T0)
+    agent = agent_facts(Agent.create(name="Agent 1", model="m", created_at=T0))
     stats = FloorStats({agent.id: 0}, 0, 5, agent.id, 0, None)
 
     assert format_report(parse_args(["--beats", "5"]), [agent], stats).endswith(
@@ -104,7 +104,7 @@ async def test_run_simulation_with_the_defaults(db: SqliteDatabase) -> None:
     agents, stats = await run_simulation(parse_args(["--beats", "30"]))
 
     assert [a.name for a in agents] == ["Agent 1", "Agent 2", "Agent 3", "Agent 4"]
-    assert [a.intensity for a in agents] == [1, 4, 7, 10]
+    assert [a.profile.intensity for a in agents] == [1, 4, 7, 10]
     assert sum(stats.messages.values()) >= 30
     assert stats.repeats == 0
     assert min(stats.messages.values()) > 0

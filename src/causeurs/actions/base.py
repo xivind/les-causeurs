@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ActionContext:
-    """One agent's turn: where to write, the salon as it was, and who is in the room."""
+    """One agent's turn: where to write, the salon as it was, and who is in the salon."""
 
     recorder: Recorder
     salon: SalonFacts
