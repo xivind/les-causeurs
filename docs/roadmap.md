@@ -10,7 +10,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-12):** the architecture session on modules and concerns, read by a fresh reviewer and approved by the owner: the principles rewritten (eight); decisions 15 (modules, layers and kinds of agent), 16 (migrations) and 17 (orders to the running engine); the prompt that grows only at the end; listening with the speaking prompt; the Rapporteur and the auto Chair as built-in agents; *Who builds what* in CLAUDE.md; phase 2 split into 2a, 2b and 2c.
 - **Done (2026-12-12):** the plan for phase 2a (`docs/superpowers/plans/2026-12-12-phase-2a-new-structure.md`), eleven tasks, read by a fresh reviewer and approved by the owner; decision 17 now says how orders are applied (synchronously, between the engine's awaits).
 - **Done (2026-12-12):** phase 2a, built by the builder, reviewed (three fixes: a stale lint cache that hid an import-order error, the Chair's presence on resume, a salon paused after its last beat), its demo run by the owner against a real model (prompt caching confirmed) and its container on the host, and merged (d2efe1d). Decision 12 rewritten: the container's data in a named volume, with an online backup command (built in phase 2b).
-- **Next, in order:** (1) the plan for phase 2b; (2) the builder builds it. Meanwhile, the design track.
+- **Done (2026-12-12):** phase 2b split into 2b (listening and engagement), 2c (interruptions and two new modes) and 2d (settings in the database); the arc and the guard become 2e. The plan for phase 2b (`docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`), twelve tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the budget-error rule made permanent; the gateway key and its models (the app's own gateway client, made 2026-12-12).
+- **Next, in order:** (1) the builder builds phase 2b; (2) review, the owner's demo with listening and the container; (3) the plan for phase 2c. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -43,9 +44,9 @@ The salon's heart, proven by simulation.
 
 **Done when:** the check is green, the simulations pass, and the owner has watched the demo conversation.
 
-### Phase 2 — split into 2a, 2b and 2c
+### Phase 2 — split into 2a to 2e
 
-Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as three phases, each with its own plan, each ending with the app working and the check green.
+Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as five phases, each with its own plan, each ending with the app working and the check green. (First split into 2a, 2b and 2c; 2b split again on 2026-12-12, so the old 2c is now 2e.)
 
 ### Phase 2a — The new structure — done
 
@@ -72,26 +73,31 @@ The code rebuilt for growth, with almost no new behaviour: any change in how the
 
 ### Phase 2b — Listening and engagement
 
-Agents that live in parallel and a Director that judges.
+Agents that listen, and a Director that weighs what they hear. Plan: `docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`.
 
-- Each member as its own loop, one call at a time (new messages pile up and are heard together; speaking before listening), with honest states: listening, composing, hand up, sharpening ears, dozing, snoozed, spent. The next pick waits until the listeners have heard the last messages.
-- Listen calls on the agent's own model, at its lowest reasoning effort and `listen_max_tokens`, with its speaking prompt and a listen ending (decision 8); reactions, hands and notes from listen replies; speaking calls before listening calls under the ceiling.
-- The listeners' six reports (relevance, challenged, stance, thread, moved, tone), one set per message heard, stored (the dynamics spec, *What the listeners report*); each agent's own stream (decision 4), reasoning text included. The demo prints listening and speaking apart.
-- The built-in agents, the Rapporteur and the auto Chair (decision 15), created with their models from global settings.
-- Engagement from the listen replies (relevance 0–10 and challenged; decision 9), weighed by rules and new Director settings; dozing, and waking by rules (named, quoted, or words shared with the agent's role, positions, motivation or assumptions). No decision model.
-- The right of reply and the minority bonus (decision 9).
-- The agent's new fields, motivation and assumptions; the salon's Conversation topic and Conversation goal, both optional (no topic: the agents talk freely).
-- From the prior art: only the last beat's messages count as @-mentions, and a message that names several agents splits `mention_bonus` between them. From the phase 1 demo: nearly every message @-mentioned everyone, so revisit `mention_bonus` with `simulate` once listening is in.
-- Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply. Babylon and Montaigne join as presets.
+- Each member listens on its own model, one call at a time (new messages pile up and are heard together), at its lowest reasoning effort (*off* stays *off*, everything else *low*) and `listen_max_tokens` (400), with its speaking prompt and a listen ending (decision 8). Speaking calls before listening calls under the ceiling. The next pick waits until the listeners have heard the last messages; a failed listen call counts as heard.
+- The listeners' six reports, one set per message heard, stored and in each agent's own stream; reactions and hands from listen replies. No notes until phase 5.
+- Engagement from the reports (decision 9); sharpening ears; dozing, and waking by rules (named, quoted, or words shared with the agent's role, positions, motivation or assumptions). No decision model.
+- The right of reply and the minority bonus; only the last beat's messages count as @-mentions, and a message naming several agents splits `mention_bonus`.
+- The agent's new fields, motivation and assumptions; the salon's Conversation goal.
+- A budget error pauses the salon at once, with one toast (permanent rule, settled 2026-12-12: HTTP 402, or an error whose text contains "budget" or "credit"). A reply cut off at its length limit gets its own toast and no repair. A model that refuses the reasoning field is called without it from then on, with one toast.
+- **The data in a named volume, and an online backup command** (decision 12, rewritten 2026-12-12).
+- From the phase 2a review and demo: reasoning tokens on the demo's `tokens:` line; the cause of a failed connection in the log; a clearer answer when start is refused while a paused salon's calls still land. Baseline for listening, the 2a demo: 14 messages, 54% of input tokens cached, about half of the output hidden reasoning, about 50 seconds a message; a 4-beat run on gpt-oss-120b (2026-12-12): 686 to 1,292 tokens in per call, about two thirds of the output reasoning, about 22 seconds a message, caching patchy.
+
+**Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening, and the container with the named volume.
+
+### Phase 2c — Interruptions and two new modes
+
+- Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
+- Babylon and Montaigne join as presets, with their prompt texts (the dynamics spec).
+- From the phase 1 demo: nearly every message @-mentioned everyone, so revisit `mention_bonus` with `simulate`, now that listening is in.
+
+### Phase 2d — Settings in the database
+
 - Global settings, mode presets, salon settings' defaults and the defaults for new agents (max length, temperature, reasoning effort, token cap; copied on creation) stored in the database, with each setting's limits, default and one-line explanation (for phase 3's settings screen), checked on save. Every salon capped; the maximum number of agents a salon setting.
-- A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6). Until the gateway's exact text is known: HTTP 402, or an error whose text contains "budget" or "credit", ignoring case. The engine checks its stop reasons (paused, budget error, salon cap) before every call, not only at the start of a beat.
-- A budget error is a stop reason, checked before every call like the others (decision 17).
-- **The data in a named volume, and an online backup command** (decision 12, rewritten 2026-12-12). `docker-compose.yml` mounts the named volume `causeurs-data` at `/app/data` instead of `CAUSEURS_DATA_DIR`, which stays for `dev` outside Docker. `python -m causeurs.cli.backup` writes a consistent copy of the database to stdout (SQLite's online backup, from a read-only connection; through a service, since the commands may not import the store). Tests: the copy passes `integrity_check` and holds what was written, including what is still in the WAL; the live file is unchanged; a missing database fails with exit 1 and is not created. README and `.env.example` follow. The home's backup job is set up outside the repo.
-- From the phase 2a review and demo (2026-12-12): the demo's `tokens:` line shows reasoning tokens too; a failed model call logs its cause (a refused connection, an unknown host and a TLS error all read "connection failed" today); `start` refused while a paused salon's calls still land needs a clearer answer than "… is running". The phase 2a demo is the baseline for listening: 14 messages, 54% of input tokens cached, about half of the output hidden reasoning, about 50 seconds a message; the agents agreed throughout and nearly every message asked two questions.
+- The built-in agents, the Rapporteur and the auto Chair (decision 15), created with their models from global settings.
 
-**Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening.
-
-### Phase 2c — The arc and the guard
+### Phase 2e — The arc and the guard
 
 - The salon's state per message, phases, problems and episodes, as pure rules (the dynamics spec), stored.
 - The Rapporteur's remarks, from our own texts with the injected random source; the midpoint remark; `early_agreement_factor` on the minority bonus.
@@ -101,7 +107,7 @@ Agents that live in parallel and a Director that judges.
 
 **Done when:** a simulation shows each problem leading to its remark; a test shows a withheld message stays out of every prompt; the owner has run a demo with real models and looked at the phases, and at how honest the listeners' reports are.
 
-### Design track — in parallel with phases 1 and 2a–2c
+### Design track — in parallel with phases 1 and 2a–2e
 
 - The design profile in Claude Design, as a Design System: starting from the owner's existing profile, with more colour and movement.
 - Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts.
@@ -175,12 +181,10 @@ Everything before the live salon. Needs the design track.
 
 | Question | Before |
 |---|---|
-| The gateway's exact budget-error text (a temporary rule meanwhile) | When the owner has it |
 | What goes in memory and what in knowledge | Phase 5 |
 | More personality traits than the five? | Phase 3 (the builder's sliders) |
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
-| The gateway key and the models offered (the owner's gateway setup) | Phase 1's demo |
 
 ## Prior art to study
 
