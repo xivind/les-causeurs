@@ -1,6 +1,7 @@
 """The OpenAI-compatible model client, against a mock HTTP transport (no real calls)."""
 
 import json
+import logging
 from typing import Any
 
 import httpx2
@@ -9,7 +10,7 @@ from fakes import FakeModelClient
 from openai import AsyncOpenAI
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
-from causeurs.model_client import (
+from causeurs.llm.client import (
     ModelCallError,
     OpenAIModelClient,
 )
@@ -22,7 +23,17 @@ REQUEST = ChatRequest(
 )
 
 
-def completion(content: str | None = '{"message": "Hi"}', usage: bool = True) -> dict[str, Any]:
+def completion(
+    content: str | None = '{"message": "Hi"}',
+    usage: bool = True,
+    *,
+    finish_reason: str = "stop",
+    message_fields: dict[str, Any] | None = None,
+    usage_fields: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    message: dict[str, Any] = {"role": "assistant", "content": content}
+    if message_fields:
+        message.update(message_fields)
     body: dict[str, Any] = {
         "id": "c1",
         "object": "chat.completion",
@@ -31,13 +42,15 @@ def completion(content: str | None = '{"message": "Hi"}', usage: bool = True) ->
         "choices": [
             {
                 "index": 0,
-                "finish_reason": "stop",
-                "message": {"role": "assistant", "content": content},
+                "finish_reason": finish_reason,
+                "message": message,
             }
         ],
     }
     if usage:
         body["usage"] = {"prompt_tokens": 50, "completion_tokens": 7, "total_tokens": 57}
+        if usage_fields:
+            body["usage"].update(usage_fields)
     return body
 
 
@@ -63,8 +76,10 @@ class Gateway:
         return OpenAIModelClient("http://gateway/v1", "k", client=openai_client)
 
 
-def ok(content: str | None = '{"message": "Hi"}', usage: bool = True) -> httpx2.Response:
-    return httpx2.Response(200, json=completion(content, usage))
+def ok(
+    content: str | None = '{"message": "Hi"}', usage: bool = True, **kwargs: Any
+) -> httpx2.Response:
+    return httpx2.Response(200, json=completion(content, usage, **kwargs))
 
 
 def status(code: int) -> httpx2.Response:
@@ -180,3 +195,58 @@ async def test_fake_client_plays_its_script_then_default_lines() -> None:
     assert third.text == '{"message": "Line 3"}'
     assert (third.prompt_tokens, third.completion_tokens) == (100, 20)
     assert len(fake.requests) == 3
+
+
+async def test_cached_and_reasoning_tokens_are_read() -> None:
+    gateway = Gateway(
+        ok(
+            usage_fields={
+                "prompt_tokens_details": {"cached_tokens": 80},
+                "completion_tokens_details": {"reasoning_tokens": 30},
+            }
+        )
+    )
+
+    result = await gateway.client().chat(REQUEST)
+
+    assert (result.cached_tokens, result.reasoning_tokens) == (80, 30)
+
+
+async def test_deepseek_cache_hits_are_read() -> None:
+    gateway = Gateway(ok(usage_fields={"prompt_cache_hit_tokens": 64}))
+
+    result = await gateway.client().chat(REQUEST)
+
+    assert result.cached_tokens == 64
+
+
+async def test_an_empty_reply_names_its_finish_reason() -> None:
+    gateway = Gateway(ok(content=None, finish_reason="length"))
+
+    with pytest.raises(ModelCallError) as error:
+        await gateway.client().chat(REQUEST)
+
+    assert str(error.value) == "empty response (finish_reason: length)"
+
+
+async def test_a_cut_off_reply_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    gateway = Gateway(ok(finish_reason="length"))
+
+    with caplog.at_level(logging.WARNING):
+        await gateway.client().chat(REQUEST)
+
+    assert caplog.messages == ["Model reply cut off at its length limit: test-model"]
+
+
+async def test_reasoning_text_is_read() -> None:
+    gateway = Gateway(
+        ok(message_fields={"reasoning_content": "Let me think."}),
+        ok(),
+    )
+    client = gateway.client()
+
+    with_reasoning = await client.chat(REQUEST)
+    without = await client.chat(REQUEST)
+
+    assert with_reasoning.reasoning_text == "Let me think."
+    assert without.reasoning_text == ""

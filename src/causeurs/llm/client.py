@@ -1,14 +1,14 @@
 """The model client: one interface for every model call, and an OpenAI-compatible client."""
 
 import logging
-import math
 from typing import Protocol
 
 import openai
 from openai import AsyncOpenAI
-from openai.types.chat import ChatCompletionMessageParam
+from openai.types.chat import ChatCompletion, ChatCompletionMessage, ChatCompletionMessageParam
 
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
+from causeurs.prompts.tokens import estimate_tokens
 from causeurs.settings import MODEL_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -28,17 +28,41 @@ class ModelClient(Protocol):
     async def chat(self, request: ChatRequest) -> ChatResult: ...
 
 
-def estimate_tokens(text: str) -> int:
-    """Rough token count from text length, for responses that report no usage."""
-    return math.ceil(len(text) / 4)
-
-
 def _to_param(message: ChatMessage) -> ChatCompletionMessageParam:
     if message.role == "system":
         return {"role": "system", "content": message.content}
     if message.role == "user":
         return {"role": "user", "content": message.content}
     return {"role": "assistant", "content": message.content}
+
+
+def _cached_tokens(response: ChatCompletion) -> int:
+    usage = response.usage
+    if usage is None:
+        return 0
+    details = usage.prompt_tokens_details
+    if details is not None and details.cached_tokens is not None:
+        return details.cached_tokens
+    deepseek_hits = getattr(usage, "prompt_cache_hit_tokens", None)
+    return deepseek_hits if isinstance(deepseek_hits, int) else 0
+
+
+def _reasoning_tokens(response: ChatCompletion) -> int:
+    usage = response.usage
+    if usage is None:
+        return 0
+    details = usage.completion_tokens_details
+    if details is not None and details.reasoning_tokens is not None:
+        return details.reasoning_tokens
+    return 0
+
+
+def _reasoning_text(message: ChatCompletionMessage) -> str:
+    for field in ("reasoning_content", "reasoning"):
+        value = getattr(message, field, None)
+        if isinstance(value, str) and value:
+            return value
+    return ""
 
 
 class OpenAIModelClient:
@@ -86,11 +110,31 @@ class OpenAIModelClient:
             raise ModelCallError(f"HTTP {error.status_code}", retryable=retryable) from error
         except openai.APIConnectionError as error:
             raise ModelCallError("connection failed") from error
-        text = response.choices[0].message.content if response.choices else None
+        choice = response.choices[0] if response.choices else None
+        finish_reason = choice.finish_reason if choice is not None else None
+        logger.debug("Model call finished: %s, finish_reason %s", request.model, finish_reason)
+        if finish_reason == "length":
+            logger.warning("Model reply cut off at its length limit: %s", request.model)
+        text = choice.message.content if choice is not None else None
         if not text:
-            raise ModelCallError("empty response")
-        if response.usage is None:
+            raise ModelCallError(f"empty response (finish_reason: {finish_reason})")
+        usage = response.usage
+        if usage is None:
             logger.warning("Model response had no usage; tokens estimated")
             prompt_text = "".join(message.content for message in request.messages)
-            return ChatResult(text, estimate_tokens(prompt_text), estimate_tokens(text))
-        return ChatResult(text, response.usage.prompt_tokens, response.usage.completion_tokens)
+            return ChatResult(
+                text,
+                estimate_tokens(prompt_text),
+                estimate_tokens(text),
+                finish_reason=finish_reason,
+                reasoning_text=_reasoning_text(choice.message) if choice is not None else "",
+            )
+        return ChatResult(
+            text,
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            _cached_tokens(response),
+            _reasoning_tokens(response),
+            finish_reason,
+            _reasoning_text(choice.message) if choice is not None else "",
+        )

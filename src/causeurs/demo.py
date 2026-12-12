@@ -20,7 +20,7 @@ from causeurs.engine import SalonEngine
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.facts.records import SalonFacts
 from causeurs.hub import Hub, HubItem, Toast
-from causeurs.model_client import ModelClient, OpenAIModelClient
+from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.names import generate_name
 from causeurs.room import Room
 from causeurs.settings import SettingsError, load_settings

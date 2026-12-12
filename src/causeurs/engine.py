@@ -9,7 +9,7 @@ from causeurs.director import Director
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, SalonState, UsageKind
 from causeurs.hub import Toast
-from causeurs.model_client import ModelClient
+from causeurs.llm.client import ModelClient
 from causeurs.prompt import build_request
 from causeurs.reply import get_reply
 from causeurs.room import Room, salon_label

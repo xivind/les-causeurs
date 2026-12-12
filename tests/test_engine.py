@@ -12,7 +12,7 @@ from peewee import SqliteDatabase
 from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.facts.enums import AgentState, SalonState
 from causeurs.hub import RoomUpdate, Toast
-from causeurs.model_client import ModelCallError
+from causeurs.llm.client import ModelCallError
 from causeurs.room import Room
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (

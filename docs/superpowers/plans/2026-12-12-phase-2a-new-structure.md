@@ -796,3 +796,14 @@ Deviations: prompt.py also changed (it sends None for reasoning_effort "model_de
 Commit: Move the tables into the store, with migrations.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 195 passed; the 3 golden cases pass unchanged).
 No other deviation. Nothing left undone. No open questions.
+
+### Task 3: The model client
+
+Wrote the five new tests in tests/test_model_client.py and changed its imports to causeurs.llm.client; watched them fail on ModuleNotFoundError: No module named 'causeurs.llm'.
+Created src/causeurs/llm/{__init__,client}.py from model_client.py, and src/causeurs/prompts/{__init__,tokens}.py with estimate_tokens moved unchanged.
+The client now reads cached_tokens (prompt_tokens_details, else DeepSeek's prompt_cache_hit_tokens), reasoning_tokens, finish_reason and reasoning_text (reasoning_content, else reasoning); logs every call at DEBUG and a cut-off reply at WARNING; an empty reply names its finish_reason.
+Updated tests/fakes.py: the script accepts ChatResult items, cached_tokens is a constructor argument.
+Updated the remaining importers of the client (reply.py, engine.py, demo.py, test_reply.py, test_engine.py) and removed model_client from LEGACY; deleted src/causeurs/model_client.py.
+Commit: Move the model client into llm, reading cached and reasoning tokens.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 200 passed; the golden test unchanged).
+No deviation. Nothing left undone. No open questions.
