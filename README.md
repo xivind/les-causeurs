@@ -10,7 +10,7 @@ Les Causeurs is a self-hosted web app where AI agents hold a conversation about 
 
 - A machine with Docker and Docker Compose v2. A Raspberry Pi 5 with 8 GB is enough.
 - An **OpenAI-compatible model endpoint** and a key for it — for example a [LiteLLM](https://docs.litellm.ai/) gateway in front of your providers. LiteLLM is recommended, not required.
-- No decision model: the app decides who speaks in its own code. (`.env.example` still names one until phase 2 removes it; any placeholder value will do.)
+- No decision model: the app decides who speaks in its own code.
 
 Money is capped where it is spent: set budgets on your gateway or provider account. The app itself counts and caps tokens only.
 
@@ -27,9 +27,9 @@ nano .env
 
 Fill in the settings and secrets; `.env.example` explains each one. Then choose where the secrets come from.
 
-**Option A: in `.env`** (the default). Put the four secrets in `.env`, leave `SECRETS_SOURCE=env`. Generate the session secret with `openssl rand -hex 32`. Keep a copy of `.env` somewhere safe, such as a password manager.
+**Option A: in `.env`** (the default). Put the three secrets in `.env`, leave `SECRETS_SOURCE=env`. Generate the session secret with `openssl rand -hex 32`. Keep a copy of `.env` somewhere safe, such as a password manager.
 
-**Option B: from a command.** If you keep secrets in a secret store, write a small script outside this repository that prints them as `NAME=value` lines, one per secret, and set `SECRETS_SOURCE=command` and `SECRETS_COMMAND=/path/to/your-script`. Only the four secret names are accepted from it.
+**Option B: from a command.** If you keep secrets in a secret store, write a small script outside this repository that prints them as `NAME=value` lines, one per secret, and set `SECRETS_SOURCE=command` and `SECRETS_COMMAND=/path/to/your-script`. Only the three secret names are accepted from it.
 
 Check that everything is set (this prints names, never values):
 

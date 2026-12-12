@@ -6,11 +6,12 @@ import random
 
 import pytest
 from fakes import FakeClock, FakeModelClient
-from peewee import SqliteDatabase
 
-from causeurs.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
-from causeurs.hub import RoomUpdate, Toast
-from causeurs.models import Agent
+from causeurs.cli.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
+from causeurs.hub import SalonUpdate, StatusUpdate, Toast
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Salon
+from causeurs.wiring import build_in_memory
 
 
 def test_parse_args_defaults() -> None:
@@ -29,8 +30,11 @@ def test_model_is_required() -> None:
 
 
 def test_format_update() -> None:
-    def update(kind: str, **payload: object) -> RoomUpdate:
-        return RoomUpdate(salon_id=1, seq=1, kind=kind, payload=payload)
+    def update(event_kind: str, **payload: object) -> SalonUpdate:
+        return SalonUpdate(salon_id=1, seq=1, kind=event_kind, payload=payload)
+
+    def status(status_kind: str, **payload: object) -> StatusUpdate:
+        return StatusUpdate(salon_id=1, kind=status_kind, payload=payload)
 
     assert (
         format_update(update("message", seq=3, author_name="Ida Holm", text="Yes.", quote_seq=None))
@@ -44,23 +48,37 @@ def test_format_update() -> None:
         format_update(update("reaction", author_name="Ida Holm", emoji="🤔", message_seq=4))
         == "    Ida Holm reacted 🤔 to #4"
     )
-    assert format_update(update("hand", agent_name="Tom Berg", raised=True)) == (
+    assert format_update(status("hand", agent_name="Tom Berg", raised=True)) == (
         "    Tom Berg raised a hand"
     )
-    assert format_update(update("hand", agent_name="Tom Berg", raised=False)) is None
-    assert format_update(update("salon_state", state="paused")) == "Salon paused."
-    assert format_update(update("tokens", agent_id=1)) is None
+    assert format_update(status("hand", agent_name="Tom Berg", raised=False)) is None
+    assert format_update(status("salon_state", state="paused")) == "Salon paused."
+    assert (
+        format_update(
+            status(
+                "tokens",
+                agent_id=1,
+                agent_name="Ida Holm",
+                kind="speaking",
+                prompt_tokens=100,
+                cached_tokens=60,
+                completion_tokens=20,
+            )
+        )
+        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out"
+    )
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."
     )
 
 
-async def test_run_demo_prints_the_salon(db: SqliteDatabase) -> None:
+async def test_run_demo_prints_the_salon() -> None:
     out = io.StringIO()
     client = FakeModelClient([json.dumps({"message": "Shall we begin?", "hand": "up"})])
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
     args = parse_args(["--model", "some-model", "--beats", "3"])
 
-    await run_demo(args, client, FakeClock(), random.Random(4), out)
+    await run_demo(args, parts, random.Random(4), out)
 
     text = out.getvalue()
     lines = text.splitlines()
@@ -78,14 +96,31 @@ async def test_run_demo_prints_the_salon(db: SqliteDatabase) -> None:
     assert f"Tokens used: {120 * len(client.requests)} of 30000" in text
 
 
-async def test_run_demo_stops_at_the_cap(db: SqliteDatabase) -> None:
+async def test_run_demo_stops_at_the_cap() -> None:
     out = io.StringIO()
+    parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
     args = parse_args(["--model", "m", "--cap", "300", "--beats", "50"])
 
-    await run_demo(args, FakeModelClient(), FakeClock(), random.Random(4), out)
+    await run_demo(args, parts, random.Random(4), out)
 
     assert "Salon paused." in out.getvalue()
     assert "[warning] " in out.getvalue()
+
+
+async def test_the_demo_prints_each_calls_tokens() -> None:
+    out = io.StringIO()
+    parts = build_in_memory(FakeModelClient(cached_tokens=60), FakeClock(), random.Random(0))
+    args = parse_args(["--model", "some-model", "--beats", "1"])
+
+    await run_demo(args, parts, random.Random(4), out)
+
+    messages = parts.salons.messages(Salon.get().id)
+    assert messages
+    for message in messages:
+        assert (
+            f"    tokens: {message.author_name} speaking: 100 in (60 cached), 20 out"
+            in out.getvalue()
+        )
 
 
 def test_main_needs_the_model_endpoint(

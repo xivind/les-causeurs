@@ -1,0 +1,190 @@
+"""The Chair's orders: one implementation, used by the engine and when no engine runs."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from causeurs.actions.message import resolve_mentions
+from causeurs.engine.recorder import Recorder
+from causeurs.facts.enums import Mode, SalonChange, SalonState
+from causeurs.facts.records import SalonFacts
+from causeurs.modes.preset import ModePreset
+from causeurs.store import salon as salon_store
+from causeurs.texts import toasts
+from causeurs.texts.prompt import MODE_NAMES
+
+
+@dataclass(frozen=True)
+class Pause:
+    """Stop the salon: no new call starts."""
+
+
+@dataclass(frozen=True)
+class Close:
+    """Close the salon for good."""
+
+
+@dataclass(frozen=True)
+class Leave:
+    """The Chair steps out; the salon carries on unattended."""
+
+
+@dataclass(frozen=True)
+class Return:
+    """The Chair comes back."""
+
+
+@dataclass(frozen=True)
+class GiveFloor:
+    agent_id: int
+
+
+@dataclass(frozen=True)
+class Post:
+    text: str
+    quote_seq: int | None = None
+    mentions: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SetTopic:
+    topic: str
+
+
+@dataclass(frozen=True)
+class SetMode:
+    mode: Mode
+
+
+Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode
+
+
+@dataclass(frozen=True)
+class OrderResult:
+    """Whether the order took effect, and the words the Chair sees either way."""
+
+    ok: bool
+    text: str
+
+
+RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+
+
+def apply_order(
+    recorder: Recorder, order: Order, presets: Mapping[Mode, ModePreset]
+) -> OrderResult:
+    """Apply one order and say what happened."""
+    salon = salon_store.get_salon(recorder.salon_id)
+    label = toasts.salon_label(salon)
+    match order:
+        case Pause():
+            result = _pause(recorder, salon, label)
+        case Close():
+            result = _close(recorder, salon, label)
+        case Leave():
+            result = _leave(recorder, salon, label)
+        case Return():
+            result = _return(recorder, salon, label)
+        case GiveFloor():
+            result = _give_floor(recorder, order)
+        case Post():
+            result = _post(recorder, salon, presets, order)
+        case SetTopic():
+            result = _set_topic(recorder, salon, order.topic)
+        case SetMode():
+            result = _set_mode(recorder, salon, label, order.mode)
+        case _:
+            raise AssertionError("unknown order")
+    return result
+
+
+def _pause(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
+    if salon.state not in RUNNING_STATES:
+        return OrderResult(False, toasts.NOT_RUNNING.format(label=label))
+    recorder.set_salon_state(SalonState.PAUSED)
+    return OrderResult(True, toasts.PAUSED.format(label=label))
+
+
+def _close(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
+    if salon.state == SalonState.CLOSED:
+        return OrderResult(False, toasts.ALREADY_CLOSED.format(label=label))
+    recorder.set_salon_state(SalonState.CLOSED)
+    return OrderResult(True, toasts.CLOSED.format(label=label))
+
+
+def _leave(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
+    if salon.state != SalonState.RUNNING:
+        return OrderResult(False, toasts.NOT_IN.format(label=label))
+    recorder.set_salon_state(SalonState.RUNNING_UNATTENDED)
+    recorder.salon_change(SalonChange.CHAIR_LEFT, "")
+    return OrderResult(True, toasts.LEFT.format(label=label))
+
+
+def _return(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
+    if salon.state != SalonState.RUNNING_UNATTENDED:
+        return OrderResult(False, toasts.NOT_UNATTENDED.format(label=label))
+    recorder.set_salon_state(SalonState.RUNNING)
+    recorder.salon_change(SalonChange.CHAIR_RETURNED, "")
+    return OrderResult(True, toasts.RETURNED.format(label=label))
+
+
+def _give_floor(recorder: Recorder, order: GiveFloor) -> OrderResult:
+    member = next(
+        (
+            member
+            for member in salon_store.cast(recorder.salon_id)
+            if member.agent.id == order.agent_id
+        ),
+        None,
+    )
+    if member is None or member.snoozed:
+        return OrderResult(False, toasts.NOT_IN_THIS_SALON)
+    recorder.set_floor(order.agent_id)
+    return OrderResult(True, toasts.FLOOR_GIVEN.format(name=member.agent.name))
+
+
+def _post(
+    recorder: Recorder,
+    salon: SalonFacts,
+    presets: Mapping[Mode, ModePreset],
+    order: Post,
+) -> OrderResult:
+    text = order.text.strip()
+    if not text:
+        return OrderResult(False, toasts.WRITE_FIRST)
+    quoted = (
+        salon_store.find_message(recorder.salon_id, order.quote_seq)
+        if order.quote_seq is not None
+        else None
+    )
+    cast = tuple(
+        member.agent for member in salon_store.cast(recorder.salon_id) if not member.snoozed
+    )
+    found = resolve_mentions(order.mentions, cast, None)
+    recorder.post_message(
+        None,
+        text,
+        quote_seq=quoted.seq if quoted is not None else None,
+        mention_ids=[agent.id for agent in found],
+        beat=salon.beat,
+    )
+    if presets[salon.mode].mention_raises_hand:
+        for agent in found:
+            recorder.set_hand(agent, raised=True)
+    return OrderResult(True, toasts.POSTED)
+
+
+def _set_topic(recorder: Recorder, salon: SalonFacts, topic: str) -> OrderResult:
+    topic = topic.strip()
+    if topic == salon.topic:
+        return OrderResult(False, toasts.TOPIC_SAME)
+    salon_store.set_topic(recorder.salon_id, topic)
+    recorder.salon_change(SalonChange.TOPIC, topic)
+    return OrderResult(True, toasts.TOPIC_SET)
+
+
+def _set_mode(recorder: Recorder, salon: SalonFacts, label: str, mode: Mode) -> OrderResult:
+    if mode == salon.mode:
+        return OrderResult(False, toasts.MODE_SAME.format(label=label, mode=MODE_NAMES[mode]))
+    salon_store.set_mode(recorder.salon_id, mode)
+    recorder.salon_change(SalonChange.MODE, mode.value)
+    return OrderResult(True, toasts.MODE_SET.format(mode=MODE_NAMES[mode]))

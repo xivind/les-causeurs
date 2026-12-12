@@ -1,0 +1,186 @@
+"""Schema migrations: numbered steps, each run once, each in its own transaction.
+
+The app never changes a step once released. Step 1 is raw SQL frozen from the tables as they
+were first written, so a later change to a table cannot change the schema an old database
+already has. This is the one place the app writes SQL by hand: Peewee can express a table but
+not a frozen copy of it.
+"""
+
+from collections.abc import Callable
+from typing import Any, cast
+
+from peewee import IntegerField, Model, SqliteDatabase
+
+from causeurs.store.db import database
+
+
+def _execute(db: SqliteDatabase, sql: str) -> None:
+    db.execute_sql(sql)  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+
+
+def _fetchall(db: SqliteDatabase, sql: str) -> list[tuple[Any, ...]]:
+    cursor = db.execute_sql(sql)  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+    return cast(list[tuple[Any, ...]], cursor.fetchall())
+
+
+class MigrationError(Exception):
+    """The database cannot be brought to this app's schema version."""
+
+
+class SchemaVersion(Model):
+    version = IntegerField()
+
+    class Meta:
+        database = database
+
+
+STEP_1_SQL: tuple[str, ...] = (
+    (
+        'CREATE TABLE "agent" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"name" VARCHAR(255) NOT NULL, "role" VARCHAR(255) NOT NULL, '
+        '"company" VARCHAR(255) NOT NULL, "politeness" INTEGER NOT NULL, '
+        '"intensity" INTEGER NOT NULL, "verbosity" INTEGER NOT NULL, '
+        '"curiosity" INTEGER NOT NULL, "contrarianism" INTEGER NOT NULL, '
+        '"knowledge" TEXT NOT NULL, "positions" TEXT NOT NULL, '
+        '"model" VARCHAR(255) NOT NULL, "temperature" REAL NOT NULL, '
+        '"max_tokens" INTEGER NOT NULL, "reasoning_effort" VARCHAR(255) NOT NULL, '
+        '"token_cap" INTEGER NOT NULL, "kind" VARCHAR(255) NOT NULL, '
+        '"created_at" TEXT NOT NULL)'
+    ),
+    (
+        'CREATE TABLE "salon" ("id" INTEGER NOT NULL PRIMARY KEY, "topic" TEXT NOT NULL, '
+        '"mode" VARCHAR(255) NOT NULL, "state" VARCHAR(255) NOT NULL, '
+        '"token_cap" INTEGER NOT NULL, "beat" INTEGER NOT NULL, "floor_agent_id" INTEGER, '
+        '"stretch_start_seq" INTEGER NOT NULL, "stretch_topic" TEXT NOT NULL, '
+        '"stretch_mode" VARCHAR(255) NOT NULL, "stretch_chair_present" INTEGER NOT NULL, '
+        '"created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("floor_agent_id") REFERENCES "agent" ("id") ON DELETE SET NULL)'
+    ),
+    ('CREATE INDEX "salon_floor_agent_id" ON "salon" ("floor_agent_id")'),
+    (
+        'CREATE TABLE "invitation" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"salon_id" INTEGER NOT NULL, "agent_id" INTEGER NOT NULL, '
+        '"snoozed" INTEGER NOT NULL, "state" VARCHAR(255) NOT NULL, "hand_raised_at" TEXT, '
+        '"last_picked_beat" INTEGER NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("agent_id") REFERENCES "agent" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "invitation_salon_id" ON "invitation" ("salon_id")'),
+    ('CREATE INDEX "invitation_agent_id" ON "invitation" ("agent_id")'),
+    ('CREATE UNIQUE INDEX "invitation_salon_id_agent_id" ON "invitation" ("salon_id", "agent_id")'),
+    (
+        'CREATE TABLE "message" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"salon_id" INTEGER NOT NULL, "seq" INTEGER NOT NULL, "author_id" INTEGER, '
+        '"author_kind" VARCHAR(255) NOT NULL, "text" TEXT NOT NULL, "quote_seq" INTEGER, '
+        '"beat" INTEGER NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("author_id") REFERENCES "agent" ("id"))'
+    ),
+    ('CREATE INDEX "message_salon_id" ON "message" ("salon_id")'),
+    ('CREATE INDEX "message_author_id" ON "message" ("author_id")'),
+    ('CREATE UNIQUE INDEX "message_salon_id_seq" ON "message" ("salon_id", "seq")'),
+    (
+        'CREATE TABLE "mention" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"message_id" INTEGER NOT NULL, "agent_id" INTEGER NOT NULL, '
+        'FOREIGN KEY ("message_id") REFERENCES "message" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("agent_id") REFERENCES "agent" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "mention_message_id" ON "mention" ("message_id")'),
+    ('CREATE INDEX "mention_agent_id" ON "mention" ("agent_id")'),
+    (
+        'CREATE TABLE "reaction" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"message_id" INTEGER NOT NULL, "author_id" INTEGER NOT NULL, '
+        '"emoji" VARCHAR(255) NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("message_id") REFERENCES "message" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("author_id") REFERENCES "agent" ("id"))'
+    ),
+    ('CREATE INDEX "reaction_message_id" ON "reaction" ("message_id")'),
+    ('CREATE INDEX "reaction_author_id" ON "reaction" ("author_id")'),
+    (
+        'CREATE UNIQUE INDEX "reaction_message_id_author_id_emoji" ON "reaction" '
+        '("message_id", '
+        '"author_id", "emoji")'
+    ),
+    (
+        'CREATE TABLE "salonevent" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"salon_id" INTEGER NOT NULL, "seq" INTEGER NOT NULL, "kind" VARCHAR(255) NOT NULL, '
+        ""
+        '"payload" TEXT NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "salonevent_salon_id" ON "salonevent" ("salon_id")'),
+    ('CREATE UNIQUE INDEX "salonevent_salon_id_seq" ON "salonevent" ("salon_id", "seq")'),
+    (
+        'CREATE TABLE "streamentry" ("id" INTEGER NOT NULL PRIMARY KEY, "salon_id" INTEGER, '
+        ""
+        '"agent_id" INTEGER, "kind" VARCHAR(255) NOT NULL, "data" TEXT NOT NULL, '
+        '"created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("agent_id") REFERENCES "agent" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "streamentry_salon_id" ON "streamentry" ("salon_id")'),
+    ('CREATE INDEX "streamentry_agent_id" ON "streamentry" ("agent_id")'),
+    (
+        'CREATE TABLE "tokenusage" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"salon_id" INTEGER NOT NULL, "agent_id" INTEGER NOT NULL, '
+        '"kind" VARCHAR(255) NOT NULL, "prompt_tokens" INTEGER NOT NULL, '
+        '"cached_tokens" INTEGER NOT NULL, "completion_tokens" INTEGER NOT NULL, '
+        '"created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("agent_id") REFERENCES "agent" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "tokenusage_salon_id" ON "tokenusage" ("salon_id")'),
+    ('CREATE INDEX "tokenusage_agent_id" ON "tokenusage" ("agent_id")'),
+)
+
+
+def _step_1(db: SqliteDatabase) -> None:
+    for statement in STEP_1_SQL:
+        _execute(db, statement)
+
+
+STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1,)
+SCHEMA_VERSION = len(STEPS)
+
+
+def _table_names(db: SqliteDatabase) -> set[str]:
+    rows = _fetchall(db, "SELECT name FROM sqlite_master WHERE type = 'table'")
+    return {cast(str, row[0]) for row in rows}
+
+
+def current_version(db: SqliteDatabase) -> int | None:
+    """The stored schema version, or None when the database has no version row."""
+    if "schemaversion" not in _table_names(db):
+        return None
+    rows = _fetchall(db, "SELECT version FROM schemaversion LIMIT 1")
+    return None if not rows else cast(int, rows[0][0])
+
+
+def migrate(db: SqliteDatabase) -> int:
+    """Bring the database to this app's schema version, one step at a time."""
+    names = _table_names(db)
+    if "schemaversion" not in names and any(not name.startswith("sqlite_") for name in names):
+        raise MigrationError(
+            "The database has tables but no schema version: it was made before phase 2a. "
+            "Move the file aside and start again."
+        )
+    with db.bind_ctx([SchemaVersion]):
+        if "schemaversion" not in names:
+            db.create_tables([SchemaVersion])
+        stored = current_version(db)
+        version = stored or 0
+        if version > SCHEMA_VERSION:
+            raise MigrationError(
+                f"The database is at schema version {version}, newer than this app "
+                f"({SCHEMA_VERSION}). Use a newer version of the app."
+            )
+        has_row = stored is not None
+        for index in range(version, SCHEMA_VERSION):
+            with db.atomic():
+                STEPS[index](db)
+                if has_row:
+                    SchemaVersion.update(version=index + 1).execute()
+                else:
+                    SchemaVersion.insert(version=index + 1).execute()
+                    has_row = True
+        return SCHEMA_VERSION

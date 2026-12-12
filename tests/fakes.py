@@ -6,9 +6,9 @@ from collections import deque
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from causeurs.director import RoomView
+from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
-from causeurs.model_client import ChatRequest, ChatResult
+from causeurs.rules.floor import FloorView
 
 
 class FakeClock:
@@ -28,20 +28,23 @@ class FakeClock:
 
 
 class FakeModelClient:
-    """Returns the scripted items in order (a str is the reply text; an exception is raised),
-    then a default reply {"message": "Line <n>"}, n counting every call from 1.
+    """Returns the scripted items in order (a str is the reply text, a ChatResult is returned
+    as it is, an exception is raised), then a default reply {"message": "Line <n>"}, n counting
+    every call from 1.
     Each call yields to the event loop a few times, so concurrent calls overlap."""
 
     def __init__(
         self,
-        script: Iterable[str | Exception] = (),
+        script: Iterable[str | ChatResult | Exception] = (),
         *,
         prompt_tokens: int = 100,
         completion_tokens: int = 20,
+        cached_tokens: int = 0,
     ) -> None:
-        self._script: deque[str | Exception] = deque(script)
+        self._script: deque[str | ChatResult | Exception] = deque(script)
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
+        self._cached_tokens = cached_tokens
         self.requests: list[ChatRequest] = []
         self.in_flight = 0
         self.max_in_flight = 0
@@ -61,7 +64,11 @@ class FakeModelClient:
             )
             if isinstance(item, Exception):
                 raise item
-            return ChatResult(item, self._prompt_tokens, self._completion_tokens)
+            if isinstance(item, ChatResult):
+                return item
+            return ChatResult(
+                item, self._prompt_tokens, self._completion_tokens, self._cached_tokens
+            )
         finally:
             self.in_flight -= 1
 
@@ -71,9 +78,9 @@ class ScriptedDirector:
 
     def __init__(self, picks: Iterable[list[int]]) -> None:
         self._picks = deque(picks)
-        self.views: list[RoomView] = []
+        self.views: list[FloorView] = []
 
-    def pick(self, view: RoomView) -> list[int]:
+    def pick(self, view: FloorView) -> list[int]:
         self.views.append(view)
         return self._picks.popleft() if self._picks else []
 
@@ -81,7 +88,7 @@ class ScriptedDirector:
 class EveryoneDirector:
     """Gives the floor to every candidate at once (to test the ceiling)."""
 
-    def pick(self, view: RoomView) -> list[int]:
+    def pick(self, view: FloorView) -> list[int]:
         return [candidate.agent_id for candidate in view.candidates]
 
 

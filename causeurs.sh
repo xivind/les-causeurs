@@ -21,22 +21,22 @@ export CAUSEURS_ROOT
 cd "$CAUSEURS_ROOT"
 case "${1:-}" in
   check)
-    uv run ruff check .
-    uv run ruff format --check .
+    uv run ruff check --no-cache .
+    uv run ruff format --no-cache --check .
     uv run mypy
     uv run shellcheck -x causeurs.sh scripts/lib.sh
     uv run pytest ;;
   dev)
     load_settings_and_secrets
-    exec uv run uvicorn causeurs.app:create_app --factory --reload \
+    exec uv run uvicorn causeurs.web.app:create_app --factory --reload \
       --host 127.0.0.1 --port 8000 --log-config config/uvicorn_log_config.ini ;;
   simulate)
     shift
-    exec uv run python -m causeurs.simulate "$@" ;;
+    exec uv run python -m causeurs.cli.simulate "$@" ;;
   demo)
     load_settings_and_secrets
     shift
-    exec uv run python -m causeurs.demo "$@" ;;
+    exec uv run python -m causeurs.cli.demo "$@" ;;
   up)
     load_settings_and_secrets
     docker compose up --build --detach ;;

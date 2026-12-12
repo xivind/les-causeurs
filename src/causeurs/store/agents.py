@@ -1,0 +1,86 @@
+"""The Agent table, and the functions that read and write it."""
+
+from datetime import datetime
+
+from peewee import CharField, FloatField, IntegerField, TextField
+
+from causeurs.facts.enums import AgentKind, ReasoningEffort
+from causeurs.facts.records import AgentFacts, AgentProfile
+from causeurs.settings import AGENT_MAX_TOKENS, AGENT_TEMPERATURE, AGENT_TOKEN_CAP
+from causeurs.store.db import BaseModel, UtcDateTimeField
+
+
+class Agent(BaseModel):
+    name = CharField()
+    role = CharField(default="")
+    company = CharField(default="")
+    politeness = IntegerField(default=5)
+    intensity = IntegerField(default=5)
+    verbosity = IntegerField(default=5)
+    curiosity = IntegerField(default=5)
+    contrarianism = IntegerField(default=5)
+    knowledge = TextField(default="")
+    positions = TextField(default="")
+    model = CharField()
+    temperature = FloatField(default=AGENT_TEMPERATURE)
+    max_tokens = IntegerField(default=AGENT_MAX_TOKENS)
+    reasoning_effort = CharField(default=ReasoningEffort.MODEL_DEFAULT.value)
+    token_cap = IntegerField(default=AGENT_TOKEN_CAP)
+    kind = CharField(default=AgentKind.MEMBER.value)
+    created_at = UtcDateTimeField()
+
+
+def agent_facts(agent: Agent) -> AgentFacts:
+    """The plain record of an agent row."""
+    return AgentFacts(
+        id=agent.id,
+        name=agent.name,
+        profile=AgentProfile(
+            role=agent.role,
+            company=agent.company,
+            politeness=agent.politeness,
+            intensity=agent.intensity,
+            verbosity=agent.verbosity,
+            curiosity=agent.curiosity,
+            contrarianism=agent.contrarianism,
+            knowledge=agent.knowledge,
+            positions=agent.positions,
+        ),
+        model=agent.model,
+        temperature=agent.temperature,
+        max_tokens=agent.max_tokens,
+        reasoning_effort=ReasoningEffort(agent.reasoning_effort),
+        token_cap=agent.token_cap,
+        kind=AgentKind(agent.kind),
+    )
+
+
+def create_agent(
+    name: str,
+    model: str,
+    profile: AgentProfile,
+    now: datetime,
+    token_cap: int | None = None,
+) -> AgentFacts:
+    """Store a new agent; a None cap leaves the column default."""
+    values: dict[str, object] = {
+        "name": name,
+        "model": model,
+        "role": profile.role,
+        "company": profile.company,
+        "politeness": profile.politeness,
+        "intensity": profile.intensity,
+        "verbosity": profile.verbosity,
+        "curiosity": profile.curiosity,
+        "contrarianism": profile.contrarianism,
+        "knowledge": profile.knowledge,
+        "positions": profile.positions,
+        "created_at": now,
+    }
+    if token_cap is not None:
+        values["token_cap"] = token_cap
+    return agent_facts(Agent.create(**values))
+
+
+def get_agent(agent_id: int) -> AgentFacts:
+    return agent_facts(Agent.get_by_id(agent_id))

@@ -1,40 +1,78 @@
 """Action handlers: speaking, quoting, @-mentions, reacting and raising a hand."""
 
 from factories import make_agent, make_salon
-from fakes import FakeClock
+from fakes import FakeClock, RecordingHub
 from peewee import SqliteDatabase
 
-from causeurs.actions import HANDLERS, apply_reply, is_emoji, resolve_mentions
-from causeurs.hub import Hub
-from causeurs.models import Agent, Mention, Message, Mode, Reaction
-from causeurs.reply import parse_reply
-from causeurs.room import Room
+from causeurs.actions import ACTIONS, apply_reply, is_emoji, resolve_mentions
+from causeurs.actions.base import ActionContext
+from causeurs.engine.recorder import Recorder
+from causeurs.facts.enums import Mode
+from causeurs.facts.records import AgentFacts, CastMember
+from causeurs.modes import PRESETS
+from causeurs.prompts.reply import parse_reply
+from causeurs.store.agents import Agent, get_agent
+from causeurs.store.salon import Mention, Message, Reaction, cast, get_salon
 
 
-def setup(mode: Mode = Mode.FREE_FLOOR) -> tuple[Room, Agent, Agent, Agent]:
+def setup(mode: Mode = Mode.FREE_FLOOR) -> tuple[int, Agent, Agent, Agent]:
     sally = make_agent("Sally Fisher")
     tom = make_agent("Tom Berg")
     ida = make_agent("Ida Holm")
-    room = Room(make_salon(sally, tom, ida, mode=mode.value).id, Hub(), FakeClock())
-    return room, sally, tom, ida
+    return make_salon(sally, tom, ida, mode=mode.value).id, sally, tom, ida
 
 
-def test_handlers_run_message_then_reactions_then_hand() -> None:
-    assert [h.__name__ for h in HANDLERS] == ["handle_message", "handle_reactions", "handle_hand"]
+def member(salon_id: int, agent: Agent) -> CastMember:
+    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
+
+
+def context(salon_id: int, agent: Agent, beat: int = 1) -> ActionContext:
+    salon = get_salon(salon_id)
+    return ActionContext(
+        recorder=Recorder(salon_id, RecordingHub(), FakeClock()),
+        salon=salon,
+        preset_raises_hand=PRESETS[salon.mode].mention_raises_hand,
+        cast=tuple(m.agent for m in cast(salon_id) if not m.snoozed),
+        agent=get_agent(agent.id),
+        beat=beat,
+    )
+
+
+def cast_facts(salon_id: int) -> tuple[AgentFacts, ...]:
+    return tuple(m.agent for m in cast(salon_id))
+
+
+def post(salon_id: int, agent: Agent, text: str, seq_beat: int = 1) -> None:
+    recorder = Recorder(salon_id, RecordingHub(), FakeClock())
+    recorder.post_message(get_agent(agent.id), text, quote_seq=None, mention_ids=(), beat=seq_beat)
+
+
+def test_actions_run_message_then_reactions_then_hand() -> None:
+    assert [action.spec.name for action in ACTIONS] == ["message", "reactions", "hand"]
 
 
 def test_resolves_full_and_first_names_ignoring_case_and_at(db: SqliteDatabase) -> None:
-    room, sally, tom, ida = setup()
+    salon_id, sally, tom, ida = setup()
 
-    found = resolve_mentions(["@tom berg", " IDA ", "Nobody"], room.cast(), sally)
+    found = resolve_mentions(
+        ["@tom berg", " IDA ", "Nobody"], cast_facts(salon_id), get_agent(sally.id)
+    )
 
-    assert found == [tom, ida]
+    assert found == [get_agent(tom.id), get_agent(ida.id)]
 
 
 def test_an_agent_cannot_mention_itself(db: SqliteDatabase) -> None:
-    room, sally, _, _ = setup()
+    salon_id, sally, _, _ = setup()
 
-    assert resolve_mentions(["Sally Fisher", "Sally"], room.cast(), sally) == []
+    assert (
+        resolve_mentions(["Sally Fisher", "Sally"], cast_facts(salon_id), get_agent(sally.id)) == []
+    )
+
+
+def test_the_chair_is_never_left_out_of_mentions(db: SqliteDatabase) -> None:
+    salon_id, sally, _, _ = setup()
+
+    assert resolve_mentions(["Sally"], cast_facts(salon_id), None) == [get_agent(sally.id)]
 
 
 def test_is_emoji() -> None:
@@ -48,11 +86,11 @@ def test_is_emoji() -> None:
 
 
 def test_speaking_posts_a_message_with_quote_and_mentions(db: SqliteDatabase) -> None:
-    room, sally, tom, _ = setup()
-    room.post_message(tom, "Words are labels.", quote_seq=None, mentions=[], beat=1)
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "Words are labels.")
 
     reply = parse_reply('{"message": "Not quite, @Tom.", "quote": 1, "mentions": ["Tom"]}')
-    apply_reply(room, sally, reply, beat=2)
+    apply_reply(context(salon_id, sally, beat=2), reply)
 
     message = Message.get(Message.seq == 2)
     assert (message.author, message.text, message.quote_seq, message.beat) == (
@@ -62,69 +100,73 @@ def test_speaking_posts_a_message_with_quote_and_mentions(db: SqliteDatabase) ->
 
 
 def test_silence_posts_nothing(db: SqliteDatabase) -> None:
-    room, sally, _, _ = setup()
+    salon_id, sally, _, _ = setup()
 
-    apply_reply(room, sally, parse_reply('{"message": null, "mentions": ["Tom"]}'), beat=1)
+    apply_reply(context(salon_id, sally), parse_reply('{"message": null, "mentions": ["Tom"]}'))
 
     assert Message.select().count() == 0
 
 
 def test_unknown_quotes_and_names_are_dropped_but_the_message_stays(db: SqliteDatabase) -> None:
-    room, sally, _, _ = setup()
+    salon_id, sally, _, _ = setup()
 
     reply = parse_reply('{"message": "Hm.", "quote": 99, "mentions": ["Nobody", "Sally"]}')
-    apply_reply(room, sally, reply, beat=1)
+    apply_reply(context(salon_id, sally), reply)
 
     message = Message.get(Message.seq == 1)
     assert message.quote_seq is None
-    assert Mention.select().count() == 0
+    assert Mention.select().where(Mention.message == message).count() == 0
 
 
 def test_in_chair_led_a_mention_raises_the_named_agents_hand(db: SqliteDatabase) -> None:
-    room, sally, tom, ida = setup(Mode.CHAIR_LED)
+    salon_id, sally, tom, ida = setup(Mode.CHAIR_LED)
 
-    apply_reply(room, sally, parse_reply('{"message": "Tom?", "mentions": ["Tom Berg"]}'), beat=1)
+    apply_reply(
+        context(salon_id, sally), parse_reply('{"message": "Tom?", "mentions": ["Tom Berg"]}')
+    )
 
-    assert room.invitation(tom).hand_raised_at is not None
-    assert room.invitation(ida).hand_raised_at is None
+    assert member(salon_id, tom).hand_raised_at is not None
+    assert member(salon_id, ida).hand_raised_at is None
 
 
 def test_outside_chair_led_a_mention_raises_no_hand(db: SqliteDatabase) -> None:
-    room, sally, tom, _ = setup(Mode.TOWN_HALL)
+    salon_id, sally, tom, _ = setup(Mode.TOWN_HALL)
 
-    apply_reply(room, sally, parse_reply('{"message": "Tom?", "mentions": ["Tom Berg"]}'), beat=1)
+    apply_reply(
+        context(salon_id, sally), parse_reply('{"message": "Tom?", "mentions": ["Tom Berg"]}')
+    )
 
-    assert room.invitation(tom).hand_raised_at is None
+    assert member(salon_id, tom).hand_raised_at is None
 
 
 def test_reactions_skip_unknown_messages_and_words(db: SqliteDatabase) -> None:
-    room, sally, tom, _ = setup()
-    room.post_message(tom, "A claim.", quote_seq=None, mentions=[], beat=1)
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "A claim.")
 
     reply = parse_reply(
         '{"reactions": [{"message": 1, "emoji": "🤔"}, {"message": 1, "emoji": "wow"},'
         ' {"message": 7, "emoji": "👍"}]}'
     )
-    apply_reply(room, sally, reply, beat=2)
+    apply_reply(context(salon_id, sally, beat=2), reply)
 
     assert [(r.author, r.emoji) for r in Reaction.select()] == [(sally, "🤔")]
 
 
-def test_a_reaction_to_the_agents_own_new_message_works(db: SqliteDatabase) -> None:
-    room, sally, _, _ = setup()
+def test_a_reaction_to_ones_own_message_is_dropped(db: SqliteDatabase) -> None:
+    salon_id, sally, _, _ = setup()
 
     reply = parse_reply('{"message": "Ha.", "reactions": [{"message": 1, "emoji": "😄"}]}')
-    apply_reply(room, sally, reply, beat=1)
+    apply_reply(context(salon_id, sally), reply)
 
-    assert Reaction.select().count() == 1
+    assert Reaction.select().count() == 0
 
 
 def test_hand_up_and_down(db: SqliteDatabase) -> None:
-    room, sally, _, _ = setup()
+    salon_id, sally, _, _ = setup()
 
-    apply_reply(room, sally, parse_reply('{"hand": "up"}'), beat=1)
-    raised = room.invitation(sally).hand_raised_at
-    apply_reply(room, sally, parse_reply('{"hand": "down"}'), beat=2)
+    apply_reply(context(salon_id, sally), parse_reply('{"hand": "up"}'))
+    raised = member(salon_id, sally).hand_raised_at
+    apply_reply(context(salon_id, sally, beat=2), parse_reply('{"hand": "down"}'))
 
     assert raised is not None
-    assert room.invitation(sally).hand_raised_at is None
+    assert member(salon_id, sally).hand_raised_at is None

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import pytest
 from peewee import SqliteDatabase
 
-from causeurs.db import init_db
+from causeurs.store import init_db
 
 
 @pytest.fixture

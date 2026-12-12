@@ -1,0 +1,153 @@
+"""The salons' service: creating one, running its one engine, and sending it the Chair's orders."""
+
+import asyncio
+import logging
+from collections.abc import Sequence
+
+from causeurs.clock import Clock
+from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine.orders import Order, OrderResult, apply_order
+from causeurs.engine.recorder import Recorder
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
+from causeurs.facts.records import MessageFacts, SalonFacts
+from causeurs.hub import Hub
+from causeurs.llm.client import ModelClient
+from causeurs.rules.floor import Director
+from causeurs.store import salon as salon_store
+from causeurs.texts import toasts
+
+logger = logging.getLogger(__name__)
+
+RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+
+
+def _last_presence(salon: SalonFacts) -> bool:
+    """The Chair's presence as the agents last saw it in the current stretch."""
+    for event in reversed(salon_store.events_from(salon.id, salon.stretch.start_seq)):
+        if event.kind is not EventKind.SALON_CHANGE:
+            continue
+        change = event.data.get("change")
+        if change == SalonChange.CHAIR_LEFT:
+            return False
+        if change == SalonChange.CHAIR_RETURNED:
+            return True
+    return salon.stretch.chair_present
+
+
+class SalonService:
+    """Owns at most one engine: the one salon that is running."""
+
+    def __init__(
+        self,
+        hub: Hub,
+        clock: Clock,
+        client: ModelClient,
+        director: Director,
+        options: EngineOptions | None = None,
+    ) -> None:
+        self._hub = hub
+        self._clock = clock
+        self._client = client
+        self._director = director
+        self._options = options if options is not None else EngineOptions()
+        self._engine: SalonEngine | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._running: int | None = None
+
+    def create_salon(
+        self,
+        topic: str,
+        mode: Mode,
+        agent_ids: Sequence[int],
+        token_cap: int | None = None,
+    ) -> SalonFacts:
+        """Store a salon, paused, with the given agents invited."""
+        salon = salon_store.create_salon(
+            topic, mode, SalonState.PAUSED, token_cap, self._clock.now()
+        )
+        for agent_id in agent_ids:
+            salon_store.invite(salon.id, agent_id)
+        return salon
+
+    async def start(
+        self, salon_id: int, attended: bool = True, max_beats: int | None = None
+    ) -> OrderResult:
+        """Store the salon running and start its engine, unless another salon runs."""
+        if self._running is not None:
+            other = toasts.salon_label(salon_store.get_salon(self._running))
+            return OrderResult(False, toasts.ALREADY_RUNNING.format(other=other))
+        salon = salon_store.get_salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state is SalonState.CLOSED:
+            return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+        state = SalonState.RUNNING if attended else SalonState.RUNNING_UNATTENDED
+        recorder = Recorder(salon_id, self._hub, self._clock)
+        recorder.set_salon_state(state)
+        if salon.beat > 0 and _last_presence(salon) != attended:
+            change = SalonChange.CHAIR_RETURNED if attended else SalonChange.CHAIR_LEFT
+            recorder.salon_change(change, "")
+        engine = SalonEngine(salon_id, self._deps(), self._options)
+        engine.refresh_stretch()
+        self._engine = engine
+        self._running = salon_id
+        self._task = asyncio.create_task(self._run(engine, label, max_beats))
+        return OrderResult(True, toasts.SALON_RUNNING.format(label=label))
+
+    def send(self, salon_id: int, order: Order) -> OrderResult:
+        """Send the Chair's order to the engine if it runs that salon, else to the store."""
+        if self._running == salon_id and self._engine is not None:
+            return self._engine.apply(order)
+        recorder = Recorder(salon_id, self._hub, self._clock)
+        return apply_order(recorder, order, self._options.presets)
+
+    async def wait(self) -> None:
+        """Wait until the running engine, if any, has ended."""
+        task = self._task
+        if task is not None:
+            await task
+
+    def running_salon_id(self) -> int | None:
+        """The salon whose engine runs, if any."""
+        return self._running
+
+    def pause_running_salons(self) -> list[int]:
+        """Pause every stored salon left running, as start-up must; returns their ids."""
+        salon_ids = salon_store.salon_ids_in_states(RUNNING_STATES)
+        for salon_id in salon_ids:
+            Recorder(salon_id, self._hub, self._clock).set_salon_state(SalonState.PAUSED)
+            logger.info(
+                "Salon paused at start-up: %s",
+                toasts.salon_label(salon_store.get_salon(salon_id)),
+            )
+        return salon_ids
+
+    def messages(self, salon_id: int) -> list[MessageFacts]:
+        return salon_store.messages(salon_id)
+
+    def salon_tokens(self, salon_id: int) -> int:
+        return salon_store.salon_tokens(salon_id)
+
+    def agent_tokens(self, salon_id: int, agent_id: int) -> int:
+        return salon_store.agent_tokens(salon_id, agent_id)
+
+    def _deps(self) -> EngineDeps:
+        return EngineDeps(self._hub, self._clock, self._client, self._director)
+
+    async def _run(self, engine: SalonEngine, label: str, max_beats: int | None) -> None:
+        """Run the engine; an error pauses the salon and tells the user."""
+        try:
+            await engine.run(max_beats)
+        except Exception:
+            logger.exception("Engine stopped by an error in %s", label)
+            recorder = Recorder(engine.salon_id, self._hub, self._clock)
+            recorder.set_salon_state(SalonState.PAUSED)
+            recorder.toast("error", toasts.ENGINE_FAILED.format(label=label))
+        else:
+            salon = salon_store.get_salon(engine.salon_id)
+            if salon.state in RUNNING_STATES:
+                Recorder(engine.salon_id, self._hub, self._clock).set_salon_state(SalonState.PAUSED)
+                logger.info("Salon paused after its last beat: %s", label)
+        finally:
+            self._engine = None
+            self._running = None
+            self._task = None

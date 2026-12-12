@@ -295,7 +295,7 @@ def test_simulate_shares_the_floor_as_in_phase_1(argv: list[str], expected: str)
   - `set_last_picked(salon_id, agent_id: int, beat: int) -> None`
   - `set_hand(salon_id, agent_id: int, raised_at: datetime | None) -> bool` — False when the hand's up-or-down state is unchanged: raising a hand already up keeps its first time (its place in the queue) and returns False
   - `set_agent_state(salon_id, agent_id: int, state: AgentState) -> bool` (False when unchanged)
-  - `add_message(salon_id, new: NewMessage) -> MessageFacts` — stores the message, its mentions and its `message` salon event (data below) in one transaction. `NewMessage` is a frozen dataclass in `store/salon.py`: `author: AgentFacts | None` (None: the human Chair), `text: str`, `quote_seq: int | None`, `mention_ids: tuple[int, ...]`, `beat: int`, `now: datetime`.
+  - `add_message(salon_id, new: NewMessage) -> tuple[MessageFacts, SalonEventFacts]` — stores the message, its mentions and its `message` salon event (data below) in one transaction, and returns the message's facts and its event's facts. (Amended after review: Task 6's `Recorder` publishes the event from these facts.) `NewMessage` is a frozen dataclass in `store/salon.py`: `author: AgentFacts | None` (None: the human Chair), `text: str`, `quote_seq: int | None`, `mention_ids: tuple[int, ...]`, `beat: int`, `now: datetime`.
   - `find_message(salon_id, seq: int) -> MessageFacts | None`
   - `messages(salon_id) -> list[MessageFacts]` (by seq)
   - `add_reaction(salon_id, message_seq: int, author: AgentFacts, emoji: str, now: datetime) -> SalonEventFacts | None` — `None` when that author already gave that emoji to that message; otherwise stores the reaction and its `reaction` salon event
@@ -775,3 +775,145 @@ async def test_a_jump_restarts_the_prompt_once(db: SqliteDatabase) -> None:
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check result, any deviation from the plan and why, anything left undone, open questions.*
+
+### Task 1: The domain records, the layer test and the golden test
+
+Wrote tests/test_layers.py (the four layer tests), tests/test_facts.py (3 tests) and tests/test_floor_golden.py (3 pinned cases); watched test_facts fail on ModuleNotFoundError: No module named 'causeurs.facts'.
+Created src/causeurs/facts/{__init__,enums,records,chat,actions}.py; models.py and model_client.py now import the enums and chat types from causeurs.facts.
+Updated tests/factories.py, tests/fakes.py and the phase-1 tests that imported those names from models/model_client to import them from causeurs.facts (mypy strict rejects implicit re-export); this is the plan's "every module that imports" line.
+facts/__init__.py is a docstring only; the plan names no exports for it.
+Commit: Add the domain records, the layer test and the floor's golden test.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 173 passed; the 3 golden cases pass unchanged).
+No other deviation. Nothing left undone. No open questions.
+
+### Task 2: The store and migrations
+
+Wrote tests/test_migrations.py (7 tests) and tests/test_store.py (phase-1's model tests moved, plus 15 tests, one per store function); watched both fail on ModuleNotFoundError: No module named 'causeurs.store'.
+Created src/causeurs/store/{__init__,db,agents,salon,streams,schema,migrations}.py; STEP_1_SQL was generated from sqlite_master in a fresh in-memory database and frozen as implicit-concatenated literals (one statement per element, each line under 100 characters).
+Applied the reviewer's amendment to the plan: add_message now returns (MessageFacts, SalonEventFacts); the test asserts the event's exact payload.
+Deleted models.py, db.py and test_models.py; moved the legacy modules and every affected test to the store tables; RoomEvent became SalonEvent and ROOM_TOKEN_CAP became SALON_TOKEN_CAP.
+Deviations: prompt.py also changed (it sends None for reasoning_effort "model_default", as line 388 of the plan requires); demo and simulate now create salons with store.salon.create_salon. Added same-line type: ignore[attr-defined] on Peewee's FK id accessors and type: ignore[no-untyped-call] on execute_sql, each with its reason.
+Commit: Move the tables into the store, with migrations.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 195 passed; the 3 golden cases pass unchanged).
+No other deviation. Nothing left undone. No open questions.
+
+### Task 3: The model client
+
+Wrote the five new tests in tests/test_model_client.py and changed its imports to causeurs.llm.client; watched them fail on ModuleNotFoundError: No module named 'causeurs.llm'.
+Created src/causeurs/llm/{__init__,client}.py from model_client.py, and src/causeurs/prompts/{__init__,tokens}.py with estimate_tokens moved unchanged.
+The client now reads cached_tokens (prompt_tokens_details, else DeepSeek's prompt_cache_hit_tokens), reasoning_tokens, finish_reason and reasoning_text (reasoning_content, else reasoning); logs every call at DEBUG and a cut-off reply at WARNING; an empty reply names its finish_reason.
+Updated tests/fakes.py: the script accepts ChatResult items, cached_tokens is a constructor argument.
+Updated the remaining importers of the client (reply.py, engine.py, demo.py, test_reply.py, test_engine.py) and removed model_client from LEGACY; deleted src/causeurs/model_client.py.
+Commit: Move the model client into llm, reading cached and reasoning tokens.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 200 passed; the golden test unchanged).
+No deviation. Nothing left undone. No open questions.
+
+### Task 4: Modes as presets and the floor rules
+
+Wrote tests/test_floor.py: phase-1's Director tests moved to FloorView and presets, the view tests of test_room.py rebuilt on FloorFacts as test_candidates_match_phase_1_* (the plan's test_candidates_match_phase_1, split by case), and test_no_code_branches_on_the_mode; watched it fail on ModuleNotFoundError: No module named 'causeurs.modes'.
+Created src/causeurs/modes/{__init__,preset,free_floor,town_hall,chair_led}.py and src/causeurs/rules/{__init__,floor}.py; added store.salon.floor_facts; deleted director.py, test_director.py and director from LEGACY.
+Engine builds a FloorView each beat from store.salon.cast and floor_facts (salon.beat before start_beat) and passes preset.mention_raises_hand through apply_reply to handle_message; EngineOptions.presets; RulesDirector takes only the rng; simulate builds every preset with replace(preset, director=settings_from_args(args)).
+Deviations: test_room.py's view tests left with test_floor.py, so test_room.py no longer imports Mode; test_engine's spent assertion now calls candidates(cast(...), floor_facts(...), beat=0) instead of Room.view().candidates; tests/test_floor.py's member builder carries a same-line noqa: PLR0913 (a builder, one parameter per field it can set).
+Commit: Turn the modes into presets and the Director into floor rules.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 201 passed; the golden test unchanged).
+No other deviation. Nothing left undone. No open questions.
+
+### Task 5: The prompt builder and the reply schema take facts
+
+Rewrote tests/test_prompt.py to build AgentFacts and SalonFacts through get_agent/get_salon, assertions unchanged, plus test_reasoning_effort_is_mapped (model default -> None, off -> "none", high -> "high"); moved test_room.py's transcript test to test_store.py against store.salon.transcript; pointed test_reply.py at causeurs.prompts.reply. Watched them fail on missing causeurs.prompts.builder and store.salon.transcript.
+Created src/causeurs/prompts/builder.py (prompt.py with facts; every text unchanged; MODE_TEXTS still keyed by Mode) and src/causeurs/prompts/reply.py; reply.py keeps ReplyOutcome and get_reply, importing the schema from prompts.reply.
+Added store.salon.transcript (phase 1's three queries); deleted Room.transcript and prompt.py, removed prompt from LEGACY; the engine builds requests from get_agent, get_salon and store.salon.transcript.
+Deviations: actions.py and test_actions.py now import Reply and parse_reply from causeurs.prompts.reply (mypy strict rejects the implicit re-export); the builder maps reasoning effort in a small helper.
+Commit: Move the prompt builder and the reply schema into prompts, taking facts.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 202 passed; the golden test unchanged).
+No other deviation. Nothing left undone. No open questions.
+
+### Task 6: The recorder and the actions
+
+Wrote tests/test_recorder.py from test_room.py's write tests (13 tests), including test_salon_events_hold_only_what_agents_see and test_every_write_is_stored_before_it_is_published (a Hub subclass that finds each SalonUpdate's row before accepting it); rewrote test_actions.py for ActionContext/Action/ACTIONS/SPECS/apply_reply, with test_a_reaction_to_ones_own_message_is_dropped and test_the_chair_is_never_left_out_of_mentions. Watched them fail on missing causeurs.engine and causeurs.actions.
+Created src/causeurs/engine/{__init__,reply,recorder,salon_engine}.py, actions/{__init__,base,message,reactions,hand}.py and texts/{__init__,toasts}.py; hub gains StatusUpdate and HubItem = SalonUpdate | StatusUpdate | Toast; deleted room.py, actions.py, engine.py and reply.py; demo and simulate build EngineDeps; LEGACY = {"app", "demo", "simulate"}.
+Deviations: actions/base.py imports Recorder only under TYPE_CHECKING (engine/__init__ imports salon_engine, which imports actions; a runtime import cycles); tests/test_hub.py and tests/test_demo.py needed the rename too though the plan's file list omits them (test_demo's status cases now build StatusUpdate, not SalonUpdate); tests/fakes.py needed no change (RecordingHub already typed on HubItem).
+Commit: Replace the room with the store and a recorder; one module per action.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 206 passed; the golden test unchanged).
+Nothing left undone. No open questions.
+
+### Task 7: The prompt that only grows at the end
+
+Wrote tests/test_conversation.py (6 tests), rewrote tests/test_prompt.py (13 tests) and wrote tests/test_prompt_growth.py (the two decision-13 pins); watched them fail on the missing PromptInput, PromptSettings and conversation module.
+Created texts/prompt.py, prompts/settings.py and prompts/conversation.py; rewrote prompts/builder.py around PromptInput and three messages; deleted store.salon.transcript and its test; settings loses RECENT_MESSAGES and AGENT_MAX_TOKENS becomes 300; EngineOptions gains prompt; the engine jumps the stretch after the cap check and before the Director picks, uses one events list per beat, and gains refresh_stretch.
+Deviations: kept test_trait_bands and test_position_lines (phase 1 tests of functions that stay); dropped test_the_preamble_asks_for_json because PREAMBLE is gone and test_the_reply_format_comes_from_the_specs pins the exact head. In test_prompt_growth.py the rig helper is local (tests do not import each other) and the jump count is read from changes in the stored stretch start_seq. refresh_stretch has no test yet; Task 10 calls it. texts.prompt.MODE_NAMES is defined but unused until a later task, as the plan's text block gives it.
+Commit: Build prompts that only grow at the end, cut in jumps.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 212 passed; the golden test unchanged).
+Nothing left undone. No open questions.
+
+### Task 8: Turns: overlong messages, cached tokens, stop reasons before every call
+
+Added the six planned tests to tests/test_engine.py; watched four fail (no too-long turn, no reasoning stream, calls starting on a paused or capped salon).
+Added Recorder.message_too_long and Recorder.reasoning, MESSAGE_TOO_LONG, and SalonEngine._should_stop (state not running, or tokens at the cap -> pause once); run_beat and every call now check it. A turn records usage, then reasoning, then fails an overlong message into the agent's stream with one warning toast and an INFO log, applying nothing of the reply; otherwise applies or reports the failure as before.
+Deviations: the overlong test filters the stream to TOO_LONG entries, since the turn also writes its STATE entries (the plan says one too_long entry, not the only entry). The cap check moved from run_beat into _should_stop; behaviour is the same.
+Commit: Fail overlong turns, record cached tokens, check stop reasons before every call.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 218 passed; the golden test unchanged).
+Nothing left undone. No open questions.
+
+### Task 9: Orders to the running engine
+
+Wrote tests/test_orders.py: one or more tests per row of the plan's table (state, salon events, exact result text), plus test_a_pause_lets_calls_in_flight_land (ceiling 2; the fake client applies Pause through engine.apply when the second call arrives; both messages land, no toast) and test_orders_on_a_salon_without_an_engine. Watched them fail on the missing causeurs.engine.orders.
+Created engine/orders.py (the eight frozen orders, Order, OrderResult, apply_order) and the result texts in texts/toasts.py; the engine's give_floor is replaced by apply(order), which calls apply_order with its recorder and presets. Post strips the text, keeps a quote only if it exists, resolves mentions against the non-snoozed cast and raises hands in presets whose mentions do.
+Deviations: apply_order dispatches each order to a small helper (ruff's branch/return limits); tests/test_simulations.py also called give_floor, though the plan's file list named only test_engine.py, so it now calls engine.apply(GiveFloor(...)). Added tests for a missing quote and for a blank post beyond the table's rows.
+Commit: Apply the Chair's moves as orders to the engine.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 239 passed; the golden test unchanged).
+Nothing left undone. No open questions.
+
+### Task 10: Services, the composition root and start-up
+
+Wrote tests/test_services.py (6 tests), tests/test_wiring.py (2) and the two test_health.py tests; watched them fail on the missing causeurs.services, causeurs.wiring and causeurs.web.
+Created services/{__init__,agents,salons}.py, wiring.py and web/{__init__,app}.py; deleted app.py and removed app from LEGACY; dev and the container CMD now run causeurs.web.app:create_app; texts/toasts.py gains the four start-up result texts.
+SalonService owns the one engine: start refuses a running or closed salon, stores the state, refreshes the stretch and creates the engine task; an engine that raises is logged with its traceback, the salon is paused and the error toast shown. send goes to the engine for its salon, else through a Recorder. build() pauses salons left running; build_in_memory() serves simulate and tests; create_app's lifespan builds the parts.
+Deviations: test_a_salon_runs_until_paused pauses through a fake client that sends Pause via the service after its first call: a director cannot reach the service, and the fake clock never waits, so this is the deterministic point where one beat has run. Nothing else.
+Commit: Add the services, the composition root and start-up.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 248 passed; the golden test unchanged).
+Nothing left undone. No open questions.
+
+### Task 11: The commands through the services; the decision-model names go
+
+Updated the tests first: test_demo.py takes (args, parts, rng, out) and prints each call's tokens; test_causeurs_sh.py drops the decision names and pins print-env's three lines; test_simulate.py and test_floor_golden.py import from causeurs.cli; test_layers.py loses LEGACY. Watched them fail on the missing causeurs.cli.
+Moved simulate and demo to cli/, both building through build_in_memory/build and the services; deleted the top-level modules; causeurs.sh runs python -m causeurs.cli.*.
+Removed CAUSEURS_DECISION_* from .env.example, scripts/lib.sh and docker-compose.yml; README now says three secrets; CLAUDE.md's row for src/causeurs/ is the plan's text.
+Deviations: step 4's grep -rniw "room|rooms" src tests found three prose uses, not the legacy module (a docstring in actions/base.py and "Hello, room." in test_engine.py); both now say salon. wiring.py re-exports SystemClock, since presentation may import wiring but not clock (mypy strict rejects the implicit re-export). The test helpers' kind parameter is renamed so the tokens payload's kind key can pass. simulate keeps its own lowercase MODE_NAMES: texts.prompt's are capitalised for toasts, and the report is golden.
+Needs the owner: ./causeurs.sh demo --model <model> against the real endpoint (cached tokens visible); ./causeurs.sh up on the host (the container starts and /health answers).
+Commit: Run the commands through the services; drop the decision-model names.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 250 passed; the golden test unchanged; simulate --beats 200 --seed 0 prints the first golden report).
+Nothing left undone. No open questions.
+
+### Review fixes
+
+#### Fix 1: the check fails on the branch
+
+The check passed here, but not because the file is clean: `uv run ruff check --no-cache tests/test_facts.py` reports the reviewer's I001. The cause is a stale `.ruff_cache` entry recorded before `src/causeurs` existed (so `causeurs` was not yet first-party); ruff reuses it while the file is unchanged. Added the blank line, and `uv run ruff check --no-cache .` now passes.
+```
+$ uv run ruff --version
+ruff 0.17.6
+$ uv run ruff check tests/test_facts.py; echo "exit=$?"
+All checks passed!
+exit=0
+$ ./causeurs.sh check > /tmp/check.txt 2>&1; echo "exit=$?"
+exit=0
+```
+Commit: Fix the import order in the facts test.
+Check: ./causeurs.sh check exit=0 (250 passed).
+Open question: should `causeurs.sh check` run ruff with `--no-cache` so a stale cache cannot hide an error? Not changed here.
+
+#### Fix 2: a resumed salon tells the agents when the Chair's presence changed
+
+Wrote the four tests in tests/test_services.py (the two that write an entry failed first, the two guard tests passed). `SalonService.start` now, after storing the state, compares `attended` with the presence the agents last saw (`_last_presence`: the latest chair event since the stretch's start, else the stretch's `chair_present`), writes `chair_left` or `chair_returned` through the `Recorder` when they differ, and writes nothing on a salon's first start (`beat == 0`); `refresh_stretch` then records the new presence as before.
+Commit: Tell the agents when a resumed salon changes the Chair's presence.
+Check: ./causeurs.sh check exit=0 (254 passed; the golden test unchanged).
+No deviation. Nothing left undone. No open questions.
+
+#### Fix 3: a salon whose beats are done is stored paused
+
+Wrote `test_a_salon_whose_beats_are_done_is_paused` in tests/test_services.py (failed first: the salon stayed `running` and nothing was logged). `SalonService._run` now, when `engine.run` returns normally while the stored state is still running or running unattended, stores the salon paused through a `Recorder` and logs `Salon paused after its last beat: <label>` at INFO; no toast. The error path is unchanged.
+The demo prints one more line, `Salon paused.`, before the totals; no existing assertion needed changing. `simulate` prints no state lines; tests/test_floor_golden.py passes unchanged.
+Commit: Pause a salon whose engine has run its last beat.
+Check: ./causeurs.sh check exit=0 (255 passed; the golden test unchanged).
+No deviation. Nothing left undone. No open questions.

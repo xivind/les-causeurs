@@ -1,0 +1,36 @@
+"""The admin's feedback, in words the user sees; never salon content."""
+
+from causeurs.facts.records import SalonFacts
+
+CALL_FAILED = "{name} skipped a turn: the model call failed."
+REPLY_INVALID = "{name} skipped a turn: the reply was not valid."
+AGENT_SPENT = "{name} is spent: its token cap is reached."
+SALON_CAP = "{label} paused: the salon's token cap is reached."
+MESSAGE_TOO_LONG = (
+    "{name} skipped a turn: the message was {tokens} tokens, over the max length of {limit}."
+)
+PAUSED = "{label} paused."
+NOT_RUNNING = "{label} is not running."
+CLOSED = "{label} closed."
+ALREADY_CLOSED = "{label} is already closed."
+LEFT = "You left {label}; it carries on without you."
+NOT_IN = "You are not in {label}."
+RETURNED = "You are back in {label}."
+NOT_UNATTENDED = "{label} is not running without you."
+FLOOR_GIVEN = "{name} has the floor next."
+NOT_IN_THIS_SALON = "That agent is not in this salon."
+POSTED = "Your message is posted."
+WRITE_FIRST = "Write a message first."
+TOPIC_SET = "The topic is set."
+TOPIC_SAME = "The topic is already set to that."
+MODE_SET = "The mode is now {mode}."
+MODE_SAME = "{label} is already in {mode}."
+ALREADY_RUNNING = "{other} is running. Pause or close it first."
+SALON_CLOSED = "{label} is closed."
+SALON_RUNNING = "{label} is running."
+ENGINE_FAILED = "{label} paused: something went wrong."
+
+
+def salon_label(salon: SalonFacts) -> str:
+    """The topic, or a fallback that names the salon by its id."""
+    return salon.topic or f"Salon {salon.id}"

@@ -3,7 +3,9 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from causeurs.models import Agent, Invitation, Salon, SalonState
+from causeurs.facts.enums import Mode, SalonState
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Invitation, Salon
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
 
@@ -22,6 +24,9 @@ def make_salon(*agents: Agent, **fields: Any) -> Salon:
         "created_at": T0,
     }
     values.update(fields)
+    values.setdefault("stretch_topic", values["topic"])
+    values.setdefault("stretch_mode", values.get("mode", Mode.FREE_FLOOR.value))
+    values.setdefault("stretch_chair_present", values["state"] == SalonState.RUNNING.value)
     salon = Salon.create(**values)
     for agent in agents:
         Invitation.create(salon=salon, agent=agent)

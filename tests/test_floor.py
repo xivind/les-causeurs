@@ -1,0 +1,286 @@
+"""The floor rules: candidates from the facts, the Director's scores and each mode's rule."""
+
+import random
+import re
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from causeurs.facts.enums import AgentKind, AgentState, Mode, ReasoningEffort
+from causeurs.facts.records import AgentFacts, AgentProfile, CastMember, FloorFacts
+from causeurs.modes import PRESETS
+from causeurs.modes.preset import DirectorSettings, ModePreset
+from causeurs.rules.floor import Candidate, FloorView, RulesDirector, candidates
+
+T0 = datetime(2026, 12, 5, tzinfo=UTC)
+SRC = Path(__file__).resolve().parents[1] / "src" / "causeurs"
+MODE_BRANCH = re.compile(r"(==|!=|\bis\b|\bin\b|\bcase\b)\s+Mode\.|Mode\.\w+(\.value)?\s*(==|!=)")
+
+
+def candidate(agent_id: int, **fields: Any) -> Candidate:
+    """A candidate with intensity 5, waited 1, no hand, not mentioned, not just spoken."""
+    plain = Candidate(agent_id, intensity=5, waited=1, hand_raised_at=None,
+                      mentioned=False, just_spoke=False)  # fmt: skip
+    return replace(plain, **fields)
+
+
+EXACT = DirectorSettings(jitter=0)
+
+
+def preset(mode: Mode, settings: DirectorSettings = EXACT) -> ModePreset:
+    return replace(PRESETS[mode], director=settings)
+
+
+def pick(mode: Mode, *candidates: Candidate, floor: int | None = None) -> list[int]:
+    director = RulesDirector(random.Random(0))
+    return director.pick(FloorView(preset(mode), candidates, floor))
+
+
+def agent_facts(agent_id: int, *, intensity: int = 5) -> AgentFacts:
+    return AgentFacts(
+        id=agent_id,
+        name=f"Agent {agent_id}",
+        profile=AgentProfile(intensity=intensity),
+        model="test-model",
+        temperature=0.8,
+        max_tokens=600,
+        reasoning_effort=ReasoningEffort.MODEL_DEFAULT,
+        token_cap=10_000,
+        kind=AgentKind.MEMBER,
+    )
+
+
+def member(  # noqa: PLR0913  # a builder, one parameter per field it can set
+    agent_id: int,
+    *,
+    intensity: int = 5,
+    snoozed: bool = False,
+    state: AgentState = AgentState.LISTENING,
+    hand_raised_at: datetime | None = None,
+    last_picked_beat: int = 0,
+) -> CastMember:
+    return CastMember(
+        agent=agent_facts(agent_id, intensity=intensity),
+        snoozed=snoozed,
+        state=state,
+        hand_raised_at=hand_raised_at,
+        last_picked_beat=last_picked_beat,
+    )
+
+
+def test_default_settings() -> None:
+    assert DirectorSettings() == DirectorSettings(
+        wait_weight=1.0, intensity_weight=2.0, hand_bonus=1.5, mention_bonus=20.0,
+        just_spoke_penalty=10.0, jitter=1.0, burst_margin=0.25, burst_max=3,
+    )  # fmt: skip
+    assert PRESETS[Mode.FREE_FLOOR] == ModePreset(
+        Mode.FREE_FLOOR, "score", False, DirectorSettings()
+    )
+    assert PRESETS[Mode.TOWN_HALL] == ModePreset(Mode.TOWN_HALL, "queue", False, DirectorSettings())
+    assert PRESETS[Mode.CHAIR_LED] == ModePreset(Mode.CHAIR_LED, "chair", True, DirectorSettings())
+
+
+def test_score_follows_the_formula() -> None:
+    director = RulesDirector(random.Random(0))
+    c = candidate(1, intensity=7, waited=3, hand_raised_at=T0, mentioned=True, just_spoke=True)
+
+    assert director.score(c, EXACT) == 3 * 1.0 + 2.0 * 0.7 + 1.5 + 20.0 - 10.0
+
+
+def test_jitter_adds_at_most_one_point() -> None:
+    director = RulesDirector(random.Random(5))
+    plain = 1.0 + 2.0 * 0.5
+
+    scores = [director.score(candidate(1), DirectorSettings()) for _ in range(200)]
+
+    assert all(plain <= s <= plain + 1.0 for s in scores)
+    assert len(set(scores)) > 1
+
+
+def test_nobody_to_pick() -> None:
+    assert pick(Mode.FREE_FLOOR) == []
+    assert pick(Mode.TOWN_HALL) == []
+
+
+def test_free_floor_favours_who_has_waited_longest() -> None:
+    assert pick(Mode.FREE_FLOOR, candidate(1, waited=1), candidate(2, waited=4)) == [2]
+
+
+def test_free_floor_penalises_who_just_spoke() -> None:
+    chosen = pick(
+        Mode.FREE_FLOOR,
+        candidate(1, waited=5, intensity=10, just_spoke=True),
+        candidate(2, waited=1, intensity=0),
+    )
+
+    assert chosen == [2]
+
+
+def test_free_floor_sends_the_mentioned_agent_to_the_front() -> None:
+    chosen = pick(
+        Mode.FREE_FLOOR,
+        candidate(1, waited=9),
+        candidate(2, waited=0, mentioned=True, just_spoke=True),
+    )
+
+    assert chosen == [2]
+
+
+def test_free_floor_counts_a_raised_hand_as_a_hint() -> None:
+    chosen = pick(
+        Mode.FREE_FLOOR, candidate(1, waited=2), candidate(2, waited=1, hand_raised_at=T0)
+    )
+
+    assert chosen == [2]
+
+
+def test_free_floor_bursts_when_scores_are_within_the_margin() -> None:
+    chosen = pick(
+        Mode.FREE_FLOOR,
+        candidate(1, waited=3, intensity=5),
+        candidate(2, waited=3, intensity=4),
+        candidate(3, waited=1),
+    )
+
+    assert chosen == [1, 2]
+
+
+def test_free_floor_bursts_are_capped_at_three() -> None:
+    chosen = pick(Mode.FREE_FLOOR, *(candidate(i, waited=2) for i in range(1, 6)))
+
+    assert chosen == [1, 2, 3]
+
+
+def test_score_uses_the_settings_given() -> None:
+    settings = DirectorSettings(
+        wait_weight=2.0, intensity_weight=1.0, hand_bonus=3.0, mention_bonus=5.0,
+        just_spoke_penalty=4.0, jitter=0,
+    )  # fmt: skip
+    director = RulesDirector(random.Random(0))
+    c = candidate(1, intensity=10, waited=3, hand_raised_at=T0, mentioned=True, just_spoke=True)
+
+    assert director.score(c, settings) == 2.0 * 3 + 1.0 * 1.0 + 3.0 + 5.0 - 4.0
+
+
+def test_burst_size_and_margin_come_from_the_settings() -> None:
+    cast = tuple(candidate(i, waited=2) for i in range(1, 6))
+    director = RulesDirector(random.Random(0))
+    view = FloorView(preset(Mode.FREE_FLOOR, DirectorSettings(jitter=0, burst_max=2)), cast, None)
+
+    assert director.pick(view) == [1, 2]
+    no_bursts = FloorView(
+        preset(Mode.FREE_FLOOR, DirectorSettings(jitter=0, burst_margin=-1)), cast, None
+    )
+    assert director.pick(no_bursts) == [1]
+
+
+def test_the_floor_goes_to_whom_the_chair_called_on_in_every_mode() -> None:
+    for mode in Mode:
+        chosen = pick(mode, candidate(1, waited=9, mentioned=True), candidate(2), floor=2)
+        assert chosen == [2]
+
+
+def test_a_floor_given_to_a_non_candidate_is_ignored() -> None:
+    assert pick(Mode.FREE_FLOOR, candidate(1), floor=7) == [1]
+    assert pick(Mode.CHAIR_LED, candidate(1), floor=7) == []
+
+
+def test_chair_led_waits_for_the_chair() -> None:
+    chosen = pick(Mode.CHAIR_LED, candidate(1, waited=9, mentioned=True, hand_raised_at=T0))
+
+    assert chosen == []
+
+
+def test_town_hall_takes_hands_in_the_order_raised() -> None:
+    chosen = pick(
+        Mode.TOWN_HALL,
+        candidate(1, waited=9),
+        candidate(2, hand_raised_at=T0 + timedelta(seconds=5)),
+        candidate(3, hand_raised_at=T0),
+    )
+
+    assert chosen == [3]
+
+
+def test_town_hall_lets_a_mention_jump_the_hand_queue() -> None:
+    chosen = pick(
+        Mode.TOWN_HALL,
+        candidate(1, hand_raised_at=T0),
+        candidate(2, mentioned=True, just_spoke=True),
+    )
+
+    assert chosen == [2]
+
+
+def test_town_hall_without_hands_or_mentions_takes_the_top_score_alone() -> None:
+    chosen = pick(Mode.TOWN_HALL, candidate(1, waited=2), candidate(2, waited=2))
+
+    assert chosen == [1]
+
+
+def test_candidates_match_phase_1_before_anyone_spoke() -> None:
+    cast = (member(1, intensity=8), member(2))
+    facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
+
+    found = candidates(cast, facts, beat=0)
+
+    assert [(c.agent_id, c.intensity, c.waited) for c in found] == [(1, 8, 1), (2, 5, 1)]
+    assert not any(c.mentioned or c.just_spoke or c.hand_raised_at for c in found)
+
+
+def test_candidates_match_phase_1_count_waiting_mentions_and_who_just_spoke() -> None:
+    cast = (
+        member(1, last_picked_beat=1),
+        member(2),
+        member(3, hand_raised_at=T0),
+    )
+    facts = FloorFacts(total_messages=2, last_seq={1: 2}, mentions=((2, 1, 1),))
+
+    by_id = {c.agent_id: c for c in candidates(cast, facts, beat=1)}
+
+    assert (by_id[1].waited, by_id[1].just_spoke) == (0, True)
+    assert (by_id[2].waited, by_id[2].mentioned) == (3, True)
+    assert by_id[3].waited == 3
+    assert by_id[3].mentioned is False
+    assert by_id[3].hand_raised_at == T0
+
+
+def test_candidates_match_phase_1_a_mention_is_answered_once_the_agent_speaks() -> None:
+    cast = (member(1), member(2))
+    facts = FloorFacts(total_messages=2, last_seq={1: 1, 2: 2}, mentions=((2, 1, 1),))
+
+    by_id = {c.agent_id: c for c in candidates(cast, facts, beat=0)}
+
+    assert by_id[2].mentioned is False
+    assert by_id[2].waited == 0
+    assert by_id[1].waited == 1
+
+
+def test_candidates_match_phase_1_leave_out_snoozed_and_spent_agents_and_show_the_floor() -> None:
+    cast = (member(1, snoozed=True), member(2, state=AgentState.SPENT), member(3))
+    facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
+
+    view = FloorView(preset(Mode.FREE_FLOOR), candidates(cast, facts, beat=0), floor_agent_id=3)
+
+    assert [c.agent_id for c in view.candidates] == [3]
+    assert view.floor_agent_id == 3
+
+
+def test_candidates_match_phase_1_just_spoke_lasts_one_beat() -> None:
+    cast = (member(1, last_picked_beat=1),)
+    facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
+
+    assert candidates(cast, facts, beat=1)[0].just_spoke is True
+    assert candidates(cast, facts, beat=2)[0].just_spoke is False
+
+
+def test_no_code_branches_on_the_mode() -> None:
+    offenders = []
+    for path in sorted(SRC.rglob("*.py")):
+        if path.is_relative_to(SRC / "modes"):
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if MODE_BRANCH.search(line):
+                offenders.append(f"{path.relative_to(SRC)}:{number}: {line.strip()}")
+    assert offenders == []

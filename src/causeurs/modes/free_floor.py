@@ -1,0 +1,6 @@
+"""Free floor: the Director scores everyone and may give the floor to a small burst."""
+
+from causeurs.facts.enums import Mode
+from causeurs.modes.preset import DirectorSettings, ModePreset
+
+FREE_FLOOR = ModePreset(Mode.FREE_FLOOR, "score", False, DirectorSettings())

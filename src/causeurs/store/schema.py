@@ -1,0 +1,27 @@
+"""Every table, in creation order."""
+
+from peewee import Model
+
+from causeurs.store.agents import Agent
+from causeurs.store.salon import (
+    Invitation,
+    Mention,
+    Message,
+    Reaction,
+    Salon,
+    SalonEvent,
+    TokenUsage,
+)
+from causeurs.store.streams import StreamEntry
+
+ALL_TABLES: list[type[Model]] = [
+    Agent,
+    Salon,
+    Invitation,
+    Message,
+    Mention,
+    Reaction,
+    SalonEvent,
+    TokenUsage,
+    StreamEntry,
+]

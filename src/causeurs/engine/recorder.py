@@ -1,0 +1,149 @@
+"""Every write the engine makes: stored first, then published; salon events and status apart."""
+
+from collections.abc import Sequence
+from typing import Literal
+
+from causeurs.clock import Clock
+from causeurs.engine.reply import UsageNumbers
+from causeurs.facts.enums import AgentState, SalonChange, SalonState, StreamKind, UsageKind
+from causeurs.facts.records import AgentFacts, MessageFacts
+from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
+from causeurs.store import salon as salon_store
+from causeurs.store import streams
+
+
+class Recorder:
+    """The writes of one salon: each is stored, then published as a salon or status update."""
+
+    def __init__(self, salon_id: int, hub: Hub, clock: Clock) -> None:
+        self.salon_id = salon_id
+        self.hub = hub
+        self.clock = clock
+
+    def post_message(
+        self,
+        author: AgentFacts | None,
+        text: str,
+        quote_seq: int | None,
+        mention_ids: Sequence[int],
+        beat: int,
+    ) -> MessageFacts:
+        message, event = salon_store.add_message(
+            self.salon_id,
+            salon_store.NewMessage(
+                author=author,
+                text=text,
+                quote_seq=quote_seq,
+                mention_ids=tuple(mention_ids),
+                beat=beat,
+                now=self.clock.now(),
+            ),
+        )
+        self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
+        return message
+
+    def add_reaction(self, message_seq: int, author: AgentFacts, emoji: str) -> bool:
+        event = salon_store.add_reaction(
+            self.salon_id, message_seq, author, emoji, self.clock.now()
+        )
+        if event is None:
+            return False
+        self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
+        return True
+
+    def salon_change(self, change: SalonChange, value: str) -> None:
+        event = salon_store.add_salon_change(self.salon_id, change, value, self.clock.now())
+        self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
+
+    def set_hand(self, agent: AgentFacts, raised: bool) -> None:
+        now = self.clock.now()
+        if not salon_store.set_hand(self.salon_id, agent.id, now if raised else None):
+            return
+        streams.add_entry(self.salon_id, agent.id, StreamKind.HAND, {"raised": raised}, now)
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "hand",
+                {"agent_id": agent.id, "agent_name": agent.name, "raised": raised},
+            )
+        )
+
+    def set_agent_state(self, agent: AgentFacts, state: AgentState) -> None:
+        now = self.clock.now()
+        if not salon_store.set_agent_state(self.salon_id, agent.id, state):
+            return
+        streams.add_entry(self.salon_id, agent.id, StreamKind.STATE, {"state": state.value}, now)
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "agent_state",
+                {"agent_id": agent.id, "agent_name": agent.name, "state": state.value},
+            )
+        )
+
+    def record_usage(self, agent: AgentFacts, kind: UsageKind, result: UsageNumbers) -> None:
+        salon_store.record_usage(
+            self.salon_id,
+            salon_store.NewUsage(
+                agent_id=agent.id,
+                kind=kind,
+                prompt_tokens=result.prompt_tokens,
+                cached_tokens=result.cached_tokens,
+                completion_tokens=result.completion_tokens,
+                now=self.clock.now(),
+            ),
+        )
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "tokens",
+                {
+                    "agent_id": agent.id,
+                    "agent_name": agent.name,
+                    "kind": kind.value,
+                    "prompt_tokens": result.prompt_tokens,
+                    "cached_tokens": result.cached_tokens,
+                    "completion_tokens": result.completion_tokens,
+                    "agent_tokens": salon_store.agent_tokens(self.salon_id, agent.id),
+                    "salon_tokens": salon_store.salon_tokens(self.salon_id),
+                },
+            )
+        )
+
+    def set_salon_state(self, state: SalonState) -> None:
+        now = self.clock.now()
+        salon_store.set_state(self.salon_id, state)
+        streams.add_entry(self.salon_id, None, StreamKind.SALON_STATE, {"state": state.value}, now)
+        self.hub.publish(StatusUpdate(self.salon_id, "salon_state", {"state": state.value}))
+
+    def set_floor(self, agent_id: int | None) -> None:
+        now = self.clock.now()
+        salon_store.set_floor(self.salon_id, agent_id)
+        streams.add_entry(self.salon_id, None, StreamKind.FLOOR, {"agent_id": agent_id}, now)
+        self.hub.publish(StatusUpdate(self.salon_id, "floor", {"agent_id": agent_id}))
+
+    def mark_picked(self, agent: AgentFacts, beat: int) -> None:
+        """The agent has the floor: note the beat, lower its hand, and use up a floor given."""
+        salon_store.set_last_picked(self.salon_id, agent.id, beat)
+        self.set_hand(agent, raised=False)
+        if salon_store.get_salon(self.salon_id).floor_agent_id == agent.id:
+            self.set_floor(None)
+
+    def message_too_long(self, agent: AgentFacts, text: str, tokens: int) -> None:
+        """Keep an overlong message in the agent's own stream; it never reaches the salon."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.TOO_LONG,
+            {"text": text, "tokens": tokens, "limit": agent.max_tokens},
+            self.clock.now(),
+        )
+
+    def reasoning(self, agent: AgentFacts, text: str) -> None:
+        """The model's reasoning stays in the agent's own stream, never in a salon event."""
+        streams.add_entry(
+            self.salon_id, agent.id, StreamKind.REASONING, {"text": text}, self.clock.now()
+        )
+
+    def toast(self, level: Literal["success", "warning", "error"], text: str) -> None:
+        self.hub.publish(Toast(level, text))

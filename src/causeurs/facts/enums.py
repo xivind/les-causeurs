@@ -1,0 +1,68 @@
+"""Every enum the app stores or passes between layers."""
+
+from enum import StrEnum
+
+
+class Mode(StrEnum):
+    FREE_FLOOR = "free_floor"
+    TOWN_HALL = "town_hall"
+    CHAIR_LED = "chair_led"
+
+
+class SalonState(StrEnum):
+    RUNNING = "running"
+    RUNNING_UNATTENDED = "running_unattended"
+    PAUSED = "paused"
+    CLOSED = "closed"
+
+
+class AgentState(StrEnum):
+    LISTENING = "listening"
+    COMPOSING = "composing"
+    SPENT = "spent"
+
+
+class UsageKind(StrEnum):
+    SPEAKING = "speaking"
+    LISTENING = "listening"
+
+
+class AgentKind(StrEnum):
+    MEMBER = "member"
+    RAPPORTEUR = "rapporteur"
+    CHAIR = "chair"
+
+
+class AuthorKind(StrEnum):
+    AGENT = "agent"
+    CHAIR = "chair"
+
+
+class ReasoningEffort(StrEnum):
+    MODEL_DEFAULT = "model_default"
+    OFF = "off"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class EventKind(StrEnum):
+    MESSAGE = "message"
+    REACTION = "reaction"
+    SALON_CHANGE = "salon_change"
+
+
+class SalonChange(StrEnum):
+    CHAIR_LEFT = "chair_left"
+    CHAIR_RETURNED = "chair_returned"
+    TOPIC = "topic"
+    MODE = "mode"
+
+
+class StreamKind(StrEnum):
+    STATE = "state"
+    HAND = "hand"
+    TOO_LONG = "too_long"
+    REASONING = "reasoning"
+    SALON_STATE = "salon_state"
+    FLOOR = "floor"
