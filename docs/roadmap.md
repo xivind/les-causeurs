@@ -9,8 +9,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-09):** the conversation dynamics spec (`docs/superpowers/specs/2026-12-09-conversation-dynamics-design.md`), written with the owner, reviewed and approved; its changes applied to the design, the architecture and this roadmap (*salon* for *room* in the docs; architecture principle 5; one model per agent; the guard model; modes as global presets; every salon capped).
 - **Done (2026-12-12):** the architecture session on modules and concerns, read by a fresh reviewer and approved by the owner: the principles rewritten (eight); decisions 15 (modules, layers and kinds of agent), 16 (migrations) and 17 (orders to the running engine); the prompt that grows only at the end; listening with the speaking prompt; the Rapporteur and the auto Chair as built-in agents; *Who builds what* in CLAUDE.md; phase 2 split into 2a, 2b and 2c.
 - **Done (2026-12-12):** the plan for phase 2a (`docs/superpowers/plans/2026-12-12-phase-2a-new-structure.md`), eleven tasks, read by a fresh reviewer and approved by the owner; decision 17 now says how orders are applied (synchronously, between the engine's awaits).
-- **Now (from 2026-12-12):** the builder builds phase 2a on `phase-2a-new-structure`. One amendment, answered before Task 2: `store.salon.add_message` returns the message and its stored salon event, and the recorder publishes from that event; the builder writes it into the plan on its branch.
-- **Next, in order:** (1) the reviewer reviews the branch against the plan and its progress log; (2) the owner runs the demo against a real model (cached tokens visible) and the container on the host, then merges; (3) the plan for phase 2b. Meanwhile, the design track.
+- **Done (2026-12-12):** phase 2a, built by the builder, reviewed (three fixes: a stale lint cache that hid an import-order error, the Chair's presence on resume, a salon paused after its last beat), its demo run by the owner against a real model (prompt caching confirmed) and its container on the host, and merged (d2efe1d). Decision 12 rewritten: the container's data in a named volume, with an online backup command (built in phase 2b).
+- **Next, in order:** (1) the plan for phase 2b; (2) the builder builds it. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -47,7 +47,7 @@ The salon's heart, proven by simulation.
 
 Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as three phases, each with its own plan, each ending with the app working and the check green.
 
-### Phase 2a — The new structure
+### Phase 2a — The new structure — done
 
 The code rebuilt for growth, with almost no new behaviour: any change in how the salon behaves is a mistake, which makes this phase easy to check.
 
