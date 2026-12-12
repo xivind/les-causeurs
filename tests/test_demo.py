@@ -9,7 +9,7 @@ from fakes import FakeClock, FakeModelClient
 from peewee import SqliteDatabase
 
 from causeurs.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
-from causeurs.hub import RoomUpdate, Toast
+from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.store.agents import Agent
 
 
@@ -29,8 +29,11 @@ def test_model_is_required() -> None:
 
 
 def test_format_update() -> None:
-    def update(kind: str, **payload: object) -> RoomUpdate:
-        return RoomUpdate(salon_id=1, seq=1, kind=kind, payload=payload)
+    def update(kind: str, **payload: object) -> SalonUpdate:
+        return SalonUpdate(salon_id=1, seq=1, kind=kind, payload=payload)
+
+    def status(kind: str, **payload: object) -> StatusUpdate:
+        return StatusUpdate(salon_id=1, kind=kind, payload=payload)
 
     assert (
         format_update(update("message", seq=3, author_name="Ida Holm", text="Yes.", quote_seq=None))
@@ -44,12 +47,12 @@ def test_format_update() -> None:
         format_update(update("reaction", author_name="Ida Holm", emoji="🤔", message_seq=4))
         == "    Ida Holm reacted 🤔 to #4"
     )
-    assert format_update(update("hand", agent_name="Tom Berg", raised=True)) == (
+    assert format_update(status("hand", agent_name="Tom Berg", raised=True)) == (
         "    Tom Berg raised a hand"
     )
-    assert format_update(update("hand", agent_name="Tom Berg", raised=False)) is None
-    assert format_update(update("salon_state", state="paused")) == "Salon paused."
-    assert format_update(update("tokens", agent_id=1)) is None
+    assert format_update(status("hand", agent_name="Tom Berg", raised=False)) is None
+    assert format_update(status("salon_state", state="paused")) == "Salon paused."
+    assert format_update(status("tokens", agent_id=1)) is None
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."
     )

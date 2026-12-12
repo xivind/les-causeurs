@@ -1,6 +1,7 @@
 """The in-process hub: the engine publishes, each connected browser (later) subscribes.
 
-Room updates (what agents see) and toasts (admin feedback) are different types and never mix.
+Salon updates (what agents see), status updates (what the screen shows about them) and toasts
+(admin feedback) are different types and never mix.
 """
 
 import asyncio
@@ -9,8 +10,8 @@ from typing import Any, Literal
 
 
 @dataclass(frozen=True)
-class RoomUpdate:
-    """A stored room event, as published."""
+class SalonUpdate:
+    """A stored salon event, as published."""
 
     salon_id: int
     seq: int
@@ -19,14 +20,23 @@ class RoomUpdate:
 
 
 @dataclass(frozen=True)
+class StatusUpdate:
+    """What an agent or the salon is doing; never salon content."""
+
+    salon_id: int
+    kind: str
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class Toast:
-    """Admin feedback for the user only; never room content."""
+    """Admin feedback for the user only; never salon content."""
 
     level: Literal["success", "warning", "error"]
     text: str
 
 
-HubItem = RoomUpdate | Toast
+HubItem = SalonUpdate | StatusUpdate | Toast
 
 
 class Hub:

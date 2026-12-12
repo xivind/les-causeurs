@@ -9,13 +9,12 @@ from factories import make_agent, make_salon
 from fakes import EveryoneDirector, FakeClock, FakeModelClient, RecordingHub
 from peewee import SqliteDatabase
 
-from causeurs.engine import EngineOptions, SalonEngine
+from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
-from causeurs.room import Room
 from causeurs.rules.floor import RulesDirector
 from causeurs.store.agents import Agent
-from causeurs.store.salon import Message, Salon
+from causeurs.store.salon import Message, Salon, agent_tokens, get_salon, salon_tokens
 
 
 def speakers_by_beat(salon: Salon) -> dict[int, list[int]]:
@@ -30,15 +29,24 @@ def cast_with_intensities(*intensities: int) -> list[Agent]:
     return [make_agent(f"Agent {i}", intensity=value) for i, value in enumerate(intensities)]
 
 
+def engine_for(
+    salon: Salon,
+    client: FakeModelClient,
+    director: RulesDirector | EveryoneDirector,
+    options: EngineOptions | None = None,
+    hub: RecordingHub | None = None,
+) -> SalonEngine:
+    deps = EngineDeps(
+        hub=hub or RecordingHub(), clock=FakeClock(), client=client, director=director
+    )
+    return SalonEngine(salon.id, deps, options)
+
+
 @pytest.mark.parametrize("seed", range(3))
 async def test_no_one_holds_the_floor(db: SqliteDatabase, seed: int) -> None:
     agents = cast_with_intensities(1, 4, 7, 10)
     salon = make_salon(*agents)
-    engine = SalonEngine(
-        Room(salon.id, RecordingHub(), FakeClock()),
-        FakeModelClient(),
-        RulesDirector(random.Random(seed)),
-    )
+    engine = engine_for(salon, FakeModelClient(), RulesDirector(random.Random(seed)))
 
     await engine.run(max_beats=60)
 
@@ -61,9 +69,7 @@ async def test_a_mentioned_agent_answers_next(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom, ida)
     mention = json.dumps({"message": "What do you think, @Agent 2?", "mentions": ["Agent 2"]})
     client = FakeModelClient([mention])
-    engine = SalonEngine(
-        Room(salon.id, RecordingHub(), FakeClock()), client, RulesDirector(random.Random(1))
-    )
+    engine = engine_for(salon, client, RulesDirector(random.Random(1)))
 
     await engine.run(max_beats=2)
 
@@ -82,9 +88,7 @@ async def test_chair_led_never_bursts_and_waits_for_the_chair(
         {"message": "Everyone?", "mentions": [a.name for a in agents], "hand": "up"}
     )
     client = FakeModelClient([mention_all] * 40)
-    engine = SalonEngine(
-        Room(salon.id, RecordingHub(), FakeClock()), client, RulesDirector(random.Random(seed))
-    )
+    engine = engine_for(salon, client, RulesDirector(random.Random(seed)))
 
     for beat in range(1, 21):
         if beat % 2:
@@ -107,11 +111,7 @@ async def test_town_hall_has_one_speaker_at_a_time(db: SqliteDatabase, seed: int
     script = [
         json.dumps({"message": f"Point {n}", "hand": rng.choice(["up", None])}) for n in range(40)
     ]
-    engine = SalonEngine(
-        Room(salon.id, RecordingHub(), FakeClock()),
-        FakeModelClient(script),
-        RulesDirector(random.Random(seed)),
-    )
+    engine = engine_for(salon, FakeModelClient(script), RulesDirector(random.Random(seed)))
 
     await engine.run(max_beats=40)
 
@@ -120,20 +120,18 @@ async def test_town_hall_has_one_speaker_at_a_time(db: SqliteDatabase, seed: int
     assert len(beats) == 40
 
 
-async def test_the_room_cap_winds_the_salon_down(db: SqliteDatabase) -> None:
+async def test_the_salon_cap_winds_the_salon_down(db: SqliteDatabase) -> None:
     agents = cast_with_intensities(5, 5, 5, 5)
     salon = make_salon(*agents, token_cap=2_000)
     hub = RecordingHub()
-    engine = SalonEngine(Room(salon.id, hub, FakeClock()), FakeModelClient(), EveryoneDirector())
+    engine = engine_for(salon, FakeModelClient(), EveryoneDirector(), hub=hub)
 
     await engine.run(max_beats=100)
 
-    room = engine.room
-    assert room.salon.state == SalonState.PAUSED
-    assert 2_000 <= room.room_tokens() < 2_000 + 4 * 120
-    assert Toast("warning", "The triangle of meaning paused: the room's token cap is reached.") in (
-        hub.published
-    )
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert 2_000 <= salon_tokens(salon.id) < 2_000 + 4 * 120
+    cap = "The triangle of meaning paused: the salon's token cap is reached."
+    assert Toast("warning", cap) in hub.published
 
 
 async def test_spent_agents_are_never_picked_again(db: SqliteDatabase) -> None:
@@ -141,17 +139,13 @@ async def test_spent_agents_are_never_picked_again(db: SqliteDatabase) -> None:
     sally.token_cap = 250
     sally.save()
     salon = make_salon(sally, tom, ida)
-    engine = SalonEngine(
-        Room(salon.id, RecordingHub(), FakeClock()),
-        FakeModelClient(),
-        RulesDirector(random.Random(2)),
-    )
+    engine = engine_for(salon, FakeModelClient(), RulesDirector(random.Random(2)))
 
     await engine.run(max_beats=30)
 
     spoke = [m.beat for m in Message.select().where(Message.author == sally)]
     assert len(spoke) == 3
-    assert engine.room.agent_tokens(sally) == 360
+    assert agent_tokens(salon.id, sally.id) == 360
 
 
 @pytest.mark.parametrize("ceiling", [1, 2, 3])
@@ -160,12 +154,7 @@ async def test_the_ceiling_on_calls_in_flight_is_never_exceeded(
 ) -> None:
     salon = make_salon(*cast_with_intensities(5, 5, 5, 5, 5))
     client = FakeModelClient()
-    engine = SalonEngine(
-        Room(salon.id, RecordingHub(), FakeClock()),
-        client,
-        EveryoneDirector(),
-        EngineOptions(ceiling=ceiling),
-    )
+    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=ceiling))
 
     await engine.run(max_beats=4)
 

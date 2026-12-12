@@ -3,10 +3,10 @@
 import pytest
 from fakes import FakeModelClient
 
-from causeurs.facts.chat import ChatMessage, ChatRequest
+from causeurs.engine.reply import UsageNumbers, get_reply
+from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, parse_reply
-from causeurs.reply import get_reply
 
 REQUEST = ChatRequest(
     model="m", messages=(ChatMessage("system", "s"), ChatMessage("user", "u")),
@@ -69,15 +69,16 @@ def test_a_wrong_field_is_a_reply_error_naming_the_field() -> None:
 
 
 async def test_a_valid_reply_needs_one_call() -> None:
-    client = FakeModelClient(['{"message": "Hi"}'])
+    client = FakeModelClient(['{"message": "Hi"}'], cached_tokens=7)
 
     outcome = await get_reply(client, REQUEST)
 
     assert outcome.reply is not None
     assert outcome.reply.message == "Hi"
-    assert (outcome.prompt_tokens, outcome.completion_tokens) == (100, 20)
+    assert outcome.usage == UsageNumbers(100, 7, 20)
     assert outcome.failure is None
     assert outcome.detail is None
+    assert outcome.reasoning_text == ""
     assert len(client.requests) == 1
 
 
@@ -88,7 +89,7 @@ async def test_an_invalid_reply_gets_one_repair_attempt() -> None:
 
     assert outcome.reply is not None
     assert outcome.reply.message == "Fixed"
-    assert (outcome.prompt_tokens, outcome.completion_tokens) == (200, 40)
+    assert outcome.usage == UsageNumbers(200, 0, 40)
     repair = client.requests[1]
     assert repair.messages[:2] == REQUEST.messages
     assert repair.messages[2] == ChatMessage("assistant", "not json")
@@ -100,6 +101,45 @@ async def test_an_invalid_reply_gets_one_repair_attempt() -> None:
     assert REPAIR_TEXT.endswith("Reply again with only the JSON object.")
 
 
+async def test_the_repairs_tokens_and_cached_tokens_add_up() -> None:
+    client = FakeModelClient(
+        [
+            ChatResult("not json", 100, 20, cached_tokens=5),
+            ChatResult('{"message": "Fixed"}', 30, 4, cached_tokens=3),
+        ]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.usage == UsageNumbers(130, 8, 24)
+
+
+async def test_the_reasoning_texts_of_both_calls_are_kept() -> None:
+    client = FakeModelClient(
+        [
+            ChatResult("not json", 100, 20, reasoning_text="first thoughts"),
+            ChatResult('{"message": "Fixed"}', 100, 20, reasoning_text="second thoughts"),
+        ]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.reasoning_text == "first thoughts\n\nsecond thoughts"
+
+
+async def test_empty_reasoning_texts_are_left_out() -> None:
+    client = FakeModelClient(
+        [
+            ChatResult("not json", 100, 20),
+            ChatResult('{"message": "Fixed"}', 100, 20, reasoning_text="second thoughts"),
+        ]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.reasoning_text == "second thoughts"
+
+
 async def test_a_second_invalid_reply_fails_the_turn() -> None:
     client = FakeModelClient(["not json", "still not json"])
 
@@ -109,7 +149,7 @@ async def test_a_second_invalid_reply_fails_the_turn() -> None:
     assert outcome.failure == "invalid"
     assert outcome.detail is not None
     assert outcome.detail.startswith("Invalid JSON")
-    assert (outcome.prompt_tokens, outcome.completion_tokens) == (200, 40)
+    assert outcome.usage == UsageNumbers(200, 0, 40)
     assert len(client.requests) == 2
 
 
@@ -121,7 +161,7 @@ async def test_a_failed_call_fails_the_turn_without_tokens() -> None:
     assert outcome.reply is None
     assert outcome.failure == "call"
     assert outcome.detail == "timed out"
-    assert (outcome.prompt_tokens, outcome.completion_tokens) == (0, 0)
+    assert outcome.usage == UsageNumbers(0, 0, 0)
 
 
 async def test_a_failed_repair_call_keeps_the_first_calls_tokens() -> None:
@@ -130,4 +170,4 @@ async def test_a_failed_repair_call_keeps_the_first_calls_tokens() -> None:
     outcome = await get_reply(client, REQUEST)
 
     assert outcome.failure == "call"
-    assert (outcome.prompt_tokens, outcome.completion_tokens) == (100, 20)
+    assert outcome.usage == UsageNumbers(100, 0, 20)

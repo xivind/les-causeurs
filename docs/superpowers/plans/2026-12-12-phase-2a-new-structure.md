@@ -827,3 +827,12 @@ Deviations: actions.py and test_actions.py now import Reply and parse_reply from
 Commit: Move the prompt builder and the reply schema into prompts, taking facts.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 202 passed; the golden test unchanged).
 No other deviation. Nothing left undone. No open questions.
+
+### Task 6: The recorder and the actions
+
+Wrote tests/test_recorder.py from test_room.py's write tests (13 tests), including test_salon_events_hold_only_what_agents_see and test_every_write_is_stored_before_it_is_published (a Hub subclass that finds each SalonUpdate's row before accepting it); rewrote test_actions.py for ActionContext/Action/ACTIONS/SPECS/apply_reply, with test_a_reaction_to_ones_own_message_is_dropped and test_the_chair_is_never_left_out_of_mentions. Watched them fail on missing causeurs.engine and causeurs.actions.
+Created src/causeurs/engine/{__init__,reply,recorder,salon_engine}.py, actions/{__init__,base,message,reactions,hand}.py and texts/{__init__,toasts}.py; hub gains StatusUpdate and HubItem = SalonUpdate | StatusUpdate | Toast; deleted room.py, actions.py, engine.py and reply.py; demo and simulate build EngineDeps; LEGACY = {"app", "demo", "simulate"}.
+Deviations: actions/base.py imports Recorder only under TYPE_CHECKING (engine/__init__ imports salon_engine, which imports actions; a runtime import cycles); tests/test_hub.py and tests/test_demo.py needed the rename too though the plan's file list omits them (test_demo's status cases now build StatusUpdate, not SalonUpdate); tests/fakes.py needed no change (RecordingHub already typed on HubItem).
+Commit: Replace the room with the store and a recorder; one module per action.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 206 passed; the golden test unchanged).
+Nothing left undone. No open questions.

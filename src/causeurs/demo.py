@@ -15,18 +15,23 @@ from collections.abc import Sequence
 from typing import TextIO
 
 from causeurs.clock import Clock, SystemClock
-from causeurs.engine import SalonEngine
+from causeurs.engine import EngineDeps, SalonEngine
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.facts.records import SalonFacts
 from causeurs.hub import Hub, HubItem, Toast
 from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.names import generate_name
-from causeurs.room import Room
 from causeurs.rules.floor import RulesDirector
 from causeurs.settings import SettingsError, load_settings
 from causeurs.store import init_db
 from causeurs.store.agents import Agent
-from causeurs.store.salon import Invitation, create_salon
+from causeurs.store.salon import (
+    Invitation,
+    agent_tokens,
+    cast,
+    create_salon,
+    salon_tokens,
+)
 
 DEFAULT_TOPIC = "The practical implications of Ogden and Richards's triangle of meaning"
 DEFAULT_CAP = 30_000
@@ -126,10 +131,12 @@ async def run_demo(
     salon = create_demo_salon(args.model, args.topic, args.cap, rng, clock)
     hub = Hub()
     queue = hub.subscribe()
-    room = Room(salon.id, hub, clock)
-    cast = room.cast()
+    members = [member.agent for member in cast(salon.id) if not member.snoozed]
     print(f"Salon: {args.topic}", file=out)
-    print("Cast: " + ", ".join(f"{agent.name} ({agent.role})" for agent in cast), file=out)
+    print(
+        "Cast: " + ", ".join(f"{agent.name} ({agent.profile.role})" for agent in members),
+        file=out,
+    )
     print(file=out)
 
     async def printer() -> None:
@@ -140,7 +147,8 @@ async def run_demo(
 
     task = asyncio.create_task(printer())
     try:
-        await SalonEngine(room, client, RulesDirector(rng)).run(max_beats=args.beats)
+        deps = EngineDeps(hub=hub, clock=clock, client=client, director=RulesDirector(rng))
+        await SalonEngine(salon.id, deps).run(max_beats=args.beats)
     finally:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -150,9 +158,9 @@ async def run_demo(
             if line is not None:
                 print(line, file=out, flush=True)
     print(file=out)
-    print(f"Tokens used: {room.room_tokens()} of {args.cap}", file=out)
-    for agent in cast:
-        print(f"    {agent.name}: {room.agent_tokens(agent)}", file=out)
+    print(f"Tokens used: {salon_tokens(salon.id)} of {args.cap}", file=out)
+    for agent in members:
+        print(f"    {agent.name}: {agent_tokens(salon.id, agent.id)}", file=out)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

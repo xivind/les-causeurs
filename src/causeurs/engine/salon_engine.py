@@ -1,0 +1,158 @@
+"""The beat loop for one salon: pick, compose in parallel under the ceiling, store, publish."""
+
+import asyncio
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from causeurs.actions import ActionContext, apply_reply
+from causeurs.clock import Clock
+from causeurs.engine.recorder import Recorder
+from causeurs.engine.reply import get_reply
+from causeurs.facts.chat import ChatRequest
+from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
+from causeurs.facts.records import AgentFacts, SalonFacts
+from causeurs.hub import Hub
+from causeurs.llm.client import ModelClient
+from causeurs.modes import PRESETS
+from causeurs.modes.preset import ModePreset
+from causeurs.prompts.builder import build_request
+from causeurs.rules.floor import Director, FloorView, candidates
+from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING, RECENT_MESSAGES
+from causeurs.store import salon as salon_store
+from causeurs.store.agents import get_agent
+from causeurs.store.salon import get_salon
+from causeurs.texts.toasts import AGENT_SPENT, CALL_FAILED, REPLY_INVALID, SALON_CAP, salon_label
+
+logger = logging.getLogger(__name__)
+
+RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+
+
+@dataclass(frozen=True)
+class EngineDeps:
+    """What the engine is given once: where to publish, the time, the model and the director."""
+
+    hub: Hub
+    clock: Clock
+    client: ModelClient
+    director: Director
+
+
+@dataclass(frozen=True)
+class EngineOptions:
+    ceiling: int = CALL_CEILING
+    rest_seconds: float = BEAT_REST_SECONDS
+    recent_messages: int = RECENT_MESSAGES
+    presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
+
+
+class SalonEngine:
+    """Runs the beat loop of one salon."""
+
+    def __init__(
+        self,
+        salon_id: int,
+        deps: EngineDeps,
+        options: EngineOptions | None = None,
+    ) -> None:
+        self.salon_id = salon_id
+        self.deps = deps
+        self.options = options or EngineOptions()
+        self.recorder = Recorder(salon_id, deps.hub, deps.clock)
+        self._ceiling = asyncio.Semaphore(self.options.ceiling)
+
+    async def run(self, max_beats: int | None = None) -> None:
+        """Run beats, resting between them, until the salon stops running or max_beats is hit."""
+        beats = 0
+        while get_salon(self.salon_id).state in RUNNING_STATES:
+            if max_beats is not None and beats >= max_beats:
+                return
+            await self.run_beat()
+            beats += 1
+            if get_salon(self.salon_id).state in RUNNING_STATES:
+                await self.deps.clock.sleep(self.options.rest_seconds)
+
+    async def run_beat(self) -> list[int]:
+        """One beat. Returns the ids of the agents who were given the floor."""
+        self._refresh_spent()
+        salon = get_salon(self.salon_id)
+        if salon_store.salon_tokens(self.salon_id) >= salon.token_cap:
+            self._pause_at_cap(salon)
+            return []
+        preset = self.options.presets[salon.mode]
+        view = FloorView(
+            preset,
+            candidates(
+                salon_store.cast(self.salon_id),
+                salon_store.floor_facts(self.salon_id),
+                salon.beat,
+            ),
+            salon.floor_agent_id,
+        )
+        picked = self.deps.director.pick(view)
+        beat = salon_store.start_beat(self.salon_id)
+        agents = [get_agent(agent_id) for agent_id in picked]
+        for agent in agents:
+            self.recorder.mark_picked(agent, beat)
+        cast = tuple(
+            member.agent for member in salon_store.cast(self.salon_id) if not member.snoozed
+        )
+        transcript = salon_store.transcript(self.salon_id, self.options.recent_messages)
+        salon = get_salon(self.salon_id)
+        turns = [
+            (
+                build_request(agent, salon, cast, transcript),
+                ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat),
+            )
+            for agent in agents
+        ]
+        await asyncio.gather(*(self._turn(request, ctx) for request, ctx in turns))
+        return picked
+
+    async def _turn(self, request: ChatRequest, ctx: ActionContext) -> None:
+        agent = ctx.agent
+        self.recorder.set_agent_state(agent, AgentState.COMPOSING)
+        async with self._ceiling:
+            outcome = await get_reply(self.deps.client, request)
+        if outcome.usage.prompt_tokens or outcome.usage.completion_tokens:
+            self.recorder.record_usage(agent, UsageKind.SPEAKING, outcome.usage)
+        if outcome.reply is not None:
+            apply_reply(ctx, outcome.reply)
+        elif outcome.failure == "call":
+            logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
+            self.recorder.toast("error", CALL_FAILED.format(name=agent.name))
+        elif outcome.failure == "invalid":
+            logger.warning(
+                "Invalid reply from %s after one repair attempt: %s", agent.name, outcome.detail
+            )
+            self.recorder.toast("error", REPLY_INVALID.format(name=agent.name))
+        if salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap:
+            self._make_spent(agent)
+        else:
+            self.recorder.set_agent_state(agent, AgentState.LISTENING)
+
+    def _refresh_spent(self) -> None:
+        """Spent follows the cap: a raised cap brings an agent back, a lowered one benches it."""
+        for member in salon_store.cast(self.salon_id):
+            agent = member.agent
+            at_cap = salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap
+            if at_cap and member.state != AgentState.SPENT:
+                self._make_spent(agent)
+            elif not at_cap and member.state == AgentState.SPENT:
+                self.recorder.set_agent_state(agent, AgentState.LISTENING)
+
+    def _make_spent(self, agent: AgentFacts) -> None:
+        self.recorder.set_agent_state(agent, AgentState.SPENT)
+        logger.info("Agent spent: %s in %s", agent.name, salon_label(get_salon(self.salon_id)))
+        self.recorder.toast("warning", AGENT_SPENT.format(name=agent.name))
+
+    def _pause_at_cap(self, salon: SalonFacts) -> None:
+        label = salon_label(salon)
+        self.recorder.set_salon_state(SalonState.PAUSED)
+        logger.info("Salon paused: %s (salon token cap reached)", label)
+        self.recorder.toast("warning", SALON_CAP.format(label=label))
+
+    def give_floor(self, agent_id: int) -> None:
+        """The Chair calls on an agent: it speaks next, alone, in any mode."""
+        self.recorder.set_floor(agent_id)

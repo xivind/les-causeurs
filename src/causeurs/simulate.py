@@ -16,13 +16,12 @@ from itertools import pairwise
 from typing import TextIO
 
 from causeurs.clock import SystemClock
-from causeurs.engine import EngineOptions, SalonEngine
+from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Hub
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
-from causeurs.room import Room
 from causeurs.rules.floor import RulesDirector
 from causeurs.store import init_db
 from causeurs.store.agents import Agent
@@ -152,9 +151,8 @@ async def run_simulation(args: argparse.Namespace) -> tuple[list[Agent], FloorSt
     presets = {mode: replace(preset, director=settings) for mode, preset in PRESETS.items()}
     director = RulesDirector(random.Random(args.seed))
     engine = SalonEngine(
-        Room(salon.id, Hub(), clock),
-        client,
-        director,
+        salon.id,
+        EngineDeps(hub=Hub(), clock=clock, client=client, director=director),
         EngineOptions(rest_seconds=0, presets=presets),
     )
     await engine.run(max_beats=args.beats)
