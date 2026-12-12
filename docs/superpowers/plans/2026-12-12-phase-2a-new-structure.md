@@ -884,3 +884,21 @@ Needs the owner: ./causeurs.sh demo --model <model> against the real endpoint (c
 Commit: Run the commands through the services; drop the decision-model names.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 250 passed; the golden test unchanged; simulate --beats 200 --seed 0 prints the first golden report).
 Nothing left undone. No open questions.
+
+### Review fixes
+
+#### Fix 1: the check fails on the branch
+
+The check passed here, but not because the file is clean: `uv run ruff check --no-cache tests/test_facts.py` reports the reviewer's I001. The cause is a stale `.ruff_cache` entry recorded before `src/causeurs` existed (so `causeurs` was not yet first-party); ruff reuses it while the file is unchanged. Added the blank line, and `uv run ruff check --no-cache .` now passes.
+```
+$ uv run ruff --version
+ruff 0.17.6
+$ uv run ruff check tests/test_facts.py; echo "exit=$?"
+All checks passed!
+exit=0
+$ ./causeurs.sh check > /tmp/check.txt 2>&1; echo "exit=$?"
+exit=0
+```
+Commit: Fix the import order in the facts test.
+Check: ./causeurs.sh check exit=0 (250 passed).
+Open question: should `causeurs.sh check` run ruff with `--no-cache` so a stale cache cannot hide an error? Not changed here.

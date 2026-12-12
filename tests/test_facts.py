@@ -3,6 +3,7 @@
 import dataclasses
 
 import pytest
+
 from causeurs.facts.chat import ChatResult
 from causeurs.facts.enums import AgentKind, AuthorKind, ReasoningEffort, StreamKind
 from causeurs.facts.records import AgentProfile
