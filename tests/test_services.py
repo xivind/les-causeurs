@@ -201,3 +201,21 @@ async def test_an_engine_error_pauses_the_salon(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert salons.running_salon_id() is None
     assert Toast("error", "The triangle of meaning paused: something went wrong.") in hub.published
+
+
+async def test_a_salon_whose_beats_are_done_is_paused(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id], [sally.id]]))
+
+    with caplog.at_level(logging.INFO, logger="causeurs.services.salons"):
+        await salons.start(salon.id, max_beats=2)
+        await salons.wait()
+
+    assert get_salon(salon.id).state is SalonState.PAUSED
+    assert salons.running_salon_id() is None
+    assert [record.getMessage() for record in caplog.records] == [
+        "Salon paused after its last beat: The triangle of meaning"
+    ]

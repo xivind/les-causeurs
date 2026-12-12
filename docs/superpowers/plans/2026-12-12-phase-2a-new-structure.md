@@ -909,3 +909,11 @@ Wrote the four tests in tests/test_services.py (the two that write an entry fail
 Commit: Tell the agents when a resumed salon changes the Chair's presence.
 Check: ./causeurs.sh check exit=0 (254 passed; the golden test unchanged).
 No deviation. Nothing left undone. No open questions.
+
+#### Fix 3: a salon whose beats are done is stored paused
+
+Wrote `test_a_salon_whose_beats_are_done_is_paused` in tests/test_services.py (failed first: the salon stayed `running` and nothing was logged). `SalonService._run` now, when `engine.run` returns normally while the stored state is still running or running unattended, stores the salon paused through a `Recorder` and logs `Salon paused after its last beat: <label>` at INFO; no toast. The error path is unchanged.
+The demo prints one more line, `Salon paused.`, before the totals; no existing assertion needed changing. `simulate` prints no state lines; tests/test_floor_golden.py passes unchanged.
+Commit: Pause a salon whose engine has run its last beat.
+Check: ./causeurs.sh check exit=0 (255 passed; the golden test unchanged).
+No deviation. Nothing left undone. No open questions.

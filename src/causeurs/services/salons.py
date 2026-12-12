@@ -142,6 +142,11 @@ class SalonService:
             recorder = Recorder(engine.salon_id, self._hub, self._clock)
             recorder.set_salon_state(SalonState.PAUSED)
             recorder.toast("error", toasts.ENGINE_FAILED.format(label=label))
+        else:
+            salon = salon_store.get_salon(engine.salon_id)
+            if salon.state in RUNNING_STATES:
+                Recorder(engine.salon_id, self._hub, self._clock).set_salon_state(SalonState.PAUSED)
+                logger.info("Salon paused after its last beat: %s", label)
         finally:
             self._engine = None
             self._running = None
