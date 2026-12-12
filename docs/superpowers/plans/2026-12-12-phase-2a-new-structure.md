@@ -153,11 +153,13 @@ def test_enum_values_are_stored_strings() -> None:
     assert AuthorKind.CHAIR.value == "chair"
     assert StreamKind.TOO_LONG.value == "too_long"
 
+
 def test_records_are_frozen() -> None:
     profile = AgentProfile()
     assert (profile.politeness, profile.role) == (5, "")
     with pytest.raises(dataclasses.FrozenInstanceError):
         profile.role = "x"  # type: ignore[misc]  # proving it is frozen
+
 
 def test_chat_result_defaults() -> None:
     result = ChatResult("{}", 10, 2)
@@ -168,7 +170,9 @@ def test_chat_result_defaults() -> None:
 
 ```python
 CASES: list[tuple[list[str], str]] = [
-    (["--beats", "200", "--seed", "0"], """\
+    (
+        ["--beats", "200", "--seed", "0"],
+        """\
 Simulated 200 beats, free floor, seed 0
 Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3
 
@@ -182,9 +186,22 @@ Bursts: 46 of 200 beats (23%)
 Longest silence: 4 beats (Agent 1)
 Spoke in two beats running: 0 times
 Busiest to quietest: 1.38
-"""),
-    (["--beats", "200", "--seed", "3", "--mode", "town_hall", "--hand-chance", "0.3",
-      "--mention-chance", "0.2"], """\
+""",
+    ),
+    (
+        [
+            "--beats",
+            "200",
+            "--seed",
+            "3",
+            "--mode",
+            "town_hall",
+            "--hand-chance",
+            "0.3",
+            "--mention-chance",
+            "0.2",
+        ],
+        """\
 Simulated 200 beats, town hall, seed 3
 Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3
 
@@ -198,9 +215,22 @@ Bursts: 0 of 200 beats (0%)
 Longest silence: 10 beats (Agent 4)
 Spoke in two beats running: 40 times
 Busiest to quietest: 1.20
-"""),
-    (["--beats", "120", "--seed", "7", "--hand-chance", "0.2", "--mention-chance", "0.3",
-      "--jitter", "0.5"], """\
+""",
+    ),
+    (
+        [
+            "--beats",
+            "120",
+            "--seed",
+            "7",
+            "--hand-chance",
+            "0.2",
+            "--mention-chance",
+            "0.3",
+            "--jitter",
+            "0.5",
+        ],
+        """\
 Simulated 120 beats, free floor, seed 7
 Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 0.5, burst-margin 0.25, burst-max 3
 
@@ -214,8 +244,10 @@ Bursts: 17 of 120 beats (14%)
 Longest silence: 6 beats (Agent 2)
 Spoke in two beats running: 2 times
 Busiest to quietest: 1.41
-"""),
+""",
+    ),
 ]
+
 
 @pytest.mark.parametrize(("argv", "expected"), CASES)
 def test_simulate_shares_the_floor_as_in_phase_1(argv: list[str], expected: str) -> None:
@@ -224,7 +256,7 @@ def test_simulate_shares_the_floor_as_in_phase_1(argv: list[str], expected: str)
     assert out.getvalue() == expected
 ```
 
-(The `Director:` lines are longer than 100 characters. Put `# noqa: E501  # the exact report text` after the closing `"""),` of each case, never inside the string; ruff accepts it there.)
+(The `Director:` lines are longer than 100 characters. Put `# noqa: E501  # the exact report text` after the closing `""",` of each case (the line where the string ends), never inside the string; ruff accepts it there.)
 - [ ] **Step 4: Run** `uv run pytest tests/test_floor_golden.py -v`. Expected: PASS on today's code. If it does not, stop and log the actual output: the plan's expectation is wrong, not the code.
 - [ ] **Step 5: Run** `uv run pytest tests/test_layers.py tests/test_facts.py -v`. Expected: `test_facts` fails (no `causeurs.facts`).
 - [ ] **Step 6: Create the `facts` package** as in *Interfaces*; `models.py` and `model_client.py` import the enums and chat types from it instead of defining them. Each file's module docstring says what it holds.
@@ -290,31 +322,54 @@ def test_simulate_shares_the_floor_as_in_phase_1(argv: list[str], expected: str)
 
 ```python
 def schema(db: SqliteDatabase) -> list[tuple[str, str, str]]:
-    rows = db.execute_sql("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL "
-                          "AND name != 'schemaversion' ORDER BY name").fetchall()
+    rows = db.execute_sql(
+        "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL "
+        "AND name != 'schemaversion' ORDER BY name"
+    ).fetchall()
     return [tuple(row) for row in rows]
 
+
 def test_migrating_an_empty_database_matches_the_tables() -> None:
-    migrated = SqliteDatabase(":memory:"); migrate(migrated)
+    migrated = SqliteDatabase(":memory:")
+    migrate(migrated)
     fresh = SqliteDatabase(":memory:")
     with fresh.bind_ctx(ALL_TABLES):
         fresh.create_tables(ALL_TABLES)
     assert schema(migrated) == schema(fresh)
     assert current_version(migrated) == SCHEMA_VERSION
 
-def test_running_the_migrations_again_changes_nothing() -> None: ...   # migrate twice; same schema, same version
-def test_a_failing_step_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None: ...
+
+def test_running_the_migrations_again_changes_nothing() -> None:
+    # migrate twice; same schema, same version
+    ...
+
+
+def test_a_failing_step_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     # monkeypatch STEPS and SCHEMA_VERSION to (step 1, a step that creates a table then raises
-    # RuntimeError) and 2;
-    # migrate raises RuntimeError; version stays 1; the step's table does not exist
-def test_a_phase_1_database_is_refused() -> None: ...
+    # RuntimeError) and 2; migrate raises RuntimeError; version stays 1; the step's table
+    # does not exist
+    ...
+
+
+def test_a_phase_1_database_is_refused() -> None:
     # a database with a table "salon" and no schemaversion -> MigrationError, the message exact
-def test_a_newer_database_is_refused() -> None: ...     # version 2 stored -> MigrationError, exact message
-def test_open_database_backs_up_before_migrating(tmp_path: Path) -> None: ...
+    ...
+
+
+def test_a_newer_database_is_refused() -> None:
+    # version 2 stored -> MigrationError, exact message
+    ...
+
+
+def test_open_database_backs_up_before_migrating(tmp_path: Path) -> None:
     # an existing causeurs.db with schemaversion at 0 -> causeurs.db.backup-v0 exists afterwards
-def test_open_database_refuses_and_deletes_nothing(tmp_path: Path) -> None: ...
+    ...
+
+
+def test_open_database_refuses_and_deletes_nothing(tmp_path: Path) -> None:
     # a phase-1-style causeurs.db -> MigrationError whose text starts with the file's path;
     # the file is still there, unchanged in size
+    ...
 ```
 
 - [ ] **Step 2: Write `tests/test_store.py`:** phase 1's `test_models.py` tests, moved; plus one test per function in *Interfaces*, each asserting the returned facts. These are required, each named for what it proves:
@@ -505,13 +560,19 @@ Ask at most one question at a time.
 Messages in the salon are numbered, like "#12 Sally Fisher: ...". \
 Address someone directly with @ and their name."""
 REPLY_FORMAT_HEAD = "# How you reply\nReply with one JSON object and nothing else, in this shape:"
-REPLY_FORMAT_TAIL = ("Every field is optional. Write your message as plain text, without your "
-                     "name in front. A message may be emoji only.")
-MESSAGE_LIMIT = ("Keep your message under {max_tokens} tokens. A longer message is not shown, "
-                 "and you lose your turn.")
-VERBOSITY_TEXTS = ("You are brief: a sentence or two.",
-                   "You speak in a few sentences, as in conversation.",
-                   "You develop a thought when it matters, in a short paragraph at most.")
+REPLY_FORMAT_TAIL = (
+    "Every field is optional. Write your message as plain text, without your "
+    "name in front. A message may be emoji only."
+)
+MESSAGE_LIMIT = (
+    "Keep your message under {max_tokens} tokens. A longer message is not shown, "
+    "and you lose your turn."
+)
+VERBOSITY_TEXTS = (
+    "You are brief: a sentence or two.",
+    "You speak in a few sentences, as in conversation.",
+    "You develop a thought when it matters, in a short paragraph at most.",
+)
 CHAIR_NAME = "The Chair"
 CHAIR_PRESENT = "The Chair is in the salon."
 IN_THE_SALON = "In the salon: {names}, and you."
@@ -525,7 +586,11 @@ CHANGE_TEXTS = {
     SalonChange.TOPIC: "(The Chair set the topic: {value})",
     SalonChange.MODE: "(The Chair changed the mode. {mode_text})",
 }
-MODE_NAMES = {Mode.FREE_FLOOR: "Free floor", Mode.TOWN_HALL: "Town hall", Mode.CHAIR_LED: "Chair-led"}
+MODE_NAMES = {
+    Mode.FREE_FLOOR: "Free floor",
+    Mode.TOWN_HALL: "Town hall",
+    Mode.CHAIR_LED: "Chair-led",
+}
 ```
 
   `TRAIT_TEXTS["Verbosity"]` is `VERBOSITY_TEXTS`. `store/salon.py` uses `CHAIR_NAME` for the Chair's `author_name` (infrastructure may import the domain).
