@@ -129,5 +129,21 @@ class Recorder:
         if salon_store.get_salon(self.salon_id).floor_agent_id == agent.id:
             self.set_floor(None)
 
+    def message_too_long(self, agent: AgentFacts, text: str, tokens: int) -> None:
+        """Keep an overlong message in the agent's own stream; it never reaches the salon."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.TOO_LONG,
+            {"text": text, "tokens": tokens, "limit": agent.max_tokens},
+            self.clock.now(),
+        )
+
+    def reasoning(self, agent: AgentFacts, text: str) -> None:
+        """The model's reasoning stays in the agent's own stream, never in a salon event."""
+        streams.add_entry(
+            self.salon_id, agent.id, StreamKind.REASONING, {"text": text}, self.clock.now()
+        )
+
     def toast(self, level: Literal["success", "warning", "error"], text: str) -> None:
         self.hub.publish(Toast(level, text))

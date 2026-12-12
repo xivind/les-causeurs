@@ -845,3 +845,12 @@ Deviations: kept test_trait_bands and test_position_lines (phase 1 tests of func
 Commit: Build prompts that only grow at the end, cut in jumps.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 212 passed; the golden test unchanged).
 Nothing left undone. No open questions.
+
+### Task 8: Turns: overlong messages, cached tokens, stop reasons before every call
+
+Added the six planned tests to tests/test_engine.py; watched four fail (no too-long turn, no reasoning stream, calls starting on a paused or capped salon).
+Added Recorder.message_too_long and Recorder.reasoning, MESSAGE_TOO_LONG, and SalonEngine._should_stop (state not running, or tokens at the cap -> pause once); run_beat and every call now check it. A turn records usage, then reasoning, then fails an overlong message into the agent's stream with one warning toast and an INFO log, applying nothing of the reply; otherwise applies or reports the failure as before.
+Deviations: the overlong test filters the stream to TOO_LONG entries, since the turn also writes its STATE entries (the plan says one too_long entry, not the only entry). The cap check moved from run_beat into _should_stop; behaviour is the same.
+Commit: Fail overlong turns, record cached tokens, check stop reasons before every call.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 218 passed; the golden test unchanged).
+Nothing left undone. No open questions.

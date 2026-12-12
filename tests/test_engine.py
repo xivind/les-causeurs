@@ -5,27 +5,34 @@ import logging
 from dataclasses import dataclass
 
 import pytest
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.facts.enums import AgentState, SalonState
+from causeurs.facts.chat import ChatRequest, ChatResult
+from causeurs.facts.enums import AgentState, SalonState, StreamKind
 from causeurs.facts.records import CastMember
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.rules.floor import candidates
-from causeurs.store.agents import Agent
+from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
     Invitation,
     Message,
+    NewMessage,
+    Reaction,
     Salon,
     SalonEvent,
+    TokenUsage,
+    add_message,
     agent_tokens,
     cast,
     floor_facts,
     get_salon,
+    set_state,
 )
+from causeurs.store.streams import entries
 from causeurs.texts.prompt import NOBODY_YET
 
 
@@ -59,6 +66,18 @@ def rig(
 
 def member(salon_id: int, agent: Agent) -> CastMember:
     return next(m for m in cast(salon_id) if m.agent.id == agent.id)
+
+
+class PausingClient(FakeModelClient):
+    """Pauses the salon through the store whenever it is called."""
+
+    def __init__(self, salon_id: int) -> None:
+        super().__init__()
+        self.salon_id = salon_id
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        set_state(self.salon_id, SalonState.PAUSED)
+        return await super().chat(request)
 
 
 async def test_a_beat_stores_the_message_and_counts_tokens(db: SqliteDatabase) -> None:
@@ -306,3 +325,117 @@ async def test_salon_events_in_the_database_match_what_was_published(db: SqliteD
     stored = [(e.seq, e.kind, json.loads(e.payload)) for e in SalonEvent.select()]
     published = [(u.seq, u.kind, u.payload) for u in r.hub.published if isinstance(u, SalonUpdate)]
     assert stored == published
+
+
+async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", max_tokens=10)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    add_message(
+        salon.id,
+        NewMessage(get_agent(tom.id), "An existing line.", None, (), 1, T0),
+    )
+    client = FakeModelClient(
+        [json.dumps({"message": "x" * 200, "reactions": [{"message": 1, "emoji": "👍"}]})]
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    assert [message.text for message in Message.select()] == ["An existing line."]
+    assert Reaction.select().count() == 0
+    assert [
+        (entry.kind, dict(entry.data))
+        for entry in entries(salon.id, sally.id)
+        if entry.kind == StreamKind.TOO_LONG
+    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 10})]
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 10.",
+        )
+    ]
+    assert agent_tokens(salon.id, sally.id) == 120
+
+
+async def test_the_call_had_room_for_reasoning(db: SqliteDatabase) -> None:
+    sally = make_agent(max_tokens=10)
+    client = FakeModelClient()
+    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    assert client.requests[0].max_tokens == 10 + 2000
+
+
+async def test_reasoning_text_goes_to_the_agents_stream_only(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    result = ChatResult(
+        json.dumps({"message": "A line."}), 100, 20, reasoning_text="I should disagree."
+    )
+    client = FakeModelClient([result])
+    r = rig(salon, client, ScriptedDirector([[sally.id], [sally.id]]))
+
+    await r.engine.run_beat()
+    await r.engine.run_beat()
+
+    reasoning = [
+        entry for entry in entries(salon.id, sally.id) if entry.kind == StreamKind.REASONING
+    ]
+    assert [(entry.kind, dict(entry.data)) for entry in reasoning] == [
+        (StreamKind.REASONING, {"text": "I should disagree."})
+    ]
+    assert all("I should disagree." not in event.payload for event in SalonEvent.select())
+    assert all(
+        "I should disagree." not in message.content
+        for request in client.requests
+        for message in request.messages
+    )
+
+
+async def test_cached_tokens_are_recorded_and_published(db: SqliteDatabase) -> None:
+    sally = make_agent()
+    client = FakeModelClient(cached_tokens=70)
+    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    assert TokenUsage.get().cached_tokens == 70
+    tokens = [
+        item for item in r.hub.published if isinstance(item, StatusUpdate) and item.kind == "tokens"
+    ]
+    assert tokens[0].payload["cached_tokens"] == 70
+
+
+async def test_no_call_starts_once_the_salon_is_paused(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = PausingClient(salon.id)
+    r = rig(
+        salon,
+        client,
+        ScriptedDirector([[sally.id, tom.id, ida.id]]),
+        EngineOptions(ceiling=1),
+    )
+
+    await r.engine.run_beat()
+
+    assert len(client.requests) == 1
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert all(member(salon.id, agent).state == AgentState.LISTENING for agent in (sally, tom, ida))
+
+
+async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, token_cap=120)
+    client = FakeModelClient()
+    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
+
+    await r.engine.run_beat()
+
+    assert len(client.requests) == 1
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert r.toasts() == [
+        Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
+    ]

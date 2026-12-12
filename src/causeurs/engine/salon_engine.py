@@ -19,12 +19,20 @@ from causeurs.modes.preset import ModePreset
 from causeurs.prompts.builder import PromptInput, build_request
 from causeurs.prompts.conversation import jump_start
 from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.tokens import estimate_tokens
 from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
-from causeurs.texts.toasts import AGENT_SPENT, CALL_FAILED, REPLY_INVALID, SALON_CAP, salon_label
+from causeurs.texts.toasts import (
+    AGENT_SPENT,
+    CALL_FAILED,
+    MESSAGE_TOO_LONG,
+    REPLY_INVALID,
+    SALON_CAP,
+    salon_label,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -78,10 +86,9 @@ class SalonEngine:
     async def run_beat(self) -> list[int]:
         """One beat. Returns the ids of the agents who were given the floor."""
         self._refresh_spent()
-        salon = get_salon(self.salon_id)
-        if salon_store.salon_tokens(self.salon_id) >= salon.token_cap:
-            self._pause_at_cap(salon)
+        if self._should_stop():
             return []
+        salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         jump = jump_start(events, self.options.prompt)
         if jump is not None and jump != salon.stretch.start_seq:
@@ -147,10 +154,29 @@ class SalonEngine:
         agent = ctx.agent
         self.recorder.set_agent_state(agent, AgentState.COMPOSING)
         async with self._ceiling:
+            if self._should_stop():
+                self.recorder.set_agent_state(agent, AgentState.LISTENING)
+                return
             outcome = await get_reply(self.deps.client, request)
         if outcome.usage.prompt_tokens or outcome.usage.completion_tokens:
             self.recorder.record_usage(agent, UsageKind.SPEAKING, outcome.usage)
-        if outcome.reply is not None:
+        if outcome.reasoning_text:
+            self.recorder.reasoning(agent, outcome.reasoning_text)
+        text = outcome.reply.message if outcome.reply is not None else None
+        if text is not None and estimate_tokens(text) > agent.max_tokens:
+            tokens = estimate_tokens(text)
+            self.recorder.message_too_long(agent, text, tokens)
+            logger.info(
+                "Message too long from %s: %d tokens, limit %d",
+                agent.name,
+                tokens,
+                agent.max_tokens,
+            )
+            self.recorder.toast(
+                "warning",
+                MESSAGE_TOO_LONG.format(name=agent.name, tokens=tokens, limit=agent.max_tokens),
+            )
+        elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
         elif outcome.failure == "call":
             logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
@@ -164,6 +190,16 @@ class SalonEngine:
             self._make_spent(agent)
         else:
             self.recorder.set_agent_state(agent, AgentState.LISTENING)
+
+    def _should_stop(self) -> bool:
+        """Whether a beat or a call must not start: stopped, or the token cap is reached."""
+        salon = get_salon(self.salon_id)
+        if salon.state not in RUNNING_STATES:
+            return True
+        if salon_store.salon_tokens(self.salon_id) >= salon.token_cap:
+            self._pause_at_cap(salon)
+            return True
+        return False
 
     def _refresh_spent(self) -> None:
         """Spent follows the cap: a raised cap brings an agent back, a lowered one benches it."""
