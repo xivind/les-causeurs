@@ -16,14 +16,15 @@ from itertools import pairwise
 from typing import TextIO
 
 from causeurs.clock import SystemClock
-from causeurs.db import init_db
 from causeurs.director import DirectorSettings, RulesDirector
 from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Hub
-from causeurs.models import Agent, Invitation, Message, Salon
 from causeurs.room import Room
+from causeurs.store import init_db
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Invitation, Message, create_salon
 
 UNLIMITED = 10**12
 MODE_NAMES = {Mode.FREE_FLOOR: "free floor", Mode.TOWN_HALL: "town hall"}
@@ -121,12 +122,12 @@ def settings_from_args(args: argparse.Namespace) -> DirectorSettings:
 async def run_simulation(args: argparse.Namespace) -> tuple[list[Agent], FloorStats]:
     """Needs an initialised database. Caps are unlimited and nobody rests between beats."""
     clock = SystemClock()
-    salon = Salon.create(
-        topic="Simulation",
-        mode=args.mode,
-        state=SalonState.RUNNING_UNATTENDED.value,
-        token_cap=UNLIMITED,
-        created_at=clock.now(),
+    salon = create_salon(
+        "Simulation",
+        Mode(args.mode),
+        SalonState.RUNNING_UNATTENDED,
+        UNLIMITED,
+        clock.now(),
     )
     agents = []
     for index, intensity in enumerate(args.intensities.split(","), start=1):
@@ -137,7 +138,7 @@ async def run_simulation(args: argparse.Namespace) -> tuple[list[Agent], FloorSt
             token_cap=UNLIMITED,
             created_at=clock.now(),
         )
-        Invitation.create(salon=salon, agent=agent)
+        Invitation.create(salon=salon.id, agent=agent)
         agents.append(agent)
     client = SimulatedModelClient(
         [agent.name for agent in agents],
@@ -152,7 +153,8 @@ async def run_simulation(args: argparse.Namespace) -> tuple[list[Agent], FloorSt
     await engine.run(max_beats=args.beats)
     beats: dict[int, list[int]] = {}
     for message in Message.select().where(Message.salon == salon.id).order_by(Message.seq):
-        beats.setdefault(message.beat, []).append(message.author.id)
+        if message.author is not None:
+            beats.setdefault(message.beat, []).append(message.author.id)
     return agents, floor_stats(beats, [agent.id for agent in agents], args.beats)
 
 

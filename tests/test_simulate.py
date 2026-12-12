@@ -7,7 +7,6 @@ from factories import T0
 from peewee import SqliteDatabase
 
 from causeurs.director import DirectorSettings
-from causeurs.models import Agent, database
 from causeurs.simulate import (
     FloorStats,
     floor_stats,
@@ -17,6 +16,8 @@ from causeurs.simulate import (
     run_simulation,
     settings_from_args,
 )
+from causeurs.store.agents import Agent
+from causeurs.store.db import database
 
 
 def test_every_director_setting_is_an_option_with_its_default() -> None:

@@ -1,0 +1,383 @@
+"""The store: the tables and the functions that read and write them."""
+
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from factories import T0, make_agent, make_salon
+from peewee import IntegrityError, SqliteDatabase
+
+from causeurs.facts.enums import (
+    AgentKind,
+    AgentState,
+    AuthorKind,
+    EventKind,
+    Mode,
+    ReasoningEffort,
+    SalonChange,
+    SalonState,
+    StreamKind,
+    UsageKind,
+)
+from causeurs.facts.records import AgentProfile, MessageFacts, Stretch
+from causeurs.store import open_database
+from causeurs.store.agents import Agent, create_agent, get_agent
+from causeurs.store.db import database
+from causeurs.store.salon import (
+    Invitation,
+    Mention,
+    Message,
+    NewMessage,
+    NewUsage,
+    Salon,
+    TokenUsage,
+    add_message,
+    add_reaction,
+    add_salon_change,
+    agent_tokens,
+    cast,
+    create_salon,
+    events_from,
+    find_message,
+    get_salon,
+    invite,
+    messages,
+    record_usage,
+    salon_ids_in_states,
+    salon_tokens,
+    set_agent_state,
+    set_floor,
+    set_hand,
+    set_last_picked,
+    set_mode,
+    set_state,
+    set_stretch,
+    set_topic,
+    start_beat,
+)
+from causeurs.store.streams import add_entry, entries
+
+
+def test_open_database_creates_the_file_in_wal_mode(tmp_path: Path) -> None:
+    open_database(tmp_path / "data")
+    try:
+        assert (tmp_path / "data" / "causeurs.db").exists()
+        assert database.pragma("journal_mode") == "wal"
+        assert database.pragma("foreign_keys") == 1
+    finally:
+        database.close()
+
+
+def test_datetimes_round_trip_as_aware_utc(db: SqliteDatabase) -> None:
+    oslo = timezone(timedelta(hours=1))
+    agent = make_agent(created_at=datetime(2026, 12, 5, 1, 37, 19, tzinfo=oslo))
+
+    stored = Agent.get_by_id(agent.id)
+
+    assert stored.created_at == datetime(2026, 12, 5, 0, 37, 19, tzinfo=UTC)
+    assert stored.created_at.tzinfo is not None
+
+
+def test_naive_datetimes_are_refused(db: SqliteDatabase) -> None:
+    with pytest.raises(ValueError, match="naive datetime"):
+        make_agent(created_at=datetime(2026, 12, 5))  # noqa: DTZ001  # the point of the test
+
+
+def test_new_records_get_the_planned_defaults(db: SqliteDatabase) -> None:
+    agent = make_agent()
+    salon = make_salon(agent)
+    invitation = Invitation.get(Invitation.salon == salon, Invitation.agent == agent)
+
+    assert (agent.politeness, agent.intensity, agent.verbosity) == (5, 5, 5)
+    assert (agent.curiosity, agent.contrarianism) == (5, 5)
+    assert agent.temperature == 0.8
+    assert agent.max_tokens == 600
+    assert agent.reasoning_effort == "model_default"
+    assert agent.token_cap == 100_000
+    fresh = Salon.create(created_at=T0)
+    assert fresh.mode == Mode.FREE_FLOOR
+    assert fresh.state == SalonState.PAUSED
+    assert fresh.token_cap == 500_000
+    assert fresh.beat == 0
+    assert invitation.state == AgentState.LISTENING
+    assert invitation.snoozed is False
+    assert invitation.hand_raised_at is None
+    assert invitation.last_picked_beat == 0
+
+
+def test_message_seq_is_unique_per_salon(db: SqliteDatabase) -> None:
+    agent = make_agent()
+    salon = make_salon(agent)
+    Message.create(salon=salon, seq=1, author=agent, text="a", beat=1, created_at=T0)
+
+    with pytest.raises(IntegrityError):
+        Message.create(salon=salon, seq=1, author=agent, text="b", beat=1, created_at=T0)
+
+
+def a_salon(mode: Mode = Mode.FREE_FLOOR, state: SalonState = SalonState.RUNNING) -> int:
+    salon = create_salon("The triangle of meaning", mode, state, None, T0)
+    return salon.id
+
+
+def test_create_agent_returns_facts_with_defaults(db: SqliteDatabase) -> None:
+    facts = create_agent("Sally Fisher", "test-model", AgentProfile(role="semiotician"), T0)
+
+    assert facts.name == "Sally Fisher"
+    assert facts.kind is AgentKind.MEMBER
+    assert facts.reasoning_effort is ReasoningEffort.MODEL_DEFAULT
+    assert facts.profile.role == "semiotician"
+    assert facts.token_cap == 100_000
+    assert get_agent(facts.id) == facts
+
+
+def test_add_message_stores_the_mentions_and_one_event(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    invite(salon_id, tom.id)
+
+    message, event = add_message(
+        salon_id,
+        NewMessage(
+            author=sally, text="Hello.", quote_seq=None, mention_ids=(tom.id,), beat=1, now=T0
+        ),
+    )
+
+    assert message == MessageFacts(
+        seq=1,
+        author_kind=AuthorKind.AGENT,
+        author_id=sally.id,
+        author_name="Sally Fisher",
+        text="Hello.",
+        quote_seq=None,
+        beat=1,
+    )
+    assert event == events_from(salon_id, 1)[-1]
+    assert dict(event.data) == {
+        "seq": 1,
+        "author_kind": "agent",
+        "author_id": sally.id,
+        "author_name": "Sally Fisher",
+        "text": "Hello.",
+        "quote_seq": None,
+        "quote_author": None,
+        "quote_text": None,
+        "mention_ids": [tom.id],
+        "beat": 1,
+    }
+    assert Mention.select().count() == 1
+
+    chair, chair_event = add_message(
+        salon_id,
+        NewMessage(
+            author=None, text="The Chair speaks.", quote_seq=None, mention_ids=(), beat=1, now=T0
+        ),
+    )
+
+    assert (chair.author_kind, chair.author_id, chair.author_name) == (
+        AuthorKind.CHAIR,
+        None,
+        "The Chair",
+    )
+    assert dict(chair_event.data)["author_id"] is None
+    assert dict(chair_event.data)["author_name"] == "The Chair"
+
+
+def test_a_quote_carries_the_quoted_author_and_text(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    first, _ = add_message(salon_id, NewMessage(sally, "Words are labels.", None, (), 1, T0))
+
+    _, event = add_message(salon_id, NewMessage(sally, "Not quite.", first.seq, (), 2, T0))
+
+    assert (dict(event.data)["quote_author"], dict(event.data)["quote_text"]) == (
+        "Sally Fisher",
+        "Words are labels.",
+    )
+
+
+def test_message_and_event_seqs_count_separately(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    invite(salon_id, tom.id)
+
+    first, first_event = add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
+    reaction = add_reaction(salon_id, first.seq, tom, "👍", T0)
+    second, second_event = add_message(salon_id, NewMessage(sally, "Two", None, (), 2, T0))
+
+    assert reaction is not None
+    assert (first.seq, second.seq) == (1, 2)
+    assert (first_event.seq, reaction.seq, second_event.seq) == (1, 2, 3)
+
+
+def test_a_reaction_is_stored_once(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    invite(salon_id, tom.id)
+    first, _ = add_message(salon_id, NewMessage(sally, "A claim.", None, (), 1, T0))
+
+    event = add_reaction(salon_id, first.seq, tom, "👍", T0)
+
+    assert event is not None
+    assert dict(event.data) == {
+        "message_seq": 1,
+        "message_author": "Sally Fisher",
+        "message_text": "A claim.",
+        "author_id": tom.id,
+        "author_name": "Tom Berg",
+        "emoji": "👍",
+    }
+    assert add_reaction(salon_id, first.seq, tom, "👍", T0) is None
+
+
+def test_events_from_returns_the_stretch_in_order(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    first, _ = add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
+    add_reaction(salon_id, first.seq, sally, "👍", T0)
+    add_salon_change(salon_id, SalonChange.MODE, Mode.TOWN_HALL.value, T0)
+
+    assert [event.seq for event in events_from(salon_id, 1)] == [1, 2, 3]
+    assert [event.seq for event in events_from(salon_id, 2)] == [2, 3]
+    assert [event.kind for event in events_from(salon_id, 1)] == [
+        EventKind.MESSAGE,
+        EventKind.REACTION,
+        EventKind.SALON_CHANGE,
+    ]
+
+
+def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    record_usage(
+        salon_id,
+        NewUsage(sally.id, UsageKind.SPEAKING, 100, 40, 20, T0),
+    )
+    record_usage(
+        salon_id,
+        NewUsage(tom.id, UsageKind.SPEAKING, 50, 0, 5, T0),
+    )
+
+    assert agent_tokens(salon_id, sally.id) == 120
+    assert agent_tokens(salon_id, tom.id) == 55
+    assert salon_tokens(salon_id) == 175
+    assert TokenUsage.get(TokenUsage.agent == sally.id).cached_tokens == 40
+
+
+def test_stream_entries_filter_by_agent(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    add_entry(salon_id, sally.id, StreamKind.STATE, {"state": "composing"}, T0)
+    add_entry(salon_id, tom.id, StreamKind.HAND, {"raised": True}, T0)
+
+    assert [entry.kind for entry in entries(salon_id)] == [StreamKind.STATE, StreamKind.HAND]
+    assert [entry.kind for entry in entries(salon_id, sally.id)] == [StreamKind.STATE]
+    assert entries(salon_id)[0].data == {"state": "composing"}
+
+
+def test_set_hand_and_agent_state_report_a_change(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+
+    assert set_hand(salon_id, sally.id, T0) is True
+    assert set_hand(salon_id, sally.id, T0 + timedelta(seconds=1)) is False
+    assert cast(salon_id)[0].hand_raised_at == T0
+    assert set_hand(salon_id, sally.id, None) is True
+    assert set_hand(salon_id, sally.id, None) is False
+    assert set_agent_state(salon_id, sally.id, AgentState.COMPOSING) is True
+    assert set_agent_state(salon_id, sally.id, AgentState.COMPOSING) is False
+    assert cast(salon_id)[0].state is AgentState.COMPOSING
+
+
+def test_create_salon_takes_the_stretch_snapshot(db: SqliteDatabase) -> None:
+    salon = create_salon("The triangle", Mode.TOWN_HALL, SalonState.RUNNING, None, T0)
+
+    assert salon.stretch == Stretch(
+        start_seq=1, topic="The triangle", mode=Mode.TOWN_HALL, chair_present=True
+    )
+    unattended = create_salon("Other", Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, 1000, T0)
+    assert unattended.stretch.chair_present is False
+    assert unattended.token_cap == 1000
+
+
+def test_salon_reads_and_writes_round_trip(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    set_state(salon_id, SalonState.PAUSED)
+    set_topic(salon_id, "A new topic")
+    set_mode(salon_id, Mode.CHAIR_LED)
+    set_floor(salon_id, sally.id)
+    set_stretch(salon_id, Stretch(3, "A new topic", Mode.CHAIR_LED, False))
+
+    salon = get_salon(salon_id)
+    assert (salon.state, salon.topic, salon.mode, salon.floor_agent_id) == (
+        SalonState.PAUSED,
+        "A new topic",
+        Mode.CHAIR_LED,
+        sally.id,
+    )
+    assert salon.stretch == Stretch(3, "A new topic", Mode.CHAIR_LED, False)
+    assert salon_ids_in_states([SalonState.PAUSED]) == [salon_id]
+    assert salon_ids_in_states([SalonState.RUNNING]) == []
+
+
+def test_start_beat_and_last_picked(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+
+    assert start_beat(salon_id) == 1
+    set_last_picked(salon_id, sally.id, 1)
+
+    assert start_beat(salon_id) == 2
+    assert get_salon(salon_id).beat == 2
+    assert cast(salon_id)[0].last_picked_beat == 1
+
+
+def test_cast_includes_snoozed_agents_by_agent_id(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, tom.id)
+    invite(salon_id, sally.id)
+    Invitation.update(snoozed=True).where(Invitation.agent == tom.id).execute()
+
+    members = cast(salon_id)
+
+    assert [member.agent.id for member in members] == [sally.id, tom.id]
+    assert [member.snoozed for member in members] == [False, True]
+
+
+def test_find_and_list_messages(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
+    add_message(salon_id, NewMessage(sally, "Two", None, (), 1, T0))
+
+    assert find_message(salon_id, 2) == messages(salon_id)[1]
+    assert [message.text for message in messages(salon_id)] == ["One", "Two"]
+    assert find_message(salon_id, 9) is None
+
+
+def test_add_salon_change_stores_its_event(db: SqliteDatabase) -> None:
+    salon_id = a_salon()
+
+    event = add_salon_change(salon_id, SalonChange.TOPIC, "A new topic", T0)
+
+    assert event.kind is EventKind.SALON_CHANGE
+    assert dict(event.data) == {"change": "topic", "value": "A new topic"}
+    assert events_from(salon_id, 1) == [event]

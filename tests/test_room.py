@@ -8,13 +8,13 @@ from peewee import SqliteDatabase
 
 from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
 from causeurs.hub import Hub, HubItem, RoomUpdate
-from causeurs.models import (
+from causeurs.room import Room, salon_label
+from causeurs.store.salon import (
     Invitation,
     Message,
-    RoomEvent,
     Salon,
+    SalonEvent,
 )
-from causeurs.room import Room, salon_label
 
 
 class CheckingHub(Hub):
@@ -26,7 +26,7 @@ class CheckingHub(Hub):
 
     def publish(self, item: HubItem) -> None:
         assert isinstance(item, RoomUpdate)
-        stored = RoomEvent.get(RoomEvent.salon == item.salon_id, RoomEvent.seq == item.seq)
+        stored = SalonEvent.get(SalonEvent.salon == item.salon_id, SalonEvent.seq == item.seq)
         assert stored.kind == item.kind
         assert json.loads(stored.payload) == item.payload
         self.published.append(item)
@@ -68,7 +68,7 @@ def test_sequences_are_per_salon(db: SqliteDatabase) -> None:
     room_a.post_message(sally, "A", quote_seq=None, mentions=[], beat=1)
 
     assert room_b.post_message(sally, "B", quote_seq=None, mentions=[], beat=1).seq == 1
-    assert RoomEvent.select().where(RoomEvent.salon == room_b.salon_id).count() == 1
+    assert SalonEvent.select().where(SalonEvent.salon == room_b.salon_id).count() == 1
 
 
 def test_a_reaction_is_stored_once(db: SqliteDatabase) -> None:

@@ -13,14 +13,16 @@ from causeurs.director import RulesDirector
 from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
-from causeurs.models import Agent, Message, Salon
 from causeurs.room import Room
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Message, Salon
 
 
 def speakers_by_beat(salon: Salon) -> dict[int, list[int]]:
     beats: dict[int, list[int]] = defaultdict(list)
     for message in Message.select().where(Message.salon == salon).order_by(Message.seq):
-        beats[message.beat].append(message.author.id)
+        if message.author is not None:
+            beats[message.beat].append(message.author.id)
     return beats
 
 

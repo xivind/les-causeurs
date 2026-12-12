@@ -15,16 +15,18 @@ from collections.abc import Sequence
 from typing import TextIO
 
 from causeurs.clock import Clock, SystemClock
-from causeurs.db import init_db
 from causeurs.director import RulesDirector
 from causeurs.engine import SalonEngine
 from causeurs.facts.enums import Mode, SalonState
+from causeurs.facts.records import SalonFacts
 from causeurs.hub import Hub, HubItem, Toast
 from causeurs.model_client import ModelClient, OpenAIModelClient
-from causeurs.models import Agent, Invitation, Salon
 from causeurs.names import generate_name
 from causeurs.room import Room
 from causeurs.settings import SettingsError, load_settings
+from causeurs.store import init_db
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Invitation, create_salon
 
 DEFAULT_TOPIC = "The practical implications of Ogden and Richards's triangle of meaning"
 DEFAULT_CAP = 30_000
@@ -67,15 +69,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def create_demo_salon(model: str, topic: str, cap: int, rng: random.Random, clock: Clock) -> Salon:
+def create_demo_salon(
+    model: str, topic: str, cap: int, rng: random.Random, clock: Clock
+) -> SalonFacts:
     """Three agents with generated names, in a free-floor salon the Chair has left."""
-    salon = Salon.create(
-        topic=topic,
-        mode=Mode.FREE_FLOOR.value,
-        state=SalonState.RUNNING_UNATTENDED.value,
-        token_cap=cap,
-        created_at=clock.now(),
-    )
+    salon = create_salon(topic, Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, cap, clock.now())
     names: list[str] = []
     for persona in PERSONAS:
         name = generate_name(rng, avoid=names)
@@ -93,7 +91,7 @@ def create_demo_salon(model: str, topic: str, cap: int, rng: random.Random, cloc
             model=model,
             created_at=clock.now(),
         )
-        Invitation.create(salon=salon, agent=agent)
+        Invitation.create(salon=salon.id, agent=agent)
     return salon
 
 

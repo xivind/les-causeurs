@@ -10,7 +10,7 @@ from peewee import SqliteDatabase
 
 from causeurs.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
 from causeurs.hub import RoomUpdate, Toast
-from causeurs.models import Agent
+from causeurs.store.agents import Agent
 
 
 def test_parse_args_defaults() -> None:

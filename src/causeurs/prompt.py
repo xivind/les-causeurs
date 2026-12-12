@@ -10,7 +10,8 @@ from dataclasses import dataclass
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import Mode, SalonState
-from causeurs.models import Agent, Salon
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Salon
 
 PREAMBLE = """\
 # The salon
@@ -223,5 +224,7 @@ def build_request(
         ),
         temperature=agent.temperature,
         max_tokens=agent.max_tokens,
-        reasoning_effort=agent.reasoning_effort or None,
+        reasoning_effort=None
+        if agent.reasoning_effort == "model_default"
+        else agent.reasoning_effort,
     )

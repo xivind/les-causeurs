@@ -4,7 +4,6 @@ from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.facts.enums import Mode, SalonState
-from causeurs.models import Agent
 from causeurs.prompt import (
     PREAMBLE,
     Transcript,
@@ -13,6 +12,7 @@ from causeurs.prompt import (
     position_lines,
     trait_text,
 )
+from causeurs.store.agents import Agent
 
 EMPTY = Transcript(lines=(), earlier_omitted=False)
 

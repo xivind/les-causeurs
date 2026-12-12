@@ -1,0 +1,139 @@
+"""The migrations: a fresh database gets the tables, an old or newer one is refused."""
+
+import sqlite3
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from peewee import SqliteDatabase
+
+from causeurs.store import open_database
+from causeurs.store.migrations import (
+    SCHEMA_VERSION,
+    STEPS,
+    MigrationError,
+    current_version,
+    migrate,
+)
+from causeurs.store.schema import ALL_TABLES
+
+
+def _run(db: SqliteDatabase, sql: str) -> None:
+    db.execute_sql(sql)  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+
+
+def _fetch(db: SqliteDatabase, sql: str) -> list[tuple[Any, ...]]:
+    cursor = db.execute_sql(sql)  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+    return cast(list[tuple[Any, ...]], cursor.fetchall())
+
+
+def schema(db: SqliteDatabase) -> list[tuple[str, str, str]]:
+    rows = _fetch(
+        db,
+        "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL "
+        "AND name != 'schemaversion' ORDER BY name",
+    )
+    return [(str(row[0]), str(row[1]), str(row[2])) for row in rows]
+
+
+def test_migrating_an_empty_database_matches_the_tables() -> None:
+    migrated = SqliteDatabase(":memory:")
+    migrate(migrated)
+    fresh = SqliteDatabase(":memory:")
+    with fresh.bind_ctx(ALL_TABLES):
+        fresh.create_tables(ALL_TABLES)
+    assert schema(migrated) == schema(fresh)
+    assert current_version(migrated) == SCHEMA_VERSION
+
+
+def test_running_the_migrations_again_changes_nothing() -> None:
+    db = SqliteDatabase(":memory:")
+    migrate(db)
+    first = schema(db)
+
+    assert migrate(db) == SCHEMA_VERSION
+    assert schema(db) == first
+
+
+def test_a_failing_step_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing(db: SqliteDatabase) -> None:
+        _run(db, "CREATE TABLE half_done (id INTEGER PRIMARY KEY)")
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("causeurs.store.migrations.STEPS", (STEPS[0], failing))
+    monkeypatch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 2)
+    db = SqliteDatabase(":memory:")
+
+    with pytest.raises(RuntimeError):
+        migrate(db)
+
+    assert current_version(db) == 1
+    names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master")}
+    assert "half_done" not in names
+
+
+def test_a_phase_1_database_is_refused() -> None:
+    db = SqliteDatabase(":memory:")
+    _run(db, "CREATE TABLE salon (id INTEGER PRIMARY KEY)")
+
+    with pytest.raises(MigrationError) as info:
+        migrate(db)
+
+    assert str(info.value) == (
+        "The database has tables but no schema version: it was made before phase 2a. "
+        "Move the file aside and start again."
+    )
+
+
+def test_a_newer_database_is_refused() -> None:
+    db = SqliteDatabase(":memory:")
+    _run(
+        db,
+        "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
+    )
+    _run(db, "INSERT INTO schemaversion (version) VALUES (2)")
+
+    with pytest.raises(MigrationError) as info:
+        migrate(db)
+
+    assert str(info.value) == (
+        f"The database is at schema version 2, newer than this app ({SCHEMA_VERSION}). "
+        "Use a newer version of the app."
+    )
+
+
+def _phase_1_file(path: Path) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE salon (id INTEGER PRIMARY KEY)")
+    connection.commit()
+    connection.close()
+    return path.stat().st_size
+
+
+def test_open_database_backs_up_before_migrating(tmp_path: Path) -> None:
+    path = tmp_path / "data" / "causeurs.db"
+    path.parent.mkdir(parents=True)
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)"
+    )
+    connection.execute("INSERT INTO schemaversion (version) VALUES (0)")
+    connection.commit()
+    connection.close()
+
+    open_database(tmp_path / "data")
+
+    assert (tmp_path / "data" / "causeurs.db.backup-v0").exists()
+
+
+def test_open_database_refuses_and_deletes_nothing(tmp_path: Path) -> None:
+    path = tmp_path / "data" / "causeurs.db"
+    size = _phase_1_file(path)
+
+    with pytest.raises(MigrationError) as info:
+        open_database(tmp_path / "data")
+
+    assert str(info.value).startswith(str(path))
+    assert path.exists()
+    assert path.stat().st_size == size

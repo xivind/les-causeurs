@@ -295,7 +295,7 @@ def test_simulate_shares_the_floor_as_in_phase_1(argv: list[str], expected: str)
   - `set_last_picked(salon_id, agent_id: int, beat: int) -> None`
   - `set_hand(salon_id, agent_id: int, raised_at: datetime | None) -> bool` — False when the hand's up-or-down state is unchanged: raising a hand already up keeps its first time (its place in the queue) and returns False
   - `set_agent_state(salon_id, agent_id: int, state: AgentState) -> bool` (False when unchanged)
-  - `add_message(salon_id, new: NewMessage) -> MessageFacts` — stores the message, its mentions and its `message` salon event (data below) in one transaction. `NewMessage` is a frozen dataclass in `store/salon.py`: `author: AgentFacts | None` (None: the human Chair), `text: str`, `quote_seq: int | None`, `mention_ids: tuple[int, ...]`, `beat: int`, `now: datetime`.
+  - `add_message(salon_id, new: NewMessage) -> tuple[MessageFacts, SalonEventFacts]` — stores the message, its mentions and its `message` salon event (data below) in one transaction, and returns the message's facts and its event's facts. (Amended after review: Task 6's `Recorder` publishes the event from these facts.) `NewMessage` is a frozen dataclass in `store/salon.py`: `author: AgentFacts | None` (None: the human Chair), `text: str`, `quote_seq: int | None`, `mention_ids: tuple[int, ...]`, `beat: int`, `now: datetime`.
   - `find_message(salon_id, seq: int) -> MessageFacts | None`
   - `messages(salon_id) -> list[MessageFacts]` (by seq)
   - `add_reaction(salon_id, message_seq: int, author: AgentFacts, emoji: str, now: datetime) -> SalonEventFacts | None` — `None` when that author already gave that emoji to that message; otherwise stores the reaction and its `reaction` salon event
@@ -784,4 +784,15 @@ Updated tests/factories.py, tests/fakes.py and the phase-1 tests that imported t
 facts/__init__.py is a docstring only; the plan names no exports for it.
 Commit: Add the domain records, the layer test and the floor's golden test.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 173 passed; the 3 golden cases pass unchanged).
+No other deviation. Nothing left undone. No open questions.
+
+### Task 2: The store and migrations
+
+Wrote tests/test_migrations.py (7 tests) and tests/test_store.py (phase-1's model tests moved, plus 15 tests, one per store function); watched both fail on ModuleNotFoundError: No module named 'causeurs.store'.
+Created src/causeurs/store/{__init__,db,agents,salon,streams,schema,migrations}.py; STEP_1_SQL was generated from sqlite_master in a fresh in-memory database and frozen as implicit-concatenated literals (one statement per element, each line under 100 characters).
+Applied the reviewer's amendment to the plan: add_message now returns (MessageFacts, SalonEventFacts); the test asserts the event's exact payload.
+Deleted models.py, db.py and test_models.py; moved the legacy modules and every affected test to the store tables; RoomEvent became SalonEvent and ROOM_TOKEN_CAP became SALON_TOKEN_CAP.
+Deviations: prompt.py also changed (it sends None for reasoning_effort "model_default", as line 388 of the plan requires); demo and simulate now create salons with store.salon.create_salon. Added same-line type: ignore[attr-defined] on Peewee's FK id accessors and type: ignore[no-untyped-call] on execute_sql, each with its reason.
+Commit: Move the tables into the store, with migrations.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 195 passed; the 3 golden cases pass unchanged).
 No other deviation. Nothing left undone. No open questions.

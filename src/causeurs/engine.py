@@ -10,11 +10,12 @@ from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, SalonState, UsageKind
 from causeurs.hub import Toast
 from causeurs.model_client import ModelClient
-from causeurs.models import Agent, Salon
 from causeurs.prompt import build_request
 from causeurs.reply import get_reply
 from causeurs.room import Room, salon_label
 from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING, RECENT_MESSAGES
+from causeurs.store.agents import Agent
+from causeurs.store.salon import Salon
 
 logger = logging.getLogger(__name__)
 

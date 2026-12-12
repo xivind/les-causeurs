@@ -13,14 +13,14 @@ from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.facts.enums import AgentState, SalonState
 from causeurs.hub import RoomUpdate, Toast
 from causeurs.model_client import ModelCallError
-from causeurs.models import (
-    Agent,
+from causeurs.room import Room
+from causeurs.store.agents import Agent
+from causeurs.store.salon import (
     Invitation,
     Message,
-    RoomEvent,
     Salon,
+    SalonEvent,
 )
-from causeurs.room import Room
 
 
 @dataclass
@@ -285,6 +285,6 @@ async def test_room_events_in_the_database_match_what_was_published(db: SqliteDa
 
     await r.engine.run_beat()
 
-    stored = [(e.seq, e.kind, json.loads(e.payload)) for e in RoomEvent.select()]
+    stored = [(e.seq, e.kind, json.loads(e.payload)) for e in SalonEvent.select()]
     published = [(u.seq, u.kind, u.payload) for u in r.hub.published if isinstance(u, RoomUpdate)]
     assert stored == published

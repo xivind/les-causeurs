@@ -12,17 +12,17 @@ from causeurs.clock import Clock
 from causeurs.director import Candidate, RoomView
 from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
 from causeurs.hub import Hub, RoomUpdate
-from causeurs.models import (
-    Agent,
+from causeurs.prompt import Transcript, TranscriptLine
+from causeurs.store.agents import Agent
+from causeurs.store.salon import (
     Invitation,
     Mention,
     Message,
     Reaction,
-    RoomEvent,
     Salon,
+    SalonEvent,
     TokenUsage,
 )
-from causeurs.prompt import Transcript, TranscriptLine
 
 
 def salon_label(salon: Salon) -> str:
@@ -103,7 +103,7 @@ class Room:
         lines = tuple(
             TranscriptLine(
                 seq=row.seq,
-                author=row.author.name,
+                author=row.author.name if row.author is not None else "The Chair",
                 text=row.text,
                 quote_seq=row.quote_seq,
                 reactions=tuple(by_seq.get(row.seq, [])),
@@ -162,10 +162,12 @@ class Room:
 
     def _event(self, kind: str, payload: dict[str, Any]) -> None:
         last = (
-            RoomEvent.select(fn.MAX(RoomEvent.seq)).where(RoomEvent.salon == self.salon_id).scalar()
+            SalonEvent.select(fn.MAX(SalonEvent.seq))
+            .where(SalonEvent.salon == self.salon_id)
+            .scalar()
         )
         seq = (cast(int, last) if last is not None else 0) + 1
-        RoomEvent.create(
+        SalonEvent.create(
             salon=self.salon_id,
             seq=seq,
             kind=kind,
