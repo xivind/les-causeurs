@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
 from causeurs.clock import Clock
+from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import ReplyOutcome, get_reply
@@ -73,7 +74,7 @@ class SalonEngine:
         self.deps = deps
         self.options = options or EngineOptions()
         self.recorder = Recorder(salon_id, deps.hub, deps.clock)
-        self._ceiling = asyncio.Semaphore(self.options.ceiling)
+        self._ceiling = PriorityCeiling(self.options.ceiling)
 
     async def run(self, max_beats: int | None = None) -> None:
         """Run beats, resting between them, until the salon stops running or max_beats is hit."""
@@ -163,7 +164,7 @@ class SalonEngine:
     async def _turn(self, request: ChatRequest, ctx: ActionContext) -> None:
         agent = ctx.agent
         self.recorder.set_agent_state(agent, AgentState.COMPOSING)
-        async with self._ceiling:
+        async with self._ceiling.slot(CallPriority.SPEAKING):
             if self._should_stop():
                 self.recorder.set_agent_state(agent, AgentState.LISTENING)
                 return

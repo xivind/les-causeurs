@@ -664,3 +664,11 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Changed test (not named, forced by `ACTIONS` gaining `reports`): `test_actions.py::test_actions_run_message_then_reactions_then_hand` now expects `"reports"` last.
 - Deviation: `build_request` and `build_listen_request` share private `_system`/`_conversation` helpers so messages 1 and 2 are made once.
 - Commit: "Add the listen request and the listen reply with its reports".
+
+### Task 7 — speaking first under the ceiling (2026-12-12)
+
+- Done: `engine/ceiling.py` with `CallPriority` (SPEAKING 1, LISTENING 2) and `PriorityCeiling` exactly as spiked; the engine's semaphore is now `PriorityCeiling(self.options.ceiling)`; speaking turns take a `SPEAKING` slot.
+- RED: the new test module failed on the missing `causeurs.engine.ceiling`.
+- Check: `./causeurs.sh check` exit 0; 317 tests passed; golden test unchanged.
+- Deviation: the test helper `caller` returns a small `Protocol` instead of a `Callable` so the optional `inside` event type-checks under mypy strict; the `waiting` helper reads `ceiling._waiting` to know a call is queued (no `SLF001` rule is enabled, so no `noqa`).
+- Commit: "Give speaking calls the first free slot under the ceiling".
