@@ -142,7 +142,7 @@ class SalonEngine:
             preset,
             candidates(
                 salon_store.cast(self.salon_id),
-                salon_store.floor_facts(self.salon_id),
+                salon_store.floor_facts(self.salon_id, salon.beat),
                 salon.beat,
             ),
             salon.floor_agent_id,

@@ -25,6 +25,7 @@ from causeurs.facts.enums import (
 from causeurs.facts.records import (
     START_ENGAGEMENT,
     AgentProfile,
+    MentionFacts,
     MessageFacts,
     ReportFacts,
     Stretch,
@@ -50,6 +51,7 @@ from causeurs.store.salon import (
     create_salon,
     events_from,
     find_message,
+    floor_facts,
     get_salon,
     invite,
     messages,
@@ -518,6 +520,38 @@ def test_reports_come_by_message_then_agent(db: SqliteDatabase) -> None:
         (2, sally.id),
         (2, tom.id),
     ]
+
+
+def test_floor_facts_hold_only_the_last_beats_mentions_and_reports(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    invite(salon_id, tom.id)
+    add_message(salon_id, NewMessage(sally, "One", None, (tom.id,), 1, T0))
+    add_message(salon_id, NewMessage(tom, "Two", None, (sally.id,), 2, T0))
+
+    def report(message_seq: int, agent_id: int) -> ReportFacts:
+        return ReportFacts(
+            message_seq=message_seq,
+            agent_id=agent_id,
+            relevance=5,
+            challenged=False,
+            stance=Stance.NEITHER,
+            thread=Thread.ANSWERS,
+            moved=False,
+            tone=Tone.CALM,
+        )
+
+    add_report(salon_id, report(1, tom.id), T0)
+    add_report(salon_id, report(2, sally.id), T0)
+
+    facts = floor_facts(salon_id, beat=2)
+
+    assert facts.total_messages == 2
+    assert facts.last_seq == {sally.id: 1, tom.id: 2}
+    assert facts.mentions == (MentionFacts(sally.id, 2, tom.id, 1),)
+    assert facts.reports == (report(2, sally.id),)
 
 
 def test_reasoning_tokens_are_stored_not_added(db: SqliteDatabase) -> None:

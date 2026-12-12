@@ -697,3 +697,16 @@ The one task that changes how the floor is shared, and the one that re-records t
 - RED: 7 of the 8 new tests failed (dozing never happened); `test_shared_words_wake_a_dozing_agent` passed vacuously, so it gained `assert ... state == DOZING` before the post (deviation).
 - Check: `./causeurs.sh check` exit 0; 348 tests passed; golden test unchanged.
 - Commit: "Let agents doze on low engagement and wake by rules".
+
+### Task 11 — the floor weighs engagement (2026-12-13)
+
+- Done: the three `DirectorSettings` fields; `MentionFacts` and `FloorFacts.reports`; `floor_facts(salon_id, beat)`; `Candidate`'s new fields and `candidates()` filling them; `score` adds engagement, the split mention bonus, the right of reply and the minority bonus, draw last; `simulate` gains `ListenerOptions`, the listener and engagement options, listen answers, `SimulationResult` and the new report lines.
+- RED: the 8 new tests failed on `MentionFacts`, the missing fields, `floor_facts(salon_id)` and `engagement_from_args`.
+- Check: `./causeurs.sh check` exit 0; 356 tests passed; `test_simulations.py` unchanged.
+- Changed tests (as named in the plan): `test_default_settings`; the `mentioned=True` candidates gained `mention_share=1.0`; the hand-built `FloorFacts` use `MentionFacts`; `test_engine.py`'s spent assertion; `test_simulate.py`'s unpackers and `format_report` expectations.
+- Golden re-recorded, old → new (messages per agent; bursts; longest silence; two beats running; busiest to quietest):
+  - 200/seed 0: 52/59/64/72 → 44/51/60/67; 46 (23%) → 20 (10%); 4 → 6; 0 → 0; 1.38 → 1.52; listen 620, dozed 0.
+  - 200/seed 3/town hall: 51/48/46/55 → 48/40/57/55; 0 → 0; 10 → 12; 40 → 53; 1.20 → 1.43; listen 600, dozed 0.
+  - 120/seed 7: 29/34/34/41 → 25/35/32/34; 17 (14%) → 6 (5%); 6 → 6; 2 → 0; 1.41 → 1.40; listen 366, dozed 0.
+- For the reviewer: town hall's two beats running rose 40 → 53, above the plan's "phase 1 plus a few"; the stand-in now draws its reports from the same rng, so hands and mentions fall on other replies. Nobody holds the floor (ratio below 2.0 in all three).
+- Commit: "Weigh engagement, the right of reply and the minority bonus on the floor".

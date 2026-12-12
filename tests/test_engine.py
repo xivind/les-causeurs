@@ -235,7 +235,7 @@ async def test_reaching_the_agent_cap_makes_it_spent(
     assert member(salon.id, sally).state == AgentState.SPENT
     assert r.toasts() == [Toast("warning", "Sally Fisher is spent: its token cap is reached.")]
     assert "Agent spent: Sally Fisher in The triangle of meaning" in caplog.text
-    assert candidates(cast(salon.id), floor_facts(salon.id), beat=0) == ()
+    assert candidates(cast(salon.id), floor_facts(salon.id, 0), beat=0) == ()
 
 
 async def test_raising_the_cap_brings_a_spent_agent_back(db: SqliteDatabase) -> None:

@@ -25,6 +25,9 @@ class DirectorSettings:
     jitter: float = 1.0
     burst_margin: float = 0.25
     burst_max: int = 3
+    engagement_weight: float = 2.0
+    challenge_bonus: float = 3.0
+    minority_bonus: float = 2.0
 
 
 @dataclass(frozen=True)

@@ -8,6 +8,8 @@ from peewee import SqliteDatabase
 
 from causeurs.cli.simulate import (
     FloorStats,
+    SimulationResult,
+    engagement_from_args,
     floor_stats,
     format_report,
     main,
@@ -16,6 +18,7 @@ from causeurs.cli.simulate import (
     settings_from_args,
 )
 from causeurs.modes.preset import DirectorSettings
+from causeurs.rules.engagement import EngagementSettings
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import database
 
@@ -32,6 +35,13 @@ def test_every_director_setting_is_an_option_with_its_default() -> None:
         0,
     )
     assert (args.hand_chance, args.mention_chance) == (0.0, 0.0)
+
+
+def test_every_engagement_setting_is_an_option_with_its_default() -> None:
+    args = parse_args([])
+
+    assert engagement_from_args(args) == EngagementSettings()
+    assert {f.name for f in fields(EngagementSettings)} <= set(vars(args))
 
 
 def test_options_override_the_settings() -> None:
@@ -72,13 +82,20 @@ def test_format_report(db: SqliteDatabase) -> None:
         messages={agents[0].id: 4, agents[1].id: 8}, bursts=2, longest_silence=3,
         longest_silence_agent=agents[0].id, repeats=0, ratio=2.0,
     )  # fmt: skip
+    result = SimulationResult(agents, stats, listen_calls=7, dozes=1)
 
-    report = format_report(parse_args(["--beats", "10", "--seed", "7"]), agents, stats)
+    report = format_report(parse_args(["--beats", "10", "--seed", "7"]), result)
 
     assert report == (
         "Simulated 10 beats, free floor, seed 7\n"
         "Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, "
-        "just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3\n"
+        "just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, "
+        "engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0\n"
+        "Engagement: smoothing 0.5, sharp-ears-from 7.0, doze-below 3.0, doze-after 4, "
+        "doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, "
+        "wake-engagement 5.0, awake-min 2\n"
+        "Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.1, "
+        "disagree-chance 0.3\n"
         "\n"
         "Agent      Intensity  Messages\n"
         "Agent 1            1         4\n"
@@ -87,27 +104,38 @@ def test_format_report(db: SqliteDatabase) -> None:
         "Bursts: 2 of 10 beats (20%)\n"
         "Longest silence: 3 beats (Agent 1)\n"
         "Spoke in two beats running: 0 times\n"
-        "Busiest to quietest: 2.00"
+        "Busiest to quietest: 2.00\n"
+        "Listen calls: 7\n"
+        "Dozed off: 1 times"
     )
 
 
 def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
     agent = agent_facts(Agent.create(name="Agent 1", model="m", created_at=T0))
     stats = FloorStats({agent.id: 0}, 0, 5, agent.id, 0, None)
+    result = SimulationResult([agent], stats, listen_calls=0, dozes=0)
 
-    assert format_report(parse_args(["--beats", "5"]), [agent], stats).endswith(
-        "Busiest to quietest: someone never spoke"
+    assert format_report(parse_args(["--beats", "5"]), result).endswith(
+        "Busiest to quietest: someone never spoke\nListen calls: 0\nDozed off: 0 times"
     )
 
 
 async def test_run_simulation_with_the_defaults(db: SqliteDatabase) -> None:
-    agents, stats = await run_simulation(parse_args(["--beats", "30"]))
+    result = await run_simulation(parse_args(["--beats", "30"]))
 
-    assert [a.name for a in agents] == ["Agent 1", "Agent 2", "Agent 3", "Agent 4"]
-    assert [a.profile.intensity for a in agents] == [1, 4, 7, 10]
-    assert sum(stats.messages.values()) >= 30
-    assert stats.repeats == 0
-    assert min(stats.messages.values()) > 0
+    assert [a.name for a in result.agents] == ["Agent 1", "Agent 2", "Agent 3", "Agent 4"]
+    assert [a.profile.intensity for a in result.agents] == [1, 4, 7, 10]
+    assert sum(result.floor.messages.values()) >= 30
+    assert result.floor.repeats == 0
+    assert min(result.floor.messages.values()) > 0
+
+
+async def test_a_low_relevance_agent_dozes(db: SqliteDatabase) -> None:
+    result = await run_simulation(
+        parse_args(["--relevances", "0,6,6,6", "--relevance-noise", "0", "--beats", "60"])
+    )
+
+    assert result.dozes > 0
 
 
 async def test_without_penalty_or_waiting_the_most_intense_holds_the_floor(
@@ -115,10 +143,11 @@ async def test_without_penalty_or_waiting_the_most_intense_holds_the_floor(
 ) -> None:
     args = parse_args(["--beats", "30", "--just-spoke-penalty", "0", "--wait-weight", "0"])
 
-    agents, stats = await run_simulation(args)
+    result = await run_simulation(args)
 
-    assert stats.repeats > 0
-    assert max(stats.messages, key=stats.messages.__getitem__) == agents[-1].id
+    assert result.floor.repeats > 0
+    busiest = max(result.floor.messages, key=result.floor.messages.__getitem__)
+    assert busiest == result.agents[-1].id
 
 
 def test_main_prints_the_report() -> None:

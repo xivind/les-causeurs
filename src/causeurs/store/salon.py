@@ -34,6 +34,7 @@ from causeurs.facts.records import (
     AgentFacts,
     CastMember,
     FloorFacts,
+    MentionFacts,
     MessageFacts,
     ReportFacts,
     SalonEventFacts,
@@ -323,8 +324,9 @@ def cast(salon_id: int) -> list[CastMember]:
     ]
 
 
-def floor_facts(salon_id: int) -> FloorFacts:
-    """What the floor rules read: the message count, each agent's last seq, and the mentions."""
+def floor_facts(salon_id: int, beat: int) -> FloorFacts:
+    """What the floor rules read: the message count and each agent's last seq over all
+    messages, but the mentions and reports of the last beat only."""
     total = Message.select().where(Message.salon == salon_id).count()
     last_rows = type_cast(
         Iterable[tuple[int, int]],
@@ -334,16 +336,29 @@ def floor_facts(salon_id: int) -> FloorFacts:
         .tuples(),
     )
     mention_rows = type_cast(
-        Iterable[tuple[int, int, int | None]],
-        Mention.select(Mention.agent, Message.seq, Message.author)
+        Iterable[tuple[int, int, int | None, int]],
+        Mention.select(Mention.agent, Message.seq, Message.author, Message.id)
         .join(Message, on=(Mention.message == Message.id))
-        .where(Message.salon == salon_id)
+        .where((Message.salon == salon_id) & (Message.beat == beat))
+        .tuples(),
+    )
+    named: dict[int, int] = {}
+    for _, _, _, message_id in mention_rows:
+        named[message_id] = named.get(message_id, 0) + 1
+    seq_rows = type_cast(
+        Iterable[tuple[int]],
+        Message.select(Message.seq)
+        .where((Message.salon == salon_id) & (Message.beat == beat))
         .tuples(),
     )
     return FloorFacts(
         total_messages=total,
         last_seq=dict(last_rows),
-        mentions=tuple(mention_rows),
+        mentions=tuple(
+            MentionFacts(agent_id, seq, author, named[message_id])
+            for agent_id, seq, author, message_id in mention_rows
+        ),
+        reports=tuple(reports(salon_id, [seq for (seq,) in seq_rows])),
     )
 
 

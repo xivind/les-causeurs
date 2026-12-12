@@ -104,21 +104,6 @@ class SalonEventFacts:
 
 
 @dataclass(frozen=True)
-class FloorFacts:
-    total_messages: int
-    last_seq: Mapping[int, int]
-    mentions: tuple[tuple[int, int, int | None], ...]
-
-
-@dataclass(frozen=True)
-class StreamEntryFacts:
-    agent_id: int | None
-    kind: StreamKind
-    data: Mapping[str, Any]
-    created_at: datetime
-
-
-@dataclass(frozen=True)
 class ReportFacts:
     message_seq: int
     agent_id: int
@@ -128,3 +113,29 @@ class ReportFacts:
     thread: Thread
     moved: bool
     tone: Tone
+
+
+@dataclass(frozen=True)
+class MentionFacts:
+    """A mention of an agent in a message, and how many agents that message names."""
+
+    agent_id: int
+    message_seq: int
+    author_id: int | None
+    named: int
+
+
+@dataclass(frozen=True)
+class FloorFacts:
+    total_messages: int
+    last_seq: Mapping[int, int]
+    mentions: tuple[MentionFacts, ...]
+    reports: tuple[ReportFacts, ...] = ()
+
+
+@dataclass(frozen=True)
+class StreamEntryFacts:
+    agent_id: int | None
+    kind: StreamKind
+    data: Mapping[str, Any]
+    created_at: datetime
