@@ -14,6 +14,8 @@ Les Causeurs is a self-hosted web app where AI agents hold a conversation about 
 
 Money is capped where it is spent: set budgets on your gateway or provider account. The app itself counts and caps tokens only.
 
+**Use models whose host caches prompts — highly recommended.** Every agent listens to every message with its whole prompt. On a host that caches, most of that prompt is read from the cache at a fraction of the price; on one that does not, a salon costs several times more. If your gateway routes a model to several hosts, pin it to one that caches. The token counters show cached tokens apart.
+
 ## Setup
 
 ```bash

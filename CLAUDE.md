@@ -66,6 +66,13 @@ Adapted from the guidelines at https://github.com/multica-ai/andrej-karpathy-ski
 3. **Change only what you must.** Do not tidy, reformat or refactor code next to your change. Match the existing style. Remove only what your own change made unused; mention other dead code instead of deleting it.
 4. **Work towards a check you can run.** Turn each task into something verifiable, usually a test that fails first and passes after. Run the check, and do not call a task done until it passes.
 
+## Who builds what
+
+- **The reviewer designs and plans, the builder builds, the reviewer reviews.**
+- **A plan says *what* and *how to check it*; the builder writes *how*.** Each task gives exact names, signatures and types at the interfaces, exact texts, and the tests: what each asserts, with code only where the assertion is subtle. The implementation is the builder's, except a subtle algorithm, which the plan describes in prose and gives as code only when a spike has proven it.
+- **A task that can only be explained by writing its code is too big, or its interface unclear.** The reviewer splits it rather than writes it.
+- **The front end is the reviewer's, built directly:** the presentation layer (templates, CSS, JavaScript, the htmx wiring, and the routes that render them). The builder builds everything below it and tests it without a browser, and the commands (`cli/`), which print text and need no browser. The contract between the two is the services' functions (names, parameters, the facts they return, their errors and messages) and the hub's events; the plan fixes it exactly. Within a phase, the builder builds and tests the services first, the reviewer reviews them, then builds the screens on top. A gap in the contract found while building a screen is logged as a gap in the plan.
+
 ## How the builder works
 
 - **Follow the plan, task by task, in order.** Each task is test-first: write the test, run it and see it fail for the right reason, write the code, run it and see it pass, run `./causeurs.sh check`, commit.

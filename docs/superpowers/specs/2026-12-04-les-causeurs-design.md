@@ -89,17 +89,17 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 Agents are autonomous (principle 1): they develop over time, and that development is theirs.
 
 - An agent may change any of its own fields — role, traits, positions, motivation, assumptions, knowledge notes, memory, avatar — except its name and its Tech. It changes them through its own reply, saying why.
-- **The change log:** every change, by the agent or by the user, is a stored record: what changed (from and to), who changed it, when, in which salon, and why. The first record is the agent as the user defined it on creation. The log is visible in the agent's configuration.
+- **The evolution log:** every change, by the agent or by the user, is a stored record: what changed (from and to), who changed it, when, in which salon, and why. The first record is the agent as the user defined it on creation. The log is visible in the agent's configuration.
 - **Reset** returns the agent to its first record, as a new record, so no history is lost:
   - **soft** (the default): every field back to the start, and the knowledge notes the agent wrote itself removed; the documents the user uploaded and the agent's memory stay;
   - **hard** (a checkbox): the same, and its memory is deleted too.
-- **Duplicate** makes a new agent from another's first record: its blueprint, never its evolution — no memory, no knowledge notes of its own, a fresh change log.
+- **Duplicate** makes a new agent from another's first record: its blueprint, never its evolution — no memory, no knowledge notes of its own, a fresh evolution log.
 - A change made mid-salon takes effect in the agent's next call (architecture decision 6 says where it goes in the prompt).
 
 ### Each agent's own stream
 
 - Every agent in a salon has a private stream of what it does: its states, what it said and did, its private thoughts, its judgements as it listens, its tool calls (later), its changes to itself.
-- **Private thoughts:** an agent may think before it speaks; the thought is part of its reply, goes into its own stream, and is never shown to another agent.
+- **Private thoughts:** an agent may think before it speaks; the thought is part of its reply, or the model's own reasoning text where it returns one. It goes into the agent's own stream and is never shown to another agent.
 - The stream is never part of any other agent's prompt. It feeds the Side bar and the Salon stream (below).
 
 ### The agent builder
@@ -110,7 +110,7 @@ Four sections. Everything in them feeds the agent's prompt or its model call.
 - **Personality** — five traits, each a slider: Politeness, Intensity, Verbosity, Curiosity, Contrarianism. All five feed the engine (see *Who speaks*).
 - **Knowledge** — documents of any supported type (plain text, markdown, PDF, Word, PowerPoint, images) in the agent's own folder, read when it wakes and re-readable mid-discussion — keep them small; free text in markdown; knowledge notes the agent writes itself, in markdown; **positions** — stances it holds and defends; **motivation** — what drives it, and why it is in the salon; and **assumptions** — what it takes for granted, which a good conversation may bring to light.
 - **Memory** — see below.
-- **Tech** — the agent's model, for everything it does (listening, speaking, outbursts, drawing), picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which salon actions it may use (e.g. the Whiteboard, changing its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message; Verbosity is a style. The two are independent.
+- **Tech** — the agent's model, for everything it does (listening, speaking, outbursts, drawing), picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which salon actions it may use (e.g. the Whiteboard, changing its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message: a longer one is not shown, the agent skips its turn, and a toast says so, so the limit can be tuned. Verbosity is a style. The two are independent. On a reasoning model, the call gets a larger allowance for its thinking, so a short message limit never leaves the agent speechless (architecture decision 14). Max length, temperature, reasoning effort and the token cap start as copies of the defaults in global settings; after that they are the agent's own, and each has a reset to default.
 
 ### Names
 
@@ -148,7 +148,7 @@ Each salon has both, shared by everyone in it.
 ### Messages, typing and reactions
 
 - While agents compose, each shows a typing icon in the Side bar, and above the input field the salon shows "X is typing…" or "X, Y and 3 more are typing…", with an animation of our own (not the usual three dots). The Chair and Rapporteur show the same way.
-- Anyone can react to a message with an emoji — shown on the message, without interrupting the beat.
+- Anyone can react to a message with any emoji — shown on the message, without interrupting the beat. The agents see a reaction where it happened in the conversation, quoting the start of the message it belongs to.
 - A reply can quote a message, as in Teams, or refer to it in text ("As for what X said…").
 - A message can be emoji only; then the emoji is shown larger.
 
@@ -191,12 +191,12 @@ Five points from chaos to the most order, set by the Chair and changeable while 
 - The Chair is the human — dormant, only watching, or actively moderating. The agents read which and respond as to a real chair.
 - The Chair can set or change the Conversation topic and the Conversation goal (agents try to stay within them, as far as their traits and the mode allow), choose the mode, post, react, and leave, pause or close the salon. Only in Town hall (calling on someone) and Chair-led (giving the floor) does the Chair decide who speaks; in every mode its @-mention weighs like an agent's.
 - With no topic set, the agents talk about whatever they like; they do not set the topic themselves.
-- The Chair can hand the chair to **auto mode**, where the app chairs. How an automatic Chair behaves, and how it relates to the part that picks speakers, is still open.
+- The Chair can hand the chair to **auto mode**, where the Chair agent, built in like the Rapporteur, takes the chair until the human takes it back. How it behaves, and how it relates to the part that picks speakers, is still open.
 - The Chair is visually distinct and sits in the Side bar with the activity icons that apply to it (typing, hand up).
 
 ### The Rapporteur
 
-- A built-in role, not a user-created agent, but configurable: model, verbosity, tools and more.
+- A built-in agent, not created by the user, but configurable in global settings: model, verbosity, tools and more. It takes no part in the floor and its remarks count in no measure (architecture decision 15).
 - It keeps the record and the running summary, stays silent most of the time, and asks for clarification when it cannot follow something it must summarise.
 - When the whole salon — Chair included — has been silent for five minutes, it asks whether anyone has more to say. If the salon stays silent for a short beat more, it suggests concluding; the Chair confirms.
 - When the salon is stuck — agreeing too early, circling, scattering, or past its mode's Glasl ceiling — it makes a short **remark** to the whole salon, an observation rather than an order, from our own texts (never model-written). In some modes it also remarks once at the midpoint. Remarks are visible to everyone; the engine never steers in secret (the dynamics spec).
@@ -245,6 +245,7 @@ Hard limits that hold in every mode, Babylon included, and at any Glasl ceiling:
 
 ### Stopping and cost
 
+- Use models whose host caches the prompt: highly recommended. Every agent listens to every message with its whole prompt, and on a host that caches, most of that prompt is read from the cache, far cheaper. The counters show cached tokens apart.
 - Caps and counters are in tokens only. Money is capped where it is spent — in the gateway or provider account — so the app never keeps prices that drift.
 - Token counters, visible at the salon level and per agent — possibly in the Side bar — with listening and speaking shown apart.
 - Every salon has a cap — a salon setting with a global default, which cannot be turned off — and every agent a cap of its own. As the salon cap nears, the discussion winds down gracefully — the Rapporteur sums up — rather than being cut off.
@@ -265,10 +266,11 @@ Three levels:
 1. **Global settings**, reached from the salon overview, hold everything:
    - The model endpoint, and the models with fixed jobs: a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents), and the **guard model** (by default the utility model). There is no shared listening model: each agent listens with its own.
    - The Rapporteur's configuration.
-   - The ceiling on model calls in flight, the maximum length of a listen call, default token caps, and the size above which an agent's knowledge gets a warning.
+   - The ceiling on model calls in flight, the maximum length of a listen call, the allowance for reasoning, and the size above which an agent's knowledge gets a warning.
+   - **Defaults for new agents:** max length, temperature, reasoning effort and the token cap. A new agent gets a copy; changing a default changes no existing agent (product principle 1).
    - **The five modes**, each a preset showing every setting with a one-line explanation. The floor settings (who speaks) are editable, with limits, defaults and a reset; the arc settings are shown read-only, except the Glasl ceiling (a value above 5 needs a confirmation) and patience.
    - **The guardrails:** a switch per category, on by default; turning one off needs a confirmation.
-2. **Salon settings** have a global default and may be overridden per salon: the Workspace on or off, the number of agents, the caps.
+2. **Salon settings** have a global default and may be overridden per salon: the Workspace on or off, the maximum number of agents, the caps. The maximum number of agents is the only limit on a cast; building a cast shows that each added agent means more listen calls per message.
 3. **Agent settings** are the whole agent (see *The agent builder*).
 
 ### Visual identity
@@ -281,6 +283,7 @@ Three levels:
 
 - Each tool (search, image generation, sound, code) is a switch in Tech and a tool the agents can call; adding one must not mean rewriting the rest.
 - Picking who speaks, turning a persona into a prompt, summarising, memory, and tools must each be replaceable on its own.
+- Three kinds of change must stay quick and safe (owner, 2026-12-10): tweaking how the salon behaves; giving the agents more tools, such as web search and tools that work on the Workspace's files; and new modes, including modes whose aim is to produce something or solve a problem rather than only to discuss, with the Whiteboard and the Workspace holding the result.
 
 ## Roadmap (beyond the first version)
 
@@ -289,6 +292,8 @@ Three levels:
 - The Chair drawing on the Whiteboard.
 - An introduction round: the Chair asks every agent to introduce itself; each answers in character, and the app shows its key parameters (role, model, traits) as a card under the message.
 - Several salons running at once.
+- Modes that produce or solve: the Conversation goal becomes a result to deliver (a document in the Workspace, a board), and the salon is done when it is delivered. What counts as a problem changes with the aim.
+- Tools that process data in the Workspace. A tool that runs code a model wrote needs a sandbox, never the app's own process.
 
 ## Open
 

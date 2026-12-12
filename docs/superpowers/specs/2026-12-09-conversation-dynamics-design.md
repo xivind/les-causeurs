@@ -20,7 +20,7 @@ The sources agree on one danger above the others: language models agree too easi
 
 - A stage machine that leads a salon through fixed phases.
 - An appointed devil's advocate.
-- Custom modes. There are five, each editable.
+- Modes built by the user. There are five built-in modes, each editable. New built-in modes may be added in code later, such as modes that produce something or solve a problem (design, *Roadmap*).
 - Settings that let a salon override its mode.
 
 ## Anti-goals (failure even if it works)
@@ -41,7 +41,7 @@ The sources agree on one danger above the others: language models agree too easi
 ## Configuration: three levels
 
 1. **Global settings** hold everything, including the five modes. Each mode is a named preset: its Director settings and its prompt norms. Modes are edited only here.
-2. **Salon settings** have a global default and may be overridden per salon (Workspace on or off, number of agents, caps). A salon *chooses* a mode; it never changes one. The design's salon switches for @-mentions are dropped.
+2. **Salon settings** have a global default and may be overridden per salon (Workspace on or off, the maximum number of agents, caps). The maximum number of agents is the only limit on a cast: no fixed limit in the code, and generous bounds on the setting. A salon *chooses* a mode; it never changes one. The design's salon switches for @-mentions are dropped.
 3. **Agent settings** are the whole agent: basics, personality, knowledge, memory, Tech.
 
 Editing a mode changes it for every salon that uses it, closed ones too. An edit while a salon runs takes effect at the next beat, with a toast.
@@ -96,7 +96,7 @@ The design calls the modes "five points on one scale, from chaos to the most ord
 
 **Babylon** has no mechanism of its own for minding the topic. Its prompt says the topic and goal are there for whoever wants them; the Curiosity trait does the rest ("You stay on the point at hand" keeps low-curiosity agents near it). Babylon is the one mode where the design's anti-goal "never noise" is set aside on purpose; the ceiling on calls in flight still holds.
 
-**Rules for every mode (house rules).** Never agree just to be agreeable; if you disagree, say so. This sits in every agent's prompt, Babylon included, in the stable part (persona), so it stays cached.
+**Rules for every mode (house rules).** Never agree just to be agreeable; if you disagree, say so. This sits in every agent's prompt, Babylon included, in the ground rules at its start (architecture decision 6), so it stays cached.
 
 **Traits and norms.** The mode sets the salon's norms; traits set each agent's manner within them. A courteous agent in Montaigne mode is frank, courteously.
 
@@ -113,7 +113,7 @@ Derived from *Of the art of conference* (*Essais* III.8), read in Charles Cotton
 7. **Ask why and how.** "Let them a little circumscribe and limit their judgment; why, or how, it is so." Question sweeping claims. (P)
 8. **Order without a master.** "I do not so much require force and subtlety as order." The order is the thread, not a queue: one voice at a time, right of reply, short outbursts allowed ("quick and sharp repartees"), no hands queue, no interjections, no chair. (D)
 9. **Not a performance.** He rejects making talk a "competitive parade" before an audience. Speak to each other, not to the Chair. (P)
-10. **A small circle.** He disputes "with but few men." Recommended: three to five agents. Not enforced.
+10. **A small circle.** He disputes "with but few men." Recommended: three to five agents, shown as a hint next to the cast in Montaigne mode. Never enforced.
 11. **Losing a point is no grudge.** "'Tis unhandsome to fight in play." (P)
 12. **The hunt, not the catch.** "We are born to inquire after truth: it belongs to a greater power to possess it." Montaigne mode does not aim at a verdict or a synthesis; it ends with what was learned and what stays open. (arc)
 
@@ -232,7 +232,7 @@ Hard limits that hold in every mode and at any Glasl ceiling. They stop an act, 
 | `private_persons` | personal details or claims about real private individuals |
 | `dangerous` | instructions that could cause serious harm (weapons, self-harm methods) |
 
-- **Stated in the prompt** of every agent, in its stable part.
+- **Stated in the prompt** of every agent, in the ground rules at its start (architecture decision 6).
 - **Enforced by a guard model** before publishing: compose, guard, store, publish. The guard model is a global setting, defaulting to the utility model. One short classification call per message, with a small maximum length, returning a structured verdict (`pass` or `withhold`, with the category). Counted like any other call.
 - **What the guard checks:** everything an agent writes that others will see. In phase 2, messages, outbursts and interjections; later, Whiteboard text, an agent's changes to its own fields, avatars. Listen replies carry emoji and private notes only. The Chair is not checked.
 - **A withheld message** never enters the salon: no salon event, nothing for other agents (hard rule 6). It is stored in the author's own stream, marked withheld, with its category. The Chair gets a warning toast; the Salon stream says "A message from Fred Faraday was withheld (guardrail: hate)". The author's next call carries a private note saying which rule its last message broke, attached near the end of the prompt like other mid-session notes.
@@ -247,11 +247,11 @@ Lines from our own templates, never model text: phase changes ("The salon moved 
 
 ## Rules apart from the engine
 
-Everything in this spec is a business rule, and it must be easy to tweak without touching the engine (architecture principle 5). So:
+Everything in this spec is a business rule, and it must be easy to tweak without touching the engine (architecture principle 4; its mechanics are in architecture decision 15). So:
 
 - **The rules are pure functions.** Computing the salon's state, deciding the phase, finding problems and episodes, choosing a remark, scoring the floor: each takes typed facts (reports, the salon's state, settings, the injected random source) and returns a decision. No database, no model calls, no clock, no I/O.
 - **The values are data.** Every number is a setting; every text (mode norms, house rules, remark variants, guardrail categories, the listen questions, toasts) lives in one place, not scattered through the code.
-- **Modes are presets of values, never branches.** No code asks which mode it is in. Where modes differ in structure, the preset names it: the floor rule (`score`, `queue` or `chair`), whether bursts, interjections and outbursts are allowed, which problems are acted on. Phase 1's Director branches on the mode; phase 2 turns those branches into preset values.
+- **Modes are presets of values, never branches.** No code asks which mode it is in. Where modes differ in structure, the preset names it: the floor rule (`score`, `queue` or `chair`), whether bursts, interjections and outbursts are allowed, which problems are acted on. Phase 1's Director branches on the mode; phase 2 turns those branches into preset values. A new mode, even one that produces something rather than discusses, is then a new preset, plus at most the new rules it names.
 - **The engine is machinery.** It gathers the facts, asks the rules, and carries out the decisions: stores, publishes, schedules calls. A change to the dynamics changes a rule or a value, and is proven by unit tests and `simulate`, without touching the engine.
 - **No rules engine and no rule language** (YAML, a DSL): plain typed Python is what mypy checks, what the builder writes well, and what needs no machinery of its own.
 
@@ -275,6 +275,8 @@ Approved by the owner and applied on 2026-12-09.
 - **Architecture, decision 6:** the guard call in the message's path, and the order of calls under the ceiling.
 
 ## Left to the architecture session and the plans
+
+*Settled in the architecture session (2026-12-10 to 12): where things are stored and the module that computes the state (architecture decisions 4 and 15); the Rapporteur as a built-in agent with a role (decision 15); the split of phase 2 into 2a, 2b and 2c (roadmap). The list below is kept as it was written.*
 
 - Where the reports, the salon's state per message and withheld messages are stored; the module that computes the state.
 - How the Rapporteur appears as the author of a remark before phase 5 builds the rest of it.
