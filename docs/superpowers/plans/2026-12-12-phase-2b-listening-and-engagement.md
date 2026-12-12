@@ -710,3 +710,14 @@ The one task that changes how the floor is shared, and the one that re-records t
   - 120/seed 7: 29/34/34/41 → 25/35/32/34; 17 (14%) → 6 (5%); 6 → 6; 2 → 0; 1.41 → 1.40; listen 366, dozed 0.
 - For the reviewer: town hall's two beats running rose 40 → 53, above the plan's "phase 1 plus a few"; the stand-in now draws its reports from the same rng, so hands and mentions fall on other replies. Nobody holds the floor (ratio below 2.0 in all three).
 - Commit: "Weigh engagement, the right of reply and the minority bonus on the floor".
+
+### Task 12 — the demo shows the listening (2026-12-13)
+
+- Done: `SalonService.agent_tokens_by_kind`; `format_update` prints a `report` as `heard #n: relevance …, stance, thread, tone`, with `, challenged` and `, moved`; `agent_state` prints `dozed off` and `is sharpening ears`, and nothing for other states; the demo's totals are `{name}: {total} (speaking …, listening …)`; the README's demo paragraph.
+- RED: `test_format_update` failed on the missing report and state lines; `test_the_demo_shows_listening` on the old totals line; `test_the_totals_split_speaking_and_listening` on the missing method.
+- Check: `./causeurs.sh check` exit 0; 358 tests passed; golden test unchanged.
+- Deviation: the plan's parenthetical scores for the one-beat demo (3.24, 2.96, 2.22) omit the engagement term (+1.0 each); with it they are 4.24, 3.96, 3.22, and beat 1 still has one speaker, as the test asserts.
+- Note: `_format_status` would have had seven returns (ruff PLR0911), so the report and state lines moved to `_format_report` and `_format_agent_state`; no `noqa` added.
+- Step 4: `./causeurs.sh simulate --relevances 1,6,6,9 --beats 200` prints `Dozed off: 1 times` (Agent 1, at relevance 1, speaks only twice).
+- Needs the owner: `./causeurs.sh demo --model <model> --beats 4` against the real endpoint (listen calls, their reasoning tokens and the reports visible); the container on the host with the named volume (Task 1).
+- Commit: "Show listening, reports and dozing in the demo".

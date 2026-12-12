@@ -56,6 +56,54 @@ def test_format_update() -> None:
     assert (
         format_update(
             status(
+                "report",
+                agent_id=1,
+                agent_name="Ida Holm",
+                message_seq=3,
+                relevance=7,
+                challenged=True,
+                stance="disagree",
+                thread="forks",
+                moved=True,
+                tone="sharp",
+            )
+        )
+        == "    Ida Holm heard #3: relevance 7, disagree, forks, sharp, challenged, moved"
+    )
+    assert (
+        format_update(
+            status(
+                "report",
+                agent_id=1,
+                agent_name="Tom Berg",
+                message_seq=4,
+                relevance=2,
+                challenged=False,
+                stance="agree",
+                thread="answers",
+                moved=False,
+                tone="calm",
+            )
+        )
+        == "    Tom Berg heard #4: relevance 2, agree, answers, calm"
+    )
+    assert (
+        format_update(status("agent_state", agent_id=1, agent_name="Ida Holm", state="dozing"))
+        == "    Ida Holm dozed off"
+    )
+    assert (
+        format_update(
+            status("agent_state", agent_id=1, agent_name="Tom Berg", state="sharpening_ears")
+        )
+        == "    Tom Berg is sharpening ears"
+    )
+    assert (
+        format_update(status("agent_state", agent_id=1, agent_name="Tom Berg", state="listening"))
+        is None
+    )
+    assert (
+        format_update(
+            status(
                 "tokens",
                 agent_id=1,
                 agent_name="Ida Holm",
@@ -95,6 +143,25 @@ async def test_run_demo_prints_the_salon() -> None:
     assert "raised a hand" in text
     assert all(r.model == "some-model" for r in client.requests)
     assert f"Tokens used: {120 * len(client.all_requests)} of 30000" in text
+
+
+async def test_the_demo_shows_listening() -> None:
+    out = io.StringIO()
+    parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
+    args = parse_args(["--model", "some-model", "--beats", "1"])
+
+    await run_demo(args, parts, random.Random(4), out)
+
+    text = out.getvalue()
+    names = [a.name for a in Agent.select().order_by(Agent.id)]
+    messages = parts.salons.messages(Salon.get().id)
+    assert len(messages) == 1
+    speaker = messages[0].author_name
+    assert speaker == names[0]
+    assert f"    {speaker}: 120 (speaking 120, listening 0)" in text
+    for name in names[1:]:
+        assert f"    {name} heard #1: relevance 5, neither, answers, calm" in text
+        assert f"    {name}: 120 (speaking 0, listening 120)" in text
 
 
 async def test_run_demo_stops_at_the_cap() -> None:

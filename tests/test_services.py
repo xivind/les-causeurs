@@ -11,7 +11,7 @@ from peewee import SqliteDatabase
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
 from causeurs.services.salons import SalonService
@@ -115,6 +115,28 @@ async def test_a_salon_runs_until_paused(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert salons.running_salon_id() is None
     assert [message.text for message in Message.select()] == ["Line 1"]
+
+
+async def test_the_totals_split_speaking_and_listening(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom, state=SalonState.PAUSED.value)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+
+    await salons.start(salon.id, attended=True, max_beats=1)
+    await salons.wait()
+
+    assert salons.agent_tokens_by_kind(salon.id, sally.id) == {
+        UsageKind.SPEAKING: 120,
+        UsageKind.LISTENING: 0,
+    }
+    assert salons.agent_tokens_by_kind(salon.id, tom.id) == {
+        UsageKind.SPEAKING: 0,
+        UsageKind.LISTENING: 120,
+    }
+    assert sum(salons.agent_tokens_by_kind(salon.id, tom.id).values()) == salons.agent_tokens(
+        salon.id, tom.id
+    )
 
 
 async def test_resuming_in_person_after_leaving_tells_the_agents(db: SqliteDatabase) -> None:

@@ -80,7 +80,7 @@ To see how the Director shares the floor, and try other settings for it, run a s
 ./causeurs.sh simulate --beats 200 --jitter 0.5
 ```
 
-To watch agents talk before there is a web interface, run a short salon in the terminal against your real endpoint. It costs tokens: at most `--cap` (30,000 by default) or `--beats` beats (12 by default), whichever comes first.
+To watch agents talk before there is a web interface, run a short salon in the terminal against your real endpoint. It costs tokens: at most `--cap` (30,000 by default) or `--beats` beats (12 by default), whichever comes first. Each agent's listening shows as a `heard` line with its report, and the closing totals split speaking from listening.
 
 ```bash
 ./causeurs.sh demo --model <a model your endpoint lists>

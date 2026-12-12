@@ -12,9 +12,9 @@ import os
 import random
 import sys
 from collections.abc import Sequence
-from typing import TextIO
+from typing import Any, TextIO
 
-from causeurs.facts.enums import Mode
+from causeurs.facts.enums import AgentState, Mode, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.names import generate_name
@@ -130,6 +130,31 @@ def _format_status(item: StatusUpdate) -> str | None:
             f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
             f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
         )
+    if item.kind == "report":
+        return _format_report(payload)
+    if item.kind == "agent_state":
+        return _format_agent_state(payload)
+    return None
+
+
+def _format_report(payload: dict[str, Any]) -> str:
+    line = (
+        f"    {payload['agent_name']} heard #{payload['message_seq']}: "
+        f"relevance {payload['relevance']}, {payload['stance']}, {payload['thread']}, "
+        f"{payload['tone']}"
+    )
+    if payload["challenged"]:
+        line += ", challenged"
+    if payload["moved"]:
+        line += ", moved"
+    return line
+
+
+def _format_agent_state(payload: dict[str, Any]) -> str | None:
+    if payload["state"] == AgentState.DOZING.value:
+        return f"    {payload['agent_name']} dozed off"
+    if payload["state"] == AgentState.SHARPENING_EARS.value:
+        return f"    {payload['agent_name']} is sharpening ears"
     return None
 
 
@@ -172,7 +197,12 @@ async def run_demo(
     print(file=out)
     print(f"Tokens used: {parts.salons.salon_tokens(salon.id)} of {args.cap}", file=out)
     for agent in members:
-        print(f"    {agent.name}: {parts.salons.agent_tokens(salon.id, agent.id)}", file=out)
+        counts = parts.salons.agent_tokens_by_kind(salon.id, agent.id)
+        print(
+            f"    {agent.name}: {sum(counts.values())} "
+            f"(speaking {counts[UsageKind.SPEAKING]}, listening {counts[UsageKind.LISTENING]})",
+            file=out,
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

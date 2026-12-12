@@ -9,7 +9,7 @@ from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
 from causeurs.facts.records import MessageFacts, SalonFacts
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
@@ -139,6 +139,10 @@ class SalonService:
 
     def agent_tokens(self, salon_id: int, agent_id: int) -> int:
         return salon_store.agent_tokens(salon_id, agent_id)
+
+    def agent_tokens_by_kind(self, salon_id: int, agent_id: int) -> dict[UsageKind, int]:
+        """The agent's tokens in the salon, split between speaking and listening."""
+        return salon_store.agent_tokens_by_kind(salon_id, agent_id)
 
     def _deps(self) -> EngineDeps:
         return EngineDeps(self._hub, self._clock, self._client, self._director)
