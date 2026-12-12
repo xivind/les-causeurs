@@ -6,16 +6,13 @@ from factories import make_agent, make_salon
 from fakes import FakeClock
 from peewee import SqliteDatabase
 
+from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
 from causeurs.hub import Hub, HubItem, RoomUpdate
 from causeurs.models import (
-    AgentState,
     Invitation,
     Message,
-    Mode,
     RoomEvent,
     Salon,
-    SalonState,
-    UsageKind,
 )
 from causeurs.room import Room, salon_label
 

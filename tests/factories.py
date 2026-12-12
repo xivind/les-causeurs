@@ -3,7 +3,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from causeurs.models import Agent, Invitation, Salon, SalonState
+from causeurs.facts.enums import SalonState
+from causeurs.models import Agent, Invitation, Salon
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
 

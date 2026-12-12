@@ -10,20 +10,17 @@ from peewee import fn
 
 from causeurs.clock import Clock
 from causeurs.director import Candidate, RoomView
+from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
 from causeurs.hub import Hub, RoomUpdate
 from causeurs.models import (
     Agent,
-    AgentState,
     Invitation,
     Mention,
     Message,
-    Mode,
     Reaction,
     RoomEvent,
     Salon,
-    SalonState,
     TokenUsage,
-    UsageKind,
 )
 from causeurs.prompt import Transcript, TranscriptLine
 

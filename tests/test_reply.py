@@ -3,7 +3,8 @@
 import pytest
 from fakes import FakeModelClient
 
-from causeurs.model_client import ChatMessage, ChatRequest, ModelCallError
+from causeurs.facts.chat import ChatMessage, ChatRequest
+from causeurs.model_client import ModelCallError
 from causeurs.reply import REPAIR_TEXT, ReplyError, get_reply, parse_reply
 
 REQUEST = ChatRequest(

@@ -8,14 +8,12 @@ from factories import T0, make_agent, make_salon
 from peewee import IntegrityError, SqliteDatabase
 
 from causeurs.db import open_database
+from causeurs.facts.enums import AgentState, Mode, SalonState
 from causeurs.models import (
     Agent,
-    AgentState,
     Invitation,
     Message,
-    Mode,
     Salon,
-    SalonState,
     database,
 )
 from causeurs.settings import Settings

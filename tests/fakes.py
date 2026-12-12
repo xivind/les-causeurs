@@ -7,8 +7,8 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from causeurs.director import RoomView
+from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
-from causeurs.model_client import ChatRequest, ChatResult
 
 
 class FakeClock:

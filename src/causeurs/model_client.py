@@ -2,40 +2,18 @@
 
 import logging
 import math
-from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Protocol
 
 import openai
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
+from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.settings import MODEL_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
 
 _SERVER_ERROR = 500
-
-
-@dataclass(frozen=True)
-class ChatMessage:
-    role: Literal["system", "user", "assistant"]
-    content: str
-
-
-@dataclass(frozen=True)
-class ChatRequest:
-    model: str
-    messages: tuple[ChatMessage, ...]
-    temperature: float
-    max_tokens: int
-    reasoning_effort: str | None = None
-
-
-@dataclass(frozen=True)
-class ChatResult:
-    text: str
-    prompt_tokens: int
-    completion_tokens: int
 
 
 class ModelCallError(Exception):

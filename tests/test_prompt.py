@@ -3,7 +3,8 @@
 from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
-from causeurs.models import Agent, Mode, SalonState
+from causeurs.facts.enums import Mode, SalonState
+from causeurs.models import Agent
 from causeurs.prompt import (
     PREAMBLE,
     Transcript,

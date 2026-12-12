@@ -8,9 +8,8 @@ import pytest
 from fakes import FakeModelClient
 from openai import AsyncOpenAI
 
+from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.model_client import (
-    ChatMessage,
-    ChatRequest,
     ModelCallError,
     OpenAIModelClient,
 )

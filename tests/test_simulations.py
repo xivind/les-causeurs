@@ -11,8 +11,9 @@ from peewee import SqliteDatabase
 
 from causeurs.director import RulesDirector
 from causeurs.engine import EngineOptions, SalonEngine
+from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
-from causeurs.models import Agent, Message, Mode, Salon, SalonState
+from causeurs.models import Agent, Message, Salon
 from causeurs.room import Room
 
 

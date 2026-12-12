@@ -18,9 +18,10 @@ from causeurs.clock import Clock, SystemClock
 from causeurs.db import init_db
 from causeurs.director import RulesDirector
 from causeurs.engine import SalonEngine
+from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Hub, HubItem, Toast
 from causeurs.model_client import ModelClient, OpenAIModelClient
-from causeurs.models import Agent, Invitation, Mode, Salon, SalonState
+from causeurs.models import Agent, Invitation, Salon
 from causeurs.names import generate_name
 from causeurs.room import Room
 from causeurs.settings import SettingsError, load_settings

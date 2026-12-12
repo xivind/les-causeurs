@@ -10,16 +10,15 @@ from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineOptions, SalonEngine
+from causeurs.facts.enums import AgentState, SalonState
 from causeurs.hub import RoomUpdate, Toast
 from causeurs.model_client import ModelCallError
 from causeurs.models import (
     Agent,
-    AgentState,
     Invitation,
     Message,
     RoomEvent,
     Salon,
-    SalonState,
 )
 from causeurs.room import Room
 

@@ -5,7 +5,8 @@ Adding an action is one field in Reply and one handler here.
 
 from collections.abc import Callable, Sequence
 
-from causeurs.models import Agent, Mode
+from causeurs.facts.enums import Mode
+from causeurs.models import Agent
 from causeurs.reply import Reply
 from causeurs.room import Room
 

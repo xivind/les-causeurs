@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from causeurs.models import Mode
+from causeurs.facts.enums import Mode
 
 
 @dataclass(frozen=True)

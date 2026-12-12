@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from causeurs.director import Candidate, DirectorSettings, RoomView, RulesDirector
-from causeurs.models import Mode
+from causeurs.facts.enums import Mode
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
 

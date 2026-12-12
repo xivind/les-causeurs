@@ -19,9 +19,10 @@ from causeurs.clock import SystemClock
 from causeurs.db import init_db
 from causeurs.director import DirectorSettings, RulesDirector
 from causeurs.engine import EngineOptions, SalonEngine
+from causeurs.facts.chat import ChatRequest, ChatResult
+from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Hub
-from causeurs.model_client import ChatRequest, ChatResult
-from causeurs.models import Agent, Invitation, Message, Mode, Salon, SalonState
+from causeurs.models import Agent, Invitation, Message, Salon
 from causeurs.room import Room
 
 UNLIMITED = 10**12

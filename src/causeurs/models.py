@@ -1,7 +1,6 @@
 """The data models, stored with Peewee. Datetimes are timezone-aware UTC."""
 
 from datetime import UTC, datetime
-from enum import StrEnum
 
 from peewee import (
     AutoField,
@@ -16,6 +15,7 @@ from peewee import (
     TextField,
 )
 
+from causeurs.facts.enums import AgentState, Mode, SalonState
 from causeurs.settings import (
     AGENT_MAX_TOKENS,
     AGENT_TEMPERATURE,
@@ -24,30 +24,6 @@ from causeurs.settings import (
 )
 
 database = SqliteDatabase(None)
-
-
-class Mode(StrEnum):
-    FREE_FLOOR = "free_floor"
-    TOWN_HALL = "town_hall"
-    CHAIR_LED = "chair_led"
-
-
-class SalonState(StrEnum):
-    RUNNING = "running"
-    RUNNING_UNATTENDED = "running_unattended"
-    PAUSED = "paused"
-    CLOSED = "closed"
-
-
-class AgentState(StrEnum):
-    LISTENING = "listening"
-    COMPOSING = "composing"
-    SPENT = "spent"
-
-
-class UsageKind(StrEnum):
-    SPEAKING = "speaking"
-    LISTENING = "listening"
 
 
 class UtcDateTimeField(DateTimeField):

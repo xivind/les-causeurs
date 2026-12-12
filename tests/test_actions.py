@@ -5,8 +5,9 @@ from fakes import FakeClock
 from peewee import SqliteDatabase
 
 from causeurs.actions import HANDLERS, apply_reply, is_emoji, resolve_mentions
+from causeurs.facts.enums import Mode
 from causeurs.hub import Hub
-from causeurs.models import Agent, Mention, Message, Mode, Reaction
+from causeurs.models import Agent, Mention, Message, Reaction
 from causeurs.reply import parse_reply
 from causeurs.room import Room
 

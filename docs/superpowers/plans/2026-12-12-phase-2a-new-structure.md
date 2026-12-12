@@ -775,3 +775,13 @@ async def test_a_jump_restarts_the_prompt_once(db: SqliteDatabase) -> None:
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check result, any deviation from the plan and why, anything left undone, open questions.*
+
+### Task 1: The domain records, the layer test and the golden test
+
+Wrote tests/test_layers.py (the four layer tests), tests/test_facts.py (3 tests) and tests/test_floor_golden.py (3 pinned cases); watched test_facts fail on ModuleNotFoundError: No module named 'causeurs.facts'.
+Created src/causeurs/facts/{__init__,enums,records,chat,actions}.py; models.py and model_client.py now import the enums and chat types from causeurs.facts.
+Updated tests/factories.py, tests/fakes.py and the phase-1 tests that imported those names from models/model_client to import them from causeurs.facts (mypy strict rejects implicit re-export); this is the plan's "every module that imports" line.
+facts/__init__.py is a docstring only; the plan names no exports for it.
+Commit: Add the domain records, the layer test and the floor's golden test.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 173 passed; the 3 golden cases pass unchanged).
+No other deviation. Nothing left undone. No open questions.

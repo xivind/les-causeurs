@@ -8,8 +8,9 @@ conversation. A test pins it; do not change it without the reviewer.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from causeurs.model_client import ChatMessage, ChatRequest
-from causeurs.models import Agent, Mode, Salon, SalonState
+from causeurs.facts.chat import ChatMessage, ChatRequest
+from causeurs.facts.enums import Mode, SalonState
+from causeurs.models import Agent, Salon
 
 PREAMBLE = """\
 # The salon

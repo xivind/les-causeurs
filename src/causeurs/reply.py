@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from causeurs.model_client import ChatMessage, ChatRequest, ModelCallError, ModelClient
+from causeurs.facts.chat import ChatMessage, ChatRequest
+from causeurs.model_client import ModelCallError, ModelClient
 
 REPAIR_TEXT = (
     "Your reply was not a valid JSON object of the required shape ({error}). "
