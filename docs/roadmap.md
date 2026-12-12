@@ -8,7 +8,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-06):** the architecture principles; the prior art for phase 2; the owner's additions to the design (agents that evolve, with an evolution log, reset and duplicate; each agent's own stream; the salon dashboard with an opinion map and the Salon stream; Conversation topic and goal; archive and delete; the Babylon and Montaigne modes; conversation arcs).
 - **Done (2026-12-09):** the conversation dynamics spec (`docs/superpowers/specs/2026-12-09-conversation-dynamics-design.md`), written with the owner, reviewed and approved; its changes applied to the design, the architecture and this roadmap (*salon* for *room* in the docs; architecture principle 5; one model per agent; the guard model; modes as global presets; every salon capped).
 - **Done (2026-12-12):** the architecture session on modules and concerns, read by a fresh reviewer and approved by the owner: the principles rewritten (eight); decisions 15 (modules, layers and kinds of agent), 16 (migrations) and 17 (orders to the running engine); the prompt that grows only at the end; listening with the speaking prompt; the Rapporteur and the auto Chair as built-in agents; *Who builds what* in CLAUDE.md; phase 2 split into 2a, 2b and 2c.
-- **Next, in order:** (1) the plan for phase 2a (exact tests, names and interfaces; code only for the subtle parts); (2) the builder builds it. Meanwhile, the design track.
+- **Drafted (2026-12-12), awaiting the owner's review:** the plan for phase 2a (`docs/superpowers/plans/2026-12-12-phase-2a-new-structure.md`), eleven tasks, read by a fresh reviewer; decision 17 now says how orders are applied (synchronously, between the engine's awaits).
+- **Next, in order:** (1) the owner reviews the plan; (2) the builder builds it on `phase-2a-new-structure`. Meanwhile, the design track.
 
 ## How a phase runs
 

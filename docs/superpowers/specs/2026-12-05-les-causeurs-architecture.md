@@ -249,7 +249,7 @@ src/causeurs/
 
 Every phase changes tables, and an installation's data must survive it (settled 2026-12-12).
 
-- Peewee's own migration tool (`playhouse.migrate`): no new dependency. Numbered steps in `store/`, frozen once released, and a table recording the database's version.
+- Peewee's own migration tool (`playhouse.migrate`): no new dependency. Numbered steps in `store/`, frozen once released, and a table recording the database's version. Step 1 creates the tables from their SQL, frozen as text, so later changes to the table classes never change it; later steps use `playhouse.migrate`.
 - On start, before the engine runs: copy the database file as a backup, then apply the missing steps, each in its own transaction. A database newer than the app refuses to start.
 - Tests: migrating an empty database gives the same tables as creating them fresh; a step that fails rolls back; running the migrations again changes nothing.
 - The history starts at phase 2a. A database with tables but no version table (from phase 1, which held only demo salons) is not migrated: the app refuses to start and names the file, to be moved aside by hand. The app never deletes data on its own.
@@ -259,8 +259,8 @@ Every phase changes tables, and an installation's data must survive it (settled 
 How the Chair's moves reach a salon the engine is running (settled 2026-12-12).
 
 - **An engine runs only while its salon runs.** A service owns at most one engine (one running salon, decision 1). Starting or resuming a salon is the service's: it stores the new state, then starts an engine. Pausing, leaving and closing are orders to the running engine; after a pause or a close the engine lets its calls in flight land, then ends. At start-up, after migrating, the app marks any salon that was running as paused, so no engine starts by itself. The web app and the commands (`demo`, `simulate`) drive salons through the same services.
-- **A command queue.** Services send the running engine typed orders: post, react, pause, resume, leave, close, give the floor, set the topic, the goal or the mode. The engine applies them in order, between steps, and is the only writer of a running salon's state, so a move cannot race a beat in flight and the order of the Chair's moves is kept.
-- The service waits briefly for the engine's answer, so the response's toast says what happened.
+- **Orders, applied between steps.** Services send the running engine typed orders: post, react, pause, leave, return, close, give the floor, set the topic, the goal or the mode. The engine is the only writer of a running salon's state, so a move cannot race a beat in flight and the order of the Chair's moves is kept. The engine applies each order synchronously, between its awaits: in one asyncio event loop nothing else runs meanwhile, so that is the queue, with no queue object and no waiting.
+- The service gets the engine's answer at once, so the response's toast says what happened.
 - A pause stops new calls at once; calls in flight finish, are counted and land. The engine checks its stop reasons (paused, closed, salon cap; from phase 2b also a budget error) before every call, not only at the start of a beat.
 - A salon that is not running has no engine: its services write through the store directly.
 - **Why:** with one writer, a race cannot happen. Services writing directly while the engine re-reads (phase 1's way) lets two writers overwrite each other.
