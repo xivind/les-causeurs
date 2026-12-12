@@ -85,6 +85,8 @@ Agents that live in parallel and a Director that judges.
 - Global settings, mode presets, salon settings' defaults and the defaults for new agents (max length, temperature, reasoning effort, token cap; copied on creation) stored in the database, with each setting's limits, default and one-line explanation (for phase 3's settings screen), checked on save. Every salon capped; the maximum number of agents a salon setting.
 - A budget error from the gateway or provider pauses the salon at once, with one toast, and stops its calls; a rate limit stays an ordinary failed call (architecture decision 6). Until the gateway's exact text is known: HTTP 402, or an error whose text contains "budget" or "credit", ignoring case. The engine checks its stop reasons (paused, budget error, salon cap) before every call, not only at the start of a beat.
 - A budget error is a stop reason, checked before every call like the others (decision 17).
+- **The data in a named volume, and an online backup command** (decision 12, rewritten 2026-12-12). `docker-compose.yml` mounts the named volume `causeurs-data` at `/app/data` instead of `CAUSEURS_DATA_DIR`, which stays for `dev` outside Docker. `python -m causeurs.cli.backup` writes a consistent copy of the database to stdout (SQLite's online backup, from a read-only connection; through a service, since the commands may not import the store). Tests: the copy passes `integrity_check` and holds what was written, including what is still in the WAL; the live file is unchanged; a missing database fails with exit 1 and is not created. README and `.env.example` follow. The home's backup job is set up outside the repo.
+- From the phase 2a review and demo (2026-12-12): the demo's `tokens:` line shows reasoning tokens too; a failed model call logs its cause (a refused connection, an unknown host and a TLS error all read "connection failed" today); `start` refused while a paused salon's calls still land needs a clearer answer than "… is running". The phase 2a demo is the baseline for listening: 14 messages, 54% of input tokens cached, about half of the output hidden reasoning, about 50 seconds a message; the agents agreed throughout and nearly every message asked two questions.
 
 **Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening.
 
@@ -155,6 +157,10 @@ Everything before the live salon. Needs the design track.
 ### Later — Continuous integration
 
 - A GitHub Actions job: build the container image, call `/health`, run the check. Not needed while the owner's host builds the image; useful for catching a commit that skipped the check, and for other users' images.
+
+### Later — First-run setup
+
+- The owner's wish (2026-12-12): on its first start the app shows a setup screen where the user enters what `.env` holds today, instead of editing the file by hand. A container cannot write the host's `.env`, and Compose refuses to start without its required values, so this most likely means moving those values into the app: only the address and port stay in `.env`; the password (stored as a hash), the model endpoint and its key are entered on the setup screen and stored in the data folder; the session secret is generated there. Until setup is done, the screen must not be open to anyone on the network: for example, a one-time setup code printed in the log. Weigh against keeping secrets in a secret store (README, option B). Settled before it is built.
 
 ### Later — A JSON API
 
