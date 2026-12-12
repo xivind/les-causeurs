@@ -28,7 +28,7 @@ case "${1:-}" in
     uv run pytest ;;
   dev)
     load_settings_and_secrets
-    exec uv run uvicorn causeurs.app:create_app --factory --reload \
+    exec uv run uvicorn causeurs.web.app:create_app --factory --reload \
       --host 127.0.0.1 --port 8000 --log-config config/uvicorn_log_config.ini ;;
   simulate)
     shift

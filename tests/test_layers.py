@@ -16,7 +16,7 @@ LAYERS: dict[str, str] = {
     "clock": "infrastructure", "settings": "infrastructure",
 }  # fmt: skip
 EXEMPT = {"wiring"}
-LEGACY = {"app", "demo", "simulate"}
+LEGACY = {"demo", "simulate"}
 ALLOWED_LAYERS = {
     "presentation": {"presentation", "application", "domain"},
     "application": {"application", "domain", "infrastructure"},

@@ -863,3 +863,13 @@ Deviations: apply_order dispatches each order to a small helper (ruff's branch/r
 Commit: Apply the Chair's moves as orders to the engine.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 239 passed; the golden test unchanged).
 Nothing left undone. No open questions.
+
+### Task 10: Services, the composition root and start-up
+
+Wrote tests/test_services.py (6 tests), tests/test_wiring.py (2) and the two test_health.py tests; watched them fail on the missing causeurs.services, causeurs.wiring and causeurs.web.
+Created services/{__init__,agents,salons}.py, wiring.py and web/{__init__,app}.py; deleted app.py and removed app from LEGACY; dev and the container CMD now run causeurs.web.app:create_app; texts/toasts.py gains the four start-up result texts.
+SalonService owns the one engine: start refuses a running or closed salon, stores the state, refreshes the stretch and creates the engine task; an engine that raises is logged with its traceback, the salon is paused and the error toast shown. send goes to the engine for its salon, else through a Recorder. build() pauses salons left running; build_in_memory() serves simulate and tests; create_app's lifespan builds the parts.
+Deviations: test_a_salon_runs_until_paused pauses through a fake client that sends Pause via the service after its first call: a director cannot reach the service, and the fake clock never waits, so this is the deterministic point where one beat has run. Nothing else.
+Commit: Add the services, the composition root and start-up.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 248 passed; the golden test unchanged).
+Nothing left undone. No open questions.

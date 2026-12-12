@@ -25,6 +25,10 @@ TOPIC_SET = "The topic is set."
 TOPIC_SAME = "The topic is already set to that."
 MODE_SET = "The mode is now {mode}."
 MODE_SAME = "{label} is already in {mode}."
+ALREADY_RUNNING = "{other} is running. Pause or close it first."
+SALON_CLOSED = "{label} is closed."
+SALON_RUNNING = "{label} is running."
+ENGINE_FAILED = "{label} paused: something went wrong."
 
 
 def salon_label(salon: SalonFacts) -> str:
