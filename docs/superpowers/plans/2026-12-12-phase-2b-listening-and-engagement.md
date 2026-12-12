@@ -682,3 +682,11 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Deviation: `SimulatedModelClient` answers a listen call with `ChatResult("{}", 0, 0)`; the plan fixes the text but not the token figures, and zero keeps the stand-in free.
 - Needs a browser check: reports arriving after each message, and the "missed" warnings when a listen call fails or is cut off.
 - Commit: "Let every awake member listen, one call at a time, before the next pick".
+
+### Task 9 — the engagement rules (2026-12-13)
+
+- Done: `rules/engagement.py` with `EngagementSettings`, `Engagement`, `WakeCheck`, `COMMON_WORDS`, `after_hearing`, `doze_limit`, `should_doze`, `awake_state`, `content_words`, `wakes`.
+- RED: `tests/test_engagement.py` (9 tests) failed on `No module named 'causeurs.rules.engagement'`.
+- Check: `./causeurs.sh check` exit 0; 340 tests passed; golden test unchanged.
+- Deviation: the first test applies the relevances one call at a time (`[9]` then `[1]`) so it can assert 7.0 before 4.0; the rule itself is unchanged.
+- Commit: "Add the engagement, dozing and waking rules".
