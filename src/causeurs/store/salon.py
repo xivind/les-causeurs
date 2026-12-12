@@ -10,6 +10,7 @@ from typing import cast as type_cast
 from peewee import (
     BooleanField,
     CharField,
+    FloatField,
     ForeignKeyField,
     IntegerField,
     TextField,
@@ -23,13 +24,18 @@ from causeurs.facts.enums import (
     Mode,
     SalonChange,
     SalonState,
+    Stance,
+    Thread,
+    Tone,
     UsageKind,
 )
 from causeurs.facts.records import (
+    START_ENGAGEMENT,
     AgentFacts,
     CastMember,
     FloorFacts,
     MessageFacts,
+    ReportFacts,
     SalonEventFacts,
     SalonFacts,
     Stretch,
@@ -52,6 +58,8 @@ class Salon(BaseModel):
     stretch_mode = CharField(default=Mode.FREE_FLOOR.value)
     stretch_chair_present = BooleanField(default=True)
     created_at = UtcDateTimeField()
+    goal = TextField(default="")
+    stretch_goal = TextField(default="")
 
 
 class Invitation(BaseModel):
@@ -61,6 +69,9 @@ class Invitation(BaseModel):
     state = CharField(default=AgentState.LISTENING.value)
     hand_raised_at = UtcDateTimeField(null=True)
     last_picked_beat = IntegerField(default=0)
+    engagement = FloatField(default=START_ENGAGEMENT)
+    low_streak = IntegerField(default=0)
+    heard_seq = IntegerField(default=0)
 
     class Meta:
         indexes = ((("salon", "agent"), True),)
@@ -114,6 +125,23 @@ class TokenUsage(BaseModel):
     cached_tokens = IntegerField(default=0)
     completion_tokens = IntegerField()
     created_at = UtcDateTimeField()
+    reasoning_tokens = IntegerField(default=0)
+
+
+class Report(BaseModel):
+    salon = ForeignKeyField(Salon, on_delete="CASCADE")
+    message_seq = IntegerField()
+    agent = ForeignKeyField(Agent, on_delete="CASCADE")
+    relevance = IntegerField()
+    challenged = BooleanField()
+    stance = CharField()
+    thread = CharField()
+    moved = BooleanField()
+    tone = CharField()
+    created_at = UtcDateTimeField()
+
+    class Meta:
+        indexes = ((("salon", "message_seq", "agent"), True),)
 
 
 @dataclass(frozen=True)
@@ -134,6 +162,7 @@ class NewUsage:
     cached_tokens: int
     completion_tokens: int
     now: datetime
+    reasoning_tokens: int = 0
 
 
 def salon_facts(salon: Salon) -> SalonFacts:
@@ -151,12 +180,21 @@ def salon_facts(salon: Salon) -> SalonFacts:
             topic=salon.stretch_topic,
             mode=Mode(salon.stretch_mode),
             chair_present=salon.stretch_chair_present,
+            goal=salon.stretch_goal,
         ),
+        goal=salon.goal,
     )
 
 
 def message_facts(message: Message) -> MessageFacts:
-    """The plain record of a message row."""
+    """The plain record of a message row, with the agents it mentions in order."""
+    mention_rows = type_cast(
+        Iterable[tuple[int]],
+        Mention.select(Mention.agent)
+        .where(Mention.message == message.id)
+        .order_by(Mention.id)
+        .tuples(),
+    )
     return MessageFacts(
         seq=message.seq,
         author_kind=AuthorKind(message.author_kind),
@@ -165,6 +203,7 @@ def message_facts(message: Message) -> MessageFacts:
         text=message.text,
         quote_seq=message.quote_seq,
         beat=message.beat,
+        mention_ids=tuple(agent_id for (agent_id,) in mention_rows),
     )
 
 
@@ -196,6 +235,7 @@ def create_salon(
         "stretch_topic": topic,
         "stretch_mode": mode.value,
         "stretch_chair_present": state == SalonState.RUNNING,
+        "stretch_goal": "",
         "created_at": now,
     }
     if token_cap is not None:
@@ -204,7 +244,10 @@ def create_salon(
 
 
 def invite(salon_id: int, agent_id: int) -> None:
-    Invitation.create(salon=salon_id, agent=agent_id)
+    """Invite the agent; it has heard everything already said in the salon."""
+    last = Message.select(fn.MAX(Message.seq)).where(Message.salon == salon_id).scalar()
+    heard_seq = type_cast(int, last) if last is not None else 0
+    Invitation.create(salon=salon_id, agent=agent_id, heard_seq=heard_seq)
 
 
 def get_salon(salon_id: int) -> SalonFacts:
@@ -242,7 +285,12 @@ def set_stretch(salon_id: int, stretch: Stretch) -> None:
         stretch_topic=stretch.topic,
         stretch_mode=stretch.mode.value,
         stretch_chair_present=stretch.chair_present,
+        stretch_goal=stretch.goal,
     ).where(Salon.id == salon_id).execute()
+
+
+def set_goal(salon_id: int, goal: str) -> None:
+    Salon.update(goal=goal).where(Salon.id == salon_id).execute()
 
 
 def start_beat(salon_id: int) -> int:
@@ -267,6 +315,9 @@ def cast(salon_id: int) -> list[CastMember]:
             state=AgentState(row.state),
             hand_raised_at=row.hand_raised_at,
             last_picked_beat=row.last_picked_beat,
+            engagement=row.engagement,
+            low_streak=row.low_streak,
+            heard_seq=row.heard_seq,
         )
         for row in rows
     ]
@@ -298,6 +349,18 @@ def floor_facts(salon_id: int) -> FloorFacts:
 
 def set_last_picked(salon_id: int, agent_id: int, beat: int) -> None:
     Invitation.update(last_picked_beat=beat).where(
+        (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
+    ).execute()
+
+
+def set_engagement(salon_id: int, agent_id: int, engagement: float, low_streak: int) -> None:
+    Invitation.update(engagement=engagement, low_streak=low_streak).where(
+        (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
+    ).execute()
+
+
+def set_heard(salon_id: int, agent_id: int, seq: int) -> None:
+    Invitation.update(heard_seq=seq).where(
         (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
     ).execute()
 
@@ -385,6 +448,15 @@ def messages(salon_id: int) -> list[MessageFacts]:
     return [message_facts(row) for row in rows]
 
 
+def messages_after(salon_id: int, seq: int) -> list[MessageFacts]:
+    rows = (
+        Message.select()
+        .where((Message.salon == salon_id) & (Message.seq > seq))
+        .order_by(Message.seq)
+    )
+    return [message_facts(row) for row in rows]
+
+
 def add_reaction(
     salon_id: int,
     message_seq: int,
@@ -432,6 +504,52 @@ def events_from(salon_id: int, start_seq: int) -> list[SalonEventFacts]:
     return [event_facts(row) for row in rows]
 
 
+def add_report(salon_id: int, report: ReportFacts, now: datetime) -> bool:
+    """Store the agent's report on a message; False when it already reported on it."""
+    existing = Report.get_or_none(
+        (Report.salon == salon_id)
+        & (Report.message_seq == report.message_seq)
+        & (Report.agent == report.agent_id)
+    )
+    if existing is not None:
+        return False
+    Report.create(
+        salon=salon_id,
+        message_seq=report.message_seq,
+        agent=report.agent_id,
+        relevance=report.relevance,
+        challenged=report.challenged,
+        stance=report.stance.value,
+        thread=report.thread.value,
+        moved=report.moved,
+        tone=report.tone.value,
+        created_at=now,
+    )
+    return True
+
+
+def reports(salon_id: int, message_seqs: Collection[int]) -> list[ReportFacts]:
+    """The reports on those messages, by message seq, then agent id."""
+    rows = (
+        Report.select()
+        .where((Report.salon == salon_id) & (Report.message_seq.in_(message_seqs)))
+        .order_by(Report.message_seq, Report.agent)
+    )
+    return [
+        ReportFacts(
+            message_seq=row.message_seq,
+            agent_id=row.agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+            relevance=row.relevance,
+            challenged=row.challenged,
+            stance=Stance(row.stance),
+            thread=Thread(row.thread),
+            moved=row.moved,
+            tone=Tone(row.tone),
+        )
+        for row in rows
+    ]
+
+
 def record_usage(salon_id: int, usage: NewUsage) -> None:
     TokenUsage.create(
         salon=salon_id,
@@ -440,6 +558,7 @@ def record_usage(salon_id: int, usage: NewUsage) -> None:
         prompt_tokens=usage.prompt_tokens,
         cached_tokens=usage.cached_tokens,
         completion_tokens=usage.completion_tokens,
+        reasoning_tokens=usage.reasoning_tokens,
         created_at=usage.now,
     )
 
@@ -451,6 +570,22 @@ def agent_tokens(salon_id: int, agent_id: int) -> int:
         .scalar()
     )
     return type_cast(int, total) if total is not None else 0
+
+
+def agent_tokens_by_kind(salon_id: int, agent_id: int) -> dict[UsageKind, int]:
+    """The agent's prompt plus completion tokens in the salon, split by kind."""
+    rows = type_cast(
+        Iterable[tuple[str, int]],
+        TokenUsage.select(
+            TokenUsage.kind,
+            fn.SUM(TokenUsage.prompt_tokens + TokenUsage.completion_tokens),
+        )
+        .where((TokenUsage.salon == salon_id) & (TokenUsage.agent == agent_id))
+        .group_by(TokenUsage.kind)
+        .tuples(),
+    )
+    totals = {UsageKind(kind): total for kind, total in rows}
+    return {kind: totals.get(kind, 0) for kind in UsageKind}
 
 
 def salon_tokens(salon_id: int) -> int:

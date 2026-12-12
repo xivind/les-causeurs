@@ -5,7 +5,16 @@ import dataclasses
 import pytest
 
 from causeurs.facts.chat import ChatResult
-from causeurs.facts.enums import AgentKind, AuthorKind, ReasoningEffort, StreamKind
+from causeurs.facts.enums import (
+    AgentKind,
+    AgentState,
+    AuthorKind,
+    ReasoningEffort,
+    Stance,
+    StreamKind,
+    Thread,
+    Tone,
+)
 from causeurs.facts.records import AgentProfile
 
 
@@ -14,6 +23,14 @@ def test_enum_values_are_stored_strings() -> None:
     assert AgentKind.MEMBER.value == "member"
     assert AuthorKind.CHAIR.value == "chair"
     assert StreamKind.TOO_LONG.value == "too_long"
+
+
+def test_new_enum_values() -> None:
+    assert Stance.DISAGREE.value == "disagree"
+    assert Thread.FORKS.value == "forks"
+    assert Tone.HUMILIATING.value == "humiliating"
+    assert AgentState.DOZING.value == "dozing"
+    assert StreamKind.REASONING_REFUSED.value == "reasoning_refused"
 
 
 def test_records_are_frozen() -> None:

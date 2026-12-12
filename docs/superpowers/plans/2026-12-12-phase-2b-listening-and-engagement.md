@@ -618,3 +618,12 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Deviation: the plan names the new settings test `test_data_dir_defaults_to_data`, but that name already exists in `tests/test_settings.py` (it tests `load_settings`). The new test is `test_data_dir_from_defaults_to_data`, same assertions.
 - Needs the owner: `./causeurs.sh up` on the host starts with a new, empty database in the volume `causeurs-data` (the old host folder is no longer mounted); `./causeurs.sh backup > /tmp/c.db` writes a copy that opens.
 - Commit: "Keep the container's data in a named volume, with an online backup command".
+
+### Task 2 — migration step 2: the new columns and the reports table (2026-12-12)
+
+- Done: new enums (`AgentState.SHARPENING_EARS`/`DOZING`, `SalonChange.GOAL`, four `StreamKind`s, `Stance`, `Thread`, `Tone`); `ReportFacts`, `START_ENGAGEMENT`; new record fields and columns; `Report` table in `ALL_TABLES`; `salon_facts` goal/stretch goal; `set_goal`, `set_engagement`, `set_heard`; `invite` heard_seq; `message_facts` mentions; `messages_after`, `add_report`, `reports`, `agent_tokens_by_kind`; `NewUsage.reasoning_tokens`; migration step 2 (columns, `STEP_2_SQL`, heard_seq backfill); `migrate` turns foreign keys off while migrating and checks them per step.
+- RED: the new tests failed on `ImportError: cannot import name 'Stance'` and missing names.
+- Check: `./causeurs.sh check` exit 0; 272 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_a_newer_database_is_refused` (version 3, app version 2); `test_add_message_stores_the_mentions_and_one_event` (`mention_ids=(tom.id,)`).
+- Deviation: `playhouse.migrate` ships no stubs, so its import carries `# type: ignore[import-untyped]  # no stubs`.
+- Commit: "Add migration step 2: reports, engagement, motivation, assumptions and the goal".

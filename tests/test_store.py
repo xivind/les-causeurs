@@ -16,10 +16,19 @@ from causeurs.facts.enums import (
     ReasoningEffort,
     SalonChange,
     SalonState,
+    Stance,
     StreamKind,
+    Thread,
+    Tone,
     UsageKind,
 )
-from causeurs.facts.records import AgentProfile, MessageFacts, Stretch
+from causeurs.facts.records import (
+    START_ENGAGEMENT,
+    AgentProfile,
+    MessageFacts,
+    ReportFacts,
+    Stretch,
+)
 from causeurs.store import open_database
 from causeurs.store.agents import Agent, create_agent, get_agent
 from causeurs.store.db import database
@@ -33,8 +42,10 @@ from causeurs.store.salon import (
     TokenUsage,
     add_message,
     add_reaction,
+    add_report,
     add_salon_change,
     agent_tokens,
+    agent_tokens_by_kind,
     cast,
     create_salon,
     events_from,
@@ -42,12 +53,17 @@ from causeurs.store.salon import (
     get_salon,
     invite,
     messages,
+    messages_after,
     record_usage,
+    reports,
     salon_ids_in_states,
     salon_tokens,
     set_agent_state,
+    set_engagement,
     set_floor,
+    set_goal,
     set_hand,
+    set_heard,
     set_last_picked,
     set_mode,
     set_state,
@@ -152,6 +168,7 @@ def test_add_message_stores_the_mentions_and_one_event(db: SqliteDatabase) -> No
         text="Hello.",
         quote_seq=None,
         beat=1,
+        mention_ids=(tom.id,),
     )
     assert event == events_from(salon_id, 1)[-1]
     assert dict(event.data) == {
@@ -381,3 +398,145 @@ def test_add_salon_change_stores_its_event(db: SqliteDatabase) -> None:
     assert event.kind is EventKind.SALON_CHANGE
     assert dict(event.data) == {"change": "topic", "value": "A new topic"}
     assert events_from(salon_id, 1) == [event]
+
+
+def test_motivation_and_assumptions_are_stored(db: SqliteDatabase) -> None:
+    facts = create_agent(
+        "Sally Fisher",
+        "m",
+        AgentProfile(motivation="To be understood", assumptions="Words are labels"),
+        T0,
+    )
+
+    assert (facts.profile.motivation, facts.profile.assumptions) == (
+        "To be understood",
+        "Words are labels",
+    )
+    assert get_agent(facts.id) == facts
+
+
+def test_the_goal_and_the_stretch_goal_are_stored(db: SqliteDatabase) -> None:
+    salon = create_salon("The triangle", Mode.FREE_FLOOR, SalonState.RUNNING, None, T0)
+    assert salon.goal == ""
+
+    set_goal(salon.id, "Agree on what a sign means")
+    set_stretch(salon.id, Stretch(1, "The triangle", Mode.FREE_FLOOR, True, "Settle the sign"))
+
+    fresh = get_salon(salon.id)
+    assert fresh.goal == "Agree on what a sign means"
+    assert fresh.stretch.goal == "Settle the sign"
+
+
+def test_engagement_and_heard_are_stored_per_invitation(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+
+    fresh = cast(salon_id)[0]
+    assert (fresh.engagement, fresh.low_streak, fresh.heard_seq) == (START_ENGAGEMENT, 0, 0)
+
+    set_engagement(salon_id, sally.id, 3.5, 2)
+    set_heard(salon_id, sally.id, 4)
+
+    member = cast(salon_id)[0]
+    assert (member.engagement, member.low_streak, member.heard_seq) == (3.5, 2, 4)
+
+
+def test_an_agent_invited_later_has_heard_the_past(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
+    add_message(salon_id, NewMessage(sally, "Two", None, (), 2, T0))
+
+    invite(salon_id, tom.id)
+
+    heard = {
+        row.agent.id: row.heard_seq
+        for row in Invitation.select().where(Invitation.salon == salon_id)
+    }
+    assert heard == {sally.id: 0, tom.id: 2}
+
+
+def test_messages_after_carry_their_mentions(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    ana = create_agent("Ana Ruiz", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    add_message(salon_id, NewMessage(sally, "One", None, (tom.id, ana.id), 1, T0))
+    add_message(salon_id, NewMessage(sally, "Two", None, (ana.id,), 2, T0))
+
+    assert [message.mention_ids for message in messages_after(salon_id, 0)] == [
+        (tom.id, ana.id),
+        (ana.id,),
+    ]
+    assert [message.seq for message in messages_after(salon_id, 1)] == [2]
+
+
+def test_a_report_is_stored_once(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    report = ReportFacts(
+        message_seq=1,
+        agent_id=sally.id,
+        relevance=7,
+        challenged=True,
+        stance=Stance.DISAGREE,
+        thread=Thread.FORKS,
+        moved=True,
+        tone=Tone.SHARP,
+    )
+
+    assert add_report(salon_id, report, T0) is True
+    assert add_report(salon_id, report, T0) is False
+    assert reports(salon_id, [1]) == [report]
+
+
+def test_reports_come_by_message_then_agent(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    def report(message_seq: int, agent_id: int) -> ReportFacts:
+        return ReportFacts(
+            message_seq=message_seq,
+            agent_id=agent_id,
+            relevance=5,
+            challenged=False,
+            stance=Stance.NEITHER,
+            thread=Thread.ANSWERS,
+            moved=False,
+            tone=Tone.CALM,
+        )
+
+    for made in (report(2, tom.id), report(1, tom.id), report(2, sally.id)):
+        assert add_report(salon_id, made, T0) is True
+
+    assert [(row.message_seq, row.agent_id) for row in reports(salon_id, [1, 2])] == [
+        (1, tom.id),
+        (2, sally.id),
+        (2, tom.id),
+    ]
+
+
+def test_reasoning_tokens_are_stored_not_added(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    record_usage(salon_id, NewUsage(sally.id, UsageKind.SPEAKING, 100, 0, 20, T0, 15))
+
+    assert agent_tokens(salon_id, sally.id) == 120
+    assert TokenUsage.get(TokenUsage.agent == sally.id).reasoning_tokens == 15
+
+
+def test_tokens_by_kind(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    record_usage(salon_id, NewUsage(sally.id, UsageKind.SPEAKING, 100, 0, 20, T0))
+
+    assert agent_tokens_by_kind(salon_id, sally.id) == {
+        UsageKind.SPEAKING: 120,
+        UsageKind.LISTENING: 0,
+    }

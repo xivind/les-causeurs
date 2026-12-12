@@ -28,6 +28,8 @@ class Agent(BaseModel):
     token_cap = IntegerField(default=AGENT_TOKEN_CAP)
     kind = CharField(default=AgentKind.MEMBER.value)
     created_at = UtcDateTimeField()
+    motivation = TextField(default="")
+    assumptions = TextField(default="")
 
 
 def agent_facts(agent: Agent) -> AgentFacts:
@@ -45,6 +47,8 @@ def agent_facts(agent: Agent) -> AgentFacts:
             contrarianism=agent.contrarianism,
             knowledge=agent.knowledge,
             positions=agent.positions,
+            motivation=agent.motivation,
+            assumptions=agent.assumptions,
         ),
         model=agent.model,
         temperature=agent.temperature,
@@ -75,6 +79,8 @@ def create_agent(
         "contrarianism": profile.contrarianism,
         "knowledge": profile.knowledge,
         "positions": profile.positions,
+        "motivation": profile.motivation,
+        "assumptions": profile.assumptions,
         "created_at": now,
     }
     if token_cap is not None:
