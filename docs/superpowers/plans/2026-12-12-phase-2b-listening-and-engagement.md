@@ -672,3 +672,13 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Check: `./causeurs.sh check` exit 0; 317 tests passed; golden test unchanged.
 - Deviation: the test helper `caller` returns a small `Protocol` instead of a `Callable` so the optional `inside` event type-checks under mypy strict; the `waiting` helper reads `ceiling._waiting` to know a call is queued (no `SLF001` rule is enabled, so no `noqa`).
 - Commit: "Give speaking calls the first free slot under the ceiling".
+
+### Task 8 — every awake member listens (2026-12-13)
+
+- Done: `_busy`/`_listeners`; `_kick`, `_listen_loop`, `_heard`, `_listen_request`, `_unheard`, `_should_listen`, `_member`, `_running`, `_wait_for_listeners`; `run_beat` waits for listeners before the pick and picks with `_busy` set; `_turn` leaves `_busy` and kicks in `finally`; `run` lands remaining listeners; `apply` kicks; the three missed-message warnings and logs; `seqs_text`; `SimulatedModelClient` answers listen calls with `{}` without using its rng or `calls`.
+- RED: 13 of the 14 new tests failed on the missing listening; `test_listen_and_speaking_prompts_share_the_prefix` passed vacuously, so it gained `assert any(is_listen_request(...))` to fail first (deviation).
+- Check: `./causeurs.sh check` exit 0; 331 tests passed; golden test unchanged.
+- Changed tests (only because listen calls now happen): `test_demo.py::test_run_demo_prints_the_salon` (`120 * len(client.requests)` → `120 * len(client.all_requests)`); `test_engine.py::test_an_overlong_message_is_a_failed_turn` (120 → 240 tokens: Sally hears the existing line before her turn); `test_simulations.py::test_spent_agents_are_never_picked_again` (`len(spoke) == 3` → `1`; the 360 tokens are now one speaking and two listening calls).
+- Deviation: `SimulatedModelClient` answers a listen call with `ChatResult("{}", 0, 0)`; the plan fixes the text but not the token figures, and zero keeps the stand-in free.
+- Needs a browser check: reports arriving after each message, and the "missed" warnings when a listen call fails or is cut off.
+- Commit: "Let every awake member listen, one call at a time, before the next pick".

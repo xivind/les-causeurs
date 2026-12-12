@@ -356,7 +356,7 @@ async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
             "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 10.",
         )
     ]
-    assert agent_tokens(salon.id, sally.id) == 120
+    assert agent_tokens(salon.id, sally.id) == 240
 
 
 async def test_the_call_had_room_for_reasoning(db: SqliteDatabase) -> None:

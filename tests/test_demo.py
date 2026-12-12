@@ -94,7 +94,7 @@ async def test_run_demo_prints_the_salon() -> None:
     assert ": Shall we begin?" in text
     assert "raised a hand" in text
     assert all(r.model == "some-model" for r in client.requests)
-    assert f"Tokens used: {120 * len(client.requests)} of 30000" in text
+    assert f"Tokens used: {120 * len(client.all_requests)} of 30000" in text
 
 
 async def test_run_demo_stops_at_the_cap() -> None:

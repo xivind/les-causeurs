@@ -40,6 +40,8 @@ class SimulatedModelClient:
         self.calls = 0
 
     async def chat(self, request: ChatRequest) -> ChatResult:
+        if request.messages[2:3] and "You are listening, " in request.messages[2].content:
+            return ChatResult("{}", 0, 0)
         self.calls += 1
         reply: dict[str, object] = {"message": f"Line {self.calls}"}
         if self._rng.random() < self._hand_chance:

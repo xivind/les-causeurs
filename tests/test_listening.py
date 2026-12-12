@@ -1,0 +1,298 @@
+"""Every awake member listens: one call per agent at a time, before the next pick."""
+
+import asyncio
+import json
+import logging
+from dataclasses import dataclass
+
+import pytest
+from factories import make_agent, make_salon
+from fakes import (
+    FakeClock,
+    FakeModelClient,
+    RecordingHub,
+    ScriptedDirector,
+    agent_name,
+    is_listen_request,
+)
+from peewee import SqliteDatabase
+
+from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine.orders import Pause, Post
+from causeurs.facts.chat import ChatRequest, ChatResult
+from causeurs.facts.enums import AgentState, SalonState, UsageKind
+from causeurs.facts.records import CastMember
+from causeurs.hub import Toast
+from causeurs.llm.client import ModelCallError
+from causeurs.rules.floor import FloorView
+from causeurs.store.agents import Agent
+from causeurs.store.salon import (
+    Message,
+    Reaction,
+    Report,
+    Salon,
+    TokenUsage,
+    cast,
+    get_salon,
+)
+
+
+@dataclass
+class Rig:
+    engine: SalonEngine
+    hub: RecordingHub
+    clock: FakeClock
+
+    def toasts(self) -> list[Toast]:
+        return [item for item in self.hub.published if isinstance(item, Toast)]
+
+
+def rig(
+    salon: Salon,
+    client: FakeModelClient,
+    director: ScriptedDirector,
+    options: EngineOptions | None = None,
+) -> Rig:
+    hub, clock = RecordingHub(), FakeClock()
+    deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
+    return Rig(SalonEngine(salon.id, deps, options), hub, clock)
+
+
+def member(salon_id: int, agent: Agent) -> CastMember:
+    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
+
+
+def listen_requests_of(client: FakeModelClient, name: str) -> list[ChatRequest]:
+    return [request for request in client.listen_requests if agent_name(request) == name]
+
+
+def report_keys() -> set[tuple[int, int]]:
+    return {(report.message_seq, report.agent.id) for report in Report.select()}
+
+
+async def test_every_awake_member_but_the_author_hears_a_message(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(['{"message": "Hello, salon."}'])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run(max_beats=1)
+
+    assert len(client.listen_requests) == 2
+    tom_request = listen_requests_of(client, "Tom Berg")[0]
+    assert tom_request.messages[2].content == (
+        "You are listening, Tom Berg. New: #1. Reply with the listening JSON object."
+    )
+    assert report_keys() == {(1, tom.id), (1, ida.id)}
+    assert TokenUsage.select().where(TokenUsage.kind == UsageKind.LISTENING.value).count() == 2
+
+
+async def test_speaking_goes_first_and_messages_pile_up(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(['{"message": "First point."}', '{"message": "Second point."}'])
+    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
+
+    await r.engine.run(max_beats=1)
+
+    assert [agent_name(request) for request in client.all_requests[:2]] == [
+        "Sally Fisher",
+        "Tom Berg",
+    ]
+    assert all(is_listen_request(request) for request in client.all_requests[2:])
+    ida_request = listen_requests_of(client, "Ida Holm")[0]
+    assert ida_request.messages[2].content == (
+        "You are listening, Ida Holm. New: #1, #2. Reply with the listening JSON object."
+    )
+    assert "New: #2." in listen_requests_of(client, "Sally Fisher")[0].messages[2].content
+    assert "New: #1." in listen_requests_of(client, "Tom Berg")[0].messages[2].content
+
+
+class ReportsAtPick(ScriptedDirector):
+    """Records the reports stored each time the Director is asked to pick."""
+
+    def __init__(self, picks: list[list[int]]) -> None:
+        super().__init__(picks)
+        self.reports: list[set[tuple[int, int]]] = []
+
+    def pick(self, view: FloorView) -> list[int]:
+        self.reports.append(report_keys())
+        return super().pick(view)
+
+
+async def test_the_next_pick_waits_for_the_listeners(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(['{"message": "Hello, salon."}'])
+    director = ReportsAtPick([[sally.id], []])
+    r = rig(salon, client, director)
+
+    await r.engine.run_beat()
+    await r.engine.run_beat()
+
+    assert director.reports[0] == set()
+    assert {(1, tom.id), (1, ida.id)} <= director.reports[1]
+
+
+async def test_a_chair_message_is_heard_by_everyone(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient()
+    r = rig(salon, client, ScriptedDirector([[]]))
+
+    assert r.engine.apply(Post("Where do we start?")).ok
+    await r.engine.run_beat()
+
+    assert report_keys() == {(1, sally.id), (1, tom.id), (1, ida.id)}
+
+
+async def test_a_failed_listen_call_counts_as_heard(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        ['{"message": "Hello, salon."}'],
+        listen_scripts={"Tom Berg": [ModelCallError("HTTP 500")]},
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id], []]))
+
+    with caplog.at_level(logging.WARNING):
+        await r.engine.run_beat()
+        await r.engine.run_beat()
+
+    assert [toast for toast in r.toasts() if "Tom Berg missed" in toast.text] == [
+        Toast("warning", "Tom Berg missed #1: the model call failed.")
+    ]
+    assert "Listen call failed for Tom Berg: HTTP 500" in caplog.text
+    assert member(salon.id, tom).heard_seq == 1
+    assert len(listen_requests_of(client, "Tom Berg")) == 1
+
+
+async def test_a_cut_off_listen_reply_is_not_repaired(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    cut_off = ChatResult("", 100, 400, 0, 380, "length")
+    client = FakeModelClient(
+        ['{"message": "Hello, salon."}'], listen_scripts={"Tom Berg": [cut_off]}
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run(max_beats=1)
+
+    assert [toast for toast in r.toasts() if "Tom Berg missed" in toast.text] == [
+        Toast(
+            "warning",
+            "Tom Berg missed #1: the reply was cut off at 400 tokens, 380 of them reasoning.",
+        )
+    ]
+    assert len(listen_requests_of(client, "Tom Berg")) == 1
+
+
+async def test_an_invalid_listen_reply_gets_one_repair(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    report = {
+        "message": 1,
+        "relevance": 7,
+        "challenged": False,
+        "stance": "neither",
+        "thread": "answers",
+        "moved": True,
+        "tone": "calm",
+    }
+    client = FakeModelClient(
+        ['{"message": "Hello, salon."}'],
+        listen_scripts={"Tom Berg": ["nope", json.dumps({"reports": [report]})]},
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run(max_beats=1)
+
+    assert len(listen_requests_of(client, "Tom Berg")) == 2
+    assert (1, tom.id) in report_keys()
+
+
+async def test_listen_replies_react_and_raise_hands(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    reply = json.dumps(
+        {
+            "reactions": [{"message": 1, "emoji": "👍"}],
+            "hand": "up",
+            "message": "This must be ignored.",
+        }
+    )
+    client = FakeModelClient(['{"message": "Hello, salon."}'], listen_scripts={"Tom Berg": [reply]})
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run(max_beats=1)
+
+    assert Reaction.get_or_none((Reaction.message == 1) & (Reaction.author == tom.id)) is not None
+    assert member(salon.id, tom).hand_raised_at is not None
+    assert Message.select().where(Message.author == tom).count() == 0
+
+
+class PausingSpeakingClient(FakeModelClient):
+    """Pauses the salon through the engine before its speaking reply returns."""
+
+    engine: SalonEngine | None = None
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if not is_listen_request(request):
+            assert self.engine is not None
+            self.engine.apply(Pause())
+        return await super().chat(request)
+
+
+async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = PausingSpeakingClient(['{"message": "Hello, salon."}'])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    client.engine = r.engine
+
+    await r.engine.run(max_beats=3)
+
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert Message.select().count() == 1
+    assert client.listen_requests == []
+    assert r.engine._listeners == {}
+
+
+class IfPresentDirector(ScriptedDirector):
+    """Picks the scripted ids that are still candidates."""
+
+    def pick(self, view: FloorView) -> list[int]:
+        wanted = super().pick(view)
+        present = {candidate.agent_id for candidate in view.candidates}
+        return [agent_id for agent_id in wanted if agent_id in present]
+
+
+async def test_a_listener_reaching_its_cap_is_spent(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    tom.token_cap = 50
+    tom.save()
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(['{"message": "Hello, salon."}'])
+    r = rig(salon, client, IfPresentDirector([[sally.id], [tom.id]]))
+
+    await r.engine.run_beat()
+    await r.engine.run_beat()
+
+    assert member(salon.id, tom).state == AgentState.SPENT
+    assert Toast("warning", "Tom Berg is spent: its token cap is reached.") in r.toasts()
+    assert Message.select().where(Message.author == tom).count() == 0
+
+
+async def test_listening_needs_a_running_salon(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida, state=SalonState.PAUSED.value)
+    client = FakeModelClient()
+    r = rig(salon, client, ScriptedDirector([[]]))
+
+    assert r.engine.apply(Post("Where do we start?")).ok
+    await asyncio.sleep(0)
+
+    assert client.listen_requests == []
+    assert r.engine._listeners == {}

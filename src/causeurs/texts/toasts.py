@@ -1,5 +1,7 @@
 """The admin's feedback, in words the user sees; never salon content."""
 
+from collections.abc import Sequence
+
 from causeurs.facts.records import SalonFacts
 
 CALL_FAILED = "{name} skipped a turn: the model call failed."
@@ -10,6 +12,11 @@ CUT_OFF = (
 REPLY_INVALID = "{name} skipped a turn: the reply was not valid."
 REASONING_REFUSED = (
     "{name}'s model, {model}, refuses a reasoning setting; its calls go without one from now."
+)
+LISTEN_CALL_FAILED = "{name} missed {seqs}: the model call failed."
+LISTEN_REPLY_INVALID = "{name} missed {seqs}: the reply was not valid."
+LISTEN_CUT_OFF = (
+    "{name} missed {seqs}: the reply was cut off at {tokens} tokens, {reasoning} of them reasoning."
 )
 AGENT_SPENT = "{name} is spent: its token cap is reached."
 SALON_CAP = "{label} paused: the salon's token cap is reached."
@@ -46,3 +53,8 @@ ENGINE_FAILED = "{label} paused: something went wrong."
 def salon_label(salon: SalonFacts) -> str:
     """The topic, or a fallback that names the salon by its id."""
     return salon.topic or f"Salon {salon.id}"
+
+
+def seqs_text(seqs: Sequence[int]) -> str:
+    """The message numbers as the admin sees them, e.g. "#1, #2"."""
+    return ", ".join(f"#{seq}" for seq in seqs)
