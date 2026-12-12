@@ -17,7 +17,7 @@ COPY src ./src
 COPY config ./config
 RUN uv sync --frozen --no-dev
 
-# UID 1000 usually matches the host user who owns the mounted data folder.
+# The named volume takes this folder's owner when it is first created.
 RUN useradd --create-home --uid 1000 causeurs && mkdir -p /app/data && chown causeurs /app/data
 USER causeurs
 

@@ -46,7 +46,23 @@ Check that everything is set (this prints names, never values):
 | `./causeurs.sh logs` | Follow its logs |
 | `./causeurs.sh print-env` | Show which settings and secrets are set |
 
-The app listens on `CAUSEURS_BIND_ADDRESS:CAUSEURS_PORT` (default `127.0.0.1:8000`). Its data — the database, the agents' documents and the salons' workspaces — lives in `CAUSEURS_DATA_DIR` (default `./data`). Back that folder up.
+The app listens on `CAUSEURS_BIND_ADDRESS:CAUSEURS_PORT` (default `127.0.0.1:8000`). In the container its data — the database, the agents' documents and the salons' workspaces — lives in the named Docker volume `causeurs-data`. `./causeurs.sh dev` keeps it in `CAUSEURS_DATA_DIR` (default `./data`).
+
+## Backups
+
+Copy the database while the app runs:
+
+```bash
+./causeurs.sh backup > causeurs-backup.db
+```
+
+Or, inside the container directly:
+
+```bash
+docker exec les-causeurs /app/.venv/bin/python -m causeurs.cli.backup
+```
+
+The copy is made with SQLite's online backup API from a read-only connection: nothing is stopped, and the live file is not written. When the app is stopped, the copy may leave empty `causeurs.db-wal` and `causeurs.db-shm` files behind; they are harmless.
 
 ## Development
 

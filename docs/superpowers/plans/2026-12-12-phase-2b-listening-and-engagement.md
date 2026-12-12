@@ -609,3 +609,12 @@ The one task that changes how the floor is shared, and the one that re-records t
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions.*
+
+### Task 1 — the named volume and the backup command (2026-12-12)
+
+- Done: `store/backup.py` (`copy_database`, read-only source, online backup into memory, `serialize` to out), `services/backup.py` (`BackupError`, `write_backup`), `cli/backup.py` (`main`), `settings.data_dir_from`, `wiring.data_dir`, compose named volume `causeurs-data`, Dockerfile comment, `causeurs.sh backup`, `.env.example`, README (*Backups*).
+- RED: `tests/test_backup.py` + the new settings test failed on `No module named 'causeurs.cli.backup'` and missing `data_dir_from`.
+- Check: `./causeurs.sh check` exit 0; 260 tests passed.
+- Deviation: the plan names the new settings test `test_data_dir_defaults_to_data`, but that name already exists in `tests/test_settings.py` (it tests `load_settings`). The new test is `test_data_dir_from_defaults_to_data`, same assertions.
+- Needs the owner: `./causeurs.sh up` on the host starts with a new, empty database in the volume `causeurs-data` (the old host folder is no longer mounted); `./causeurs.sh backup > /tmp/c.db` writes a copy that opens.
+- Commit: "Keep the container's data in a named volume, with an online backup command".

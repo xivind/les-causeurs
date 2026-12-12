@@ -8,6 +8,7 @@
 #   up         build and start the container
 #   down       stop the container
 #   logs       follow the container's logs
+#   backup     write a copy of the container's database to stdout: backup > causeurs.db
 #   print-env  show which settings and secrets are set (names only, never values)
 # Settings come from .env (or $CAUSEURS_ENV_FILE). Secrets come from .env or, with
 # SECRETS_SOURCE=command, from the NAME=value lines printed by $SECRETS_COMMAND.
@@ -44,10 +45,12 @@ case "${1:-}" in
     docker compose down ;;
   logs)
     docker compose logs --follow ;;
+  backup)
+    docker compose exec -T app /app/.venv/bin/python -m causeurs.cli.backup ;;
   print-env)
     load_settings_and_secrets
     for name in "${CAUSEURS_SECRETS[@]}"; do printf '%s set\n' "$name"; done ;;
   *)
-    sed -n '3,11p' "$0" >&2
+    sed -n '3,12p' "$0" >&2
     exit 1 ;;
 esac

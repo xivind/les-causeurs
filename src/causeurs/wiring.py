@@ -3,6 +3,7 @@
 import random
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 from causeurs.clock import Clock, SystemClock
 from causeurs.engine import EngineOptions
@@ -11,11 +12,11 @@ from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonService
-from causeurs.settings import SettingsError, load_settings
+from causeurs.settings import SettingsError, data_dir_from, load_settings
 from causeurs.store import init_db, open_database
 from causeurs.store.migrations import MigrationError
 
-__all__ = ["Parts", "SystemClock", "WiringError", "build", "build_in_memory"]
+__all__ = ["Parts", "SystemClock", "WiringError", "build", "build_in_memory", "data_dir"]
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,11 @@ class Parts:
 
 class WiringError(Exception):
     """Start-up could not build the parts: a setting is missing or the database was refused."""
+
+
+def data_dir(env: Mapping[str, str]) -> Path:
+    """The data folder, for the commands; presentation may import this, not settings."""
+    return data_dir_from(env)
 
 
 def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
