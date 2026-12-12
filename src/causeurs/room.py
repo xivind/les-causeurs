@@ -3,7 +3,7 @@ database first and published to the hub second.
 """
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from typing import Any, cast
 
 from peewee import fn
@@ -11,7 +11,6 @@ from peewee import fn
 from causeurs.clock import Clock
 from causeurs.facts.enums import AgentState, SalonState, UsageKind
 from causeurs.hub import Hub, RoomUpdate
-from causeurs.prompt import Transcript, TranscriptLine
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (
     Invitation,
@@ -74,42 +73,6 @@ class Room:
             .scalar()
         )
         return cast(int, total) if total is not None else 0
-
-    def transcript(self, limit: int) -> Transcript:
-        """The last `limit` messages, oldest first, with their reactions (three queries)."""
-        rows = list(
-            Message.select(Message, Agent)
-            .join(Agent)
-            .where(Message.salon == self.salon_id)
-            .order_by(Message.seq.desc())
-            .limit(limit + 1)
-        )
-        earlier_omitted = len(rows) > limit
-        rows = list(reversed(rows[:limit]))
-        ids = [row.id for row in rows]
-        id_to_seq = {row.id: row.seq for row in rows}
-        reaction_rows = cast(
-            Iterable[tuple[int, str, str]],
-            Reaction.select(Reaction.message, Reaction.emoji, Agent.name)
-            .join(Agent, on=(Reaction.author == Agent.id))
-            .where(Reaction.message.in_(ids))
-            .order_by(Reaction.id)
-            .tuples(),
-        )
-        by_seq: dict[int, list[tuple[str, str]]] = {}
-        for message_id, emoji, name in reaction_rows:
-            by_seq.setdefault(id_to_seq[message_id], []).append((emoji, name))
-        lines = tuple(
-            TranscriptLine(
-                seq=row.seq,
-                author=row.author.name if row.author is not None else "The Chair",
-                text=row.text,
-                quote_seq=row.quote_seq,
-                reactions=tuple(by_seq.get(row.seq, [])),
-            )
-            for row in rows
-        )
-        return Transcript(lines=lines, earlier_omitted=earlier_omitted)
 
     def _event(self, kind: str, payload: dict[str, Any]) -> None:
         last = (

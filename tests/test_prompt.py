@@ -1,10 +1,13 @@
 """The prompt builder. The first test pins the order that keeps the provider's cache valid."""
 
+from typing import Any
+
 from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
-from causeurs.facts.enums import Mode, SalonState
-from causeurs.prompt import (
+from causeurs.facts.enums import Mode, ReasoningEffort, SalonState
+from causeurs.facts.records import AgentFacts, SalonFacts
+from causeurs.prompts.builder import (
     PREAMBLE,
     Transcript,
     TranscriptLine,
@@ -12,7 +15,8 @@ from causeurs.prompt import (
     position_lines,
     trait_text,
 )
-from causeurs.store.agents import Agent
+from causeurs.store.agents import Agent, get_agent
+from causeurs.store.salon import get_salon
 
 EMPTY = Transcript(lines=(), earlier_omitted=False)
 
@@ -35,9 +39,21 @@ def full_agent() -> Agent:
     )
 
 
+def as_facts(agent: Agent) -> AgentFacts:
+    return get_agent(agent.id)
+
+
+def salon_facts(*agents: Agent, **fields: Any) -> SalonFacts:
+    return get_salon(make_salon(*agents, **fields).id)
+
+
+def solo() -> tuple[AgentFacts, SalonFacts]:
+    row = full_agent()
+    return as_facts(row), salon_facts(row)
+
+
 def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
-    agent = full_agent()
-    salon = make_salon(agent)
+    agent, salon = solo()
 
     request = build_request(agent, salon, [agent], EMPTY)
 
@@ -60,9 +76,9 @@ def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
 
 
 def test_request_carries_the_agents_model_settings(db: SqliteDatabase) -> None:
-    agent = full_agent()
+    agent, salon = solo()
 
-    request = build_request(agent, make_salon(agent), [agent], EMPTY)
+    request = build_request(agent, salon, [agent], EMPTY)
 
     assert request.model == "test-model"
     assert request.temperature == 0.5
@@ -71,15 +87,27 @@ def test_request_carries_the_agents_model_settings(db: SqliteDatabase) -> None:
 
 
 def test_unset_reasoning_effort_is_not_sent(db: SqliteDatabase) -> None:
-    agent = make_agent()
+    row = make_agent()
+    agent = as_facts(row)
 
-    assert build_request(agent, make_salon(agent), [agent], EMPTY).reasoning_effort is None
+    assert build_request(agent, salon_facts(row), [agent], EMPTY).reasoning_effort is None
+
+
+def test_reasoning_effort_is_mapped(db: SqliteDatabase) -> None:
+    mapped = {}
+    for effort in (ReasoningEffort.MODEL_DEFAULT, ReasoningEffort.OFF, ReasoningEffort.HIGH):
+        row = make_agent(reasoning_effort=effort.value)
+        agent = as_facts(row)
+        mapped[effort] = build_request(agent, salon_facts(row), [agent], EMPTY).reasoning_effort
+
+    assert mapped == {ReasoningEffort.MODEL_DEFAULT: None, ReasoningEffort.OFF: "none",
+                      ReasoningEffort.HIGH: "high"}  # fmt: skip
 
 
 def test_persona_temperament_positions_and_knowledge_texts(db: SqliteDatabase) -> None:
-    agent = full_agent()
+    agent, salon = solo()
 
-    system = build_request(agent, make_salon(agent), [agent], EMPTY).messages[0].content
+    system = build_request(agent, salon, [agent], EMPTY).messages[0].content
 
     assert (
         "# Who you are\nName: Sally Fisher\nRole: semiotician\nCompany: Institute of Signs\n"
@@ -101,9 +129,10 @@ def test_persona_temperament_positions_and_knowledge_texts(db: SqliteDatabase) -
 
 
 def test_empty_role_company_positions_and_knowledge_are_left_out(db: SqliteDatabase) -> None:
-    agent = make_agent(role="")
+    row = make_agent(role="")
+    agent = as_facts(row)
 
-    system = build_request(agent, make_salon(agent), [agent], EMPTY).messages[0].content
+    system = build_request(agent, salon_facts(row), [agent], EMPTY).messages[0].content
 
     assert "Role:" not in system
     assert "Company:" not in system
@@ -125,9 +154,10 @@ def test_salon_section_lists_the_others_topic_mode_and_chair(db: SqliteDatabase)
     sally = make_agent("Sally Fisher")
     tom = make_agent("Tom Berg", role="linguist")
     ida = make_agent("Ida Holm", role="")
-    salon = make_salon(sally, tom, ida, mode=Mode.TOWN_HALL.value)
+    salon = salon_facts(sally, tom, ida, mode=Mode.TOWN_HALL.value)
+    cast = [as_facts(sally), as_facts(tom), as_facts(ida)]
 
-    system = build_request(sally, salon, [sally, tom, ida], EMPTY).messages[0].content
+    system = build_request(as_facts(sally), salon, cast, EMPTY).messages[0].content
 
     assert system.endswith(
         "# This salon\nTopic: The triangle of meaning\n"
@@ -138,10 +168,11 @@ def test_salon_section_lists_the_others_topic_mode_and_chair(db: SqliteDatabase)
 
 
 def test_salon_section_without_topic_alone_and_unattended(db: SqliteDatabase) -> None:
-    agent = make_agent()
-    salon = make_salon(
-        agent, topic="", mode=Mode.CHAIR_LED.value, state=SalonState.RUNNING_UNATTENDED.value
+    row = make_agent()
+    salon = salon_facts(
+        row, topic="", mode=Mode.CHAIR_LED.value, state=SalonState.RUNNING_UNATTENDED.value
     )
+    agent = as_facts(row)
 
     system = build_request(agent, salon, [agent], EMPTY).messages[0].content
 
@@ -156,15 +187,15 @@ def test_salon_section_without_topic_alone_and_unattended(db: SqliteDatabase) ->
 
 
 def test_free_floor_text(db: SqliteDatabase) -> None:
-    agent = make_agent()
+    agent, salon = solo()
 
-    system = build_request(agent, make_salon(agent), [agent], EMPTY).messages[0].content
+    system = build_request(agent, salon, [agent], EMPTY).messages[0].content
 
     assert "Mode: Free floor. Anyone may speak when provoked; several may speak at once." in system
 
 
 def test_conversation_with_quotes_reactions_and_omitted_start(db: SqliteDatabase) -> None:
-    agent = make_agent()
+    agent, salon = solo()
     transcript = Transcript(
         lines=(
             TranscriptLine(4, "Tom Berg", "Words point at thoughts.", None, (("👍", "Ida Holm"),)),
@@ -173,7 +204,7 @@ def test_conversation_with_quotes_reactions_and_omitted_start(db: SqliteDatabase
         earlier_omitted=True,
     )
 
-    conversation = build_request(agent, make_salon(agent), [agent], transcript).messages[1]
+    conversation = build_request(agent, salon, [agent], transcript).messages[1]
 
     assert conversation.content == (
         "# The conversation so far\n"
@@ -187,9 +218,9 @@ def test_conversation_with_quotes_reactions_and_omitted_start(db: SqliteDatabase
 
 
 def test_conversation_before_anyone_spoke(db: SqliteDatabase) -> None:
-    agent = make_agent()
+    agent, salon = solo()
 
-    conversation = build_request(agent, make_salon(agent), [agent], EMPTY).messages[1]
+    conversation = build_request(agent, salon, [agent], EMPTY).messages[1]
 
     assert conversation.content == (
         "# The conversation so far\n"

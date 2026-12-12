@@ -5,7 +5,8 @@ from fakes import FakeModelClient
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.llm.client import ModelCallError
-from causeurs.reply import REPAIR_TEXT, ReplyError, get_reply, parse_reply
+from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, parse_reply
+from causeurs.reply import get_reply
 
 REQUEST = ChatRequest(
     model="m", messages=(ChatMessage("system", "s"), ChatMessage("user", "u")),

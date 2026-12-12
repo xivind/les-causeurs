@@ -54,6 +54,7 @@ from causeurs.store.salon import (
     set_stretch,
     set_topic,
     start_beat,
+    transcript,
 )
 from causeurs.store.streams import add_entry, entries
 
@@ -381,3 +382,22 @@ def test_add_salon_change_stores_its_event(db: SqliteDatabase) -> None:
     assert event.kind is EventKind.SALON_CHANGE
     assert dict(event.data) == {"change": "topic", "value": "A new topic"}
     assert events_from(salon_id, 1) == [event]
+
+
+def test_transcript_keeps_the_last_messages_with_reactions(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+    for n in range(1, 5):
+        add_message(salon_id, NewMessage(sally if n % 2 else tom, f"Line {n}", None, (), n, T0))
+    add_reaction(salon_id, 3, tom, "🤔", T0)
+
+    kept = transcript(salon_id, limit=2)
+
+    assert kept.earlier_omitted is True
+    assert [(line.seq, line.author, line.text) for line in kept.lines] == [
+        (3, "Sally Fisher", "Line 3"),
+        (4, "Tom Berg", "Line 4"),
+    ]
+    assert kept.lines[0].reactions == (("🤔", "Tom Berg"),)
+    assert transcript(salon_id, limit=4).earlier_omitted is False

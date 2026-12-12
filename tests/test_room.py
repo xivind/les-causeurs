@@ -183,26 +183,6 @@ def test_cast_leaves_out_snoozed_agents(db: SqliteDatabase) -> None:
     assert Room(salon.id, Hub(), FakeClock()).cast() == [sally, ida]
 
 
-def test_transcript_keeps_the_last_messages_with_reactions(db: SqliteDatabase) -> None:
-    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
-    room = Room(make_salon(sally, tom).id, Hub(), FakeClock())
-    for n in range(1, 5):
-        room.post_message(sally if n % 2 else tom, f"Line {n}", quote_seq=None, mentions=[], beat=n)
-    third = room.find_message(3)
-    assert third is not None
-    room.add_reaction(third, tom, "🤔")
-
-    transcript = room.transcript(limit=2)
-
-    assert transcript.earlier_omitted is True
-    assert [(line.seq, line.author, line.text) for line in transcript.lines] == [
-        (3, "Sally Fisher", "Line 3"),
-        (4, "Tom Berg", "Line 4"),
-    ]
-    assert transcript.lines[0].reactions == (("🤔", "Tom Berg"),)
-    assert room.transcript(limit=4).earlier_omitted is False
-
-
 def test_find_message_by_seq(db: SqliteDatabase) -> None:
     sally = make_agent()
     room = Room(make_salon(sally).id, Hub(), FakeClock())

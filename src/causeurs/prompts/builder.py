@@ -9,9 +9,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
-from causeurs.facts.enums import Mode, SalonState
-from causeurs.store.agents import Agent
-from causeurs.store.salon import Salon
+from causeurs.facts.enums import Mode, ReasoningEffort, SalonState
+from causeurs.facts.records import AgentFacts, SalonFacts
 
 PREAMBLE = """\
 # The salon
@@ -120,33 +119,33 @@ def position_lines(positions: str) -> list[str]:
     return lines
 
 
-def persona_section(agent: Agent) -> str:
+def persona_section(agent: AgentFacts) -> str:
     lines = ["# Who you are", f"Name: {agent.name}"]
-    if agent.role:
-        lines.append(f"Role: {agent.role}")
-    if agent.company:
-        lines.append(f"Company: {agent.company}")
+    if agent.profile.role:
+        lines.append(f"Role: {agent.profile.role}")
+    if agent.profile.company:
+        lines.append(f"Company: {agent.profile.company}")
     lines.append(
         f"Keep your whole reply under {agent.max_tokens} tokens; anything longer is cut off."
     )
     return "\n".join(lines)
 
 
-def temperament_section(agent: Agent) -> str:
+def temperament_section(agent: AgentFacts) -> str:
     lines = ["# Your temperament", "Each trait is on a scale from 0 to 10."]
     for trait, value in (
-        ("Politeness", agent.politeness),
-        ("Intensity", agent.intensity),
-        ("Verbosity", agent.verbosity),
-        ("Curiosity", agent.curiosity),
-        ("Contrarianism", agent.contrarianism),
+        ("Politeness", agent.profile.politeness),
+        ("Intensity", agent.profile.intensity),
+        ("Verbosity", agent.profile.verbosity),
+        ("Curiosity", agent.profile.curiosity),
+        ("Contrarianism", agent.profile.contrarianism),
     ):
         lines.append(f"- {trait} {value}/10: {trait_text(value, TRAIT_TEXTS[trait])}")
     return "\n".join(lines)
 
 
-def positions_section(agent: Agent) -> str | None:
-    positions = position_lines(agent.positions)
+def positions_section(agent: AgentFacts) -> str | None:
+    positions = position_lines(agent.profile.positions)
     if not positions:
         return None
     lines = ["# Your positions", "Stances you hold and defend:"]
@@ -154,24 +153,25 @@ def positions_section(agent: Agent) -> str | None:
     return "\n".join(lines)
 
 
-def knowledge_section(agent: Agent) -> str | None:
-    knowledge = agent.knowledge.strip()
+def knowledge_section(agent: AgentFacts) -> str | None:
+    knowledge = agent.profile.knowledge.strip()
     if not knowledge:
         return None
     return f"# What you know\n{knowledge}"
 
 
-def salon_section(salon: Salon, others: Sequence[Agent]) -> str:
+def salon_section(salon: SalonFacts, others: Sequence[AgentFacts]) -> str:
     lines = ["# This salon"]
     lines.append(f"Topic: {salon.topic}" if salon.topic else NO_TOPIC)
-    lines.append(f"Mode: {MODE_TEXTS[Mode(salon.mode)]}")
-    if salon.state == SalonState.RUNNING_UNATTENDED.value:
+    lines.append(f"Mode: {MODE_TEXTS[salon.mode]}")
+    if salon.state == SalonState.RUNNING_UNATTENDED:
         lines.append(CHAIR_LEFT)
     else:
         lines.append(CHAIR_PRESENT)
     if others:
         names = ", ".join(
-            f"{other.name} ({other.role})" if other.role else other.name for other in others
+            f"{other.name} ({other.profile.role})" if other.profile.role else other.name
+            for other in others
         )
         lines.append(f"In the room: {names}, and you.")
     else:
@@ -190,7 +190,7 @@ def format_line(line: TranscriptLine) -> str:
     return f"{first}\n    reactions: {reactions}"
 
 
-def conversation_message(agent: Agent, transcript: Transcript) -> str:
+def conversation_message(agent: AgentFacts, transcript: Transcript) -> str:
     lines = ["# The conversation so far"]
     if transcript.earlier_omitted:
         lines.append(EARLIER_OMITTED)
@@ -202,8 +202,17 @@ def conversation_message(agent: Agent, transcript: Transcript) -> str:
     return f"{body}\n\nYou have the floor, {agent.name}. Reply with the JSON object."
 
 
+def reasoning_effort(effort: ReasoningEffort) -> str | None:
+    """None sends no field (the model's default); "none" turns reasoning off."""
+    if effort == ReasoningEffort.MODEL_DEFAULT:
+        return None
+    if effort == ReasoningEffort.OFF:
+        return "none"
+    return effort.value
+
+
 def build_request(
-    agent: Agent, salon: Salon, cast: Sequence[Agent], transcript: Transcript
+    agent: AgentFacts, salon: SalonFacts, cast: Sequence[AgentFacts], transcript: Transcript
 ) -> ChatRequest:
     """cast is everyone in the room (the agent itself is left out of the list it sees)."""
     others = [member for member in cast if member.id != agent.id]
@@ -224,7 +233,5 @@ def build_request(
         ),
         temperature=agent.temperature,
         max_tokens=agent.max_tokens,
-        reasoning_effort=None
-        if agent.reasoning_effort == "model_default"
-        else agent.reasoning_effort,
+        reasoning_effort=reasoning_effort(agent.reasoning_effort),
     )

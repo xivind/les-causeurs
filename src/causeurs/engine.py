@@ -12,14 +12,14 @@ from causeurs.hub import Toast
 from causeurs.llm.client import ModelClient
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import ModePreset
-from causeurs.prompt import build_request
+from causeurs.prompts.builder import build_request
 from causeurs.reply import get_reply
 from causeurs.room import Room, salon_label
 from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING, RECENT_MESSAGES
 from causeurs.store import salon as salon_store
-from causeurs.store.agents import Agent
-from causeurs.store.salon import Salon
+from causeurs.store.agents import Agent, get_agent
+from causeurs.store.salon import Salon, get_salon
 
 logger = logging.getLogger(__name__)
 
@@ -84,8 +84,15 @@ class SalonEngine:
         for agent in agents:
             self.room.mark_picked(agent, beat)
         cast = self.room.cast()
-        transcript = self.room.transcript(self.options.recent_messages)
-        requests = [(agent, build_request(agent, salon, cast, transcript)) for agent in agents]
+        transcript = salon_store.transcript(salon.id, self.options.recent_messages)
+        cast_facts = [get_agent(member.id) for member in cast]
+        requests = [
+            (
+                agent,
+                build_request(get_agent(agent.id), get_salon(salon.id), cast_facts, transcript),
+            )
+            for agent in agents
+        ]
         await asyncio.gather(
             *(
                 self._turn(agent, request, beat, preset.mention_raises_hand)

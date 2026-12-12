@@ -34,6 +34,7 @@ from causeurs.facts.records import (
     SalonFacts,
     Stretch,
 )
+from causeurs.prompts.builder import Transcript, TranscriptLine
 from causeurs.settings import SALON_TOKEN_CAP
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
@@ -382,6 +383,43 @@ def find_message(salon_id: int, seq: int) -> MessageFacts | None:
 def messages(salon_id: int) -> list[MessageFacts]:
     rows = Message.select().where(Message.salon == salon_id).order_by(Message.seq)
     return [message_facts(row) for row in rows]
+
+
+def transcript(salon_id: int, limit: int) -> Transcript:
+    """The last `limit` messages, oldest first, with their reactions (three queries)."""
+    rows = list(
+        Message.select(Message, Agent)
+        .join(Agent)
+        .where(Message.salon == salon_id)
+        .order_by(Message.seq.desc())
+        .limit(limit + 1)
+    )
+    earlier_omitted = len(rows) > limit
+    rows = list(reversed(rows[:limit]))
+    ids = [row.id for row in rows]
+    id_to_seq = {row.id: row.seq for row in rows}
+    reaction_rows = type_cast(
+        Iterable[tuple[int, str, str]],
+        Reaction.select(Reaction.message, Reaction.emoji, Agent.name)
+        .join(Agent, on=(Reaction.author == Agent.id))
+        .where(Reaction.message.in_(ids))
+        .order_by(Reaction.id)
+        .tuples(),
+    )
+    by_seq: dict[int, list[tuple[str, str]]] = {}
+    for message_id, emoji, name in reaction_rows:
+        by_seq.setdefault(id_to_seq[message_id], []).append((emoji, name))
+    lines = tuple(
+        TranscriptLine(
+            seq=row.seq,
+            author=row.author.name if row.author is not None else "The Chair",
+            text=row.text,
+            quote_seq=row.quote_seq,
+            reactions=tuple(by_seq.get(row.seq, [])),
+        )
+        for row in rows
+    )
+    return Transcript(lines=lines, earlier_omitted=earlier_omitted)
 
 
 def add_reaction(

@@ -7,7 +7,7 @@ from peewee import SqliteDatabase
 from causeurs.actions import HANDLERS, apply_reply, is_emoji, resolve_mentions
 from causeurs.facts.enums import Mode
 from causeurs.hub import Hub
-from causeurs.reply import parse_reply
+from causeurs.prompts.reply import parse_reply
 from causeurs.room import Room
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Mention, Message, Reaction

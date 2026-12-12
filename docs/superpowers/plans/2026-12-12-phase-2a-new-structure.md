@@ -817,3 +817,13 @@ Deviations: test_room.py's view tests left with test_floor.py, so test_room.py n
 Commit: Turn the modes into presets and the Director into floor rules.
 Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 201 passed; the golden test unchanged).
 No other deviation. Nothing left undone. No open questions.
+
+### Task 5: The prompt builder and the reply schema take facts
+
+Rewrote tests/test_prompt.py to build AgentFacts and SalonFacts through get_agent/get_salon, assertions unchanged, plus test_reasoning_effort_is_mapped (model default -> None, off -> "none", high -> "high"); moved test_room.py's transcript test to test_store.py against store.salon.transcript; pointed test_reply.py at causeurs.prompts.reply. Watched them fail on missing causeurs.prompts.builder and store.salon.transcript.
+Created src/causeurs/prompts/builder.py (prompt.py with facts; every text unchanged; MODE_TEXTS still keyed by Mode) and src/causeurs/prompts/reply.py; reply.py keeps ReplyOutcome and get_reply, importing the schema from prompts.reply.
+Added store.salon.transcript (phase 1's three queries); deleted Room.transcript and prompt.py, removed prompt from LEGACY; the engine builds requests from get_agent, get_salon and store.salon.transcript.
+Deviations: actions.py and test_actions.py now import Reply and parse_reply from causeurs.prompts.reply (mypy strict rejects the implicit re-export); the builder maps reasoning effort in a small helper.
+Commit: Move the prompt builder and the reply schema into prompts, taking facts.
+Check: ./causeurs.sh check green (ruff, mypy, shellcheck, 202 passed; the golden test unchanged).
+No other deviation. Nothing left undone. No open questions.
