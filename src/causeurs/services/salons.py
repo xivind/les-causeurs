@@ -8,7 +8,7 @@ from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import Mode, SalonState
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
 from causeurs.facts.records import MessageFacts, SalonFacts
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
@@ -19,6 +19,19 @@ from causeurs.texts import toasts
 logger = logging.getLogger(__name__)
 
 RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+
+
+def _last_presence(salon: SalonFacts) -> bool:
+    """The Chair's presence as the agents last saw it in the current stretch."""
+    for event in reversed(salon_store.events_from(salon.id, salon.stretch.start_seq)):
+        if event.kind is not EventKind.SALON_CHANGE:
+            continue
+        change = event.data.get("change")
+        if change == SalonChange.CHAIR_LEFT:
+            return False
+        if change == SalonChange.CHAIR_RETURNED:
+            return True
+    return salon.stretch.chair_present
 
 
 class SalonService:
@@ -68,7 +81,11 @@ class SalonService:
         if salon.state is SalonState.CLOSED:
             return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
         state = SalonState.RUNNING if attended else SalonState.RUNNING_UNATTENDED
-        Recorder(salon_id, self._hub, self._clock).set_salon_state(state)
+        recorder = Recorder(salon_id, self._hub, self._clock)
+        recorder.set_salon_state(state)
+        if salon.beat > 0 and _last_presence(salon) != attended:
+            change = SalonChange.CHAIR_RETURNED if attended else SalonChange.CHAIR_LEFT
+            recorder.salon_change(change, "")
         engine = SalonEngine(salon_id, self._deps(), self._options)
         engine.refresh_stretch()
         self._engine = engine

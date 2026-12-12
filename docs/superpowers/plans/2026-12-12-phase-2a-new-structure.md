@@ -902,3 +902,10 @@ exit=0
 Commit: Fix the import order in the facts test.
 Check: ./causeurs.sh check exit=0 (250 passed).
 Open question: should `causeurs.sh check` run ruff with `--no-cache` so a stale cache cannot hide an error? Not changed here.
+
+#### Fix 2: a resumed salon tells the agents when the Chair's presence changed
+
+Wrote the four tests in tests/test_services.py (the two that write an entry failed first, the two guard tests passed). `SalonService.start` now, after storing the state, compares `attended` with the presence the agents last saw (`_last_presence`: the latest chair event since the stretch's start, else the stretch's `chair_present`), writes `chair_left` or `chair_returned` through the `Recorder` when they differ, and writes nothing on a salon's first start (`beat == 0`); `refresh_stretch` then records the new presence as before.
+Commit: Tell the agents when a resumed salon changes the Chair's presence.
+Check: ./causeurs.sh check exit=0 (254 passed; the golden test unchanged).
+No deviation. Nothing left undone. No open questions.

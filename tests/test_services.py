@@ -3,18 +3,18 @@
 import logging
 
 import pytest
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import SalonState
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
 from causeurs.services.salons import SalonService
-from causeurs.store.salon import Message, get_salon
+from causeurs.store.salon import Message, add_salon_change, events_from, get_salon
 
 
 def service(
@@ -34,6 +34,15 @@ def service(
         hub,
         clock,
     )
+
+
+def salon_changes(salon_id: int) -> list[tuple[EventKind, str]]:
+    """The salon_change entries the agents see, in order: the kind and the change value."""
+    return [
+        (event.kind, str(event.data["change"]))
+        for event in events_from(salon_id, 1)
+        if event.kind is EventKind.SALON_CHANGE
+    ]
 
 
 class PausingClient(FakeModelClient):
@@ -91,6 +100,63 @@ async def test_a_salon_runs_until_paused(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert salons.running_salon_id() is None
     assert [message.text for message in Message.select()] == ["Line 1"]
+
+
+async def test_resuming_in_person_after_leaving_tells_the_agents(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value, beat=1, stretch_chair_present=True)
+    add_salon_change(salon.id, SalonChange.CHAIR_LEFT, "", T0)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+
+    await salons.start(salon.id, attended=True)
+    salons.send(salon.id, Pause())
+    await salons.wait()
+
+    assert salon_changes(salon.id) == [
+        (EventKind.SALON_CHANGE, "chair_left"),
+        (EventKind.SALON_CHANGE, "chair_returned"),
+    ]
+    assert get_salon(salon.id).stretch.chair_present is True
+
+
+async def test_resuming_unattended_tells_the_agents(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value, beat=1, stretch_chair_present=True)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+
+    await salons.start(salon.id, attended=False)
+    salons.send(salon.id, Pause())
+    await salons.wait()
+
+    assert salon_changes(salon.id) == [(EventKind.SALON_CHANGE, "chair_left")]
+    assert get_salon(salon.id).stretch.chair_present is False
+
+
+async def test_resuming_as_before_writes_no_entry(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value, beat=1, stretch_chair_present=True)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+
+    await salons.start(salon.id, attended=True)
+    salons.send(salon.id, Pause())
+    await salons.wait()
+
+    assert salon_changes(salon.id) == []
+    assert get_salon(salon.id).stretch.chair_present is True
+
+
+async def test_a_first_start_writes_no_entry(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+    salon = salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, [sally.id])
+
+    await salons.start(salon.id, attended=True)
+    salons.send(salon.id, Pause())
+    await salons.wait()
+
+    assert get_salon(salon.id).beat == 0
+    assert salon_changes(salon.id) == []
+    assert get_salon(salon.id).stretch.chair_present is True
 
 
 def test_send_without_an_engine_uses_the_store(db: SqliteDatabase) -> None:
