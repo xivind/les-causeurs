@@ -182,6 +182,7 @@ def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
         "prompt_tokens": 10,
         "cached_tokens": 0,
         "completion_tokens": 2,
+        "reasoning_tokens": 0,
         "agent_tokens": 132,
         "salon_tokens": 187,
     }

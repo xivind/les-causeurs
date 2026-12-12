@@ -63,9 +63,10 @@ def test_format_update() -> None:
                 prompt_tokens=100,
                 cached_tokens=60,
                 completion_tokens=20,
+                reasoning_tokens=5,
             )
         )
-        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out"
+        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning)"
     )
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."
@@ -118,7 +119,7 @@ async def test_the_demo_prints_each_calls_tokens() -> None:
     assert messages
     for message in messages:
         assert (
-            f"    tokens: {message.author_name} speaking: 100 in (60 cached), 20 out"
+            f"    tokens: {message.author_name} speaking: 100 in (60 cached), 20 out (0 reasoning)"
             in out.getvalue()
         )
 

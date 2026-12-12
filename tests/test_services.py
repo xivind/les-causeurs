@@ -1,5 +1,6 @@
 """The services: creating salons, running the one engine, and sending the Chair's orders."""
 
+import asyncio
 import logging
 
 import pytest
@@ -58,6 +59,20 @@ class PausingClient(FakeModelClient):
         if len(self.requests) == 1 and self.salons is not None:
             self.salons.send(self.salon_id, Pause())
         return result
+
+
+class WaitingClient(FakeModelClient):
+    """Holds its first call until the test releases it, so a call is in flight."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        self.started.set()
+        await self.release.wait()
+        return await super().chat(request)
 
 
 async def test_start_refuses_a_second_running_salon(db: SqliteDatabase) -> None:
@@ -219,3 +234,25 @@ async def test_a_salon_whose_beats_are_done_is_paused(
     assert [record.getMessage() for record in caplog.records] == [
         "Salon paused after its last beat: The triangle of meaning"
     ]
+
+
+async def test_start_while_the_last_calls_land_says_so(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    first = make_salon(sally, state=SalonState.PAUSED.value, topic="First")
+    second = make_salon(tom, state=SalonState.PAUSED.value, topic="Second")
+    client = WaitingClient()
+    salons, _, _ = service(client=client, director=ScriptedDirector([[sally.id]]))
+    await salons.start(first.id)
+    await client.started.wait()
+    salons.send(first.id, Pause())
+
+    result = await salons.start(second.id)
+
+    assert result == OrderResult(
+        False, "First is still finishing its last calls. Try again in a moment."
+    )
+    client.release.set()
+    await salons.wait()
+    assert (await salons.start(second.id)).ok
+    salons.send(second.id, Pause())
+    await salons.wait()

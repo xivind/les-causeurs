@@ -10,6 +10,7 @@ from causeurs.facts.records import AgentFacts, MessageFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
+from causeurs.texts.toasts import REASONING_REFUSED
 
 
 class Recorder:
@@ -90,6 +91,7 @@ class Recorder:
                 prompt_tokens=result.prompt_tokens,
                 cached_tokens=result.cached_tokens,
                 completion_tokens=result.completion_tokens,
+                reasoning_tokens=result.reasoning_tokens,
                 now=self.clock.now(),
             ),
         )
@@ -104,10 +106,25 @@ class Recorder:
                     "prompt_tokens": result.prompt_tokens,
                     "cached_tokens": result.cached_tokens,
                     "completion_tokens": result.completion_tokens,
+                    "reasoning_tokens": result.reasoning_tokens,
                     "agent_tokens": salon_store.agent_tokens(self.salon_id, agent.id),
                     "salon_tokens": salon_store.salon_tokens(self.salon_id),
                 },
             )
+        )
+
+    def reasoning_refused(self, agent: AgentFacts) -> None:
+        """The model refused the reasoning setting: note it, and say so once."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.REASONING_REFUSED,
+            {"model": agent.model},
+            self.clock.now(),
+        )
+        self.toast(
+            "warning",
+            REASONING_REFUSED.format(name=agent.name, model=agent.model),
         )
 
     def set_salon_state(self, state: SalonState) -> None:

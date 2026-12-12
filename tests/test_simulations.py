@@ -13,6 +13,7 @@ from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import GiveFloor
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
+from causeurs.llm.client import ModelCallError
 from causeurs.rules.floor import RulesDirector
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Message, Salon, agent_tokens, get_salon, salon_tokens
@@ -161,3 +162,22 @@ async def test_the_ceiling_on_calls_in_flight_is_never_exceeded(
 
     assert client.max_in_flight == ceiling
     assert len(client.requests) == 20
+
+
+async def test_a_budget_error_pauses_the_salon_at_once(db: SqliteDatabase) -> None:
+    agents = cast_with_intensities(5, 5, 5)
+    salon = make_salon(*agents)
+    client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)] * 3)
+    hub = RecordingHub()
+    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=3), hub=hub)
+
+    await engine.run(max_beats=5)
+
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert [item for item in hub.published if isinstance(item, Toast)] == [
+        Toast(
+            "error",
+            "The triangle of meaning paused: the model endpoint says the budget is spent.",
+        )
+    ]
+    assert len(client.requests) == 3

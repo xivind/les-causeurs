@@ -440,3 +440,64 @@ async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
     assert r.toasts() == [
         Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
     ]
+
+
+async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient(
+        [ChatResult('{"message": "Half', 100, 400, reasoning_tokens=380, finish_reason="length")]
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    with caplog.at_level(logging.WARNING):
+        await r.engine.run_beat()
+
+    assert len(client.requests) == 1
+    assert Message.select().count() == 0
+    assert agent_tokens(salon.id, sally.id) == 500
+    assert TokenUsage.get().reasoning_tokens == 380
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            "Sally Fisher skipped a turn: the reply was cut off at 400 tokens, "
+            "380 of them reasoning.",
+        )
+    ]
+    assert "Reply cut off for Sally Fisher: 400 tokens, 380 of them reasoning" in caplog.text
+
+
+async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    refused = [
+        entry for entry in entries(salon.id, sally.id) if entry.kind == StreamKind.REASONING_REFUSED
+    ]
+    assert [dict(entry.data) for entry in refused] == [{"model": "test-model"}]
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            "Sally Fisher's model, test-model, refuses a reasoning setting; "
+            "its calls go without one from now.",
+        )
+    ]
+
+
+async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
+    sally = make_agent()
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_tokens=15)])
+    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    tokens = [
+        item for item in r.hub.published if isinstance(item, StatusUpdate) and item.kind == "tokens"
+    ]
+    assert tokens[0].payload["reasoning_tokens"] == 15

@@ -3,9 +3,17 @@
 from causeurs.facts.records import SalonFacts
 
 CALL_FAILED = "{name} skipped a turn: the model call failed."
+CUT_OFF = (
+    "{name} skipped a turn: the reply was cut off at {tokens} tokens, "
+    "{reasoning} of them reasoning."
+)
 REPLY_INVALID = "{name} skipped a turn: the reply was not valid."
+REASONING_REFUSED = (
+    "{name}'s model, {model}, refuses a reasoning setting; its calls go without one from now."
+)
 AGENT_SPENT = "{name} is spent: its token cap is reached."
 SALON_CAP = "{label} paused: the salon's token cap is reached."
+BUDGET_PAUSED = "{label} paused: the model endpoint says the budget is spent."
 MESSAGE_TOO_LONG = (
     "{name} skipped a turn: the message was {tokens} tokens, over the max length of {limit}."
 )
@@ -26,6 +34,7 @@ TOPIC_SAME = "The topic is already set to that."
 MODE_SET = "The mode is now {mode}."
 MODE_SAME = "{label} is already in {mode}."
 ALREADY_RUNNING = "{other} is running. Pause or close it first."
+STILL_FINISHING = "{label} is still finishing its last calls. Try again in a moment."
 SALON_CLOSED = "{label} is closed."
 SALON_RUNNING = "{label} is running."
 ENGINE_FAILED = "{label} paused: something went wrong."

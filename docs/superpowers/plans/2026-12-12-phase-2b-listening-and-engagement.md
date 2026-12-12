@@ -636,3 +636,12 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Changed tests (as named in the plan): `test_an_empty_response_is_a_failed_call` → `test_an_empty_response_is_returned_with_its_tokens`; `test_an_empty_reply_names_its_finish_reason` → `test_an_empty_reply_keeps_its_finish_reason`; `test_a_connection_failure_is_not_retried` kept its `match="connection failed"`.
 - Deviation: the refusal log test captures INFO from `causeurs.llm.client` only, because httpx logs at INFO too.
 - Commit: "Tell budget errors, cut-off replies and refused reasoning apart in the model client".
+
+### Task 4 — turns that fail clearly (2026-12-12)
+
+- Done: toast texts `CUT_OFF`, `BUDGET_PAUSED`, `REASONING_REFUSED`, `STILL_FINISHING`; `Recorder.record_usage` stores and publishes `reasoning_tokens`; `Recorder.reasoning_refused` (stream entry, then warning toast); `SalonEngine._after_call` (usage, reasoning text, refused reasoning, budget pause) and a cut-off branch that warns with the completion and reasoning tokens; `SalonService.start` refuses with `STILL_FINISHING` while a paused or closed salon lands its last calls; the demo's tokens line shows reasoning.
+- RED: the five new tests failed on the missing texts, the missing `reasoning_tokens` payload key and the old `ALREADY_RUNNING` answer.
+- Check: `./causeurs.sh check` exit 0; 290 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_demo.py::test_format_update` (`reasoning_tokens=5`, `20 out (5 reasoning)`), `test_the_demo_prints_each_calls_tokens` (`20 out (0 reasoning)`), `test_recorder.py::test_usage_adds_up_per_agent_and_per_salon` (`"reasoning_tokens": 0`).
+- Needs a browser check: the budget and cut-off toasts in a real salon.
+- Commit: "Pause on a budget error, and say why a turn failed".

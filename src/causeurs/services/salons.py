@@ -74,7 +74,12 @@ class SalonService:
     ) -> OrderResult:
         """Store the salon running and start its engine, unless another salon runs."""
         if self._running is not None:
-            other = toasts.salon_label(salon_store.get_salon(self._running))
+            running = salon_store.get_salon(self._running)
+            if running.state not in RUNNING_STATES:
+                return OrderResult(
+                    False, toasts.STILL_FINISHING.format(label=toasts.salon_label(running))
+                )
+            other = toasts.salon_label(running)
             return OrderResult(False, toasts.ALREADY_RUNNING.format(other=other))
         salon = salon_store.get_salon(salon_id)
         label = toasts.salon_label(salon)

@@ -9,7 +9,7 @@ from causeurs.actions import SPECS, ActionContext, apply_reply
 from causeurs.clock import Clock
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.engine.reply import get_reply
+from causeurs.engine.reply import ReplyOutcome, get_reply
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
 from causeurs.facts.records import AgentFacts, SalonFacts, Stretch
@@ -28,7 +28,9 @@ from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
 from causeurs.texts.toasts import (
     AGENT_SPENT,
+    BUDGET_PAUSED,
     CALL_FAILED,
+    CUT_OFF,
     MESSAGE_TOO_LONG,
     REPLY_INVALID,
     SALON_CAP,
@@ -159,10 +161,7 @@ class SalonEngine:
                 self.recorder.set_agent_state(agent, AgentState.LISTENING)
                 return
             outcome = await get_reply(self.deps.client, request)
-        if outcome.usage.prompt_tokens or outcome.usage.completion_tokens:
-            self.recorder.record_usage(agent, UsageKind.SPEAKING, outcome.usage)
-        if outcome.reasoning_text:
-            self.recorder.reasoning(agent, outcome.reasoning_text)
+        self._after_call(agent, UsageKind.SPEAKING, outcome)
         text = outcome.reply.message if outcome.reply is not None else None
         if text is not None and estimate_tokens(text) > agent.max_tokens:
             tokens = estimate_tokens(text)
@@ -179,7 +178,20 @@ class SalonEngine:
             )
         elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
-        elif outcome.failure in ("call", "budget", "cut_off"):
+        elif outcome.failure == "cut_off":
+            tokens = outcome.usage.completion_tokens
+            reasoning = outcome.usage.reasoning_tokens
+            logger.warning(
+                "Reply cut off for %s: %d tokens, %d of them reasoning",
+                agent.name,
+                tokens,
+                reasoning,
+            )
+            self.recorder.toast(
+                "warning",
+                CUT_OFF.format(name=agent.name, tokens=tokens, reasoning=reasoning),
+            )
+        elif outcome.failure == "call":
             logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
             self.recorder.toast("error", CALL_FAILED.format(name=agent.name))
         elif outcome.failure == "invalid":
@@ -191,6 +203,28 @@ class SalonEngine:
             self._make_spent(agent)
         else:
             self.recorder.set_agent_state(agent, AgentState.LISTENING)
+
+    def _after_call(self, agent: AgentFacts, kind: UsageKind, outcome: ReplyOutcome) -> None:
+        """Record what a call cost and said, then pause the salon if the budget is spent."""
+        usage = outcome.usage
+        if usage.prompt_tokens or usage.completion_tokens or usage.reasoning_tokens:
+            self.recorder.record_usage(agent, kind, usage)
+        if outcome.reasoning_text:
+            self.recorder.reasoning(agent, outcome.reasoning_text)
+        if outcome.reasoning_dropped:
+            self.recorder.reasoning_refused(agent)
+        if outcome.failure == "budget":
+            self._pause_on_budget(outcome.detail or "")
+
+    def _pause_on_budget(self, detail: str) -> None:
+        """Pause a salon still running; another call may already have paused it."""
+        salon = get_salon(self.salon_id)
+        if salon.state not in RUNNING_STATES:
+            return
+        label = salon_label(salon)
+        self.recorder.set_salon_state(SalonState.PAUSED)
+        logger.warning("Salon paused: %s (budget error: %s)", label, detail)
+        self.recorder.toast("error", BUDGET_PAUSED.format(label=label))
 
     def _should_stop(self) -> bool:
         """Whether a beat or a call must not start: stopped, or the token cap is reached."""

@@ -120,7 +120,7 @@ def _format_status(item: StatusUpdate) -> str | None:
         return (
             f"    tokens: {payload['agent_name']} {payload['kind']}: "
             f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
-            f"{payload['completion_tokens']} out"
+            f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
         )
     return None
 
