@@ -18,12 +18,14 @@ from fakes import (
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Pause, Post
+from causeurs.engine.orders import Pause, Post, apply_order
+from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import AgentState, SalonState, UsageKind
+from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
 from causeurs.facts.records import CastMember
 from causeurs.hub import Toast
 from causeurs.llm.client import ModelCallError
+from causeurs.modes import PRESETS
 from causeurs.rules.floor import FloorView
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (
@@ -35,6 +37,7 @@ from causeurs.store.salon import (
     cast,
     get_salon,
 )
+from causeurs.store.streams import entries
 
 
 @dataclass
@@ -296,3 +299,160 @@ async def test_listening_needs_a_running_salon(db: SqliteDatabase) -> None:
 
     assert client.listen_requests == []
     assert r.engine._listeners == {}
+
+
+class CandidatesAtPick(ScriptedDirector):
+    """Keeps the ids the Director saw as candidates at each pick."""
+
+    def __init__(self, picks: list[list[int]]) -> None:
+        super().__init__(picks)
+        self.candidate_ids: list[set[int]] = []
+
+    def pick(self, view: FloorView) -> list[int]:
+        self.candidate_ids.append({candidate.agent_id for candidate in view.candidates})
+        return super().pick(view)
+
+
+def make_dozer(agent: Agent) -> Agent:
+    agent.curiosity = 0
+    agent.save()
+    return agent
+
+
+async def test_low_relevance_puts_an_agent_to_doze(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally, tom, ida, nils = (
+        make_agent("Sally Fisher"),
+        make_agent("Tom Berg"),
+        make_dozer(make_agent("Ida Holm")),
+        make_agent("Nils Ek"),
+    )
+    salon = make_salon(sally, tom, ida, nils)
+    client = FakeModelClient(relevances={"Ida Holm": 0})
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
+
+    with caplog.at_level(logging.INFO, logger="causeurs.engine.salon_engine"):
+        await r.engine.run(max_beats=4)
+
+    assert member(salon.id, ida).state == AgentState.DOZING
+    assert [entry.kind for entry in entries(salon.id, ida.id)].count(StreamKind.DOZED) == 1
+    assert f"Agent dozing: Ida Holm in {salon.topic}" in caplog.text
+
+
+async def test_a_dozing_agent_neither_listens_nor_speaks(db: SqliteDatabase) -> None:
+    sally, tom, ida, nils = (
+        make_agent("Sally Fisher"),
+        make_agent("Tom Berg"),
+        make_dozer(make_agent("Ida Holm")),
+        make_agent("Nils Ek"),
+    )
+    salon = make_salon(sally, tom, ida, nils)
+    client = FakeModelClient(relevances={"Ida Holm": 0})
+    director = CandidatesAtPick([[sally.id]] * 6)
+    r = rig(salon, client, director)
+
+    await r.engine.run(max_beats=6)
+
+    assert member(salon.id, ida).state == AgentState.DOZING
+    assert len(listen_requests_of(client, "Ida Holm")) == 4
+    assert ida.id not in director.candidate_ids[4]
+    assert ida.id not in director.candidate_ids[5]
+
+
+async def test_an_at_mention_wakes_a_dozing_agent(db: SqliteDatabase) -> None:
+    sally, tom, ida, nils = (
+        make_agent("Sally Fisher"),
+        make_agent("Tom Berg"),
+        make_dozer(make_agent("Ida Holm")),
+        make_agent("Nils Ek"),
+    )
+    salon = make_salon(sally, tom, ida, nils)
+    client = FakeModelClient(relevances={"Ida Holm": 0})
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
+
+    await r.engine.run(max_beats=4)
+    assert r.engine.apply(Post("@Ida what do you think?", mentions=("Ida",))).ok
+    await r.engine.run_beat()
+
+    assert member(salon.id, ida).state == AgentState.LISTENING
+    assert listen_requests_of(client, "Ida Holm")[-1].messages[2].content == (
+        "You are listening, Ida Holm. New: #5. Reply with the listening JSON object."
+    )
+    assert [entry.data for entry in entries(salon.id, ida.id) if entry.kind == StreamKind.WOKE] == [
+        {"message_seq": 5}
+    ]
+
+
+async def test_shared_words_wake_a_dozing_agent(db: SqliteDatabase) -> None:
+    sally, tom, ida, nils = (
+        make_agent("Sally Fisher"),
+        make_agent("Tom Berg"),
+        make_dozer(make_agent("Ida Holm", role="primary school teacher")),
+        make_agent("Nils Ek"),
+    )
+    salon = make_salon(sally, tom, ida, nils)
+    client = FakeModelClient(relevances={"Ida Holm": 0})
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
+
+    await r.engine.run(max_beats=4)
+    assert member(salon.id, ida).state == AgentState.DOZING
+    assert r.engine.apply(Post("The primary school down the road.")).ok
+    await r.engine.run_beat()
+
+    assert member(salon.id, ida).state == AgentState.LISTENING
+    assert (5, ida.id) in report_keys()
+
+
+async def test_the_last_two_awake_never_doze(db: SqliteDatabase) -> None:
+    sally, tom, ida = (
+        make_agent("Sally Fisher"),
+        make_dozer(make_agent("Tom Berg")),
+        make_dozer(make_agent("Ida Holm")),
+    )
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(relevances={"Tom Berg": 0, "Ida Holm": 0})
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 6))
+
+    await r.engine.run(max_beats=6)
+
+    dozing = [member for member in cast(salon.id) if member.state == AgentState.DOZING]
+    assert len(dozing) == 1
+
+
+async def test_high_relevance_sharpens_ears(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(relevances={"Ida Holm": 10})
+    r = rig(salon, client, ScriptedDirector([[sally.id], [ida.id]]))
+
+    await r.engine.run(max_beats=2)
+
+    assert member(salon.id, ida).state == AgentState.SHARPENING_EARS
+
+
+async def test_a_chair_mention_while_paused_wakes_on_resume(db: SqliteDatabase) -> None:
+    sally, tom, ida, nils = (
+        make_agent("Sally Fisher"),
+        make_agent("Tom Berg"),
+        make_dozer(make_agent("Ida Holm")),
+        make_agent("Nils Ek"),
+    )
+    salon = make_salon(sally, tom, ida, nils)
+    r = rig(salon, FakeModelClient(relevances={"Ida Holm": 0}), ScriptedDirector([[sally.id]] * 4))
+    await r.engine.run(max_beats=4)
+    assert member(salon.id, ida).state == AgentState.DOZING
+    assert r.engine.apply(Pause()).ok
+
+    recorder = Recorder(salon.id, r.hub, r.clock)
+    order = Post("@Ida what do you think?", mentions=("Ida",))
+    assert apply_order(recorder, order, PRESETS).ok
+    recorder.set_salon_state(SalonState.RUNNING)
+    client = FakeModelClient()
+    engine = rig(salon, client, ScriptedDirector([[sally.id]]))
+    engine.engine.refresh_stretch()
+
+    await engine.engine.run(max_beats=1)
+
+    assert member(salon.id, ida).state != AgentState.DOZING
+    assert (5, ida.id) in report_keys()

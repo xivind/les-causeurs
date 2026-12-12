@@ -13,7 +13,13 @@ from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import ReplyOutcome, get_reply
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
-from causeurs.facts.records import AgentFacts, CastMember, SalonFacts, Stretch
+from causeurs.facts.records import (
+    START_ENGAGEMENT,
+    AgentFacts,
+    CastMember,
+    SalonFacts,
+    Stretch,
+)
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.modes import PRESETS
@@ -22,6 +28,15 @@ from causeurs.prompts.builder import PromptInput, build_listen_request, build_re
 from causeurs.prompts.conversation import jump_start
 from causeurs.prompts.settings import PromptSettings
 from causeurs.prompts.tokens import estimate_tokens
+from causeurs.rules.engagement import (
+    Engagement,
+    EngagementSettings,
+    WakeCheck,
+    after_hearing,
+    awake_state,
+    should_doze,
+    wakes,
+)
 from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.store import salon as salon_store
@@ -63,6 +78,7 @@ class EngineOptions:
     rest_seconds: float = BEAT_REST_SECONDS
     presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
     prompt: PromptSettings = field(default_factory=PromptSettings)
+    engagement: EngagementSettings = field(default_factory=EngagementSettings)
 
 
 class SalonEngine:
@@ -181,7 +197,7 @@ class SalonEngine:
             self.recorder.set_agent_state(agent, AgentState.COMPOSING)
             async with self._ceiling.slot(CallPriority.SPEAKING):
                 if self._should_stop():
-                    self.recorder.set_agent_state(agent, AgentState.LISTENING)
+                    self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
                 outcome = await get_reply(self.deps.client, request)
             self._after_call(agent, UsageKind.SPEAKING, outcome)
@@ -227,7 +243,7 @@ class SalonEngine:
             if salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap:
                 self._make_spent(agent)
             else:
-                self.recorder.set_agent_state(agent, AgentState.LISTENING)
+                self.recorder.set_agent_state(agent, self._awake_state(agent.id))
         finally:
             self._busy.discard(agent.id)
             self._kick()
@@ -239,10 +255,52 @@ class SalonEngine:
         for member in salon_store.cast(self.salon_id):
             if member.agent.id in self._busy:
                 continue
-            if not self._should_listen(member):
+            current: CastMember | None = member
+            if member.state == AgentState.DOZING:
+                self._wake_or_skip(member)
+                current = self._member(member.agent.id)
+            if current is None or not self._should_listen(current):
                 continue
-            self._busy.add(member.agent.id)
-            self._listeners[member.agent.id] = asyncio.create_task(self._listen_loop(member.agent))
+            self._busy.add(current.agent.id)
+            self._listeners[current.agent.id] = asyncio.create_task(
+                self._listen_loop(current.agent)
+            )
+
+    def _wake_or_skip(self, member: CastMember) -> None:
+        """Wake a dozing member on a message that reaches it, or mark its messages heard."""
+        agent = member.agent
+        unseen = [
+            message
+            for message in salon_store.messages_after(self.salon_id, member.heard_seq)
+            if message.author_id != agent.id
+        ]
+        if not unseen:
+            return
+        for message in unseen:
+            quoted = (
+                salon_store.find_message(self.salon_id, message.quote_seq)
+                if message.quote_seq is not None
+                else None
+            )
+            check = WakeCheck(
+                message.text,
+                agent.id in message.mention_ids,
+                quoted is not None and quoted.author_id == agent.id,
+            )
+            if not wakes(check, agent, self.options.engagement):
+                continue
+            engagement = self.options.engagement.wake_engagement
+            salon_store.set_engagement(self.salon_id, agent.id, engagement, 0)
+            salon_store.set_heard(self.salon_id, agent.id, message.seq - 1)
+            self.recorder.woke(agent, message.seq)
+            logger.info(
+                "Agent woke: %s in %s (#%d)",
+                agent.name,
+                salon_label(get_salon(self.salon_id)),
+                message.seq,
+            )
+            return
+        salon_store.set_heard(self.salon_id, agent.id, unseen[-1].seq)
 
     async def _listen_loop(self, agent: AgentFacts) -> None:
         """Listen to the unheard messages, one call at a time, until there are none left."""
@@ -318,6 +376,41 @@ class SalonEngine:
             salon_store.set_heard(self.salon_id, agent.id, max(seqs))
         if salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap:
             self._make_spent(agent)
+        member = self._member(agent.id)
+        if outcome.reply is not None and member is not None and member.state != AgentState.SPENT:
+            self._engage(member, seqs)
+
+    def _engage(self, member: CastMember, seqs: Sequence[int]) -> None:
+        """Move the member's engagement by what it heard, then doze or sharpen its ears."""
+        agent = member.agent
+        settings = self.options.engagement
+        relevances = [
+            report.relevance
+            for report in salon_store.reports(self.salon_id, seqs)
+            if report.agent_id == agent.id
+        ]
+        state = after_hearing(
+            Engagement(member.engagement, member.low_streak), relevances, settings
+        )
+        salon_store.set_engagement(self.salon_id, agent.id, state.level, state.low_streak)
+        awake_others = sum(
+            1
+            for other in salon_store.cast(self.salon_id)
+            if other.agent.id != agent.id
+            and not other.snoozed
+            and other.state not in (AgentState.SPENT, AgentState.DOZING)
+        )
+        if should_doze(state, agent.profile.curiosity, awake_others, settings):
+            self.recorder.dozed(agent)
+            logger.info("Agent dozing: %s in %s", agent.name, salon_label(get_salon(self.salon_id)))
+        else:
+            self.recorder.set_agent_state(agent, awake_state(state.level, settings))
+
+    def _awake_state(self, agent_id: int) -> AgentState:
+        """The state an awake agent takes: sharpening its ears at a high engagement."""
+        member = self._member(agent_id)
+        level = member.engagement if member is not None else START_ENGAGEMENT
+        return awake_state(level, self.options.engagement)
 
     def _listen_request(self, member: CastMember, seqs: Sequence[int]) -> ChatRequest:
         """The listening prompt: the salon as it is now, ending with the messages heard."""
@@ -409,7 +502,7 @@ class SalonEngine:
             if at_cap and member.state != AgentState.SPENT:
                 self._make_spent(agent)
             elif not at_cap and member.state == AgentState.SPENT:
-                self.recorder.set_agent_state(agent, AgentState.LISTENING)
+                self.recorder.set_agent_state(agent, self._awake_state(agent.id))
 
     def _make_spent(self, agent: AgentFacts) -> None:
         self.recorder.set_agent_state(agent, AgentState.SPENT)

@@ -136,6 +136,22 @@ class Recorder:
             )
         )
 
+    def dozed(self, agent: AgentFacts) -> None:
+        """The agent dozes: its state, and a note of its own."""
+        self.set_agent_state(agent, AgentState.DOZING)
+        streams.add_entry(self.salon_id, agent.id, StreamKind.DOZED, {}, self.clock.now())
+
+    def woke(self, agent: AgentFacts, message_seq: int) -> None:
+        """The agent wakes on that message and goes back to listening."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.WOKE,
+            {"message_seq": message_seq},
+            self.clock.now(),
+        )
+        self.set_agent_state(agent, AgentState.LISTENING)
+
     def reasoning_refused(self, agent: AgentFacts) -> None:
         """The model refused the reasoning setting: note it, and say so once."""
         streams.add_entry(

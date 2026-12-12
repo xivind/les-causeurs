@@ -46,7 +46,7 @@ def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tupl
     """The members who could speak now, with their waiting, mentions and who just spoke."""
     found = []
     for member in cast:
-        if member.snoozed or member.state == AgentState.SPENT:
+        if member.snoozed or member.state in (AgentState.SPENT, AgentState.DOZING):
             continue
         agent = member.agent
         last = facts.last_seq.get(agent.id)

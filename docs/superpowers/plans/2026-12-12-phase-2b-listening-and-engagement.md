@@ -690,3 +690,10 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Check: `./causeurs.sh check` exit 0; 340 tests passed; golden test unchanged.
 - Deviation: the first test applies the relevances one call at a time (`[9]` then `[1]`) so it can assert 7.0 before 4.0; the rule itself is unchanged.
 - Commit: "Add the engagement, dozing and waking rules".
+
+### Task 10 — dozing and waking in the engine (2026-12-13)
+
+- Done: `EngineOptions.engagement`; `Recorder.dozed`/`woke`; `candidates()` leaves out dozing; `_engage` (reports of the heard messages → `after_hearing` → `set_engagement`, then doze or `awake_state`); `_awake_state` used at the end of a speaking turn, its early return and `_refresh_spent`; `_kick` wakes a dozing member on a mention, a quote or shared words, and otherwise marks its messages heard; both INFO logs.
+- RED: 7 of the 8 new tests failed (dozing never happened); `test_shared_words_wake_a_dozing_agent` passed vacuously, so it gained `assert ... state == DOZING` before the post (deviation).
+- Check: `./causeurs.sh check` exit 0; 348 tests passed; golden test unchanged.
+- Commit: "Let agents doze on low engagement and wake by rules".

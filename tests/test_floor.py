@@ -267,6 +267,13 @@ def test_candidates_match_phase_1_leave_out_snoozed_and_spent_agents_and_show_th
     assert view.floor_agent_id == 3
 
 
+def test_dozing_members_are_not_candidates() -> None:
+    cast = (member(1, state=AgentState.DOZING), member(2))
+    facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
+
+    assert [c.agent_id for c in candidates(cast, facts, beat=0)] == [2]
+
+
 def test_candidates_match_phase_1_just_spoke_lasts_one_beat() -> None:
     cast = (member(1, last_picked_beat=1),)
     facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
