@@ -407,3 +407,11 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (421 passed).
 - Deviation: none.
 
+### Task 3: Checking a value, and the effective settings
+
+- Done: `catalog/values.py` (`SettingRefused`, `format_value`, `check_value`, `valid_overrides`, `tuning_from`); the new toast constants; nine new tests in `tests/test_catalog.py`.
+- RF 1: fails with the editable and `check_value` filter in `valid_overrides` removed (`test_stale_overrides_are_ignored`: `TypeError: DirectorSettings.__init__() got an unexpected keyword argument 'gone'`), restored.
+- Commit: `Check setting values and apply the overrides`.
+- Check: `./causeurs.sh check` exit=0 (430 passed).
+- Deviation: none.
+

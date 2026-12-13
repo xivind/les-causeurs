@@ -1,9 +1,18 @@
 """The catalogue: every setting's key, kind, limits, default and explanation."""
 
-from dataclasses import fields
+from dataclasses import fields, replace
+
+import pytest
 
 from causeurs.catalog.records import AgentTech, RunSettings, SalonSettings, Tuning
 from causeurs.catalog.specs import CATALOG, SettingKind, setting_label, spec_for, text_key
+from causeurs.catalog.values import (
+    SettingRefused,
+    check_value,
+    format_value,
+    tuning_from,
+    valid_overrides,
+)
 from causeurs.facts.enums import Mode, ReasoningEffort
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
@@ -129,3 +138,104 @@ def test_what_is_editable() -> None:
 def test_labels() -> None:
     assert setting_label("mode.free_floor.mention_bonus") == "Free floor: Mention"
     assert setting_label("run.call_ceiling") == "Calls at once"
+
+
+def test_a_whole_number_is_checked() -> None:
+    assert check_value("mode.free_floor.burst_max", " 4 ") == 4
+    with pytest.raises(
+        SettingRefused, match=r"^Free floor: Most in a burst must be a whole number\.$"
+    ):
+        check_value("mode.free_floor.burst_max", "4.5")
+    with pytest.raises(
+        SettingRefused, match=r"^Free floor: Most in a burst must be from 1 to 10\.$"
+    ):
+        check_value("mode.free_floor.burst_max", "11")
+    with pytest.raises(
+        SettingRefused, match=r"^Salon token cap must be from 10,000 to 10,000,000\.$"
+    ):
+        check_value("salon.token_cap", "20000000")
+
+
+def test_a_number_is_checked() -> None:
+    assert check_value("mode.babylon.mention_bonus", "2.5") == 2.5
+    for text in ("lots", "nan"):
+        with pytest.raises(SettingRefused, match=r"^Babylon: Mention must be a number\.$"):
+            check_value("mode.babylon.mention_bonus", text)
+    with pytest.raises(SettingRefused, match=r"^Babylon: Mention must be from 0 to 50\.$"):
+        check_value("mode.babylon.mention_bonus", "51")
+
+
+def test_a_choice_is_checked() -> None:
+    assert check_value("agent.reasoning_effort", "low") == "low"
+    with pytest.raises(
+        SettingRefused,
+        match=r"^Reasoning effort must be one of: model_default, off, low, medium, high\.$",
+    ):
+        check_value("agent.reasoning_effort", "max")
+
+
+def test_read_only_and_unknown_settings_are_refused() -> None:
+    with pytest.raises(SettingRefused, match=r"^Smoothing is read-only\.$"):
+        check_value("engagement.smoothing", "0.9")
+    with pytest.raises(SettingRefused, match=r"^Babylon: Minority is read-only\.$"):
+        check_value("mode.babylon.minority_bonus", "3")
+    with pytest.raises(SettingRefused, match=r"^There is no setting called nonsense\.$"):
+        check_value("nonsense", "1")
+
+
+def test_format_value() -> None:
+    assert format_value(6.0) == "6"
+    assert format_value(0.3) == "0.3"
+    assert format_value(500_000) == "500,000"
+    assert format_value(True) == "on"
+    assert format_value("low") == "low"
+
+
+def test_no_overrides_give_the_codes_defaults() -> None:
+    assert tuning_from({}) == Tuning()
+
+
+def test_an_override_changes_only_its_value() -> None:
+    tuning = tuning_from({"mode.babylon.burst_max": 5})
+
+    assert tuning.presets[Mode.BABYLON].director == replace(
+        PRESETS[Mode.BABYLON].director, burst_max=5
+    )
+    for mode in Mode:
+        if mode != Mode.BABYLON:
+            assert tuning.presets[mode] == PRESETS[mode]
+    assert tuning.run == Tuning().run
+    assert tuning.prompt == Tuning().prompt
+    assert tuning.engagement == Tuning().engagement
+    assert tuning.agent == Tuning().agent
+    assert tuning.salon == Tuning().salon
+
+
+def test_overrides_reach_every_group() -> None:
+    tuning = tuning_from(
+        {
+            "run.call_ceiling": 5,
+            "prompt.listen_max_tokens": 600,
+            "agent.reasoning_effort": "low",
+            "agent.temperature": 1.2,
+            "salon.max_agents": 4,
+        }
+    )
+
+    assert tuning.run.call_ceiling == 5
+    assert tuning.prompt.listen_max_tokens == 600
+    assert tuning.agent.reasoning_effort == ReasoningEffort.LOW
+    assert tuning.agent.temperature == 1.2
+    assert tuning.salon.max_agents == 4
+
+
+def test_stale_overrides_are_ignored() -> None:
+    stale: dict[str, int | float | str] = {
+        "mode.babylon.gone": 1,
+        "engagement.smoothing": 0.9,
+        "salon.max_agents": 50,
+        "run.call_ceiling": "x",
+    }
+
+    assert tuning_from(stale) == Tuning()
+    assert valid_overrides(stale) == {}

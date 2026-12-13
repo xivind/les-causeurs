@@ -58,6 +58,17 @@ STILL_FINISHING = "{label} is still finishing its last calls. Try again in a mom
 SALON_CLOSED = "{label} is closed."
 SALON_RUNNING = "{label} is running."
 ENGINE_FAILED = "{label} paused: something went wrong."
+SETTING_UNKNOWN = "There is no setting called {key}."
+SETTING_READ_ONLY = "{label} is read-only."
+SETTING_NOT_WHOLE = "{label} must be a whole number."
+SETTING_NOT_NUMBER = "{label} must be a number."
+SETTING_OUT_OF_RANGE = "{label} must be from {minimum} to {maximum}."
+SETTING_NOT_A_CHOICE = "{label} must be one of: {choices}."
+SETTING_SAVED = "{label} is now {value}."
+SETTING_RESET = "{label} is back to its default, {value}."
+CAST_TOO_LARGE = "A salon takes at most {max_agents} agents; this cast has {count}."
+MODEL_MISSING = "Pick a model first."
+BUILT_IN_MODEL_SET = "{name} now uses {model}."
 
 
 @dataclass(frozen=True)
