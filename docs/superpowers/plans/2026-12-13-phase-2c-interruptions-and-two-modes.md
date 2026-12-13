@@ -372,3 +372,13 @@ The one task that changes how the floor is shared.
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: Demo and simulate tested as they are run — done
+
+Added `test_demo.py::test_the_module_runs_as_a_command` and
+`test_simulate.py::test_the_module_runs_as_a_command` (subprocess, `python -m`).
+Both passed at once, as expected. RF 7: demo fails (empty stdout) with its
+`if __name__ == "__main__":` block removed; simulate fails (IndexError on no
+stdout) the same way. Both restored.
+`./causeurs.sh check` → exit=0, 363 tests.
+Commit: "Test demo and simulate as they are run".

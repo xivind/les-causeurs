@@ -3,6 +3,8 @@
 import io
 import json
 import random
+import subprocess
+import sys
 
 import pytest
 from fakes import FakeClock, FakeModelClient
@@ -189,6 +191,18 @@ async def test_the_demo_prints_each_calls_tokens() -> None:
             f"    tokens: {message.author_name} speaking: 100 in (60 cached), 20 out (0 reasoning)"
             in out.getvalue()
         )
+
+
+def test_the_module_runs_as_a_command() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "causeurs.cli.demo", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "usage: causeurs.sh demo" in result.stdout
 
 
 def test_main_needs_the_model_endpoint(

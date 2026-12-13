@@ -1,6 +1,8 @@
 """The simulate command: Director settings tried against a stand-in model, no tokens."""
 
 import io
+import subprocess
+import sys
 from dataclasses import fields
 
 from factories import T0
@@ -148,6 +150,18 @@ async def test_without_penalty_or_waiting_the_most_intense_holds_the_floor(
     assert result.floor.repeats > 0
     busiest = max(result.floor.messages, key=result.floor.messages.__getitem__)
     assert busiest == result.agents[-1].id
+
+
+def test_the_module_runs_as_a_command() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "causeurs.cli.simulate", "--beats", "3"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.splitlines()[0] == "Simulated 3 beats, free floor, seed 0"
 
 
 def test_main_prints_the_report() -> None:
