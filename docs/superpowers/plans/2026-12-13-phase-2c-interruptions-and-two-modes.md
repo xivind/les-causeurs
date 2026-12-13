@@ -496,3 +496,12 @@ and `--mode babylon` against the real endpoint: look for `cuts in` and `is
 provoked by` lines, the outbursts' length and tokens, and whether an agent stays
 silent when offered an outburst.
 Commit: "Show interjections and outbursts in the demo".
+
+### Review fix: the chain test fails instead of hanging — done
+
+`ProvokedListenClient` counts its listen calls and reports challenges only for the
+first 40; after that every report is plain (`challenged: false`, relevance 5), so a
+broken cap ends the chain instead of spinning. Nothing else in the test changed.
+RF 2 (chain): with `this_beat = 0` in `_outburst_target`, the test fails in 1.6s
+(`assert 20 <= 3`); restored, it passes. `./causeurs.sh check` → exit=0, 412 tests.
+Commit: "Make the outburst chain test fail instead of hang".

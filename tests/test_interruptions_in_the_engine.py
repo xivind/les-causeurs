@@ -233,9 +233,19 @@ async def test_one_outburst_per_beat_in_free_floor(db: SqliteDatabase) -> None:
 
 
 class ProvokedListenClient(FakeModelClient):
-    """Every listen reply reports every message heard as a challenge."""
+    """Listen replies report every message heard as a challenge, for the first 40 listen calls.
 
-    def _next_listen(self, request: ChatRequest) -> str:
+    After that every report is plain, so a broken cap ends the chain instead of spinning.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._listens = 0
+
+    def _next_listen(self, request: ChatRequest) -> str | ChatResult | Exception:
+        self._listens += 1
+        if self._listens > 40:
+            return super()._next_listen(request)
         found = re.search(r"New: ([^.]*)\.", request.messages[2].content)
         seqs = [int(seq) for seq in re.findall(r"#(\d+)", found.group(1) if found else "")]
         return json.dumps({"reports": [provoked_report(seq) for seq in seqs]})
