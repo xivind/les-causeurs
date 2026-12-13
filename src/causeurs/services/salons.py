@@ -56,10 +56,18 @@ class SalonService:
         self._clock = clock
         self._client = client
         self._director = director
-        self._options = options if options is not None else EngineOptions()
+        self._options = options
         self._engine: SalonEngine | None = None
         self._task: asyncio.Task[None] | None = None
         self._running: int | None = None
+
+    def _current_options(self) -> EngineOptions:
+        """The fixed options, or the stored settings read again."""
+        return (
+            self._options
+            if self._options is not None
+            else EngineOptions.from_tuning(current_tuning())
+        )
 
     def create_salon(
         self,
@@ -105,7 +113,7 @@ class SalonService:
         if salon.beat > 0 and _last_presence(salon) != attended:
             change = SalonChange.CHAIR_RETURNED if attended else SalonChange.CHAIR_LEFT
             recorder.salon_change(change, "")
-        engine = SalonEngine(salon_id, self._deps(), self._options)
+        engine = SalonEngine(salon_id, self._deps(), self._current_options())
         engine.refresh_stretch()
         self._engine = engine
         self._running = salon_id
@@ -117,7 +125,12 @@ class SalonService:
         if self._running == salon_id and self._engine is not None:
             return self._engine.apply(order)
         recorder = Recorder(salon_id, self._hub, self._clock)
-        return apply_order(recorder, order, self._options.presets)
+        return apply_order(recorder, order, self._current_options().presets)
+
+    def retune(self) -> None:
+        """Give the running engine the stored settings, unless its options are fixed."""
+        if self._options is None and self._engine is not None:
+            self._engine.use_options(EngineOptions.from_tuning(current_tuning()))
 
     async def wait(self) -> None:
         """Wait until the running engine, if any, has ended."""

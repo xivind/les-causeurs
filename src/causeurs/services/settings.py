@@ -48,6 +48,7 @@ class SettingsService:
         except SettingRefused as refused:
             return OrderResult(False, str(refused))
         settings_store.set_override(key, value, self._clock.now())
+        self._salons.retune()
         logger.info("Setting saved: %s = %s", key, format_value(value))
         return OrderResult(
             True,
@@ -62,6 +63,7 @@ class SettingsService:
         if not spec.editable:
             return OrderResult(False, toasts.SETTING_READ_ONLY.format(label=setting_label(key)))
         settings_store.delete_override(key)
+        self._salons.retune()
         logger.info("Setting reset: %s", key)
         return OrderResult(
             True,

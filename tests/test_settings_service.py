@@ -2,11 +2,14 @@
 
 import random
 
-from fakes import FakeClock, FakeModelClient
+from fakes import FakeClock, FakeModelClient, is_listen_request
 
 from causeurs.catalog.specs import CATALOG
+from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult
+from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode
+from causeurs.services.settings import SettingsService
 from causeurs.store.settings import overrides
 from causeurs.wiring import Parts, build_in_memory
 
@@ -71,3 +74,68 @@ def test_entries() -> None:
     assert smoothing.spec.editable is False
     assert smoothing.value == 0.3
     assert smoothing.overridden is False
+
+
+class SavingClient(FakeModelClient):
+    """Saves a setting through the service at its first speaking call, as the Chair would."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.settings: SettingsService | None = None
+        self.saved = False
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        result = await super().chat(request)
+        if not self.saved and not is_listen_request(request) and self.settings is not None:
+            self.saved = True
+            self.settings.save("prompt.listen_max_tokens", "600")
+        return result
+
+
+def two_agents(parts: Parts) -> list[int]:
+    return [
+        parts.agents.create("Sally Fisher", "m").id,
+        parts.agents.create("Tom Berg", "m").id,
+    ]
+
+
+async def test_a_saved_setting_reaches_the_next_start() -> None:
+    client = FakeModelClient()
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
+    agent_ids = two_agents(parts)
+    parts.settings.save("prompt.listen_max_tokens", "600")
+    salon = parts.salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, agent_ids)
+
+    await parts.salons.start(salon.id, max_beats=2)
+    await parts.salons.wait()
+
+    assert client.listen_requests
+    assert {request.max_tokens for request in client.listen_requests} == {2600}
+
+
+async def test_a_saved_setting_reaches_a_running_salon() -> None:
+    client = SavingClient()
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
+    client.settings = parts.settings
+    agent_ids = two_agents(parts)
+    salon = parts.salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, agent_ids)
+
+    await parts.salons.start(salon.id, max_beats=2)
+    await parts.salons.wait()
+
+    assert client.listen_requests
+    assert {request.max_tokens for request in client.listen_requests} == {2600}
+
+
+async def test_fixed_options_stay_fixed() -> None:
+    client = FakeModelClient()
+    parts = build_in_memory(client, FakeClock(), random.Random(0), EngineOptions())
+    agent_ids = two_agents(parts)
+    parts.settings.save("prompt.listen_max_tokens", "600")
+    salon = parts.salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, agent_ids)
+
+    await parts.salons.start(salon.id, max_beats=2)
+    await parts.salons.wait()
+
+    assert client.listen_requests
+    assert {request.max_tokens for request in client.listen_requests} == {2400}

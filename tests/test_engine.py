@@ -501,3 +501,13 @@ async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
         item for item in r.hub.published if isinstance(item, StatusUpdate) and item.kind == "tokens"
     ]
     assert tokens[0].payload["reasoning_tokens"] == 15
+
+
+def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent())
+    engine = rig(salon, FakeModelClient(), ScriptedDirector([[]]), EngineOptions(ceiling=3)).engine
+
+    engine.use_options(EngineOptions(ceiling=1, rest_seconds=5.0))
+
+    assert engine.options.ceiling == 3
+    assert engine.options.rest_seconds == 5.0

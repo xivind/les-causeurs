@@ -447,3 +447,13 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (447 passed; the golden test unchanged).
 - Deviation: none.
 
+### Task 8: The engine runs on the stored settings
+
+- Done: `EngineOptions.from_tuning`; `SalonEngine.use_options` (keeps the engine's ceiling); `SalonService` keeps `options` fixed when given and otherwise reads `EngineOptions.from_tuning(current_tuning())` at every `start` and `send`, with `retune()`; `SettingsService.save` and `.reset` retune after storing; `test_new_options_keep_the_ceiling` and the three settings-service tests.
+- RF 5: fails with `start` given `EngineOptions()` instead of the stored settings (`test_a_saved_setting_reaches_the_next_start`: `{2400} != {2600}`), restored.
+- RF 6: fails with the `retune()` call removed from `save` (`test_a_saved_setting_reaches_a_running_salon`: `{2400} != {2600}`), restored.
+- Commit: `Run the engine on the stored settings, and retune it on save`.
+- Check: `./causeurs.sh check` exit=0 (451 passed; the golden test and `test_simulations.py` unchanged).
+- Deviation: in `test_a_saved_setting_reaches_a_running_salon`, `SavingClient` saves at its first speaking call via a flag plus `is_listen_request`, because the rules director has both agents speak in the first beat, so `len(self.requests) == 1` never holds (the plan's "as `PausingClient`" could not trigger).
+- Needs a browser check: none for this task (no screen changed).
+
