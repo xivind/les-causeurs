@@ -18,7 +18,7 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 1. The reviewer writes the phase's plan in `docs/superpowers/plans/`: test-first tasks, exact names and texts, no gaps. Open questions the phase depends on are settled with the owner first. Who builds what is in CLAUDE.md: the builder builds below the presentation layer; the reviewer builds the presentation layer itself.
 2. The builder implements it on the phase's own branch, one commit per task, keeping the progress log.
-3. The reviewer reviews the branch; anything the browser shows gets a browser check by the reviewer or the owner.
+3. The reviewer reviews the branch; anything the browser shows gets a browser check by the reviewer or the owner. Each Review Focus test is checked by breaking, for a moment, the code it guards: it must fail (phase 2b had one that passed without testing anything). Plans ask for every command to be tested as it is run (`python -m …`), not only through its function.
 4. The owner checks on the host what needs the host (the container, real models, real tokens), merges, and notes how the builder did.
 
 Each phase ends with the app working and the check green. Nothing is half-built across a phase boundary.
@@ -92,7 +92,7 @@ Agents that listen, and a Director that weighs what they hear. Plan: `docs/super
 - Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
 - Babylon and Montaigne join as presets, with their prompt texts (the dynamics spec).
 - From the phase 1 demo: nearly every message @-mentioned everyone, so revisit `mention_bonus` with `simulate`, now that listening is in.
-- From the phase 2b demo (gpt-oss-120b, 4 beats, 5 messages, 2026-12-13): 27,654 tokens, 65% of them listening (two listen calls per message, 1,219 to 2,037 tokens in each); 66% of input cached, but speaking and listening calls cache apart, since the model writes the reasoning level at the start of its prompt (kept: one cache would cost more reasoning); about 25 seconds a message. Ideas: listen once at the end of a beat, so a burst is heard in one call; tune `sharp_ears_from` with `simulate`, since one report of 9 lifts engagement from 5 to 7 and every agent was sharpening its ears after the first message. Every report gave relevance 8 or 9 and agreed: judge their honesty in 2e, on a topic that divides.
+- From the phase 2b demo (gpt-oss-120b, 4 beats, 5 messages, 2026-12-13): 27,654 tokens, 65% of them listening (two listen calls per message, 1,219 to 2,037 tokens in each); 66% of input cached, but speaking and listening calls cache apart, since the model writes the reasoning level at the start of its prompt (kept: one cache would cost more reasoning); about 25 seconds a message. Settled with the owner (2026-12-13): listening stays one call per message as it lands, so an agent can react to the first message of a burst while the second is still being written (the extra calls come only in bursts, and only in modes that have them); tune `sharp_ears_from` (and, if needed, the smoothing) with `simulate` so that sharpening ears takes several high reports, not one: one report of 9 lifts engagement from 5 to 7, and every agent was sharpening its ears after the first message. Every report gave relevance 8 or 9 and agreed: judge their honesty in 2e, on a topic that divides.
 
 ### Phase 2d — Settings in the database
 
