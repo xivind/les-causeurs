@@ -38,7 +38,7 @@ Every task's requirements include these. Values are exact.
 - **A cut-off reply** (`finish_reason` `"length"`) gets its own toast naming the tokens and the reasoning; no repair after it; its tokens are counted. Failed listen calls are warning toasts.
 - **Listen calls lower the agent's reasoning:** *off* stays *off*; everything else is sent as *low*.
 - **A model that refuses the reasoning field** gets the call retried once without it; the client remembers the model until the app restarts; the engine shows one warning toast and writes a stream entry.
-- **Queueing under the ceiling:** speaking calls before listening calls; first come, first served within each; nothing in flight is cut short. One listen call at a time per agent; unheard messages pile up and are heard together. The next pick waits until every awake member has heard every message or failed trying. A failed listen call counts as heard.
+- **Queueing under the ceiling:** speaking calls before listening calls; first come, first served within each; nothing in flight is cut short. One listen call at a time per agent; unheard messages pile up and are heard together. The next pick waits until every awake member has heard every message or failed trying. A failed listen call is not retried: its messages are marked done for that agent, without reports, and stay in its prompt.
 - **The listen reply:** `reports` (one set of six per message heard), `reactions`, `hand`. Both reply shapes and the report guide are in the cached system prompt. Choices ignore case; reports on messages not asked about are dropped; a missing report is no report; anything else invalid gets the one repair. No notes until phase 5.
 - **Engagement, dozing and waking**, the shape below (Task 9), every number tunable with `simulate`.
 
@@ -52,7 +52,7 @@ Every task's requirements include these. Values are exact.
 6. A dozing agent is checked for waking against every message it slept through, from the store, so a Chair's @-mention posted while the salon was paused wakes it when the engine runs again.
 7. One migration step (step 2) for the whole phase.
 8. `./causeurs.sh backup` runs the backup command inside the container, for convenience; the decision's `docker exec` form works too.
-9. A listen call hears at most the newest `listen_max_messages` (5) unheard messages; older ones count as heard, without reports. Existing salons' members, and agents invited later, start having heard everything already said. Otherwise the first resume after the upgrade would send each member the whole history in one call, far past `listen_max_tokens`.
+9. A listen call hears at most the newest `listen_max_messages` (5) unheard messages; older ones are skipped, without reports, though they stay in the agent's prompt. Existing salons' members, and agents invited later, start having heard everything already said. Otherwise the first resume after the upgrade would send each member the whole history in one call, far past `listen_max_tokens`.
 
 ## File structure
 
@@ -79,7 +79,7 @@ Every task's requirements include these. Values are exact.
 
 1. **Migrating a database that holds salons, messages and reactions.** Every row survives step 2 and foreign keys are on afterwards (Peewee rebuilds a table to add a NOT NULL column; with foreign keys on, that deletes the child rows). Test in Task 2.
 2. **A budget error on two calls in flight.** The salon pauses once, with one toast; no call starts after it. Test in Task 4.
-3. **A listener whose calls keep failing.** The next pick never waits forever; each failed call counts as heard, with one warning toast. Test in Task 8.
+3. **A listener whose calls keep failing.** The next pick never waits forever; a failed call is not retried, and its messages are marked done, with one warning toast. Test in Task 8.
 4. **A pause while listen calls wait for the ceiling.** The waiting ones never start; the ones in flight land; the engine ends with no listener left. Test in Task 8.
 5. **The Chair @-mentions a dozing agent while the salon is paused.** It wakes when the salon runs again and hears that message. Test in Task 10.
 
@@ -295,7 +295,7 @@ REPORTS_LINE = (
 - `ActionContext` + `heard: tuple[int, ...] = ()` (at the end). `ACTIONS = (message.ACTION, reactions.ACTION, hand.ACTION, reports.ACTION)`. `apply_reply(ctx: ActionContext, reply: Reply, call: UsageKind = UsageKind.SPEAKING) -> None` applies only the actions whose spec's `calls` contains `call`.
 - `causeurs.prompts.reply`: `ReportItem(message: int, relevance: int, challenged: bool, stance: Stance, thread: Thread, moved: bool, tone: Tone)` — all required; `relevance` between 0 and 10 (`Field(ge=0, le=10)`); a string for `stance`, `thread` or `tone` is stripped and lowercased first. `Reply` + `reports: list[ReportItem]` (null is empty, as for `mentions`).
 - `Recorder.add_report(self, agent: AgentFacts, report: ReportFacts) -> None` — when stored: the stream entry `report` {`message_seq`, `relevance`, `challenged`, `stance`, `thread`, `moved`, `tone`} and `StatusUpdate("report", {"agent_id", "agent_name", "message_seq", "relevance", "challenged", "stance", "thread", "moved", "tone"})` (enum values as strings).
-- `PromptSettings` + `listen_max_tokens: int = 400`, `listen_max_messages: int = 5` (one listen call hears at most the newest 5 unheard messages; older unheard ones count as heard, without reports, so a call stays within `listen_max_tokens`).
+- `PromptSettings` + `listen_max_tokens: int = 400`, `listen_max_messages: int = 5` (one listen call hears at most the newest 5 unheard messages; older unheard ones are skipped, without reports, so a call stays within `listen_max_tokens`).
 - `causeurs.texts.prompt` (exact; `REPLY_FORMAT_HEAD` changes):
 
 ```python

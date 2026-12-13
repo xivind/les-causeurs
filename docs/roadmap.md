@@ -75,7 +75,7 @@ The code rebuilt for growth, with almost no new behaviour: any change in how the
 
 Agents that listen, and a Director that weighs what they hear. Plan: `docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`.
 
-- Each member listens on its own model, one call at a time (new messages pile up and are heard together), at its lowest reasoning effort (*off* stays *off*, everything else *low*) and `listen_max_tokens` (400), with its speaking prompt and a listen ending (decision 8). Speaking calls before listening calls under the ceiling. The next pick waits until the listeners have heard the last messages; a failed listen call counts as heard.
+- Each member listens on its own model, one call at a time (new messages pile up and are heard together), at its lowest reasoning effort (*off* stays *off*, everything else *low*) and `listen_max_tokens` (400), with its speaking prompt and a listen ending (decision 8). Speaking calls before listening calls under the ceiling. The next pick waits until the listeners have heard the last messages. A failed listen call is not retried: the agent gives no report on those messages, but still sees them in its prompt.
 - The listeners' six reports, one set per message heard, stored and in each agent's own stream; reactions and hands from listen replies. No notes until phase 5.
 - Engagement from the reports (decision 9); sharpening ears; dozing, and waking by rules (named, quoted, or words shared with the agent's role, positions, motivation or assumptions). No decision model.
 - The right of reply and the minority bonus; only the last beat's messages count as @-mentions, and a message naming several agents splits `mention_bonus`.
