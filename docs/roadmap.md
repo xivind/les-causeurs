@@ -12,7 +12,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-12):** phase 2a, built by the builder, reviewed (three fixes: a stale lint cache that hid an import-order error, the Chair's presence on resume, a salon paused after its last beat), its demo run by the owner against a real model (prompt caching confirmed) and its container on the host, and merged (d2efe1d). Decision 12 rewritten: the container's data in a named volume, with an online backup command (built in phase 2b).
 - **Done (2026-12-12):** phase 2b split into 2b (listening and engagement), 2c (interruptions and two new modes) and 2d (settings in the database); the arc and the guard become 2e. The plan for phase 2b (`docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`), twelve tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the budget-error rule made permanent; the gateway key and its models (the app's own gateway client, made 2026-12-12).
 - **Done (2026-12-13):** phase 2b, built by the builder, reviewed (seven fixes: four tests that did not prove their Review Focus item, a listener that outlived an engine stopped by an error, two unnamed numbers, and a backup command that did nothing when run), its demo run by the owner with listening, the container on the named volume and the backup checked on the host, and merged. A failed listen call is not retried (wording settled with the owner).
-- **Next, in order:** (1) the plan for phase 2c; (2) the builder builds it. Meanwhile, the design track.
+- **Done (2026-12-13):** the plan for phase 2c (`docs/superpowers/plans/2026-12-13-phase-2c-interruptions-and-two-modes.md`), eight tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: interjections decided at the pick, outbursts from listen replies, capped per beat (a cap per message let five provoked agents chain outbursts without end); sharpening ears after three reports of 9 (`smoothing` 0.3, `sharp_ears_from` 7.5); `mention_bonus` per mode (Free floor 6, Montaigne 4, Babylon 1); the five modes' prompt texts.
+- **Next, in order:** (1) the builder builds phase 2c; (2) the reviewer reviews it; (3) the owner runs the demo in Montaigne and Babylon. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -88,6 +89,8 @@ Agents that listen, and a Director that weighs what they hear. Plan: `docs/super
 **Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening, and the container with the named volume.
 
 ### Phase 2c — Interruptions and two new modes
+
+Plan: `docs/superpowers/plans/2026-12-13-phase-2c-interruptions-and-two-modes.md`.
 
 - Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
 - Babylon and Montaigne join as presets, with their prompt texts (the dynamics spec).
