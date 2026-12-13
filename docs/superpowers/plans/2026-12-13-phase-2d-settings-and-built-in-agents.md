@@ -423,3 +423,11 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (433 passed; the golden test unchanged).
 - Deviation: none.
 
+### Task 5: The settings service
+
+- Done: `services/tuning.py` (`current_tuning`); `services/settings.py` (`SettingsService` with `tuning`, `entries`, `save`, `reset`); `Parts.settings` built by `build` and `build_in_memory`; new `tests/test_settings_service.py` and `test_the_parts_hold_the_settings`.
+- RF 2: fails with `set_override` called on the raw text before `check_value` (`test_a_refused_value_stores_nothing`: `{'mode.free_floor.mention_bonus': '51'}` left stored), restored.
+- Commit: `Add the settings service: save, reset and list every setting`.
+- Check: `./causeurs.sh check` exit=0 (439 passed).
+- Deviation: none.
+
