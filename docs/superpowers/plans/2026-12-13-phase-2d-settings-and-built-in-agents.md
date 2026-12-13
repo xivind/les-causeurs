@@ -415,3 +415,11 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (430 passed).
 - Deviation: none.
 
+### Task 4: Migration step 3, the overrides table and the built-in agents
+
+- Done: `store/settings.py` (`Setting`, `overrides`, `set_override`, `delete_override`) added last to `ALL_TABLES`; `Salon.max_agents` and `SalonFacts.max_agents`; `built_in` and `set_model` in `store/agents.py`; `_step_3` (setting table, `max_agents` column at 6, the Rapporteur and the auto Chair) with `SCHEMA_VERSION` 3; the named test changes in migrations, store, demo and backup.
+- RF 7: fails with the two inserts removed (`test_step_3_adds_settings_max_agents_and_the_built_in_agents`: the agent query has two fewer rows), restored.
+- Commit: `Add migration step 3: settings, a salon's cast limit, the built-in agents`.
+- Check: `./causeurs.sh check` exit=0 (433 passed; the golden test unchanged).
+- Deviation: none.
+

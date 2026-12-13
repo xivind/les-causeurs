@@ -10,6 +10,7 @@ import pytest
 from fakes import FakeClock, FakeModelClient
 
 from causeurs.cli.demo import DEFAULT_TOPIC, PERSONAS, format_update, main, parse_args, run_demo
+from causeurs.facts.enums import AgentKind
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.modes.preset import DirectorSettings
 from causeurs.store.agents import Agent
@@ -163,7 +164,10 @@ async def test_run_demo_prints_the_salon() -> None:
 
     text = out.getvalue()
     lines = text.splitlines()
-    names = [a.name for a in Agent.select().order_by(Agent.id)]
+    names = [
+        a.name
+        for a in Agent.select().where(Agent.kind == AgentKind.MEMBER.value).order_by(Agent.id)
+    ]
     assert lines[0] == f"Salon: {DEFAULT_TOPIC}"
     assert lines[1] == (
         f"Cast: {names[0]} (semiotician), {names[1]} (software architect), "
@@ -185,7 +189,10 @@ async def test_the_demo_shows_listening() -> None:
     await run_demo(args, parts, random.Random(4), out)
 
     text = out.getvalue()
-    names = [a.name for a in Agent.select().order_by(Agent.id)]
+    names = [
+        a.name
+        for a in Agent.select().where(Agent.kind == AgentKind.MEMBER.value).order_by(Agent.id)
+    ]
     messages = parts.salons.messages(Salon.get().id)
     assert len(messages) == 1
     speaker = messages[0].author_name

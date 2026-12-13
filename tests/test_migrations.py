@@ -53,6 +53,7 @@ def test_running_the_migrations_again_changes_nothing() -> None:
 
     assert migrate(db) == SCHEMA_VERSION
     assert schema(db) == first
+    assert _fetch(db, "SELECT COUNT(*) FROM agent") == [(2,)]
 
 
 def test_a_failing_step_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,13 +92,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (3)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (4)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db)
 
     assert str(info.value) == (
-        f"The database is at schema version 3, newer than this app ({SCHEMA_VERSION}). "
+        "The database is at schema version 4, newer than this app (3). "
         "Use a newer version of the app."
     )
 
@@ -159,7 +160,10 @@ def _a_version_1_database() -> SqliteDatabase:
 def test_step_2_keeps_every_row() -> None:
     db = _a_version_1_database()
 
-    assert migrate(db) == 2
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:2])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 2)
+        assert migrate(db) == 2
 
     tables = ("agent", "salon", "invitation", "mention", "reaction", "salonevent", "tokenusage")
     for table in tables:
@@ -170,6 +174,57 @@ def test_step_2_keeps_every_row() -> None:
     assert _fetch(db, "SELECT engagement, low_streak, heard_seq FROM invitation") == [(5.0, 0, 2)]
     assert _fetch(db, "SELECT reasoning_tokens FROM tokenusage") == [(0,)]
     assert db.pragma("foreign_keys") == 1
+
+
+def _a_version_2_database() -> SqliteDatabase:
+    """A database at schema version 2 holding one salon and one member."""
+    db = SqliteDatabase(":memory:")
+    db.pragma("foreign_keys", 1)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:2])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 2)
+        migrate(db)
+    now = "2026-12-05T00:00:00.000000+00:00"
+    _run(
+        db,
+        "INSERT INTO agent (id, name, role, company, politeness, intensity, verbosity, "
+        "curiosity, contrarianism, knowledge, positions, model, temperature, max_tokens, "
+        "reasoning_effort, token_cap, kind, created_at, motivation, assumptions) VALUES "
+        f"(1, 'Sally Fisher', '', '', 5, 5, 5, 5, 5, '', '', 'm', 0.8, 300, "
+        f"'model_default', 100000, 'member', '{now}', '', '')",
+    )
+    _run(
+        db,
+        "INSERT INTO salon (id, topic, mode, state, token_cap, beat, floor_agent_id, "
+        "stretch_start_seq, stretch_topic, stretch_mode, stretch_chair_present, created_at, "
+        "goal, stretch_goal) VALUES (1, 'The triangle', 'free_floor', 'running', 500000, 0, "
+        f"NULL, 1, 'The triangle', 'free_floor', 1, '{now}', '', '')",
+    )
+    _run(
+        db,
+        "INSERT INTO invitation (id, salon_id, agent_id, snoozed, state, hand_raised_at, "
+        "last_picked_beat, engagement, low_streak, heard_seq) "
+        "VALUES (1, 1, 1, 0, 'listening', NULL, 0, 5.0, 0, 0)",
+    )
+    return db
+
+
+def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
+    db = _a_version_2_database()
+
+    assert migrate(db) == 3
+
+    assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM setting") == [(0,)]
+    assert _fetch(
+        db,
+        "SELECT name, kind, model, temperature, max_tokens, reasoning_effort, token_cap "
+        "FROM agent WHERE kind != 'member' ORDER BY id",
+    ) == [
+        ("The Rapporteur", "rapporteur", "", 0.8, 300, "model_default", 100000),
+        ("The auto Chair", "chair", "", 0.8, 300, "model_default", 100000),
+    ]
+    assert _fetch(db, "SELECT COUNT(*) FROM agent WHERE kind = 'member'") == [(1,)]
 
 
 def test_a_step_that_breaks_a_foreign_key_rolls_back(

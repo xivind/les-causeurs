@@ -38,7 +38,9 @@ def test_the_copy_holds_what_was_written_and_passes_the_integrity_check(
         connection = sqlite3.connect(copy)
         try:
             assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-            assert connection.execute("SELECT name FROM agent").fetchall() == [("Sally Fisher",)]
+            assert connection.execute(
+                "SELECT name FROM agent WHERE kind = 'member'"
+            ).fetchall() == [("Sally Fisher",)]
         finally:
             connection.close()
     finally:

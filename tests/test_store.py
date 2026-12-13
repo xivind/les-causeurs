@@ -31,7 +31,7 @@ from causeurs.facts.records import (
     Stretch,
 )
 from causeurs.store import open_database
-from causeurs.store.agents import Agent, create_agent, get_agent
+from causeurs.store.agents import Agent, built_in, create_agent, get_agent, set_model
 from causeurs.store.db import database
 from causeurs.store.salon import (
     Invitation,
@@ -73,6 +73,7 @@ from causeurs.store.salon import (
     set_topic,
     start_beat,
 )
+from causeurs.store.settings import delete_override, overrides, set_override
 from causeurs.store.streams import add_entry, entries, entries_of_kind
 
 
@@ -116,11 +117,30 @@ def test_new_records_get_the_planned_defaults(db: SqliteDatabase) -> None:
     assert fresh.mode == Mode.FREE_FLOOR
     assert fresh.state == SalonState.PAUSED
     assert fresh.token_cap == 500_000
+    assert fresh.max_agents == 6
     assert fresh.beat == 0
     assert invitation.state == AgentState.LISTENING
     assert invitation.snoozed is False
     assert invitation.hand_raised_at is None
     assert invitation.last_picked_beat == 0
+
+
+def test_overrides_round_trip(db: SqliteDatabase) -> None:
+    set_override("salon.max_agents", 4, T0)
+    set_override("agent.temperature", 1.2, T0)
+    set_override("agent.reasoning_effort", "low", T0)
+
+    assert overrides() == {
+        "salon.max_agents": 4,
+        "agent.temperature": 1.2,
+        "agent.reasoning_effort": "low",
+    }
+
+    set_override("salon.max_agents", 5, T0)
+    assert overrides()["salon.max_agents"] == 5
+    assert delete_override("salon.max_agents") is True
+    assert delete_override("salon.max_agents") is False
+    assert overrides() == {"agent.temperature": 1.2, "agent.reasoning_effort": "low"}
 
 
 def test_message_seq_is_unique_per_salon(db: SqliteDatabase) -> None:
@@ -146,6 +166,19 @@ def test_create_agent_returns_facts_with_defaults(db: SqliteDatabase) -> None:
     assert facts.profile.role == "semiotician"
     assert facts.token_cap == 100_000
     assert get_agent(facts.id) == facts
+
+
+def test_the_built_in_agents(db: SqliteDatabase) -> None:
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+    assert rapporteur.name == "The Rapporteur"
+    assert built_in(AgentKind.CHAIR).name == "The auto Chair"
+    with pytest.raises(ValueError, match="a member is not a built-in agent"):
+        built_in(AgentKind.MEMBER)
+
+    updated = set_model(rapporteur.id, "gpt-oss-120b")
+
+    assert updated.model == "gpt-oss-120b"
+    assert built_in(AgentKind.RAPPORTEUR).model == "gpt-oss-120b"
 
 
 def test_add_message_stores_the_mentions_and_one_event(db: SqliteDatabase) -> None:

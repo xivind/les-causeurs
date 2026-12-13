@@ -7,6 +7,7 @@ not a frozen copy of it.
 """
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from peewee import FloatField, IntegerField, Model, SqliteDatabase, TextField, fn
@@ -184,7 +185,39 @@ def _step_2(db: SqliteDatabase) -> None:
         Invitation.update(heard_seq=highest).execute()
 
 
-STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1, _step_2)
+STEP_3_MAX_AGENTS = 6
+
+STEP_3_SQL: tuple[str, ...] = (
+    (
+        'CREATE TABLE "setting" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"key" VARCHAR(255) NOT NULL, "value" TEXT NOT NULL, "updated_at" TEXT NOT NULL)'
+    ),
+    ('CREATE UNIQUE INDEX "setting_key" ON "setting" ("key")'),
+)
+
+STEP_3_AGENT_SQL = (
+    "INSERT INTO agent (name, role, company, politeness, intensity, verbosity, "
+    "curiosity, contrarianism, knowledge, positions, model, temperature, max_tokens, "
+    "reasoning_effort, token_cap, kind, motivation, assumptions, created_at) VALUES "
+    "(?, '', '', 5, 5, 5, 5, 5, '', '', '', 0.8, 300, 'model_default', 100000, ?, '', '', ?)"
+)
+
+
+def _step_3(db: SqliteDatabase) -> None:
+    migrator = SqliteMigrator(db)
+    run_operations(
+        migrator.add_column("salon", "max_agents", IntegerField(default=STEP_3_MAX_AGENTS)),
+    )
+    for statement in STEP_3_SQL:
+        _execute(db, statement)
+    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    for name, kind in (("The Rapporteur", "rapporteur"), ("The auto Chair", "chair")):
+        db.execute_sql(  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+            STEP_3_AGENT_SQL, (name, kind, now)
+        )
+
+
+STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1, _step_2, _step_3)
 SCHEMA_VERSION = len(STEPS)
 
 

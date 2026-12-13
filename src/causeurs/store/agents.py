@@ -90,3 +90,16 @@ def create_agent(
 
 def get_agent(agent_id: int) -> AgentFacts:
     return agent_facts(Agent.get_by_id(agent_id))
+
+
+def built_in(kind: AgentKind) -> AgentFacts:
+    """The one agent of that kind; the built-ins are the Rapporteur and the auto Chair."""
+    if kind is AgentKind.MEMBER:
+        raise ValueError("a member is not a built-in agent")
+    return agent_facts(Agent.get(Agent.kind == kind.value))
+
+
+def set_model(agent_id: int, model: str) -> AgentFacts:
+    """Store the agent's model."""
+    Agent.update(model=model).where(Agent.id == agent_id).execute()
+    return get_agent(agent_id)

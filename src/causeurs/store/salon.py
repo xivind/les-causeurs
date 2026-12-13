@@ -17,7 +17,7 @@ from peewee import (
     fn,
 )
 
-from causeurs.catalog.records import SALON_TOKEN_CAP
+from causeurs.catalog.records import SALON_MAX_AGENTS, SALON_TOKEN_CAP
 from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
@@ -61,6 +61,7 @@ class Salon(BaseModel):
     created_at = UtcDateTimeField()
     goal = TextField(default="")
     stretch_goal = TextField(default="")
+    max_agents = IntegerField(default=SALON_MAX_AGENTS)
 
 
 class Invitation(BaseModel):
@@ -174,6 +175,7 @@ def salon_facts(salon: Salon) -> SalonFacts:
         mode=Mode(salon.mode),
         state=SalonState(salon.state),
         token_cap=salon.token_cap,
+        max_agents=salon.max_agents,
         beat=salon.beat,
         floor_agent_id=salon.floor_agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
         stretch=Stretch(

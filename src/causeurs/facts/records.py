@@ -66,6 +66,7 @@ class SalonFacts:
     mode: Mode
     state: SalonState
     token_cap: int
+    max_agents: int
     beat: int
     floor_agent_id: int | None
     stretch: Stretch
