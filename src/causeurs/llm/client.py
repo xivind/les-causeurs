@@ -8,9 +8,9 @@ import openai
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessage, ChatCompletionMessageParam
 
+from causeurs.catalog.records import MODEL_TIMEOUT_SECONDS
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.prompts.tokens import estimate_tokens
-from causeurs.settings import MODEL_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
 

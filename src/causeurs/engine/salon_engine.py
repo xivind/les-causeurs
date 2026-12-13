@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
+from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.clock import Clock
 from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
@@ -44,7 +45,6 @@ from causeurs.rules.engagement import (
 )
 from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst_target
-from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon

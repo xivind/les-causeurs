@@ -17,6 +17,7 @@ from peewee import (
     fn,
 )
 
+from causeurs.catalog.records import SALON_TOKEN_CAP
 from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
@@ -41,7 +42,6 @@ from causeurs.facts.records import (
     SalonFacts,
     Stretch,
 )
-from causeurs.settings import SALON_TOKEN_CAP
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
 from causeurs.texts.prompt import CHAIR_NAME

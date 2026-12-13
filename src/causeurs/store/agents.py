@@ -4,9 +4,9 @@ from datetime import datetime
 
 from peewee import CharField, FloatField, IntegerField, TextField
 
+from causeurs.catalog.records import AGENT_MAX_TOKENS, AGENT_TEMPERATURE, AGENT_TOKEN_CAP
 from causeurs.facts.enums import AgentKind, ReasoningEffort
 from causeurs.facts.records import AgentFacts, AgentProfile
-from causeurs.settings import AGENT_MAX_TOKENS, AGENT_TEMPERATURE, AGENT_TOKEN_CAP
 from causeurs.store.db import BaseModel, UtcDateTimeField
 
 

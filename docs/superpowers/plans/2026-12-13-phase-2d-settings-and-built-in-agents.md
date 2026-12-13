@@ -400,3 +400,10 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (413 passed).
 - Needs the owner: `./causeurs.sh demo --model <model> --beats 6` (Free floor) and `--mode babylon`: look for `cuts in` and `is provoked by` lines, the outbursts' length and tokens, and whether an agent stays silent when offered an outburst.
 
+### Task 2: The catalogue
+
+- Done: new domain package `catalog` (`records.py`, `specs.py`), `texts/settings.py` (46 labels and explanations); the seven constants moved from `settings.py` to `catalog/records.py` and their imports updated; `catalog` added to `LAYERS`; `tests/test_catalog.py` with the eight planned tests.
+- Commit: `Describe every setting: limits, defaults and explanations`.
+- Check: `./causeurs.sh check` exit=0 (421 passed).
+- Deviation: none.
+

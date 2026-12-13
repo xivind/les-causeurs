@@ -1,16 +1,8 @@
-"""Settings from the environment, and the defaults that phase 2 moves into the database."""
+"""Settings from the environment."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-
-CALL_CEILING = 3
-AGENT_TOKEN_CAP = 100_000
-SALON_TOKEN_CAP = 500_000
-MODEL_TIMEOUT_SECONDS = 90.0
-BEAT_REST_SECONDS = 2.0
-AGENT_TEMPERATURE = 0.8
-AGENT_MAX_TOKENS = 300
 
 
 class SettingsError(Exception):

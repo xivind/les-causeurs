@@ -1,0 +1,131 @@
+"""The catalogue: every setting's key, kind, limits, default and explanation."""
+
+from dataclasses import fields
+
+from causeurs.catalog.records import AgentTech, RunSettings, SalonSettings, Tuning
+from causeurs.catalog.specs import CATALOG, SettingKind, setting_label, spec_for, text_key
+from causeurs.facts.enums import Mode, ReasoningEffort
+from causeurs.modes import PRESETS
+from causeurs.modes.preset import DirectorSettings
+from causeurs.prompts.settings import PromptSettings
+from causeurs.rules.engagement import EngagementSettings
+from causeurs.texts.settings import SETTING_TEXTS, SettingText
+
+
+def test_the_records_hold_the_codes_defaults() -> None:
+    assert RunSettings() == RunSettings(3, 2.0, 90.0)
+    assert AgentTech() == AgentTech(300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000)
+    assert SalonSettings() == SalonSettings(500_000, 6)
+    assert Tuning().presets == PRESETS
+    assert Tuning().prompt == PromptSettings()
+    assert Tuning().engagement == EngagementSettings()
+
+
+def test_the_catalogue_follows_the_records() -> None:
+    expected = [f"run.{field.name}" for field in fields(RunSettings)]
+    expected += [f"prompt.{field.name}" for field in fields(PromptSettings)]
+    expected += [f"engagement.{field.name}" for field in fields(EngagementSettings)]
+    expected += [f"agent.{field.name}" for field in fields(AgentTech)]
+    expected += [f"salon.{field.name}" for field in fields(SalonSettings)]
+    for mode in Mode:
+        expected += [f"mode.{mode.value}.floor_rule", f"mode.{mode.value}.mention_raises_hand"]
+        expected += [f"mode.{mode.value}.{field.name}" for field in fields(DirectorSettings)]
+
+    assert [spec.key for spec in CATALOG] == expected
+    assert len(CATALOG) == 126
+
+
+def test_every_setting_has_its_texts() -> None:
+    assert {text_key(spec.key) for spec in CATALOG} == set(SETTING_TEXTS)
+    assert SETTING_TEXTS["mode.mention_bonus"] == SettingText(
+        "Mention",
+        "What being named with @ in the last beat adds, shared among everyone a message names.",
+    )
+
+
+def test_kinds_and_defaults() -> None:
+    burst = spec_for("mode.babylon.burst_max")
+    assert burst is not None
+    assert burst.kind == SettingKind.INT
+    assert burst.default == 4
+    mention = spec_for("mode.free_floor.mention_bonus")
+    assert mention is not None
+    assert mention.kind == SettingKind.FLOAT
+    assert mention.default == 6.0
+    effort = spec_for("agent.reasoning_effort")
+    assert effort is not None
+    assert effort.kind == SettingKind.CHOICE
+    assert effort.default == "model_default"
+    assert effort.choices == ("model_default", "off", "low", "medium", "high")
+    floor_rule = spec_for("mode.chair_led.floor_rule")
+    assert floor_rule is not None
+    assert floor_rule.kind == SettingKind.CHOICE
+    assert floor_rule.default == "chair"
+    assert floor_rule.choices == ("score", "queue", "chair")
+    raises_hand = spec_for("mode.chair_led.mention_raises_hand")
+    assert raises_hand is not None
+    assert raises_hand.kind == SettingKind.SWITCH
+    assert raises_hand.default is True
+    assert spec_for("nonsense") is None
+
+
+def test_limits() -> None:
+    def limits(key: str) -> tuple[int | float | None, int | float | None]:
+        spec = spec_for(key)
+        assert spec is not None
+        return (spec.minimum, spec.maximum)
+
+    assert limits("salon.token_cap") == (10_000, 10_000_000)
+    assert limits("salon.max_agents") == (2, 20)
+    assert limits("agent.temperature") == (0.0, 2.0)
+    assert limits("mode.montaigne.burst_max") == (1, 10)
+    assert limits("mode.chair_led.mention_raises_hand") == (None, None)
+    assert limits("agent.reasoning_effort") == (None, None)
+
+
+def test_every_default_lies_within_its_limits() -> None:
+    for spec in CATALOG:
+        if spec.minimum is None or spec.maximum is None:
+            continue
+        assert isinstance(spec.default, int | float)
+        assert spec.minimum <= spec.default <= spec.maximum, spec.key
+
+
+def test_what_is_editable() -> None:
+    editable = {text_key(spec.key) for spec in CATALOG if spec.editable}
+    assert editable == {
+        "run.call_ceiling",
+        "prompt.reasoning_allowance_tokens",
+        "prompt.listen_max_tokens",
+        "agent.max_tokens",
+        "agent.temperature",
+        "agent.reasoning_effort",
+        "agent.token_cap",
+        "salon.token_cap",
+        "salon.max_agents",
+        "mode.wait_weight",
+        "mode.intensity_weight",
+        "mode.hand_bonus",
+        "mode.mention_bonus",
+        "mode.just_spoke_penalty",
+        "mode.jitter",
+        "mode.burst_margin",
+        "mode.burst_max",
+        "mode.engagement_weight",
+        "mode.challenge_bonus",
+        "mode.interjection_max",
+        "mode.interject_politeness_max",
+        "mode.interject_contrarianism_min",
+        "mode.outburst_max",
+        "mode.outburst_relevance_min",
+        "mode.outburst_intensity_min",
+        "mode.outburst_cooldown",
+    }
+    minority = spec_for("mode.babylon.minority_bonus")
+    assert minority is not None
+    assert minority.editable is False
+
+
+def test_labels() -> None:
+    assert setting_label("mode.free_floor.mention_bonus") == "Free floor: Mention"
+    assert setting_label("run.call_ceiling") == "Calls at once"
