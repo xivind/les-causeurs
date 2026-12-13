@@ -80,6 +80,7 @@ Adapted from the guidelines at https://github.com/multica-ai/andrej-karpathy-ski
 - **Exact texts are exact.** When the plan gives a name, message, label or value, use it character for character.
 - **Gaps and contradictions: stop.** If the plan is unclear, contradicts itself, contradicts this file or the architecture, or a step fails in a way the plan does not cover, write it in the progress log and stop. Do not work around it.
 - **The progress log is honest.** After each task, at most 15 lines: what was done, the commit, the check result, any deviation from the plan and why, anything left undone, open questions. A planned test that was not written is a deviation.
+- **A command is tested as it is run.** Every module in `cli/` has at least one test that runs it in a subprocess with `python -m causeurs.cli.<name>`, not only through its `main()` function. (In phase 2b the backup command passed every test and did nothing when run: it had no `if __name__ == "__main__":` block.)
 - **UI is not proven by HTML tests.** For a task that changes what the browser shows, write in the log "Needs a browser check:" and what to look at. The task is not finished until the reviewer or the owner has looked.
 
 ## Conventions
