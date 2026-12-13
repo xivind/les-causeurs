@@ -3,7 +3,15 @@
 from itertools import pairwise
 
 from factories import T0, make_agent, make_salon
-from fakes import EveryoneDirector, FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
+from fakes import (
+    EveryoneDirector,
+    FakeClock,
+    FakeModelClient,
+    RecordingHub,
+    ScriptedDirector,
+    agent_name,
+    is_listen_request,
+)
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
@@ -57,6 +65,37 @@ async def test_each_prompt_starts_with_the_one_before(db: SqliteDatabase) -> Non
     for agent in (sally, tom, ida):
         requests = requests_of(client, agent.name)
         assert len(requests) >= 2
+        for before, after in pairwise(requests):
+            assert after.messages[0] == before.messages[0]
+            assert after.messages[1].content.startswith(before.messages[1].content)
+
+
+async def test_listen_and_speaking_prompts_share_the_prefix(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        [
+            '{"message": "First point."}',
+            '{"message": "Second point."}',
+            '{"message": "Third point."}',
+            '{"message": "Fourth point.", "quote": 1}',
+            '{"reactions": [{"message": 1, "emoji": "👍"}]}',
+            '{"message": "Sixth point.", "hand": "up"}',
+        ]
+    )
+    engine = rig(salon, client, EveryoneDirector())
+
+    for beat in range(1, 11):
+        await engine.run_beat()
+        if beat == 3:
+            add_salon_change(salon.id, SalonChange.TOPIC, "A new topic", T0)
+        if beat == 5:
+            add_salon_change(salon.id, SalonChange.CHAIR_LEFT, "", T0)
+
+    for agent in (sally, tom, ida):
+        requests = [request for request in client.all_requests if agent_name(request) == agent.name]
+        assert len(requests) >= 2
+        assert any(is_listen_request(request) for request in requests)
         for before, after in pairwise(requests):
             assert after.messages[0] == before.messages[0]
             assert after.messages[1].content.startswith(before.messages[1].content)

@@ -11,11 +11,20 @@ from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import GiveFloor
+from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.hub import Toast
+from causeurs.llm.client import ModelCallError
 from causeurs.rules.floor import RulesDirector
 from causeurs.store.agents import Agent
-from causeurs.store.salon import Message, Salon, agent_tokens, get_salon, salon_tokens
+from causeurs.store.salon import (
+    Message,
+    Report,
+    Salon,
+    agent_tokens,
+    get_salon,
+    salon_tokens,
+)
 
 
 def speakers_by_beat(salon: Salon) -> dict[int, list[int]]:
@@ -145,7 +154,7 @@ async def test_spent_agents_are_never_picked_again(db: SqliteDatabase) -> None:
     await engine.run(max_beats=30)
 
     spoke = [m.beat for m in Message.select().where(Message.author == sally)]
-    assert len(spoke) == 3
+    assert len(spoke) == 1
     assert agent_tokens(salon.id, sally.id) == 360
 
 
@@ -161,3 +170,65 @@ async def test_the_ceiling_on_calls_in_flight_is_never_exceeded(
 
     assert client.max_in_flight == ceiling
     assert len(client.requests) == 20
+
+
+async def test_the_ceiling_holds_with_listening(db: SqliteDatabase) -> None:
+    agents = cast_with_intensities(5, 5, 5, 5, 5)
+    salon = make_salon(*agents)
+    client = FakeModelClient()
+    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=2))
+
+    await engine.run(max_beats=20)
+
+    assert client.max_in_flight <= 2
+    for message in Message.select().where(Message.salon == salon).order_by(Message.seq):
+        author_id = message.author.id if message.author is not None else None
+        reporters = {
+            report.agent.id for report in Report.select().where(Report.message_seq == message.seq)
+        }
+        assert reporters == {agent.id for agent in agents if agent.id != author_id}
+
+
+class FailingListenClient(FakeModelClient):
+    """Every listen call fails; speaking calls behave as usual."""
+
+    def _next_listen(self, request: ChatRequest) -> Exception:
+        return ModelCallError("HTTP 500")
+
+
+async def test_listeners_that_always_fail_never_stall_the_salon(db: SqliteDatabase) -> None:
+    agents = cast_with_intensities(5, 5, 5)
+    salon = make_salon(*agents)
+    client = FailingListenClient()
+    hub = RecordingHub()
+    engine = engine_for(salon, client, EveryoneDirector(), hub=hub)
+
+    await engine.run(max_beats=10)
+
+    warnings = [
+        item
+        for item in hub.published
+        if isinstance(item, Toast) and item.level == "warning" and " missed " in item.text
+    ]
+    assert client.listen_requests
+    assert len(warnings) == len(client.listen_requests)
+    assert get_salon(salon.id).beat == 10
+
+
+async def test_a_budget_error_pauses_the_salon_at_once(db: SqliteDatabase) -> None:
+    agents = cast_with_intensities(5, 5, 5)
+    salon = make_salon(*agents)
+    client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)] * 3)
+    hub = RecordingHub()
+    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=2), hub=hub)
+
+    await engine.run(max_beats=5)
+
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert [item for item in hub.published if isinstance(item, Toast)] == [
+        Toast(
+            "error",
+            "The triangle of meaning paused: the model endpoint says the budget is spent.",
+        )
+    ]
+    assert len(client.all_requests) == 2

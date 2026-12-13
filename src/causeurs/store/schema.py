@@ -8,6 +8,7 @@ from causeurs.store.salon import (
     Mention,
     Message,
     Reaction,
+    Report,
     Salon,
     SalonEvent,
     TokenUsage,
@@ -24,4 +25,5 @@ ALL_TABLES: list[type[Model]] = [
     SalonEvent,
     TokenUsage,
     StreamEntry,
+    Report,
 ]

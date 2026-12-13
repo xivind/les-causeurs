@@ -13,8 +13,13 @@ from causeurs.facts.enums import (
     Mode,
     ReasoningEffort,
     SalonState,
+    Stance,
     StreamKind,
+    Thread,
+    Tone,
 )
+
+START_ENGAGEMENT = 5.0
 
 
 @dataclass(frozen=True)
@@ -28,6 +33,8 @@ class AgentProfile:
     contrarianism: int = 5
     knowledge: str = ""
     positions: str = ""
+    motivation: str = ""
+    assumptions: str = ""
 
 
 @dataclass(frozen=True)
@@ -49,6 +56,7 @@ class Stretch:
     topic: str
     mode: Mode
     chair_present: bool
+    goal: str = ""
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,7 @@ class SalonFacts:
     beat: int
     floor_agent_id: int | None
     stretch: Stretch
+    goal: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +79,9 @@ class CastMember:
     state: AgentState
     hand_raised_at: datetime | None
     last_picked_beat: int
+    engagement: float = START_ENGAGEMENT
+    low_streak: int = 0
+    heard_seq: int = 0
 
 
 @dataclass(frozen=True)
@@ -81,6 +93,7 @@ class MessageFacts:
     text: str
     quote_seq: int | None
     beat: int
+    mention_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -91,10 +104,33 @@ class SalonEventFacts:
 
 
 @dataclass(frozen=True)
+class ReportFacts:
+    message_seq: int
+    agent_id: int
+    relevance: int
+    challenged: bool
+    stance: Stance
+    thread: Thread
+    moved: bool
+    tone: Tone
+
+
+@dataclass(frozen=True)
+class MentionFacts:
+    """A mention of an agent in a message, and how many agents that message names."""
+
+    agent_id: int
+    message_seq: int
+    author_id: int | None
+    named: int
+
+
+@dataclass(frozen=True)
 class FloorFacts:
     total_messages: int
     last_seq: Mapping[int, int]
-    mentions: tuple[tuple[int, int, int | None], ...]
+    mentions: tuple[MentionFacts, ...]
+    reports: tuple[ReportFacts, ...] = ()
 
 
 @dataclass(frozen=True)

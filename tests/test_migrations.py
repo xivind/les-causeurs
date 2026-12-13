@@ -91,15 +91,108 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (2)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (3)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db)
 
     assert str(info.value) == (
-        f"The database is at schema version 2, newer than this app ({SCHEMA_VERSION}). "
+        f"The database is at schema version 3, newer than this app ({SCHEMA_VERSION}). "
         "Use a newer version of the app."
     )
+
+
+def _a_version_1_database() -> SqliteDatabase:
+    """A database at schema version 1 holding one row in every table."""
+    db = SqliteDatabase(":memory:")
+    db.pragma("foreign_keys", 1)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", (STEPS[0],))
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 1)
+        migrate(db)
+    now = "2026-12-05T00:00:00.000000+00:00"
+    _run(
+        db,
+        "INSERT INTO agent (id, name, role, company, politeness, intensity, verbosity, "
+        "curiosity, contrarianism, knowledge, positions, model, temperature, max_tokens, "
+        "reasoning_effort, token_cap, kind, created_at) VALUES "
+        f"(1, 'Sally Fisher', '', '', 5, 5, 5, 5, 5, '', '', 'm', 0.8, 300, "
+        f"'model_default', 100000, 'member', '{now}')",
+    )
+    _run(
+        db,
+        "INSERT INTO salon (id, topic, mode, state, token_cap, beat, floor_agent_id, "
+        "stretch_start_seq, stretch_topic, stretch_mode, stretch_chair_present, created_at) "
+        f"VALUES (1, 'The triangle', 'free_floor', 'running', 500000, 0, NULL, 1, "
+        f"'The triangle', 'free_floor', 1, '{now}')",
+    )
+    _run(
+        db,
+        "INSERT INTO invitation (id, salon_id, agent_id, snoozed, state, hand_raised_at, "
+        "last_picked_beat) VALUES (1, 1, 1, 0, 'listening', NULL, 0)",
+    )
+    for seq in (1, 2):
+        _run(
+            db,
+            "INSERT INTO message (id, salon_id, seq, author_id, author_kind, text, quote_seq, "
+            f"beat, created_at) VALUES ({seq}, 1, {seq}, 1, 'agent', 'm{seq}', NULL, 1, '{now}')",
+        )
+    _run(db, "INSERT INTO mention (id, message_id, agent_id) VALUES (1, 1, 1)")
+    _run(
+        db,
+        "INSERT INTO reaction (id, message_id, author_id, emoji, created_at) "
+        f"VALUES (1, 1, 1, 'x', '{now}')",
+    )
+    _run(
+        db,
+        "INSERT INTO salonevent (id, salon_id, seq, kind, payload, created_at) "
+        f"VALUES (1, 1, 1, 'message', '{{}}', '{now}')",
+    )
+    _run(
+        db,
+        "INSERT INTO tokenusage (id, salon_id, agent_id, kind, prompt_tokens, cached_tokens, "
+        f"completion_tokens, created_at) VALUES (1, 1, 1, 'speaking', 100, 0, 20, '{now}')",
+    )
+    return db
+
+
+def test_step_2_keeps_every_row() -> None:
+    db = _a_version_1_database()
+
+    assert migrate(db) == 2
+
+    tables = ("agent", "salon", "invitation", "mention", "reaction", "salonevent", "tokenusage")
+    for table in tables:
+        assert _fetch(db, f"SELECT COUNT(*) FROM {table}") == [(1,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM message") == [(2,)]
+    assert _fetch(db, "SELECT motivation, assumptions FROM agent") == [("", "")]
+    assert _fetch(db, "SELECT goal, stretch_goal FROM salon") == [("", "")]
+    assert _fetch(db, "SELECT engagement, low_streak, heard_seq FROM invitation") == [(5.0, 0, 2)]
+    assert _fetch(db, "SELECT reasoning_tokens FROM tokenusage") == [(0,)]
+    assert db.pragma("foreign_keys") == 1
+
+
+def test_a_step_that_breaks_a_foreign_key_rolls_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def breaks(db: SqliteDatabase) -> None:
+        _run(
+            db,
+            "INSERT INTO invitation (salon_id, agent_id, snoozed, state, hand_raised_at, "
+            "last_picked_beat) VALUES (999, 999, 0, 'listening', NULL, 0)",
+        )
+
+    monkeypatch.setattr("causeurs.store.migrations.STEPS", (STEPS[0], breaks))
+    monkeypatch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 2)
+    db = SqliteDatabase(":memory:")
+    db.pragma("foreign_keys", 1)
+
+    with pytest.raises(MigrationError) as info:
+        migrate(db)
+
+    assert str(info.value).startswith("Step 2 broke a foreign key")
+    assert current_version(db) == 1
+    assert _fetch(db, "SELECT COUNT(*) FROM invitation") == [(0,)]
 
 
 def _phase_1_file(path: Path) -> int:

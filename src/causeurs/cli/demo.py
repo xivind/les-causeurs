@@ -12,9 +12,9 @@ import os
 import random
 import sys
 from collections.abc import Sequence
-from typing import TextIO
+from typing import Any, TextIO
 
-from causeurs.facts.enums import Mode
+from causeurs.facts.enums import AgentState, Mode, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.names import generate_name
@@ -30,6 +30,8 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
         "politeness": 6, "intensity": 7, "verbosity": 5, "curiosity": 6, "contrarianism": 7,
         "positions": "Meaning lives in the relation between word, thought and thing, "
         "never in the word alone.",
+        "motivation": "To show that meaning is never fixed in words alone.",
+        "assumptions": "Every reader brings a different thought to the same word.",
         "knowledge": "Ogden and Richards, The Meaning of Meaning (1923): the triangle of "
         "symbol, thought (reference) and referent, with only an indirect, dotted link "
         "between symbol and referent.",
@@ -38,6 +40,8 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
         "role": "software architect",
         "politeness": 4, "intensity": 6, "verbosity": 4, "curiosity": 8, "contrarianism": 5,
         "positions": "Most failures in large systems are failures of shared vocabulary.",
+        "motivation": "To learn how teams can keep speaking the same language.",
+        "assumptions": "A shared vocabulary can be designed on purpose.",
         "knowledge": "Domain-driven design: a ubiquitous language agreed within each bounded "
         "context.",
     },
@@ -45,6 +49,8 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
         "role": "primary school teacher",
         "politeness": 8, "intensity": 4, "verbosity": 6, "curiosity": 7, "contrarianism": 3,
         "positions": "A word is learned through use, not through definitions.",
+        "motivation": "To find out what makes a new word stick for a child.",
+        "assumptions": "Children learn more from their mistakes than from definitions.",
         "knowledge": "How children learn words: by pointing, naming and getting it wrong.",
     },
 )  # fmt: skip
@@ -80,6 +86,8 @@ def create_personas(parts: Parts, model: str, rng: random.Random) -> list[AgentF
                     curiosity=int(persona["curiosity"]),
                     contrarianism=int(persona["contrarianism"]),
                     positions=str(persona["positions"]),
+                    motivation=str(persona["motivation"]),
+                    assumptions=str(persona["assumptions"]),
                     knowledge=str(persona["knowledge"]),
                 ),
             )
@@ -120,8 +128,33 @@ def _format_status(item: StatusUpdate) -> str | None:
         return (
             f"    tokens: {payload['agent_name']} {payload['kind']}: "
             f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
-            f"{payload['completion_tokens']} out"
+            f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
         )
+    if item.kind == "report":
+        return _format_report(payload)
+    if item.kind == "agent_state":
+        return _format_agent_state(payload)
+    return None
+
+
+def _format_report(payload: dict[str, Any]) -> str:
+    line = (
+        f"    {payload['agent_name']} heard #{payload['message_seq']}: "
+        f"relevance {payload['relevance']}, {payload['stance']}, {payload['thread']}, "
+        f"{payload['tone']}"
+    )
+    if payload["challenged"]:
+        line += ", challenged"
+    if payload["moved"]:
+        line += ", moved"
+    return line
+
+
+def _format_agent_state(payload: dict[str, Any]) -> str | None:
+    if payload["state"] == AgentState.DOZING.value:
+        return f"    {payload['agent_name']} dozed off"
+    if payload["state"] == AgentState.SHARPENING_EARS.value:
+        return f"    {payload['agent_name']} is sharpening ears"
     return None
 
 
@@ -164,7 +197,12 @@ async def run_demo(
     print(file=out)
     print(f"Tokens used: {parts.salons.salon_tokens(salon.id)} of {args.cap}", file=out)
     for agent in members:
-        print(f"    {agent.name}: {parts.salons.agent_tokens(salon.id, agent.id)}", file=out)
+        counts = parts.salons.agent_tokens_by_kind(salon.id, agent.id)
+        print(
+            f"    {agent.name}: {sum(counts.values())} "
+            f"(speaking {counts[UsageKind.SPEAKING]}, listening {counts[UsageKind.LISTENING]})",
+            file=out,
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -6,11 +6,13 @@ from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.actions import SPECS
-from causeurs.facts.enums import EventKind, Mode, ReasoningEffort, SalonState
+from causeurs.facts.enums import EventKind, Mode, ReasoningEffort, SalonState, UsageKind
 from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import (
     PromptInput,
+    build_listen_request,
     build_request,
+    listen_effort,
     position_lines,
     trait_text,
 )
@@ -22,9 +24,13 @@ from causeurs.texts.prompt import (
     CHAIR_LEFT,
     GROUND_RULES,
     HAND_UP,
+    LISTEN_FORMAT_HEAD,
+    LISTEN_GUIDE,
+    LISTEN_TURN,
     MESSAGE_LIMIT,
     NO_TOPIC,
     NOBODY_YET,
+    REPLY_FORMAT_HEAD,
     REPLY_FORMAT_TAIL,
     VERBOSITY_TEXTS,
     YOUR_TURN,
@@ -44,6 +50,8 @@ def full_agent() -> Agent:
         curiosity=4,
         contrarianism=7,
         positions="- Meaning lives in use.\n\n  Words are not things.  ",
+        motivation="  To show that meaning is never fixed in words alone.  ",
+        assumptions="Every reader brings a different thought to the same word.",
         knowledge="  Ogden and Richards, 1923.  ",
         max_tokens=600,
         temperature=0.5,
@@ -92,9 +100,12 @@ def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
     headers = [
         "# The salon",
         "# How you reply",
+        "# When you listen",
         "# Who you are",
         "# Your temperament",
         "# Your positions",
+        "# What drives you",
+        "# What you take for granted",
         "# What you know",
         "# This salon",
     ]
@@ -105,16 +116,93 @@ def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
     assert ending.content.endswith(YOUR_TURN.format(name="Sally Fisher"))
 
 
+def test_both_reply_shapes_come_from_the_specs(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+
+    system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
+
+    speaking, _, listening = system.partition(LISTEN_FORMAT_HEAD)
+    speaking_fields = [
+        f'"{name}"' for name in ("message", "quote", "mentions", "reactions", "hand")
+    ]
+    listening_fields = [f'"{name}"' for name in ("reactions", "hand", "reports")]
+    assert [system.index(field) for field in speaking_fields] == sorted(
+        system.index(field) for field in speaking_fields
+    )
+    assert all(field in speaking for field in speaking_fields)
+    assert '"reports"' not in speaking
+    assert [listening.index(field) for field in listening_fields] == sorted(
+        listening.index(field) for field in listening_fields
+    )
+    assert all(field in listening for field in listening_fields)
+    assert '  "message": "what you say to the salon, or null to stay silent"' not in listening
+
+
+def test_the_listen_guide_follows_the_reply_format(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+
+    system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
+
+    assert (
+        system.index(REPLY_FORMAT_HEAD) < system.index(LISTEN_GUIDE) < system.index("# Who you are")
+    )
+    assert LISTEN_GUIDE.startswith("# When you listen")
+
+
 def test_the_reply_format_comes_from_the_specs(db: SqliteDatabase) -> None:
     agent, salon = solo()
 
     system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
 
-    shape = ",\n".join(line for spec in SPECS for line in spec.shape_lines)
+    speaking = ",\n".join(
+        line for spec in SPECS if UsageKind.SPEAKING in spec.calls for line in spec.shape_lines
+    )
+    listening = ",\n".join(
+        line for spec in SPECS if UsageKind.LISTENING in spec.calls for line in spec.shape_lines
+    )
     assert (
-        "# How you reply\nReply with one JSON object and nothing else, in this shape:\n"
-        f"{{\n{shape}\n}}\n{REPLY_FORMAT_TAIL}"
+        f"{REPLY_FORMAT_HEAD}\n{{\n{speaking}\n}}\n"
+        f"{LISTEN_FORMAT_HEAD}\n{{\n{listening}\n}}\n{REPLY_FORMAT_TAIL}"
     ) in system
+
+
+def test_a_listen_request_shares_the_speaking_prompt(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon, events=(a_message(1),))
+
+    speaking = build_request(prompt, SPECS, SETTINGS)
+    listening = build_listen_request(prompt, [2], SPECS, SETTINGS)
+
+    assert listening.messages[:2] == speaking.messages[:2]
+
+
+def test_the_listen_ending(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon)
+
+    request = build_listen_request(prompt, [3, 4], SPECS, SETTINGS)
+
+    assert request.messages[2].content == LISTEN_TURN.format(name="Sally Fisher", seqs="#3, #4")
+    raised = build_listen_request(prompt_for(agent, salon, hand_raised=True), [3], SPECS, SETTINGS)
+    assert raised.messages[2].content == (
+        f"{HAND_UP}\n\n{LISTEN_TURN.format(name='Sally Fisher', seqs='#3')}"
+    )
+
+
+def test_listen_calls_lower_the_reasoning() -> None:
+    assert listen_effort(ReasoningEffort.MODEL_DEFAULT) == ReasoningEffort.LOW
+    assert listen_effort(ReasoningEffort.OFF) == ReasoningEffort.OFF
+    assert listen_effort(ReasoningEffort.LOW) == ReasoningEffort.LOW
+    assert listen_effort(ReasoningEffort.MEDIUM) == ReasoningEffort.LOW
+    assert listen_effort(ReasoningEffort.HIGH) == ReasoningEffort.LOW
+
+
+def test_a_listen_call_has_room_for_its_reasoning(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+
+    request = build_listen_request(prompt_for(agent, salon), [1], SPECS, SETTINGS)
+
+    assert request.max_tokens == 400 + 2000
 
 
 def test_the_salon_section_comes_from_the_stretch(db: SqliteDatabase) -> None:
@@ -193,6 +281,62 @@ def test_persona_temperament_positions_and_knowledge_texts(db: SqliteDatabase) -
         "- Meaning lives in use.\n- Words are not things."
     ) in system
     assert "# What you know\nOgden and Richards, 1923." in system
+
+
+def test_motivation_and_assumptions_follow_the_positions(db: SqliteDatabase) -> None:
+    row = make_agent(
+        "Sally Fisher",
+        positions="Meaning lives in use.",
+        motivation="  To show that meaning is never fixed in words alone.  ",
+        assumptions=(
+            "- Every reader brings a different thought to the same word.\nA word is a tool."
+        ),
+    )
+    agent = as_facts(row)
+
+    system = build_request(prompt_for(agent, salon_facts(row)), SPECS, SETTINGS).messages[0].content
+
+    headers = [
+        "# Your positions",
+        "# What drives you",
+        "# What you take for granted",
+        "# This salon",
+    ]
+    positions = [system.index(header) for header in headers]
+    assert positions == sorted(positions)
+    assert ("# What drives you\nTo show that meaning is never fixed in words alone.") in system
+    assert (
+        "# What you take for granted\n"
+        "- Every reader brings a different thought to the same word.\n"
+        "- A word is a tool."
+    ) in system
+
+    blank_row = make_agent("Tom Berg")
+    blank = as_facts(blank_row)
+    blank_system = build_request(prompt_for(blank, salon_facts(blank_row)), SPECS, SETTINGS)
+    assert "# What drives you" not in blank_system.messages[0].content
+    assert "# What you take for granted" not in blank_system.messages[0].content
+
+
+def test_the_goal_follows_the_topic(db: SqliteDatabase) -> None:
+    row = make_agent()
+    agent = as_facts(row)
+
+    with_goal = (
+        build_request(
+            prompt_for(agent, salon_facts(row, stretch_goal="Agree on one example")),
+            SPECS,
+            SETTINGS,
+        )
+        .messages[0]
+        .content
+    )
+    without = (
+        build_request(prompt_for(agent, salon_facts(row)), SPECS, SETTINGS).messages[0].content
+    )
+
+    assert "Topic: The triangle of meaning\nGoal: Agree on one example\n" in with_goal
+    assert "Goal:" not in without
 
 
 def test_empty_role_company_positions_and_knowledge_are_left_out(db: SqliteDatabase) -> None:

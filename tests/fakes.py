@@ -2,8 +2,9 @@
 
 import asyncio
 import json
+import re
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 
 from causeurs.facts.chat import ChatRequest, ChatResult
@@ -30,38 +31,52 @@ class FakeClock:
 class FakeModelClient:
     """Returns the scripted items in order (a str is the reply text, a ChatResult is returned
     as it is, an exception is raised), then a default reply {"message": "Line <n>"}, n counting
-    every call from 1.
+    every call from 1. Listen requests play their own per-agent script, or a default report.
     Each call yields to the event loop a few times, so concurrent calls overlap."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # a fake, one keyword per scripted behaviour
         self,
         script: Iterable[str | ChatResult | Exception] = (),
         *,
         prompt_tokens: int = 100,
         completion_tokens: int = 20,
         cached_tokens: int = 0,
+        listen_scripts: Mapping[str, Iterable[str | ChatResult | Exception]] | None = None,
+        relevances: Mapping[str, int] | None = None,
     ) -> None:
         self._script: deque[str | ChatResult | Exception] = deque(script)
+        self._listen_scripts = {
+            name: deque(items) for name, items in (listen_scripts or {}).items()
+        }
+        self._relevances = dict(relevances or {})
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
         self._cached_tokens = cached_tokens
         self.requests: list[ChatRequest] = []
+        self.listen_requests: list[ChatRequest] = []
+        self.all_requests: list[ChatRequest] = []
         self.in_flight = 0
         self.max_in_flight = 0
 
     async def chat(self, request: ChatRequest) -> ChatResult:
-        self.requests.append(request)
-        number = len(self.requests)
+        self.all_requests.append(request)
+        listen = is_listen_request(request)
+        if listen:
+            self.listen_requests.append(request)
+        else:
+            self.requests.append(request)
+        number = len(self.all_requests)
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
         try:
             for _ in range(3):
                 await asyncio.sleep(0)
-            item = (
-                self._script.popleft()
-                if self._script
-                else json.dumps({"message": f"Line {number}"})
-            )
+            if listen:
+                item = self._next_listen(request)
+            elif self._script:
+                item = self._script.popleft()
+            else:
+                item = json.dumps({"message": f"Line {number}"})
             if isinstance(item, Exception):
                 raise item
             if isinstance(item, ChatResult):
@@ -71,6 +86,47 @@ class FakeModelClient:
             )
         finally:
             self.in_flight -= 1
+
+    def _next_listen(self, request: ChatRequest) -> str | ChatResult | Exception:
+        name = agent_name(request)
+        script = self._listen_scripts.get(name)
+        if script:
+            return script.popleft()
+        return self._default_listen_reply(request, name)
+
+    def _default_listen_reply(self, request: ChatRequest, name: str) -> ChatResult:
+        found = re.search(r"New: ([^.]*)\.", request.messages[2].content)
+        seqs = [int(seq) for seq in re.findall(r"#(\d+)", found.group(1) if found else "")]
+        relevance = self._relevances.get(name, 5)
+        reports = [
+            {
+                "message": seq,
+                "relevance": relevance,
+                "challenged": False,
+                "stance": "neither",
+                "thread": "answers",
+                "moved": False,
+                "tone": "calm",
+            }
+            for seq in seqs
+        ]
+        return ChatResult(
+            json.dumps({"reports": reports}),
+            self._prompt_tokens,
+            self._completion_tokens,
+            self._cached_tokens,
+        )
+
+
+def is_listen_request(request: ChatRequest) -> bool:
+    """A listen request's third message is the listening ending; a repair adds messages after it."""
+    return len(request.messages) >= 3 and "You are listening, " in request.messages[2].content
+
+
+def agent_name(request: ChatRequest) -> str:
+    """The agent named in the system message's Name line."""
+    found = re.search(r"^Name: (.+)$", request.messages[0].content, re.MULTILINE)
+    return found.group(1).strip() if found else ""
 
 
 class ScriptedDirector:

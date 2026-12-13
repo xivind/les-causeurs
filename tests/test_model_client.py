@@ -13,6 +13,7 @@ from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.llm.client import (
     ModelCallError,
     OpenAIModelClient,
+    is_budget_error,
 )
 
 REQUEST = ChatRequest(
@@ -82,8 +83,8 @@ def ok(
     return httpx2.Response(200, json=completion(content, usage, **kwargs))
 
 
-def status(code: int) -> httpx2.Response:
-    return httpx2.Response(code, json={"error": {"message": "nope"}})
+def status(code: int, body: dict[str, Any] | None = None) -> httpx2.Response:
+    return httpx2.Response(code, json=body or {"error": {"message": "nope"}})
 
 
 async def test_returns_text_and_usage() -> None:
@@ -166,11 +167,13 @@ async def test_a_connection_failure_is_not_retried() -> None:
     assert len(gateway.bodies) == 1
 
 
-async def test_an_empty_response_is_a_failed_call() -> None:
+async def test_an_empty_response_is_returned_with_its_tokens() -> None:
     gateway = Gateway(ok(content=None))
 
-    with pytest.raises(ModelCallError, match="empty response"):
-        await gateway.client().chat(REQUEST)
+    result = await gateway.client().chat(REQUEST)
+
+    assert result.text == ""
+    assert (result.prompt_tokens, result.completion_tokens) == (50, 7)
 
 
 async def test_missing_usage_is_estimated_from_text_length() -> None:
@@ -220,13 +223,12 @@ async def test_deepseek_cache_hits_are_read() -> None:
     assert result.cached_tokens == 64
 
 
-async def test_an_empty_reply_names_its_finish_reason() -> None:
+async def test_an_empty_reply_keeps_its_finish_reason() -> None:
     gateway = Gateway(ok(content=None, finish_reason="length"))
 
-    with pytest.raises(ModelCallError) as error:
-        await gateway.client().chat(REQUEST)
+    result = await gateway.client().chat(REQUEST)
 
-    assert str(error.value) == "empty response (finish_reason: length)"
+    assert result.finish_reason == "length"
 
 
 async def test_a_cut_off_reply_is_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -250,3 +252,185 @@ async def test_reasoning_text_is_read() -> None:
 
     assert with_reasoning.reasoning_text == "Let me think."
     assert without.reasoning_text == ""
+
+
+def reasoning_request(model: str = "test-model") -> ChatRequest:
+    return ChatRequest(
+        model=model,
+        messages=REQUEST.messages,
+        temperature=0.8,
+        max_tokens=600,
+        reasoning_effort="low",
+    )
+
+
+async def test_a_litellm_budget_error_is_a_budget_error() -> None:
+    gateway = Gateway(
+        status(
+            400,
+            body={
+                "error": {
+                    "message": "Budget has been exceeded! Current cost: 5.0123, Max budget: 5.0",
+                    "type": "budget_exceeded",
+                    "code": "400",
+                }
+            },
+        )
+    )
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().chat(REQUEST)
+
+    assert info.value.budget is True
+    assert str(info.value) == "HTTP 400 (budget)"
+    assert len(gateway.bodies) == 1
+
+
+async def test_payment_required_is_a_budget_error() -> None:
+    gateway = Gateway(status(402, body={"error": {"message": "Insufficient credits", "code": 402}}))
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().chat(REQUEST)
+
+    assert info.value.budget is True
+    assert str(info.value) == "HTTP 402 (budget)"
+
+
+async def test_a_rate_limit_is_not_a_budget_error() -> None:
+    gateway = Gateway(
+        status(429, body={"error": {"message": "Rate limit exceeded: 100 requests per minute"}})
+    )
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().chat(REQUEST)
+
+    assert info.value.budget is False
+    assert str(info.value) == "HTTP 429"
+
+
+def test_is_budget_error() -> None:
+    assert is_budget_error(400, "Your CREDIT balance is too low")
+    assert not is_budget_error(500, "upstream error")
+
+
+async def test_a_connection_failure_names_its_cause() -> None:
+    gateway = Gateway(httpx2.ConnectError("[Errno 111] Connection refused"))
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().chat(REQUEST)
+
+    assert str(info.value) == "connection failed ([Errno 111] Connection refused)"
+
+
+async def test_a_refused_reasoning_field_is_dropped_and_remembered(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    gateway = Gateway(
+        status(
+            400,
+            body={"error": {"message": "reasoning_effort is not supported for this model"}},
+        ),
+        ok(),
+        ok(),
+    )
+    client = gateway.client()
+
+    with caplog.at_level(logging.INFO, logger="causeurs.llm.client"):
+        first = await client.chat(reasoning_request())
+        second = await client.chat(reasoning_request())
+
+    assert len(gateway.bodies) == 3
+    assert gateway.bodies[0]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in gateway.bodies[1]
+    assert "reasoning_effort" not in gateway.bodies[2]
+    assert first.reasoning_dropped is True
+    assert second.reasoning_dropped is False
+    assert caplog.messages == [
+        "Model refuses reasoning_effort, sent without it from now: test-model"
+    ]
+
+
+async def test_another_model_still_gets_the_field() -> None:
+    gateway = Gateway(
+        status(
+            400,
+            body={"error": {"message": "reasoning_effort is not supported for this model"}},
+        ),
+        ok(),
+        ok(),
+    )
+    client = gateway.client()
+
+    await client.chat(reasoning_request())
+    await client.chat(reasoning_request("other"))
+
+    assert gateway.bodies[2]["reasoning_effort"] == "low"
+
+
+async def test_a_400_about_something_else_is_a_failed_call() -> None:
+    gateway = Gateway(status(400))
+
+    with pytest.raises(ModelCallError, match="HTTP 400"):
+        await gateway.client().chat(reasoning_request())
+
+    assert len(gateway.bodies) == 1
+
+
+def listen_request(ending: str | None = None) -> ChatRequest:
+    return ChatRequest(
+        model="test-model",
+        messages=(
+            ChatMessage("system", "# Who you are\nName: Sally Fisher"),
+            ChatMessage("user", "# The conversation so far\n#1 Tom Berg: Hi."),
+            ChatMessage(
+                "user",
+                ending
+                or "You are listening, Sally Fisher. New: #3, #4. "
+                "Reply with the listening JSON object.",
+            ),
+        ),
+        temperature=0.8,
+        max_tokens=2400,
+    )
+
+
+async def test_fake_client_answers_listen_calls_apart() -> None:
+    fake = FakeModelClient()
+    request = listen_request()
+
+    result = await fake.chat(request)
+
+    assert json.loads(result.text) == {
+        "reports": [
+            {
+                "message": seq,
+                "relevance": 5,
+                "challenged": False,
+                "stance": "neither",
+                "thread": "answers",
+                "moved": False,
+                "tone": "calm",
+            }
+            for seq in (3, 4)
+        ]
+    }
+    assert (result.prompt_tokens, result.completion_tokens, result.cached_tokens) == (100, 20, 0)
+    assert fake.requests == []
+    assert fake.listen_requests == [request]
+    assert fake.all_requests == [request]
+
+    repair = ChatRequest(
+        model=request.model,
+        messages=(
+            *request.messages,
+            ChatMessage("assistant", "not json"),
+            ChatMessage("user", "Your reply was not valid. Reply again."),
+        ),
+        temperature=request.temperature,
+        max_tokens=request.max_tokens,
+    )
+    await fake.chat(repair)
+
+    assert fake.requests == []
+    assert fake.listen_requests == [request, repair]
+    assert fake.all_requests == [request, repair]

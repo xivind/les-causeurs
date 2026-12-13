@@ -235,7 +235,7 @@ async def test_reaching_the_agent_cap_makes_it_spent(
     assert member(salon.id, sally).state == AgentState.SPENT
     assert r.toasts() == [Toast("warning", "Sally Fisher is spent: its token cap is reached.")]
     assert "Agent spent: Sally Fisher in The triangle of meaning" in caplog.text
-    assert candidates(cast(salon.id), floor_facts(salon.id), beat=0) == ()
+    assert candidates(cast(salon.id), floor_facts(salon.id, 0), beat=0) == ()
 
 
 async def test_raising_the_cap_brings_a_spent_agent_back(db: SqliteDatabase) -> None:
@@ -356,7 +356,7 @@ async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
             "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 10.",
         )
     ]
-    assert agent_tokens(salon.id, sally.id) == 120
+    assert agent_tokens(salon.id, sally.id) == 240
 
 
 async def test_the_call_had_room_for_reasoning(db: SqliteDatabase) -> None:
@@ -440,3 +440,64 @@ async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
     assert r.toasts() == [
         Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
     ]
+
+
+async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient(
+        [ChatResult('{"message": "Half', 100, 400, reasoning_tokens=380, finish_reason="length")]
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    with caplog.at_level(logging.WARNING):
+        await r.engine.run_beat()
+
+    assert len(client.requests) == 1
+    assert Message.select().count() == 0
+    assert agent_tokens(salon.id, sally.id) == 500
+    assert TokenUsage.get().reasoning_tokens == 380
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            "Sally Fisher skipped a turn: the reply was cut off at 400 tokens, "
+            "380 of them reasoning.",
+        )
+    ]
+    assert "Reply cut off for Sally Fisher: 400 tokens, 380 of them reasoning" in caplog.text
+
+
+async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    refused = [
+        entry for entry in entries(salon.id, sally.id) if entry.kind == StreamKind.REASONING_REFUSED
+    ]
+    assert [dict(entry.data) for entry in refused] == [{"model": "test-model"}]
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            "Sally Fisher's model, test-model, refuses a reasoning setting; "
+            "its calls go without one from now.",
+        )
+    ]
+
+
+async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
+    sally = make_agent()
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_tokens=15)])
+    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    tokens = [
+        item for item in r.hub.published if isinstance(item, StatusUpdate) and item.kind == "tokens"
+    ]
+    assert tokens[0].payload["reasoning_tokens"] == 15

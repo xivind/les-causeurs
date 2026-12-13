@@ -66,6 +66,16 @@ def test_render_entry_formats() -> None:
     )
 
 
+def test_goal_changes_render() -> None:
+    set_goal = SalonEventFacts(
+        7, EventKind.SALON_CHANGE, {"change": "goal", "value": "Agree on one example"}
+    )
+    cleared = SalonEventFacts(8, EventKind.SALON_CHANGE, {"change": "goal", "value": ""})
+
+    assert render_entry(set_goal, SETTINGS) == "(The Chair set the goal: Agree on one example)"
+    assert render_entry(cleared, SETTINGS) == "(The Chair cleared the goal.)"
+
+
 def test_render_conversation_only_appends() -> None:
     events = [
         a_message(1),

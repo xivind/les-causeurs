@@ -9,7 +9,7 @@ services:
     ports:
       - "${CAUSEURS_BIND_ADDRESS:?set CAUSEURS_BIND_ADDRESS}:${CAUSEURS_PORT:-8000}:8000"
     volumes:
-      - "${CAUSEURS_DATA_DIR:-./data}:/app/data"
+      - causeurs-data:/app/data
     environment:
       CAUSEURS_MODEL_BASE_URL: ${CAUSEURS_MODEL_BASE_URL:?set CAUSEURS_MODEL_BASE_URL}
       CAUSEURS_PASSWORD: ${CAUSEURS_PASSWORD:?set CAUSEURS_PASSWORD}
@@ -22,3 +22,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+volumes:
+  causeurs-data:
+    name: causeurs-data

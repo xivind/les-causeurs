@@ -14,6 +14,7 @@ from causeurs.engine.orders import (
     Pause,
     Post,
     Return,
+    SetGoal,
     SetMode,
     SetTopic,
     apply_order,
@@ -228,6 +229,35 @@ def test_set_the_same_mode(db: SqliteDatabase) -> None:
 
     assert result == OrderResult(False, "The triangle of meaning is already in Free floor.")
     assert changes(salon) == []
+
+
+def test_set_goal(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent())
+
+    result, _ = apply_to(salon, SetGoal("  Agree on one example  "))
+
+    assert result == OrderResult(True, "The goal is set.")
+    assert get_salon(salon.id).goal == "Agree on one example"
+    assert changes(salon) == [("salon_change", {"change": "goal", "value": "Agree on one example"})]
+
+
+def test_set_the_same_goal(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), goal="Agree on one example")
+
+    result, _ = apply_to(salon, SetGoal(" Agree on one example "))
+
+    assert result == OrderResult(False, "The goal is already set to that.")
+    assert changes(salon) == []
+
+
+def test_clear_the_goal(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), goal="Agree on one example")
+
+    result, _ = apply_to(salon, SetGoal("   "))
+
+    assert result == OrderResult(True, "The goal is cleared.")
+    assert get_salon(salon.id).goal == ""
+    assert changes(salon) == [("salon_change", {"change": "goal", "value": ""})]
 
 
 class PausingClient(FakeModelClient):

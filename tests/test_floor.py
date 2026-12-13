@@ -7,8 +7,26 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from causeurs.facts.enums import AgentKind, AgentState, Mode, ReasoningEffort
-from causeurs.facts.records import AgentFacts, AgentProfile, CastMember, FloorFacts
+import pytest
+
+from causeurs.facts.enums import (
+    AgentKind,
+    AgentState,
+    Mode,
+    ReasoningEffort,
+    Stance,
+    Thread,
+    Tone,
+)
+from causeurs.facts.records import (
+    START_ENGAGEMENT,
+    AgentFacts,
+    AgentProfile,
+    CastMember,
+    FloorFacts,
+    MentionFacts,
+    ReportFacts,
+)
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings, ModePreset
 from causeurs.rules.floor import Candidate, FloorView, RulesDirector, candidates
@@ -59,6 +77,7 @@ def member(  # noqa: PLR0913  # a builder, one parameter per field it can set
     state: AgentState = AgentState.LISTENING,
     hand_raised_at: datetime | None = None,
     last_picked_beat: int = 0,
+    engagement: float = START_ENGAGEMENT,
 ) -> CastMember:
     return CastMember(
         agent=agent_facts(agent_id, intensity=intensity),
@@ -66,6 +85,27 @@ def member(  # noqa: PLR0913  # a builder, one parameter per field it can set
         state=state,
         hand_raised_at=hand_raised_at,
         last_picked_beat=last_picked_beat,
+        engagement=engagement,
+    )
+
+
+def report(
+    agent_id: int,
+    message_seq: int = 1,
+    *,
+    challenged: bool = False,
+    stance: Stance = Stance.NEITHER,
+) -> ReportFacts:
+    """A report by that agent on that message, at relevance 5 and otherwise plain."""
+    return ReportFacts(
+        message_seq=message_seq,
+        agent_id=agent_id,
+        relevance=5,
+        challenged=challenged,
+        stance=stance,
+        thread=Thread.ANSWERS,
+        moved=False,
+        tone=Tone.CALM,
     )
 
 
@@ -73,6 +113,7 @@ def test_default_settings() -> None:
     assert DirectorSettings() == DirectorSettings(
         wait_weight=1.0, intensity_weight=2.0, hand_bonus=1.5, mention_bonus=20.0,
         just_spoke_penalty=10.0, jitter=1.0, burst_margin=0.25, burst_max=3,
+        engagement_weight=2.0, challenge_bonus=3.0, minority_bonus=2.0,
     )  # fmt: skip
     assert PRESETS[Mode.FREE_FLOOR] == ModePreset(
         Mode.FREE_FLOOR, "score", False, DirectorSettings()
@@ -83,7 +124,15 @@ def test_default_settings() -> None:
 
 def test_score_follows_the_formula() -> None:
     director = RulesDirector(random.Random(0))
-    c = candidate(1, intensity=7, waited=3, hand_raised_at=T0, mentioned=True, just_spoke=True)
+    c = candidate(
+        1,
+        intensity=7,
+        waited=3,
+        hand_raised_at=T0,
+        mentioned=True,
+        mention_share=1.0,
+        just_spoke=True,
+    )
 
     assert director.score(c, EXACT) == 3 * 1.0 + 2.0 * 0.7 + 1.5 + 20.0 - 10.0
 
@@ -121,7 +170,7 @@ def test_free_floor_sends_the_mentioned_agent_to_the_front() -> None:
     chosen = pick(
         Mode.FREE_FLOOR,
         candidate(1, waited=9),
-        candidate(2, waited=0, mentioned=True, just_spoke=True),
+        candidate(2, waited=0, mentioned=True, mention_share=1.0, just_spoke=True),
     )
 
     assert chosen == [2]
@@ -158,7 +207,15 @@ def test_score_uses_the_settings_given() -> None:
         just_spoke_penalty=4.0, jitter=0,
     )  # fmt: skip
     director = RulesDirector(random.Random(0))
-    c = candidate(1, intensity=10, waited=3, hand_raised_at=T0, mentioned=True, just_spoke=True)
+    c = candidate(
+        1,
+        intensity=10,
+        waited=3,
+        hand_raised_at=T0,
+        mentioned=True,
+        mention_share=1.0,
+        just_spoke=True,
+    )
 
     assert director.score(c, settings) == 2.0 * 3 + 1.0 * 1.0 + 3.0 + 5.0 - 4.0
 
@@ -177,7 +234,9 @@ def test_burst_size_and_margin_come_from_the_settings() -> None:
 
 def test_the_floor_goes_to_whom_the_chair_called_on_in_every_mode() -> None:
     for mode in Mode:
-        chosen = pick(mode, candidate(1, waited=9, mentioned=True), candidate(2), floor=2)
+        chosen = pick(
+            mode, candidate(1, waited=9, mentioned=True, mention_share=1.0), candidate(2), floor=2
+        )
         assert chosen == [2]
 
 
@@ -187,7 +246,9 @@ def test_a_floor_given_to_a_non_candidate_is_ignored() -> None:
 
 
 def test_chair_led_waits_for_the_chair() -> None:
-    chosen = pick(Mode.CHAIR_LED, candidate(1, waited=9, mentioned=True, hand_raised_at=T0))
+    chosen = pick(
+        Mode.CHAIR_LED, candidate(1, waited=9, mentioned=True, mention_share=1.0, hand_raised_at=T0)
+    )
 
     assert chosen == []
 
@@ -207,7 +268,7 @@ def test_town_hall_lets_a_mention_jump_the_hand_queue() -> None:
     chosen = pick(
         Mode.TOWN_HALL,
         candidate(1, hand_raised_at=T0),
-        candidate(2, mentioned=True, just_spoke=True),
+        candidate(2, mentioned=True, mention_share=1.0, just_spoke=True),
     )
 
     assert chosen == [2]
@@ -235,7 +296,7 @@ def test_candidates_match_phase_1_count_waiting_mentions_and_who_just_spoke() ->
         member(2),
         member(3, hand_raised_at=T0),
     )
-    facts = FloorFacts(total_messages=2, last_seq={1: 2}, mentions=((2, 1, 1),))
+    facts = FloorFacts(total_messages=2, last_seq={1: 2}, mentions=(MentionFacts(2, 1, 1, 1),))
 
     by_id = {c.agent_id: c for c in candidates(cast, facts, beat=1)}
 
@@ -248,7 +309,9 @@ def test_candidates_match_phase_1_count_waiting_mentions_and_who_just_spoke() ->
 
 def test_candidates_match_phase_1_a_mention_is_answered_once_the_agent_speaks() -> None:
     cast = (member(1), member(2))
-    facts = FloorFacts(total_messages=2, last_seq={1: 1, 2: 2}, mentions=((2, 1, 1),))
+    facts = FloorFacts(
+        total_messages=2, last_seq={1: 1, 2: 2}, mentions=(MentionFacts(2, 1, 1, 1),)
+    )
 
     by_id = {c.agent_id: c for c in candidates(cast, facts, beat=0)}
 
@@ -267,12 +330,91 @@ def test_candidates_match_phase_1_leave_out_snoozed_and_spent_agents_and_show_th
     assert view.floor_agent_id == 3
 
 
+def test_dozing_members_are_not_candidates() -> None:
+    cast = (member(1, state=AgentState.DOZING), member(2))
+    facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
+
+    assert [c.agent_id for c in candidates(cast, facts, beat=0)] == [2]
+
+
 def test_candidates_match_phase_1_just_spoke_lasts_one_beat() -> None:
     cast = (member(1, last_picked_beat=1),)
     facts = FloorFacts(total_messages=0, last_seq={}, mentions=())
 
     assert candidates(cast, facts, beat=1)[0].just_spoke is True
     assert candidates(cast, facts, beat=2)[0].just_spoke is False
+
+
+def test_engagement_ranks_higher() -> None:
+    chosen = pick(
+        Mode.FREE_FLOOR,
+        candidate(1, waited=2, engagement=2.0),
+        candidate(2, waited=2, engagement=8.0),
+    )
+
+    assert chosen == [2]
+
+
+def test_the_right_of_reply_grows_with_contrarianism() -> None:
+    director = RulesDirector(random.Random(0))
+
+    for contrarianism, extra in ((0, 1.5), (5, 3.0), (10, 4.5)):
+        plain = candidate(1, contrarianism=contrarianism)
+        challenged = candidate(1, contrarianism=contrarianism, challenged=True)
+        assert director.score(challenged, EXACT) - director.score(plain, EXACT) == extra
+
+
+def test_the_minority_bonus_needs_fewer_than_half_disagreeing() -> None:
+    one_of_three = (report(1, stance=Stance.DISAGREE), report(2), report(3))
+    two_of_four = (
+        report(1, stance=Stance.DISAGREE),
+        report(2, stance=Stance.DISAGREE),
+        report(3),
+        report(4),
+    )
+
+    def minority(found: tuple[ReportFacts, ...]) -> bool:
+        facts = FloorFacts(total_messages=0, last_seq={}, mentions=(), reports=found)
+        return candidates((member(1),), facts, beat=0)[0].minority
+
+    assert minority(one_of_three) is True
+    assert minority(two_of_four) is False
+
+
+def test_a_mention_of_several_splits_the_bonus() -> None:
+    facts = FloorFacts(
+        total_messages=1,
+        last_seq={},
+        mentions=(
+            MentionFacts(1, 1, 4, 3),
+            MentionFacts(2, 1, 4, 3),
+            MentionFacts(3, 1, 4, 3),
+        ),
+    )
+
+    found = candidates((member(1),), facts, beat=0)[0]
+
+    assert found.mentioned is True
+    assert found.mention_share == pytest.approx(1 / 3)
+
+
+def test_candidates_read_the_last_beats_facts() -> None:
+    facts = FloorFacts(
+        total_messages=3,
+        last_seq={1: 1},
+        mentions=(MentionFacts(2, 3, 1, 1),),
+        reports=(report(2, 3, challenged=True),),
+    )
+
+    by_id = {
+        c.agent_id: c for c in candidates((member(1), member(2, engagement=7.5)), facts, beat=1)
+    }
+
+    assert (by_id[2].mentioned, by_id[2].mention_share) == (True, 1.0)
+    assert (by_id[2].challenged, by_id[2].minority) == (True, False)
+    assert by_id[2].engagement == 7.5
+    assert by_id[2].contrarianism == 5
+    assert by_id[1].challenged is False
 
 
 def test_no_code_branches_on_the_mode() -> None:

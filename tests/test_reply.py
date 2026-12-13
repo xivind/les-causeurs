@@ -5,6 +5,7 @@ from fakes import FakeModelClient
 
 from causeurs.engine.reply import UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
+from causeurs.facts.enums import Stance, Thread, Tone
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, parse_reply
 
@@ -48,6 +49,42 @@ def test_forgiving_about_null_lists_hand_case_and_extra_fields() -> None:
     assert reply.mentions == []
     assert reply.reactions == []
     assert reply.hand == "up"
+
+
+def test_null_reports_are_empty() -> None:
+    assert parse_reply('{"reports": null}').reports == []
+
+
+def test_reports_are_parsed_ignoring_case() -> None:
+    reply = parse_reply(
+        '{"reports": [{"message": 3, "relevance": 7, "challenged": true, "stance": "Disagree",'
+        ' "thread": " FORKS ", "moved": false, "tone": "Sharp"}]}'
+    )
+
+    report = reply.reports[0]
+    assert (report.message, report.relevance, report.challenged) == (3, 7, True)
+    assert (report.stance, report.thread, report.moved, report.tone) == (
+        Stance.DISAGREE,
+        Thread.FORKS,
+        False,
+        Tone.SHARP,
+    )
+
+
+def test_a_relevance_above_10_is_a_reply_error() -> None:
+    with pytest.raises(ReplyError, match="relevance"):
+        parse_reply(
+            '{"reports": [{"message": 3, "relevance": 11, "challenged": false,'
+            ' "stance": "agree", "thread": "answers", "moved": false, "tone": "calm"}]}'
+        )
+
+
+def test_a_report_missing_a_field_is_a_reply_error() -> None:
+    with pytest.raises(ReplyError, match="tone"):
+        parse_reply(
+            '{"reports": [{"message": 3, "relevance": 7, "challenged": false,'
+            ' "stance": "agree", "thread": "answers", "moved": false}]}'
+        )
 
 
 def test_strips_a_code_fence() -> None:
@@ -171,3 +208,57 @@ async def test_a_failed_repair_call_keeps_the_first_calls_tokens() -> None:
 
     assert outcome.failure == "call"
     assert outcome.usage == UsageNumbers(100, 0, 20)
+
+
+async def test_a_cut_off_reply_is_not_repaired() -> None:
+    client = FakeModelClient(
+        [ChatResult('{"message": "Half', 100, 400, reasoning_tokens=380, finish_reason="length")]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.reply is None
+    assert outcome.failure == "cut_off"
+    assert outcome.usage == UsageNumbers(100, 0, 400, 380)
+    assert len(client.requests) == 1
+
+
+async def test_an_empty_reply_fails_the_call_with_its_tokens() -> None:
+    client = FakeModelClient([ChatResult("", 100, 30, finish_reason="stop")])
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.failure == "call"
+    assert outcome.detail == "empty response (finish_reason: stop)"
+    assert outcome.usage == UsageNumbers(100, 0, 30)
+
+
+async def test_a_budget_error_is_its_own_failure() -> None:
+    client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)])
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.failure == "budget"
+    assert outcome.detail == "HTTP 402 (budget)"
+
+
+async def test_a_cut_off_repair_is_cut_off() -> None:
+    client = FakeModelClient(
+        [
+            "not json",
+            ChatResult('{"message": "Half', 100, 400, finish_reason="length"),
+        ]
+    )
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.failure == "cut_off"
+    assert outcome.usage == UsageNumbers(200, 0, 420)
+
+
+async def test_reasoning_dropped_is_passed_on() -> None:
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
+
+    outcome = await get_reply(client, REQUEST)
+
+    assert outcome.reasoning_dropped is True

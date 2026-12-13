@@ -9,9 +9,13 @@ not a frozen copy of it.
 from collections.abc import Callable
 from typing import Any, cast
 
-from peewee import IntegerField, Model, SqliteDatabase
+from peewee import FloatField, IntegerField, Model, SqliteDatabase, TextField, fn
+from playhouse.migrate import SqliteMigrator  # type: ignore[import-untyped]  # no stubs
+from playhouse.migrate import migrate as run_operations
 
+from causeurs.facts.records import START_ENGAGEMENT
 from causeurs.store.db import database
+from causeurs.store.salon import Invitation, Message
 
 
 def _execute(db: SqliteDatabase, sql: str) -> None:
@@ -139,7 +143,48 @@ def _step_1(db: SqliteDatabase) -> None:
         _execute(db, statement)
 
 
-STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1,)
+STEP_2_SQL: tuple[str, ...] = (
+    (
+        'CREATE TABLE "report" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"salon_id" INTEGER NOT NULL, "message_seq" INTEGER NOT NULL, '
+        '"agent_id" INTEGER NOT NULL, "relevance" INTEGER NOT NULL, '
+        '"challenged" INTEGER NOT NULL, "stance" VARCHAR(255) NOT NULL, '
+        '"thread" VARCHAR(255) NOT NULL, "moved" INTEGER NOT NULL, '
+        '"tone" VARCHAR(255) NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("agent_id") REFERENCES "agent" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "report_salon_id" ON "report" ("salon_id")'),
+    ('CREATE INDEX "report_agent_id" ON "report" ("agent_id")'),
+    (
+        'CREATE UNIQUE INDEX "report_salon_id_message_seq_agent_id" ON "report" '
+        '("salon_id", "message_seq", "agent_id")'
+    ),
+)
+
+
+def _step_2(db: SqliteDatabase) -> None:
+    migrator = SqliteMigrator(db)
+    run_operations(
+        migrator.add_column("agent", "motivation", TextField(default="")),
+        migrator.add_column("agent", "assumptions", TextField(default="")),
+        migrator.add_column("salon", "goal", TextField(default="")),
+        migrator.add_column("salon", "stretch_goal", TextField(default="")),
+        migrator.add_column("invitation", "engagement", FloatField(default=START_ENGAGEMENT)),
+        migrator.add_column("invitation", "low_streak", IntegerField(default=0)),
+        migrator.add_column("invitation", "heard_seq", IntegerField(default=0)),
+        migrator.add_column("tokenusage", "reasoning_tokens", IntegerField(default=0)),
+    )
+    for statement in STEP_2_SQL:
+        _execute(db, statement)
+    with db.bind_ctx([Invitation, Message]):
+        highest = Message.select(fn.COALESCE(fn.MAX(Message.seq), 0)).where(
+            Message.salon == Invitation.salon_id  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+        )
+        Invitation.update(heard_seq=highest).execute()
+
+
+STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1, _step_2)
 SCHEMA_VERSION = len(STEPS)
 
 
@@ -175,12 +220,20 @@ def migrate(db: SqliteDatabase) -> int:
                 f"({SCHEMA_VERSION}). Use a newer version of the app."
             )
         has_row = stored is not None
-        for index in range(version, SCHEMA_VERSION):
-            with db.atomic():
-                STEPS[index](db)
-                if has_row:
-                    SchemaVersion.update(version=index + 1).execute()
-                else:
-                    SchemaVersion.insert(version=index + 1).execute()
-                    has_row = True
+        foreign_keys = db.pragma("foreign_keys")
+        db.pragma("foreign_keys", 0)
+        try:
+            for index in range(version, SCHEMA_VERSION):
+                with db.atomic():
+                    STEPS[index](db)
+                    broken = _fetchall(db, "PRAGMA foreign_key_check")
+                    if broken:
+                        raise MigrationError(f"Step {index + 1} broke a foreign key: {broken}")
+                    if has_row:
+                        SchemaVersion.update(version=index + 1).execute()
+                    else:
+                        SchemaVersion.insert(version=index + 1).execute()
+                        has_row = True
+        finally:
+            db.pragma("foreign_keys", foreign_keys)
         return SCHEMA_VERSION

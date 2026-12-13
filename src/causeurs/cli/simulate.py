@@ -2,13 +2,15 @@
 figures on how the floor was shared.
 
 Run with ./causeurs.sh simulate [--beats N] [--intensities 1,4,7,10] [--jitter 0.5] ...
-Every field of DirectorSettings is an option of the same name (with dashes).
+Every field of DirectorSettings and of EngagementSettings is an option of the same name (with
+dashes).
 """
 
 import argparse
 import asyncio
 import json
 import random
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, fields, replace
@@ -17,29 +19,55 @@ from typing import TextIO
 
 from causeurs.engine import EngineOptions
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import Mode
+from causeurs.facts.enums import AgentState, Mode
 from causeurs.facts.records import AgentFacts, AgentProfile
+from causeurs.hub import StatusUpdate
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
+from causeurs.rules.engagement import EngagementSettings
 from causeurs.wiring import SystemClock, build_in_memory
 
 UNLIMITED = 10**12
+DEFAULT_RELEVANCE = 5
+RELEVANCE_MIN = 0
+RELEVANCE_MAX = 10
 MODE_NAMES = {Mode.FREE_FLOOR: "free floor", Mode.TOWN_HALL: "town hall"}
 
 
+@dataclass(frozen=True)
+class ListenerOptions:
+    """How the stand-in listeners read each message they hear."""
+
+    levels: tuple[int, ...]
+    noise: int
+    challenge_chance: float
+    disagree_chance: float
+
+
 class SimulatedModelClient:
-    """Stands in for the model: every reply is a line, sometimes with a raised hand or a mention."""
+    """Stands in for the model: every reply is a line, sometimes with a raised hand or a mention.
+    A listen request gets one report per message heard, drawn from the agent's relevance level."""
 
     def __init__(
-        self, names: Sequence[str], rng: random.Random, hand_chance: float, mention_chance: float
+        self,
+        names: Sequence[str],
+        rng: random.Random,
+        hand_chance: float,
+        mention_chance: float,
+        listeners: ListenerOptions,
     ) -> None:
         self._names = list(names)
+        self._levels = dict(zip(names, listeners.levels, strict=True))
         self._rng = rng
         self._hand_chance = hand_chance
         self._mention_chance = mention_chance
+        self._listeners = listeners
         self.calls = 0
+        self.listen_calls = 0
 
     async def chat(self, request: ChatRequest) -> ChatResult:
+        if request.messages[2:3] and "You are listening, " in request.messages[2].content:
+            return self._listen(request)
         self.calls += 1
         reply: dict[str, object] = {"message": f"Line {self.calls}"}
         if self._rng.random() < self._hand_chance:
@@ -47,6 +75,34 @@ class SimulatedModelClient:
         if self._rng.random() < self._mention_chance:
             reply["mentions"] = [self._rng.choice(self._names)]
         return ChatResult(json.dumps(reply), 100, 20)
+
+    def _listen(self, request: ChatRequest) -> ChatResult:
+        self.listen_calls += 1
+        found = re.search(r"You are listening, (.+?)\. New: ([^.]*)\.", request.messages[2].content)
+        name = found.group(1) if found else ""
+        heard = re.findall(r"#(\d+)", found.group(2) if found else "")
+        level = self._levels.get(name, DEFAULT_RELEVANCE)
+        listeners = self._listeners
+        reports = []
+        for seq in (int(seq) for seq in heard):
+            relevance = min(
+                RELEVANCE_MAX,
+                max(RELEVANCE_MIN, level + self._rng.randint(-listeners.noise, listeners.noise)),
+            )
+            challenged = self._rng.random() < listeners.challenge_chance
+            stance = "disagree" if self._rng.random() < listeners.disagree_chance else "agree"
+            reports.append(
+                {
+                    "message": seq,
+                    "relevance": relevance,
+                    "challenged": challenged,
+                    "stance": stance,
+                    "thread": "answers",
+                    "moved": False,
+                    "tone": "calm",
+                }
+            )
+        return ChatResult(json.dumps({"reports": reports}), 0, 0)
 
 
 @dataclass(frozen=True)
@@ -57,6 +113,14 @@ class FloorStats:
     longest_silence_agent: int
     repeats: int
     ratio: float | None
+
+
+@dataclass(frozen=True)
+class SimulationResult:
+    agents: list[AgentFacts]
+    floor: FloorStats
+    listen_calls: int
+    dozes: int
 
 
 def floor_stats(beats: dict[int, list[int]], agent_ids: Sequence[int], total: int) -> FloorStats:
@@ -103,7 +167,21 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--hand-chance", type=float, default=0.0, help="per reply, 0-1")
     parser.add_argument("--mention-chance", type=float, default=0.0, help="per reply, 0-1")
+    parser.add_argument(
+        "--relevances",
+        default=str(DEFAULT_RELEVANCE),
+        help="one level per agent, 0-10; a single value applies to every agent",
+    )
+    parser.add_argument("--relevance-noise", type=int, default=3)
+    parser.add_argument("--challenge-chance", type=float, default=0.1, help="per report, 0-1")
+    parser.add_argument("--disagree-chance", type=float, default=0.3, help="per report, 0-1")
     for field in fields(DirectorSettings):
+        default = field.default
+        assert isinstance(default, int | float)
+        parser.add_argument(
+            f"--{field.name.replace('_', '-')}", type=type(default), default=default
+        )
+    for field in fields(EngagementSettings):
         default = field.default
         assert isinstance(default, int | float)
         parser.add_argument(
@@ -116,11 +194,37 @@ def settings_from_args(args: argparse.Namespace) -> DirectorSettings:
     return DirectorSettings(**{f.name: getattr(args, f.name) for f in fields(DirectorSettings)})
 
 
-async def run_simulation(args: argparse.Namespace) -> tuple[list[AgentFacts], FloorStats]:
+def engagement_from_args(args: argparse.Namespace) -> EngagementSettings:
+    return EngagementSettings(**{f.name: getattr(args, f.name) for f in fields(EngagementSettings)})
+
+
+def relevance_levels(args: argparse.Namespace) -> tuple[int, ...]:
+    """One relevance level per agent; a single value is used for every agent."""
+    count = len(args.intensities.split(","))
+    levels = tuple(int(value) for value in str(args.relevances).split(","))
+    if len(levels) == 1:
+        return levels * count
+    return levels
+
+
+def listener_options(args: argparse.Namespace) -> ListenerOptions:
+    return ListenerOptions(
+        relevance_levels(args),
+        args.relevance_noise,
+        args.challenge_chance,
+        args.disagree_chance,
+    )
+
+
+async def run_simulation(args: argparse.Namespace) -> SimulationResult:
     """Run a salon against the stand-in model; caps are unlimited and nobody rests between beats."""
     names = [f"Agent {index}" for index, _ in enumerate(args.intensities.split(","), start=1)]
     client = SimulatedModelClient(
-        names, random.Random(args.seed + 1), args.hand_chance, args.mention_chance
+        names,
+        random.Random(args.seed + 1),
+        args.hand_chance,
+        args.mention_chance,
+        listener_options(args),
     )
     settings = settings_from_args(args)
     presets = {mode: replace(preset, director=settings) for mode, preset in PRESETS.items()}
@@ -128,8 +232,9 @@ async def run_simulation(args: argparse.Namespace) -> tuple[list[AgentFacts], Fl
         client,
         SystemClock(),
         random.Random(args.seed),
-        EngineOptions(rest_seconds=0, presets=presets),
+        EngineOptions(rest_seconds=0, presets=presets, engagement=engagement_from_args(args)),
     )
+    queue = parts.hub.subscribe()
     agents = [
         parts.agents.create(
             f"Agent {index}",
@@ -144,44 +249,73 @@ async def run_simulation(args: argparse.Namespace) -> tuple[list[AgentFacts], Fl
     )
     await parts.salons.start(salon.id, attended=False, max_beats=args.beats)
     await parts.salons.wait()
+    dozes = 0
+    while not queue.empty():
+        item = queue.get_nowait()
+        if (
+            isinstance(item, StatusUpdate)
+            and item.kind == "agent_state"
+            and item.payload["state"] == AgentState.DOZING.value
+        ):
+            dozes += 1
     beats: dict[int, list[int]] = {}
     for message in parts.salons.messages(salon.id):
         if message.author_id is not None:
             beats.setdefault(message.beat, []).append(message.author_id)
-    return agents, floor_stats(beats, [agent.id for agent in agents], args.beats)
+    return SimulationResult(
+        agents,
+        floor_stats(beats, [agent.id for agent in agents], args.beats),
+        client.listen_calls,
+        dozes,
+    )
 
 
-def format_report(args: argparse.Namespace, agents: Sequence[AgentFacts], stats: FloorStats) -> str:
+def format_report(args: argparse.Namespace, result: SimulationResult) -> str:
     settings = settings_from_args(args)
+    engagement = engagement_from_args(args)
+    listeners = listener_options(args)
+    stats = result.floor
     lines = [f"Simulated {args.beats} beats, {MODE_NAMES[Mode(args.mode)]}, seed {args.seed}"]
     director = ", ".join(
         f"{field.name.replace('_', '-')} {getattr(settings, field.name)}"
         for field in fields(DirectorSettings)
     )
     lines.append(f"Director: {director}")
+    tuned = ", ".join(
+        f"{field.name.replace('_', '-')} {getattr(engagement, field.name)}"
+        for field in fields(EngagementSettings)
+    )
+    lines.append(f"Engagement: {tuned}")
+    lines.append(
+        f"Listeners: relevances {','.join(str(level) for level in listeners.levels)}, "
+        f"relevance-noise {listeners.noise}, challenge-chance {listeners.challenge_chance}, "
+        f"disagree-chance {listeners.disagree_chance}"
+    )
     lines.append("")
     lines.append("Agent      Intensity  Messages")
-    for agent in agents:
+    for agent in result.agents:
         lines.append(
             f"{agent.name:<10} {agent.profile.intensity:>9}  {stats.messages[agent.id]:>8}"
         )
     lines.append("")
     percent = round(100 * stats.bursts / args.beats) if args.beats else 0
     lines.append(f"Bursts: {stats.bursts} of {args.beats} beats ({percent}%)")
-    name = next(agent.name for agent in agents if agent.id == stats.longest_silence_agent)
+    name = next(agent.name for agent in result.agents if agent.id == stats.longest_silence_agent)
     lines.append(f"Longest silence: {stats.longest_silence} beats ({name})")
     lines.append(f"Spoke in two beats running: {stats.repeats} times")
     if stats.ratio is None:
         lines.append("Busiest to quietest: someone never spoke")
     else:
         lines.append(f"Busiest to quietest: {stats.ratio:.2f}")
+    lines.append(f"Listen calls: {result.listen_calls}")
+    lines.append(f"Dozed off: {result.dozes} times")
     return "\n".join(lines)
 
 
 def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    agents, stats = asyncio.run(run_simulation(args))
-    print(format_report(args, agents, stats), file=out)
+    result = asyncio.run(run_simulation(args))
+    print(format_report(args, result), file=out)
     return 0
 
 

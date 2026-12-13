@@ -24,6 +24,7 @@ class ActionContext:
     cast: tuple[AgentFacts, ...]
     agent: AgentFacts
     beat: int
+    heard: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

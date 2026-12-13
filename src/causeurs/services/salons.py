@@ -3,12 +3,13 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
 from causeurs.facts.records import MessageFacts, SalonFacts
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
@@ -60,6 +61,7 @@ class SalonService:
         mode: Mode,
         agent_ids: Sequence[int],
         token_cap: int | None = None,
+        goal: str = "",
     ) -> SalonFacts:
         """Store a salon, paused, with the given agents invited."""
         salon = salon_store.create_salon(
@@ -67,14 +69,22 @@ class SalonService:
         )
         for agent_id in agent_ids:
             salon_store.invite(salon.id, agent_id)
-        return salon
+        if goal:
+            salon_store.set_goal(salon.id, goal)
+            salon_store.set_stretch(salon.id, replace(salon.stretch, goal=goal))
+        return salon_store.get_salon(salon.id)
 
     async def start(
         self, salon_id: int, attended: bool = True, max_beats: int | None = None
     ) -> OrderResult:
         """Store the salon running and start its engine, unless another salon runs."""
         if self._running is not None:
-            other = toasts.salon_label(salon_store.get_salon(self._running))
+            running = salon_store.get_salon(self._running)
+            if running.state not in RUNNING_STATES:
+                return OrderResult(
+                    False, toasts.STILL_FINISHING.format(label=toasts.salon_label(running))
+                )
+            other = toasts.salon_label(running)
             return OrderResult(False, toasts.ALREADY_RUNNING.format(other=other))
         salon = salon_store.get_salon(salon_id)
         label = toasts.salon_label(salon)
@@ -129,6 +139,10 @@ class SalonService:
 
     def agent_tokens(self, salon_id: int, agent_id: int) -> int:
         return salon_store.agent_tokens(salon_id, agent_id)
+
+    def agent_tokens_by_kind(self, salon_id: int, agent_id: int) -> dict[UsageKind, int]:
+        """The agent's tokens in the salon, split between speaking and listening."""
+        return salon_store.agent_tokens_by_kind(salon_id, agent_id)
 
     def _deps(self) -> EngineDeps:
         return EngineDeps(self._hub, self._clock, self._client, self._director)

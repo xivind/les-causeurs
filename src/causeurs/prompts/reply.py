@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from causeurs.facts.enums import Stance, Thread, Tone
+
 REPAIR_TEXT = (
     "Your reply was not a valid JSON object of the required shape ({error}). "
     "Reply again with only the JSON object."
@@ -19,14 +21,30 @@ class ReactionItem(BaseModel):
     emoji: str
 
 
+class ReportItem(BaseModel):
+    message: int
+    relevance: int = Field(ge=0, le=10)
+    challenged: bool
+    stance: Stance
+    thread: Thread
+    moved: bool
+    tone: Tone
+
+    @field_validator("stance", "thread", "tone", mode="before")
+    @classmethod
+    def _enum_ignores_case(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+
 class Reply(BaseModel):
     message: str | None = None
     quote: int | None = None
     mentions: list[str] = Field(default_factory=list)
     reactions: list[ReactionItem] = Field(default_factory=list)
     hand: Literal["up", "down"] | None = None
+    reports: list[ReportItem] = Field(default_factory=list)
 
-    @field_validator("mentions", "reactions", mode="before")
+    @field_validator("mentions", "reactions", "reports", mode="before")
     @classmethod
     def _null_is_empty(cls, value: object) -> object:
         return [] if value is None else value

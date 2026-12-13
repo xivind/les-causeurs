@@ -6,10 +6,11 @@ from typing import Literal
 from causeurs.clock import Clock
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import AgentState, SalonChange, SalonState, StreamKind, UsageKind
-from causeurs.facts.records import AgentFacts, MessageFacts
+from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
+from causeurs.texts.toasts import REASONING_REFUSED
 
 
 class Recorder:
@@ -90,6 +91,7 @@ class Recorder:
                 prompt_tokens=result.prompt_tokens,
                 cached_tokens=result.cached_tokens,
                 completion_tokens=result.completion_tokens,
+                reasoning_tokens=result.reasoning_tokens,
                 now=self.clock.now(),
             ),
         )
@@ -104,10 +106,64 @@ class Recorder:
                     "prompt_tokens": result.prompt_tokens,
                     "cached_tokens": result.cached_tokens,
                     "completion_tokens": result.completion_tokens,
+                    "reasoning_tokens": result.reasoning_tokens,
                     "agent_tokens": salon_store.agent_tokens(self.salon_id, agent.id),
                     "salon_tokens": salon_store.salon_tokens(self.salon_id),
                 },
             )
+        )
+
+    def add_report(self, agent: AgentFacts, report: ReportFacts) -> None:
+        """Store a private report; it goes to the agent's stream and the screen, not the salon."""
+        now = self.clock.now()
+        if not salon_store.add_report(self.salon_id, report, now):
+            return
+        data = {
+            "message_seq": report.message_seq,
+            "relevance": report.relevance,
+            "challenged": report.challenged,
+            "stance": report.stance.value,
+            "thread": report.thread.value,
+            "moved": report.moved,
+            "tone": report.tone.value,
+        }
+        streams.add_entry(self.salon_id, agent.id, StreamKind.REPORT, data, now)
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "report",
+                {"agent_id": agent.id, "agent_name": agent.name, **data},
+            )
+        )
+
+    def dozed(self, agent: AgentFacts) -> None:
+        """The agent dozes: its state, and a note of its own."""
+        self.set_agent_state(agent, AgentState.DOZING)
+        streams.add_entry(self.salon_id, agent.id, StreamKind.DOZED, {}, self.clock.now())
+
+    def woke(self, agent: AgentFacts, message_seq: int) -> None:
+        """The agent wakes on that message and goes back to listening."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.WOKE,
+            {"message_seq": message_seq},
+            self.clock.now(),
+        )
+        self.set_agent_state(agent, AgentState.LISTENING)
+
+    def reasoning_refused(self, agent: AgentFacts) -> None:
+        """The model refused the reasoning setting: note it, and say so once."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.REASONING_REFUSED,
+            {"model": agent.model},
+            self.clock.now(),
+        )
+        self.toast(
+            "warning",
+            REASONING_REFUSED.format(name=agent.name, model=agent.model),
         )
 
     def set_salon_state(self, state: SalonState) -> None:

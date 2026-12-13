@@ -1,5 +1,6 @@
 """The services: creating salons, running the one engine, and sending the Chair's orders."""
 
+import asyncio
 import logging
 
 import pytest
@@ -10,7 +11,7 @@ from peewee import SqliteDatabase
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState
+from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
 from causeurs.services.salons import SalonService
@@ -60,6 +61,20 @@ class PausingClient(FakeModelClient):
         return result
 
 
+class WaitingClient(FakeModelClient):
+    """Holds its first call until the test releases it, so a call is in flight."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        self.started.set()
+        await self.release.wait()
+        return await super().chat(request)
+
+
 async def test_start_refuses_a_second_running_salon(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     first = make_salon(sally, state=SalonState.PAUSED.value, topic="The first topic")
@@ -100,6 +115,28 @@ async def test_a_salon_runs_until_paused(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert salons.running_salon_id() is None
     assert [message.text for message in Message.select()] == ["Line 1"]
+
+
+async def test_the_totals_split_speaking_and_listening(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom, state=SalonState.PAUSED.value)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+
+    await salons.start(salon.id, attended=True, max_beats=1)
+    await salons.wait()
+
+    assert salons.agent_tokens_by_kind(salon.id, sally.id) == {
+        UsageKind.SPEAKING: 120,
+        UsageKind.LISTENING: 0,
+    }
+    assert salons.agent_tokens_by_kind(salon.id, tom.id) == {
+        UsageKind.SPEAKING: 0,
+        UsageKind.LISTENING: 120,
+    }
+    assert sum(salons.agent_tokens_by_kind(salon.id, tom.id).values()) == salons.agent_tokens(
+        salon.id, tom.id
+    )
 
 
 async def test_resuming_in_person_after_leaving_tells_the_agents(db: SqliteDatabase) -> None:
@@ -157,6 +194,20 @@ async def test_a_first_start_writes_no_entry(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).beat == 0
     assert salon_changes(salon.id) == []
     assert get_salon(salon.id).stretch.chair_present is True
+
+
+def test_create_salon_with_a_goal(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salons, _, _ = service()
+
+    salon = salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [sally.id], goal="Agree on one example"
+    )
+
+    stored = get_salon(salon.id)
+    assert salon.goal == "Agree on one example"
+    assert stored.goal == "Agree on one example"
+    assert stored.stretch.goal == "Agree on one example"
 
 
 def test_send_without_an_engine_uses_the_store(db: SqliteDatabase) -> None:
@@ -219,3 +270,25 @@ async def test_a_salon_whose_beats_are_done_is_paused(
     assert [record.getMessage() for record in caplog.records] == [
         "Salon paused after its last beat: The triangle of meaning"
     ]
+
+
+async def test_start_while_the_last_calls_land_says_so(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    first = make_salon(sally, state=SalonState.PAUSED.value, topic="First")
+    second = make_salon(tom, state=SalonState.PAUSED.value, topic="Second")
+    client = WaitingClient()
+    salons, _, _ = service(client=client, director=ScriptedDirector([[sally.id]]))
+    await salons.start(first.id)
+    await client.started.wait()
+    salons.send(first.id, Pause())
+
+    result = await salons.start(second.id)
+
+    assert result == OrderResult(
+        False, "First is still finishing its last calls. Try again in a moment."
+    )
+    client.release.set()
+    await salons.wait()
+    assert (await salons.start(second.id)).ok
+    salons.send(second.id, Pause())
+    await salons.wait()

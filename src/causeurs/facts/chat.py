@@ -28,3 +28,4 @@ class ChatResult:
     reasoning_tokens: int = 0
     finish_reason: str | None = None
     reasoning_text: str = ""
+    reasoning_dropped: bool = False

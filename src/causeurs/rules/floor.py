@@ -6,9 +6,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from causeurs.facts.enums import AgentState
-from causeurs.facts.records import CastMember, FloorFacts
+from causeurs.facts.enums import AgentState, Stance
+from causeurs.facts.records import CastMember, FloorFacts, ReportFacts
 from causeurs.modes.preset import DirectorSettings, FloorRule, ModePreset
+
+TRAIT_SCALE = 10
+CHALLENGE_BASE = 0.5
 
 
 @dataclass(frozen=True)
@@ -21,6 +24,11 @@ class Candidate:
     hand_raised_at: datetime | None
     mentioned: bool
     just_spoke: bool
+    mention_share: float = 0.0
+    engagement: float = 0.0
+    challenged: bool = False
+    minority: bool = False
+    contrarianism: int = 5
 
 
 @dataclass(frozen=True)
@@ -46,27 +54,45 @@ def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tupl
     """The members who could speak now, with their waiting, mentions and who just spoke."""
     found = []
     for member in cast:
-        if member.snoozed or member.state == AgentState.SPENT:
+        if member.snoozed or member.state in (AgentState.SPENT, AgentState.DOZING):
             continue
         agent = member.agent
         last = facts.last_seq.get(agent.id)
         waited = facts.total_messages + 1 if last is None else facts.total_messages - last
         own_last = last or 0
-        mentioned = any(
-            mentioned_id == agent.id and message_seq > own_last and message_author != agent.id
-            for mentioned_id, message_seq, message_author in facts.mentions
+        mention_share = sum(
+            1 / mention.named
+            for mention in facts.mentions
+            if mention.agent_id == agent.id
+            and mention.message_seq > own_last
+            and mention.author_id != agent.id
         )
+        own_reports = [report for report in facts.reports if report.agent_id == agent.id]
         found.append(
             Candidate(
                 agent_id=agent.id,
                 intensity=agent.profile.intensity,
                 waited=waited,
                 hand_raised_at=member.hand_raised_at,
-                mentioned=mentioned,
+                mentioned=mention_share > 0,
                 just_spoke=beat > 0 and member.last_picked_beat == beat,
+                mention_share=mention_share,
+                engagement=member.engagement,
+                challenged=any(report.challenged for report in own_reports),
+                minority=any(_in_the_minority(report, facts) for report in own_reports),
+                contrarianism=agent.profile.contrarianism,
             )
         )
     return tuple(found)
+
+
+def _in_the_minority(report: ReportFacts, facts: FloorFacts) -> bool:
+    """Whether that report disagrees while fewer than half on its message do."""
+    if report.stance is not Stance.DISAGREE:
+        return False
+    on_the_message = [other for other in facts.reports if other.message_seq == report.message_seq]
+    disagreeing = sum(1 for other in on_the_message if other.stance is Stance.DISAGREE)
+    return 2 * disagreeing < len(on_the_message)
 
 
 class RulesDirector:
@@ -77,13 +103,19 @@ class RulesDirector:
 
     def score(self, candidate: Candidate, settings: DirectorSettings) -> float:
         score = settings.wait_weight * candidate.waited
-        score += settings.intensity_weight * candidate.intensity / 10
+        score += settings.intensity_weight * candidate.intensity / TRAIT_SCALE
         if candidate.hand_raised_at is not None:
             score += settings.hand_bonus
-        if candidate.mentioned:
-            score += settings.mention_bonus
+        score += settings.mention_bonus * candidate.mention_share
         if candidate.just_spoke:
             score -= settings.just_spoke_penalty
+        score += settings.engagement_weight * candidate.engagement / TRAIT_SCALE
+        if candidate.challenged:
+            score += settings.challenge_bonus * (
+                CHALLENGE_BASE + candidate.contrarianism / TRAIT_SCALE
+            )
+        if candidate.minority:
+            score += settings.minority_bonus
         score += self._rng.uniform(0, settings.jitter)
         return score
 

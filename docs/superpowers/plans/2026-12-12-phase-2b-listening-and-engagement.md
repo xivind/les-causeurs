@@ -609,3 +609,135 @@ The one task that changes how the floor is shared, and the one that re-records t
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions.*
+
+### Task 1 — the named volume and the backup command (2026-12-12)
+
+- Done: `store/backup.py` (`copy_database`, read-only source, online backup into memory, `serialize` to out), `services/backup.py` (`BackupError`, `write_backup`), `cli/backup.py` (`main`), `settings.data_dir_from`, `wiring.data_dir`, compose named volume `causeurs-data`, Dockerfile comment, `causeurs.sh backup`, `.env.example`, README (*Backups*).
+- RED: `tests/test_backup.py` + the new settings test failed on `No module named 'causeurs.cli.backup'` and missing `data_dir_from`.
+- Check: `./causeurs.sh check` exit 0; 260 tests passed.
+- Deviation: the plan names the new settings test `test_data_dir_defaults_to_data`, but that name already exists in `tests/test_settings.py` (it tests `load_settings`). The new test is `test_data_dir_from_defaults_to_data`, same assertions.
+- Needs the owner: `./causeurs.sh up` on the host starts with a new, empty database in the volume `causeurs-data` (the old host folder is no longer mounted); `./causeurs.sh backup > /tmp/c.db` writes a copy that opens.
+- Commit: "Keep the container's data in a named volume, with an online backup command".
+
+### Task 2 — migration step 2: the new columns and the reports table (2026-12-12)
+
+- Done: new enums (`AgentState.SHARPENING_EARS`/`DOZING`, `SalonChange.GOAL`, four `StreamKind`s, `Stance`, `Thread`, `Tone`); `ReportFacts`, `START_ENGAGEMENT`; new record fields and columns; `Report` table in `ALL_TABLES`; `salon_facts` goal/stretch goal; `set_goal`, `set_engagement`, `set_heard`; `invite` heard_seq; `message_facts` mentions; `messages_after`, `add_report`, `reports`, `agent_tokens_by_kind`; `NewUsage.reasoning_tokens`; migration step 2 (columns, `STEP_2_SQL`, heard_seq backfill); `migrate` turns foreign keys off while migrating and checks them per step.
+- RED: the new tests failed on `ImportError: cannot import name 'Stance'` and missing names.
+- Check: `./causeurs.sh check` exit 0; 272 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_a_newer_database_is_refused` (version 3, app version 2); `test_add_message_stores_the_mentions_and_one_event` (`mention_ids=(tom.id,)`).
+- Deviation: `playhouse.migrate` ships no stubs, so its import carries `# type: ignore[import-untyped]  # no stubs`.
+- Commit: "Add migration step 2: reports, engagement, motivation, assumptions and the goal".
+
+### Task 3 — budget errors, causes, cut-off replies, refused reasoning (2026-12-12)
+
+- Done: `ChatResult.reasoning_dropped`; `ModelCallError.budget`, `PAYMENT_REQUIRED`, `BUDGET_WORDS`, `is_budget_error`; budget errors raised as `HTTP <code> (budget)` and never retried; connection failures name the innermost cause; an empty reply is returned with its tokens; a model that refuses `reasoning_effort` is remembered and its calls go without the field, the retry marked `reasoning_dropped`; `UsageNumbers.reasoning_tokens`, `ReplyOutcome.failure` gains `budget`/`cut_off` and `reasoning_dropped`; `get_reply` fails a cut-off reply without repair and an empty one as a failed call; the engine treats the new failures like `"call"` until Task 4.
+- RED: `ImportError: cannot import name 'is_budget_error'`; then the changed empty-reply tests failed on the old raise.
+- Check: `./causeurs.sh check` exit 0; 285 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_an_empty_response_is_a_failed_call` → `test_an_empty_response_is_returned_with_its_tokens`; `test_an_empty_reply_names_its_finish_reason` → `test_an_empty_reply_keeps_its_finish_reason`; `test_a_connection_failure_is_not_retried` kept its `match="connection failed"`.
+- Deviation: the refusal log test captures INFO from `causeurs.llm.client` only, because httpx logs at INFO too.
+- Commit: "Tell budget errors, cut-off replies and refused reasoning apart in the model client".
+
+### Task 4 — turns that fail clearly (2026-12-12)
+
+- Done: toast texts `CUT_OFF`, `BUDGET_PAUSED`, `REASONING_REFUSED`, `STILL_FINISHING`; `Recorder.record_usage` stores and publishes `reasoning_tokens`; `Recorder.reasoning_refused` (stream entry, then warning toast); `SalonEngine._after_call` (usage, reasoning text, refused reasoning, budget pause) and a cut-off branch that warns with the completion and reasoning tokens; `SalonService.start` refuses with `STILL_FINISHING` while a paused or closed salon lands its last calls; the demo's tokens line shows reasoning.
+- RED: the five new tests failed on the missing texts, the missing `reasoning_tokens` payload key and the old `ALREADY_RUNNING` answer.
+- Check: `./causeurs.sh check` exit 0; 290 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_demo.py::test_format_update` (`reasoning_tokens=5`, `20 out (5 reasoning)`), `test_the_demo_prints_each_calls_tokens` (`20 out (0 reasoning)`), `test_recorder.py::test_usage_adds_up_per_agent_and_per_salon` (`"reasoning_tokens": 0`).
+- Needs a browser check: the budget and cut-off toasts in a real salon.
+- Commit: "Pause on a budget error, and say why a turn failed".
+
+### Task 5 — motivation, assumptions and the goal (2026-12-12)
+
+- Done: `MOTIVATION_HEADER`, `ASSUMPTIONS_HEADER`, `GOAL_LINE`, `GOAL_CLEARED`, `CHANGE_TEXTS[GOAL]`; `motivation_section`/`assumptions_section` in the builder, after positions and before knowledge; the salon section's goal line follows the topic; `render_entry` renders a goal change and its clearing; `SetGoal` with `GOAL_SET`, `GOAL_SAME`, `GOAL_CLEARED_RESULT`; the engine's jump and `refresh_stretch` carry the salon's goal into the stretch; `SalonService.create_salon(goal=...)`; the demo's personas gain motivation and assumptions.
+- RED: the new tests failed on the missing headings, `KeyError: SalonChange.GOAL`, the missing `SetGoal` import and the missing `goal` parameter.
+- Check: `./causeurs.sh check` exit 0; 297 tests passed; golden test unchanged.
+- Changed test (as named in the plan): `test_prompt_sections_keep_the_cache_order` now places `# What drives you` and `# What you take for granted` between positions and knowledge.
+- Deviation: `full_agent()` in `tests/test_prompt.py` gained a motivation and an assumption, so the order test has the new headings to pin; no existing assertion changed.
+- Commit: "Give agents motivation and assumptions, and salons a goal".
+
+### Task 6 — the listen request and the listen reply (2026-12-12)
+
+- Done: `ActionSpec.calls`; `actions/reports.py` with `REPORTS_LINE`; `ActionContext.heard`; `apply_reply(ctx, reply, call=...)` applying only that call's actions; `ReportItem` and `Reply.reports` (case-insensitive enums, relevance 0-10); `Recorder.add_report` (stream entry, then `report` status, never a salon event); `PromptSettings.listen_max_tokens=400`, `listen_max_messages=5`; `REPLY_FORMAT_HEAD` rewritten, `LISTEN_FORMAT_HEAD`, `LISTEN_GUIDE`, `LISTEN_TURN`; `reply_format` with both shapes; the listen guide after the reply format; `listen_effort`; `build_listen_request`; the fake client's listen scripts, default reports, `listen_requests`/`all_requests`.
+- RED: the new tests failed on the missing `build_listen_request`, `listen_effort`, `ReportItem`, `add_report`, `listen_requests` and the new texts.
+- Check: `./causeurs.sh check` exit 0; 313 tests passed; golden test unchanged.
+- Changed tests (as named in the plan): `test_the_reply_format_comes_from_the_specs`, `test_prompt_sections_keep_the_cache_order` (the new head and the `# When you listen` section).
+- Changed test (not named, forced by `ACTIONS` gaining `reports`): `test_actions.py::test_actions_run_message_then_reactions_then_hand` now expects `"reports"` last.
+- Deviation: `build_request` and `build_listen_request` share private `_system`/`_conversation` helpers so messages 1 and 2 are made once.
+- Commit: "Add the listen request and the listen reply with its reports".
+
+### Task 7 — speaking first under the ceiling (2026-12-12)
+
+- Done: `engine/ceiling.py` with `CallPriority` (SPEAKING 1, LISTENING 2) and `PriorityCeiling` exactly as spiked; the engine's semaphore is now `PriorityCeiling(self.options.ceiling)`; speaking turns take a `SPEAKING` slot.
+- RED: the new test module failed on the missing `causeurs.engine.ceiling`.
+- Check: `./causeurs.sh check` exit 0; 317 tests passed; golden test unchanged.
+- Deviation: the test helper `caller` returns a small `Protocol` instead of a `Callable` so the optional `inside` event type-checks under mypy strict; the `waiting` helper reads `ceiling._waiting` to know a call is queued (no `SLF001` rule is enabled, so no `noqa`).
+- Commit: "Give speaking calls the first free slot under the ceiling".
+
+### Task 8 — every awake member listens (2026-12-13)
+
+- Done: `_busy`/`_listeners`; `_kick`, `_listen_loop`, `_heard`, `_listen_request`, `_unheard`, `_should_listen`, `_member`, `_running`, `_wait_for_listeners`; `run_beat` waits for listeners before the pick and picks with `_busy` set; `_turn` leaves `_busy` and kicks in `finally`; `run` lands remaining listeners; `apply` kicks; the three missed-message warnings and logs; `seqs_text`; `SimulatedModelClient` answers listen calls with `{}` without using its rng or `calls`.
+- RED: 13 of the 14 new tests failed on the missing listening; `test_listen_and_speaking_prompts_share_the_prefix` passed vacuously, so it gained `assert any(is_listen_request(...))` to fail first (deviation).
+- Check: `./causeurs.sh check` exit 0; 331 tests passed; golden test unchanged.
+- Changed tests (only because listen calls now happen): `test_demo.py::test_run_demo_prints_the_salon` (`120 * len(client.requests)` → `120 * len(client.all_requests)`); `test_engine.py::test_an_overlong_message_is_a_failed_turn` (120 → 240 tokens: Sally hears the existing line before her turn); `test_simulations.py::test_spent_agents_are_never_picked_again` (`len(spoke) == 3` → `1`; the 360 tokens are now one speaking and two listening calls).
+- Deviation: `SimulatedModelClient` answers a listen call with `ChatResult("{}", 0, 0)`; the plan fixes the text but not the token figures, and zero keeps the stand-in free.
+- Needs a browser check: reports arriving after each message, and the "missed" warnings when a listen call fails or is cut off.
+- Commit: "Let every awake member listen, one call at a time, before the next pick".
+
+### Task 9 — the engagement rules (2026-12-13)
+
+- Done: `rules/engagement.py` with `EngagementSettings`, `Engagement`, `WakeCheck`, `COMMON_WORDS`, `after_hearing`, `doze_limit`, `should_doze`, `awake_state`, `content_words`, `wakes`.
+- RED: `tests/test_engagement.py` (9 tests) failed on `No module named 'causeurs.rules.engagement'`.
+- Check: `./causeurs.sh check` exit 0; 340 tests passed; golden test unchanged.
+- Deviation: the first test applies the relevances one call at a time (`[9]` then `[1]`) so it can assert 7.0 before 4.0; the rule itself is unchanged.
+- Commit: "Add the engagement, dozing and waking rules".
+
+### Task 10 — dozing and waking in the engine (2026-12-13)
+
+- Done: `EngineOptions.engagement`; `Recorder.dozed`/`woke`; `candidates()` leaves out dozing; `_engage` (reports of the heard messages → `after_hearing` → `set_engagement`, then doze or `awake_state`); `_awake_state` used at the end of a speaking turn, its early return and `_refresh_spent`; `_kick` wakes a dozing member on a mention, a quote or shared words, and otherwise marks its messages heard; both INFO logs.
+- RED: 7 of the 8 new tests failed (dozing never happened); `test_shared_words_wake_a_dozing_agent` passed vacuously, so it gained `assert ... state == DOZING` before the post (deviation).
+- Check: `./causeurs.sh check` exit 0; 348 tests passed; golden test unchanged.
+- Commit: "Let agents doze on low engagement and wake by rules".
+
+### Task 11 — the floor weighs engagement (2026-12-13)
+
+- Done: the three `DirectorSettings` fields; `MentionFacts` and `FloorFacts.reports`; `floor_facts(salon_id, beat)`; `Candidate`'s new fields and `candidates()` filling them; `score` adds engagement, the split mention bonus, the right of reply and the minority bonus, draw last; `simulate` gains `ListenerOptions`, the listener and engagement options, listen answers, `SimulationResult` and the new report lines.
+- RED: the 8 new tests failed on `MentionFacts`, the missing fields, `floor_facts(salon_id)` and `engagement_from_args`.
+- Check: `./causeurs.sh check` exit 0; 356 tests passed; `test_simulations.py` unchanged.
+- Changed tests (as named in the plan): `test_default_settings`; the `mentioned=True` candidates gained `mention_share=1.0`; the hand-built `FloorFacts` use `MentionFacts`; `test_engine.py`'s spent assertion; `test_simulate.py`'s unpackers and `format_report` expectations.
+- Golden re-recorded, old → new (messages per agent; bursts; longest silence; two beats running; busiest to quietest):
+  - 200/seed 0: 52/59/64/72 → 44/51/60/67; 46 (23%) → 20 (10%); 4 → 6; 0 → 0; 1.38 → 1.52; listen 620, dozed 0.
+  - 200/seed 3/town hall: 51/48/46/55 → 48/40/57/55; 0 → 0; 10 → 12; 40 → 53; 1.20 → 1.43; listen 600, dozed 0.
+  - 120/seed 7: 29/34/34/41 → 25/35/32/34; 17 (14%) → 6 (5%); 6 → 6; 2 → 0; 1.41 → 1.40; listen 366, dozed 0.
+- For the reviewer: town hall's two beats running rose 40 → 53, above the plan's "phase 1 plus a few"; the stand-in now draws its reports from the same rng, so hands and mentions fall on other replies. Nobody holds the floor (ratio below 2.0 in all three).
+- Commit: "Weigh engagement, the right of reply and the minority bonus on the floor".
+
+### Task 12 — the demo shows the listening (2026-12-13)
+
+- Done: `SalonService.agent_tokens_by_kind`; `format_update` prints a `report` as `heard #n: relevance …, stance, thread, tone`, with `, challenged` and `, moved`; `agent_state` prints `dozed off` and `is sharpening ears`, and nothing for other states; the demo's totals are `{name}: {total} (speaking …, listening …)`; the README's demo paragraph.
+- RED: `test_format_update` failed on the missing report and state lines; `test_the_demo_shows_listening` on the old totals line; `test_the_totals_split_speaking_and_listening` on the missing method.
+- Check: `./causeurs.sh check` exit 0; 358 tests passed; golden test unchanged.
+- Deviation: the plan's parenthetical scores for the one-beat demo (3.24, 2.96, 2.22) omit the engagement term (+1.0 each); with it they are 4.24, 3.96, 3.22, and beat 1 still has one speaker, as the test asserts.
+- Note: `_format_status` would have had seven returns (ruff PLR0911), so the report and state lines moved to `_format_report` and `_format_agent_state`; no `noqa` added.
+- Step 4: `./causeurs.sh simulate --relevances 1,6,6,9 --beats 200` prints `Dozed off: 1 times` (Agent 1, at relevance 1, speaks only twice).
+- Needs the owner: `./causeurs.sh demo --model <model> --beats 4` against the real endpoint (listen calls, their reasoning tokens and the reports visible); the container on the host with the named volume (Task 1).
+- Commit: "Show listening, reports and dozing in the demo".
+
+### Review fixes (2026-12-13)
+
+- Fix 1: `test_a_pause_stops_listening` now has Sally, Tom and Ida, `EngineOptions(ceiling=1)`, `ScriptedDirector([[sally.id, tom.id]])` and two scripted messages; Tom's speaking call pauses the salon, and the test asserts the pause, two messages, no listen request and no listener left.
+- Fix 3: the budget test uses `ceiling=2` and asserts `len(client.all_requests) == 2`. Fix 4: the always-failing-listener test asserts `get_salon(salon.id).beat == 10`. Fix 5: the paused mention test asserts Ida's woke entries are `[{"message_seq": 5}]`.
+- RED: fix 1 failed with the `_should_stop()` check removed from `_listen_loop` (Ida's waiting listener started a call, so `client.listen_requests` was not empty).
+- Fixes 3, 4 and 5 pass at once on unchanged code, as the review said.
+- Check: `./causeurs.sh check` exit 0; 358 tests passed.
+- Commit: "Make the listening tests prove the review focus".
+- Fix 2: the body of `run` is in try/finally; the finally gathers the listeners that remain with `return_exceptions=True`, so the error that ended the run is still the one raised. New `test_a_failing_listener_leaves_no_listener_behind`.
+- RED: fix 2 failed on `engine._listeners == {}` (Ida's listener was still pending when `run` raised).
+- Check: `./causeurs.sh check` exit 0; 359 tests passed.
+- Commit: "Leave no listener running when the engine stops on an error".
+- Fix 6: `TRAIT_SCALE = 10` in `rules/engagement.py`, used by `doze_limit`; `RELEVANCE_MIN` and `RELEVANCE_MAX` in `cli/simulate.py`. No behaviour change; the golden test is unchanged.
+- Check: `./causeurs.sh check` exit 0; 359 tests passed.
+- Commit: "Name the trait scale and the relevance range".
+- Fix 7: `cli/backup.py` gains `if __name__ == "__main__": sys.exit(main())`, like `cli/demo.py` and `cli/simulate.py`; `test_the_module_runs_as_a_command` checks the SQLite header and `test_the_module_says_when_the_database_is_missing` checks exit 1 and the message (the "also run it" split into its own test so each has its own `tmp_path`).
+- RED: both new tests failed before the fix: `python -m causeurs.cli.backup` exited 0 with empty stdout and stderr.
+- Check: `./causeurs.sh check` exit 0; 361 tests passed.
+- Commit: "Run the backup module as a command".

@@ -20,6 +20,8 @@ class AgentState(StrEnum):
     LISTENING = "listening"
     COMPOSING = "composing"
     SPENT = "spent"
+    SHARPENING_EARS = "sharpening_ears"
+    DOZING = "dozing"
 
 
 class UsageKind(StrEnum):
@@ -57,6 +59,7 @@ class SalonChange(StrEnum):
     CHAIR_RETURNED = "chair_returned"
     TOPIC = "topic"
     MODE = "mode"
+    GOAL = "goal"
 
 
 class StreamKind(StrEnum):
@@ -66,3 +69,28 @@ class StreamKind(StrEnum):
     REASONING = "reasoning"
     SALON_STATE = "salon_state"
     FLOOR = "floor"
+    REPORT = "report"
+    DOZED = "dozed"
+    WOKE = "woke"
+    REASONING_REFUSED = "reasoning_refused"
+
+
+class Stance(StrEnum):
+    AGREE = "agree"
+    DISAGREE = "disagree"
+    NEITHER = "neither"
+
+
+class Thread(StrEnum):
+    ANSWERS = "answers"
+    FORKS = "forks"
+    REPEATS = "repeats"
+    IGNORES = "ignores"
+
+
+class Tone(StrEnum):
+    CALM = "calm"
+    SHARP = "sharp"
+    PERSONAL = "personal"
+    HUMILIATING = "humiliating"
+    THREATENING = "threatening"

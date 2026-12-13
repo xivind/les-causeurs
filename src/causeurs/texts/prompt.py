@@ -16,7 +16,28 @@ Ask at most one question at a time.
 
 Messages in the salon are numbered, like "#12 Sally Fisher: ...". \
 Address someone directly with @ and their name."""
-REPLY_FORMAT_HEAD = "# How you reply\nReply with one JSON object and nothing else, in this shape:"
+REPLY_FORMAT_HEAD = (
+    "# How you reply\n"
+    "When you have the floor, reply with one JSON object and nothing else, in this shape:"
+)
+LISTEN_FORMAT_HEAD = (
+    "When you are listening, reply with one JSON object and nothing else, in this shape:"
+)
+LISTEN_GUIDE = """\
+# When you listen
+When someone else speaks, you listen. For each new message you hear, you report:
+- relevance: how much it bears on your role, your positions, your motivation and your \
+assumptions, from 0 (not at all) to 10 (it is about you).
+- challenged: true if it disputes one of your positions or assumptions, named or not.
+- stance: "agree", "disagree" or "neither".
+- thread: "answers" if it takes up the point being discussed, "forks" if it opens a new \
+line, "repeats" if it says again what was already said, "ignores" if it talks past it.
+- moved: true if it changed your mind, even a little.
+- tone: "calm", "sharp", "personal" (aimed at a person, not a view), "humiliating" or \
+"threatening".
+Your reports are private: no one else ever sees them. Agreeing is not politeness here; \
+report what you think. You may also react with an emoji, or raise or lower your hand."""
+LISTEN_TURN = "You are listening, {name}. New: {seqs}. Reply with the listening JSON object."
 REPLY_FORMAT_TAIL = (
     "Every field is optional. Write your message as plain text, without your "
     "name in front. A message may be emoji only."
@@ -69,6 +90,8 @@ CHAIR_NAME = "The Chair"
 CHAIR_PRESENT = "The Chair is in the salon."
 CHAIR_LEFT = "The Chair has left; the salon carries on without them."
 NO_TOPIC = "No topic has been set. Pick one together, or follow where the talk goes."
+GOAL_LINE = "Goal: {goal}"
+GOAL_CLEARED = "(The Chair cleared the goal.)"
 EARLIER_OMITTED = "(Earlier messages are not shown.)"
 NOBODY_YET = "No one has spoken yet."
 IN_THE_SALON = "In the salon: {names}, and you."
@@ -76,9 +99,12 @@ ALONE = "In the salon: only you."
 CONVERSATION_HEADER = "# The conversation so far"
 HAND_UP = "Your hand is up."
 YOUR_TURN = "You have the floor, {name}. Reply with the JSON object."
+MOTIVATION_HEADER = "# What drives you"
+ASSUMPTIONS_HEADER = "# What you take for granted"
 CHANGE_TEXTS = {
     SalonChange.CHAIR_LEFT: "(The Chair has left; the salon carries on without them.)",
     SalonChange.CHAIR_RETURNED: "(The Chair is back.)",
     SalonChange.TOPIC: "(The Chair set the topic: {value})",
     SalonChange.MODE: "(The Chair changed the mode. {mode_text})",
+    SalonChange.GOAL: "(The Chair set the goal: {value})",
 }

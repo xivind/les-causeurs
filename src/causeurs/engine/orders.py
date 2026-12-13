@@ -55,7 +55,12 @@ class SetMode:
     mode: Mode
 
 
-Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode
+@dataclass(frozen=True)
+class SetGoal:
+    goal: str
+
+
+Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode | SetGoal
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,8 @@ def apply_order(
             result = _set_topic(recorder, salon, order.topic)
         case SetMode():
             result = _set_mode(recorder, salon, label, order.mode)
+        case SetGoal():
+            result = _set_goal(recorder, salon, order.goal)
         case _:
             raise AssertionError("unknown order")
     return result
@@ -188,3 +195,14 @@ def _set_mode(recorder: Recorder, salon: SalonFacts, label: str, mode: Mode) -> 
     salon_store.set_mode(recorder.salon_id, mode)
     recorder.salon_change(SalonChange.MODE, mode.value)
     return OrderResult(True, toasts.MODE_SET.format(mode=MODE_NAMES[mode]))
+
+
+def _set_goal(recorder: Recorder, salon: SalonFacts, goal: str) -> OrderResult:
+    goal = goal.strip()
+    if goal == salon.goal:
+        return OrderResult(False, toasts.GOAL_SAME)
+    salon_store.set_goal(recorder.salon_id, goal)
+    recorder.salon_change(SalonChange.GOAL, goal)
+    if not goal:
+        return OrderResult(True, toasts.GOAL_CLEARED_RESULT)
+    return OrderResult(True, toasts.GOAL_SET)

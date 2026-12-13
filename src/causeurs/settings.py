@@ -26,6 +26,12 @@ class Settings:
     model_api_key: str
 
 
+def data_dir_from(env: Mapping[str, str]) -> Path:
+    """The data folder from the environment; "data" when it is unset or empty."""
+    value = env.get("CAUSEURS_DATA_DIR", "")
+    return Path(value) if value else Path("data")
+
+
 def load_settings(env: Mapping[str, str]) -> Settings:
     """Read the settings from the environment, failing loudly when one is missing."""
     base_url = env.get("CAUSEURS_MODEL_BASE_URL", "")
@@ -34,9 +40,8 @@ def load_settings(env: Mapping[str, str]) -> Settings:
     api_key = env.get("CAUSEURS_MODEL_API_KEY", "")
     if not api_key:
         raise SettingsError("CAUSEURS_MODEL_API_KEY is not set")
-    data_dir = env.get("CAUSEURS_DATA_DIR", "")
     return Settings(
-        data_dir=Path(data_dir) if data_dir else Path("data"),
+        data_dir=data_dir_from(env),
         model_base_url=base_url,
         model_api_key=api_key,
     )
