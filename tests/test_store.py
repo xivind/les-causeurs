@@ -7,7 +7,7 @@ import pytest
 from factories import T0, make_agent, make_salon
 from peewee import IntegrityError, SqliteDatabase
 
-from causeurs.catalog.records import AgentTech
+from causeurs.catalog.records import AgentTech, SalonSettings
 from causeurs.facts.enums import (
     AgentKind,
     AgentState,
@@ -154,7 +154,7 @@ def test_message_seq_is_unique_per_salon(db: SqliteDatabase) -> None:
 
 
 def a_salon(mode: Mode = Mode.FREE_FLOOR, state: SalonState = SalonState.RUNNING) -> int:
-    salon = create_salon("The triangle of meaning", mode, state, None, T0)
+    salon = create_salon("The triangle of meaning", mode, state, SalonSettings(), T0)
     return salon.id
 
 
@@ -374,12 +374,14 @@ def test_set_hand_and_agent_state_report_a_change(db: SqliteDatabase) -> None:
 
 
 def test_create_salon_takes_the_stretch_snapshot(db: SqliteDatabase) -> None:
-    salon = create_salon("The triangle", Mode.TOWN_HALL, SalonState.RUNNING, None, T0)
+    salon = create_salon("The triangle", Mode.TOWN_HALL, SalonState.RUNNING, SalonSettings(), T0)
 
     assert salon.stretch == Stretch(
         start_seq=1, topic="The triangle", mode=Mode.TOWN_HALL, chair_present=True
     )
-    unattended = create_salon("Other", Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, 1000, T0)
+    unattended = create_salon(
+        "Other", Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, SalonSettings(token_cap=1000), T0
+    )
     assert unattended.stretch.chair_present is False
     assert unattended.token_cap == 1000
 
@@ -472,7 +474,7 @@ def test_motivation_and_assumptions_are_stored(db: SqliteDatabase) -> None:
 
 
 def test_the_goal_and_the_stretch_goal_are_stored(db: SqliteDatabase) -> None:
-    salon = create_salon("The triangle", Mode.FREE_FLOOR, SalonState.RUNNING, None, T0)
+    salon = create_salon("The triangle", Mode.FREE_FLOOR, SalonState.RUNNING, SalonSettings(), T0)
     assert salon.goal == ""
 
     set_goal(salon.id, "Agree on what a sign means")

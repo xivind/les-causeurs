@@ -439,3 +439,11 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (444 passed; the golden test unchanged).
 - Deviation: none.
 
+### Task 7: Salons take their defaults and their cast limit
+
+- Done: `store.salon.create_salon` takes `SalonSettings` and stores `token_cap` and `max_agents`; `SalonRefused`; `SalonService.create_salon` reads `current_tuning().salon` when no settings are given and refuses a cast over the limit before storing; the demo and simulate calls pass their own settings; the named `test_store.py` call changes and the three new `test_services.py` tests.
+- RF 4: fails with the count check moved after `salon_store.create_salon` (`test_a_cast_too_large_is_refused`: `assert 1 == 0`), restored.
+- Commit: `Give new salons the stored defaults and refuse a cast too large`.
+- Check: `./causeurs.sh check` exit=0 (447 passed; the golden test unchanged).
+- Deviation: none.
+

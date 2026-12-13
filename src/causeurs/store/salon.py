@@ -17,7 +17,7 @@ from peewee import (
     fn,
 )
 
-from causeurs.catalog.records import SALON_MAX_AGENTS, SALON_TOKEN_CAP
+from causeurs.catalog.records import SALON_MAX_AGENTS, SALON_TOKEN_CAP, SalonSettings
 from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
@@ -226,24 +226,25 @@ def create_salon(
     topic: str,
     mode: Mode,
     state: SalonState,
-    token_cap: int | None,
+    settings: SalonSettings,
     now: datetime,
 ) -> SalonFacts:
     """Store a new salon; its stretch is the salon's own topic, mode and chair presence."""
-    values: dict[str, object] = {
-        "topic": topic,
-        "mode": mode.value,
-        "state": state.value,
-        "stretch_start_seq": 1,
-        "stretch_topic": topic,
-        "stretch_mode": mode.value,
-        "stretch_chair_present": state == SalonState.RUNNING,
-        "stretch_goal": "",
-        "created_at": now,
-    }
-    if token_cap is not None:
-        values["token_cap"] = token_cap
-    return salon_facts(Salon.create(**values))
+    return salon_facts(
+        Salon.create(
+            topic=topic,
+            mode=mode.value,
+            state=state.value,
+            token_cap=settings.token_cap,
+            max_agents=settings.max_agents,
+            stretch_start_seq=1,
+            stretch_topic=topic,
+            stretch_mode=mode.value,
+            stretch_chair_present=state == SalonState.RUNNING,
+            stretch_goal="",
+            created_at=now,
+        )
+    )
 
 
 def invite(salon_id: int, agent_id: int) -> None:

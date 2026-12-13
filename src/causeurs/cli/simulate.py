@@ -17,6 +17,7 @@ from dataclasses import dataclass, fields, replace
 from itertools import pairwise
 from typing import TextIO
 
+from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, Mode
@@ -305,7 +306,10 @@ async def run_simulation(args: argparse.Namespace) -> SimulationResult:
         for index, intensity in enumerate(args.intensities.split(","), start=1)
     ]
     salon = parts.salons.create_salon(
-        "Simulation", Mode(args.mode), [agent.id for agent in agents], token_cap=UNLIMITED
+        "Simulation",
+        Mode(args.mode),
+        [agent.id for agent in agents],
+        settings=SalonSettings(token_cap=UNLIMITED, max_agents=len(agents)),
     )
     await parts.salons.start(salon.id, attended=False, max_beats=args.beats)
     await parts.salons.wait()

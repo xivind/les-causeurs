@@ -14,6 +14,7 @@ import sys
 from collections.abc import Sequence
 from typing import Any, TextIO
 
+from causeurs.catalog.records import SalonSettings
 from causeurs.facts.enums import AgentState, Mode, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
@@ -172,7 +173,10 @@ async def run_demo(
 ) -> None:
     members = create_personas(parts, args.model, rng)
     salon = parts.salons.create_salon(
-        args.topic, Mode(args.mode), [agent.id for agent in members], token_cap=args.cap
+        args.topic,
+        Mode(args.mode),
+        [agent.id for agent in members],
+        settings=SalonSettings(token_cap=args.cap, max_agents=len(members)),
     )
     queue = parts.hub.subscribe()
     print(f"Salon: {args.topic}", file=out)
