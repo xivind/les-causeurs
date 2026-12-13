@@ -19,6 +19,8 @@ from causeurs.cli.simulate import (
     run_simulation,
     settings_from_args,
 )
+from causeurs.facts.enums import Mode
+from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.store.agents import Agent, agent_facts
@@ -28,7 +30,7 @@ from causeurs.store.db import database
 def test_every_director_setting_is_an_option_with_its_default() -> None:
     args = parse_args([])
 
-    assert settings_from_args(args) == DirectorSettings()
+    assert settings_from_args(args) == PRESETS[Mode.FREE_FLOOR].director
     assert {f.name for f in fields(DirectorSettings)} <= set(vars(args))
     assert (args.beats, args.intensities, args.mode, args.seed) == (
         100,
@@ -55,6 +57,13 @@ def test_options_override_the_settings() -> None:
     assert settings.burst_max == 2
     assert isinstance(settings.burst_max, int)
     assert settings.just_spoke_penalty == 4.0
+
+
+def test_the_director_options_default_to_the_modes_preset() -> None:
+    montaigne = PRESETS[Mode.MONTAIGNE].director
+    assert settings_from_args(parse_args(["--mode", "montaigne"])) == montaigne
+    overridden = settings_from_args(parse_args(["--mode", "montaigne", "--burst-max", "2"]))
+    assert overridden.burst_max == 2
 
 
 def test_floor_stats_with_a_silent_agent() -> None:
@@ -162,6 +171,18 @@ def test_the_module_runs_as_a_command() -> None:
 
     assert result.returncode == 0
     assert result.stdout.splitlines()[0] == "Simulated 3 beats, free floor, seed 0"
+
+
+def test_simulate_runs_montaigne_as_a_command() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "causeurs.cli.simulate", "--mode", "montaigne", "--beats", "3"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.splitlines()[0] == "Simulated 3 beats, Montaigne, seed 0"
 
 
 def test_main_prints_the_report() -> None:

@@ -4,8 +4,10 @@ from enum import StrEnum
 
 
 class Mode(StrEnum):
+    BABYLON = "babylon"
     FREE_FLOOR = "free_floor"
     TOWN_HALL = "town_hall"
+    MONTAIGNE = "montaigne"
     CHAIR_LED = "chair_led"
 
 

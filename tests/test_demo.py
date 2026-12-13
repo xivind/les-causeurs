@@ -23,7 +23,14 @@ def test_parse_args_defaults() -> None:
     assert args.topic == DEFAULT_TOPIC
     assert args.cap == 30_000
     assert args.beats == 12
+    assert args.mode == "free_floor"
     assert DEFAULT_TOPIC == "The practical implications of Ogden and Richards's triangle of meaning"
+
+
+def test_the_mode_is_an_option() -> None:
+    assert parse_args(["--model", "m", "--mode", "babylon"]).mode == "babylon"
+    with pytest.raises(SystemExit):
+        parse_args(["--model", "m", "--mode", "nonsense"])
 
 
 def test_model_is_required() -> None:

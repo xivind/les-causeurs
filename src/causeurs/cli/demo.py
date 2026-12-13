@@ -64,6 +64,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help="salon token cap")
     parser.add_argument("--beats", type=int, default=DEFAULT_BEATS, help="at most this many")
+    parser.add_argument("--mode", choices=list(Mode), default=Mode.FREE_FLOOR)
     return parser.parse_args(argv)
 
 
@@ -166,7 +167,7 @@ async def run_demo(
 ) -> None:
     members = create_personas(parts, args.model, rng)
     salon = parts.salons.create_salon(
-        args.topic, Mode.FREE_FLOOR, [agent.id for agent in members], token_cap=args.cap
+        args.topic, Mode(args.mode), [agent.id for agent in members], token_cap=args.cap
     )
     queue = parts.hub.subscribe()
     print(f"Salon: {args.topic}", file=out)

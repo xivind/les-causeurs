@@ -31,7 +31,13 @@ UNLIMITED = 10**12
 DEFAULT_RELEVANCE = 5
 RELEVANCE_MIN = 0
 RELEVANCE_MAX = 10
-MODE_NAMES = {Mode.FREE_FLOOR: "free floor", Mode.TOWN_HALL: "town hall"}
+SIMULATED_MODES = (Mode.BABYLON, Mode.FREE_FLOOR, Mode.TOWN_HALL, Mode.MONTAIGNE)
+MODE_NAMES = {
+    Mode.BABYLON: "Babylon",
+    Mode.FREE_FLOOR: "free floor",
+    Mode.TOWN_HALL: "town hall",
+    Mode.MONTAIGNE: "Montaigne",
+}
 
 
 @dataclass(frozen=True)
@@ -158,12 +164,15 @@ def floor_stats(beats: dict[int, list[int]], agent_ids: Sequence[int], total: in
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    early = argparse.ArgumentParser(add_help=False)
+    early.add_argument("--mode", choices=SIMULATED_MODES, default=Mode.FREE_FLOOR)
+    preset = PRESETS[Mode(early.parse_known_args(argv)[0].mode)].director
     parser = argparse.ArgumentParser(
         prog="causeurs.sh simulate", description="Try Director settings without tokens."
     )
     parser.add_argument("--beats", type=int, default=100)
     parser.add_argument("--intensities", default="1,4,7,10", help="one agent per value, 0-10")
-    parser.add_argument("--mode", choices=["free_floor", "town_hall"], default="free_floor")
+    parser.add_argument("--mode", choices=SIMULATED_MODES, default=Mode.FREE_FLOOR)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--hand-chance", type=float, default=0.0, help="per reply, 0-1")
     parser.add_argument("--mention-chance", type=float, default=0.0, help="per reply, 0-1")
@@ -176,7 +185,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--challenge-chance", type=float, default=0.1, help="per report, 0-1")
     parser.add_argument("--disagree-chance", type=float, default=0.3, help="per report, 0-1")
     for field in fields(DirectorSettings):
-        default = field.default
+        default = getattr(preset, field.name)
         assert isinstance(default, int | float)
         parser.add_argument(
             f"--{field.name.replace('_', '-')}", type=type(default), default=default
@@ -227,7 +236,9 @@ async def run_simulation(args: argparse.Namespace) -> SimulationResult:
         listener_options(args),
     )
     settings = settings_from_args(args)
-    presets = {mode: replace(preset, director=settings) for mode, preset in PRESETS.items()}
+    mode = Mode(args.mode)
+    presets = dict(PRESETS)
+    presets[mode] = replace(PRESETS[mode], director=settings)
     parts = build_in_memory(
         client,
         SystemClock(),

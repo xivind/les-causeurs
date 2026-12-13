@@ -122,6 +122,28 @@ def test_default_settings() -> None:
     assert PRESETS[Mode.CHAIR_LED] == ModePreset(Mode.CHAIR_LED, "chair", True, DirectorSettings())
 
 
+def test_every_mode_has_a_preset() -> None:
+    assert list(PRESETS) == list(Mode)
+
+
+def test_babylon_and_montaigne_presets() -> None:
+    assert PRESETS[Mode.BABYLON] == ModePreset(
+        Mode.BABYLON,
+        "score",
+        False,
+        DirectorSettings(
+            hand_bonus=0.3, mention_bonus=1.0, just_spoke_penalty=1.0,
+            burst_margin=2.0, burst_max=4, challenge_bonus=0.0,
+        ),
+    )  # fmt: skip
+    assert PRESETS[Mode.MONTAIGNE] == ModePreset(
+        Mode.MONTAIGNE,
+        "score",
+        False,
+        DirectorSettings(hand_bonus=0.5, mention_bonus=4.0, burst_max=1, challenge_bonus=6.0),
+    )
+
+
 def test_score_follows_the_formula() -> None:
     director = RulesDirector(random.Random(0))
     c = candidate(

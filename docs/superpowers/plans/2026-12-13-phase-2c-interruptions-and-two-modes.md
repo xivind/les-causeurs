@@ -382,3 +382,13 @@ Both passed at once, as expected. RF 7: demo fails (empty stdout) with its
 stdout) the same way. Both restored.
 `./causeurs.sh check` → exit=0, 363 tests.
 Commit: "Test demo and simulate as they are run".
+
+### Task 2: Babylon and Montaigne, and the modes' texts — done
+
+Added `Mode.BABYLON` and `Mode.MONTAIGNE`, their presets and `PRESETS` entries,
+the five `MODE_TEXTS` and `MODE_NAMES` (exact), the new `@` sentence in the ground
+rules, `--mode` in demo, and simulate's options defaulting to the chosen mode's
+preset (`run_simulation` replaces that preset only). Tests added/changed as named.
+RED: 7 failures (no `Mode.BABYLON`, no `args.mode`). GREEN: 86 in the five files.
+`./causeurs.sh check` → exit=0, 370 tests; the golden test unchanged.
+Commit: "Add Babylon and Montaigne, and rewrite the modes' texts".

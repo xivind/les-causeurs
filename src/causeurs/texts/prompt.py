@@ -15,7 +15,7 @@ Speak as people do in conversation: make one point, then let the others answer. 
 Ask at most one question at a time.
 
 Messages in the salon are numbered, like "#12 Sally Fisher: ...". \
-Address someone directly with @ and their name."""
+Address someone directly with @ and their name, only when you speak to them in particular."""
 REPLY_FORMAT_HEAD = (
     "# How you reply\n"
     "When you have the floor, reply with one JSON object and nothing else, in this shape:"
@@ -75,15 +75,35 @@ TRAIT_TEXTS: dict[str, tuple[str, str, str]] = {
     ),
 }
 MODE_TEXTS = {
-    Mode.FREE_FLOOR: "Free floor. Anyone may speak when provoked; several may speak at once.",
-    Mode.TOWN_HALL: "Town hall. One main speaker at a time; raised hands set the order.",
+    Mode.BABYLON: (
+        "Babylon. Everyone talks: cut in, burst out, talk over each other. The topic and the "
+        "goal are there for whoever wants them. Personal jabs are allowed."
+    ),
+    Mode.FREE_FLOOR: (
+        "Free floor. Anyone may speak when provoked; several may speak at once, and you may "
+        "cut in. Keep to what was just said, mostly. Personal jabs are rare here."
+    ),
+    Mode.TOWN_HALL: (
+        "Town hall. One main speaker at a time; raised hands set the order. Answer what was "
+        "said. No personal jabs."
+    ),
+    Mode.MONTAIGNE: (
+        "Montaigne. No one hands out the floor; the salon governs itself, one voice at a time. "
+        "Say what you think, plainly, and contradict when you disagree. Answer what was said. "
+        "Give reasons, not rank, and ask why and how. When you are persuaded, say so: "
+        "conceding is honourable. Losing a point is no grudge. Speak to each other, not to an "
+        "audience. The aim is a good hunt, not a verdict."
+    ),
     Mode.CHAIR_LED: (
-        "Chair-led. Speak only when the Chair gives you the floor; raise your hand to ask for it."
+        "Chair-led. Speak only when the Chair gives you the floor; raise your hand to ask for "
+        "it. Answer what was said. No personal jabs."
     ),
 }
 MODE_NAMES = {
+    Mode.BABYLON: "Babylon",
     Mode.FREE_FLOOR: "Free floor",
     Mode.TOWN_HALL: "Town hall",
+    Mode.MONTAIGNE: "Montaigne",
     Mode.CHAIR_LED: "Chair-led",
 }
 CHAIR_NAME = "The Chair"

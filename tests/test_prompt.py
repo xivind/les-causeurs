@@ -28,6 +28,8 @@ from causeurs.texts.prompt import (
     LISTEN_GUIDE,
     LISTEN_TURN,
     MESSAGE_LIMIT,
+    MODE_NAMES,
+    MODE_TEXTS,
     NO_TOPIC,
     NOBODY_YET,
     REPLY_FORMAT_HEAD,
@@ -376,7 +378,7 @@ def test_salon_section_lists_the_others_topic_mode_and_chair(db: SqliteDatabase)
 
     assert system.endswith(
         "# This salon\nTopic: The triangle of meaning\n"
-        "Mode: Town hall. One main speaker at a time; raised hands set the order.\n"
+        f"Mode: {MODE_TEXTS[Mode.TOWN_HALL]}\n"
         "The Chair is in the salon.\n"
         "In the salon: Tom Berg (linguist), Ida Holm, and you."
     )
@@ -392,12 +394,7 @@ def test_salon_section_without_topic_alone_and_unattended(db: SqliteDatabase) ->
     system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
 
     assert system.endswith(
-        "# This salon\n"
-        f"{NO_TOPIC}\n"
-        "Mode: Chair-led. Speak only when the Chair gives you the floor; "
-        "raise your hand to ask for it.\n"
-        f"{CHAIR_LEFT}\n"
-        f"{ALONE}"
+        f"# This salon\n{NO_TOPIC}\nMode: {MODE_TEXTS[Mode.CHAIR_LED]}\n{CHAIR_LEFT}\n{ALONE}"
     )
 
 
@@ -406,4 +403,16 @@ def test_free_floor_text(db: SqliteDatabase) -> None:
 
     system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
 
-    assert "Mode: Free floor. Anyone may speak when provoked; several may speak at once." in system
+    assert f"Mode: {MODE_TEXTS[Mode.FREE_FLOOR]}" in system
+
+
+def test_every_mode_has_its_text_and_name() -> None:
+    assert set(MODE_TEXTS) == set(Mode) == set(MODE_NAMES)
+    assert MODE_TEXTS[Mode.MONTAIGNE].endswith("The aim is a good hunt, not a verdict.")
+
+
+def test_the_ground_rules_ask_for_at_only_in_particular() -> None:
+    assert (
+        "Address someone directly with @ and their name, only when you speak to them in particular."
+        in GROUND_RULES
+    )
