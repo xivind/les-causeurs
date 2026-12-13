@@ -13,7 +13,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-12):** phase 2b split into 2b (listening and engagement), 2c (interruptions and two new modes) and 2d (settings in the database); the arc and the guard become 2e. The plan for phase 2b (`docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`), twelve tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the budget-error rule made permanent; the gateway key and its models (the app's own gateway client, made 2026-12-12).
 - **Done (2026-12-13):** phase 2b, built by the builder, reviewed (seven fixes: four tests that did not prove their Review Focus item, a listener that outlived an engine stopped by an error, two unnamed numbers, and a backup command that did nothing when run), its demo run by the owner with listening, the container on the named volume and the backup checked on the host, and merged. A failed listen call is not retried (wording settled with the owner).
 - **Done (2026-12-13):** the plan for phase 2c (`docs/superpowers/plans/2026-12-13-phase-2c-interruptions-and-two-modes.md`), eight tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: interjections decided at the pick, outbursts from listen replies, capped per beat (a cap per message let five provoked agents chain outbursts without end); sharpening ears after three reports of 9 (`smoothing` 0.3, `sharp_ears_from` 7.5); `mention_bonus` per mode (Free floor 6, Montaigne 4, Babylon 1); the five modes' prompt texts.
-- **Next, in order:** (1) the builder builds phase 2c; (2) the reviewer reviews it; (3) the owner runs the demo in Montaigne and Babylon. Meanwhile, the design track.
+- **Done (2026-12-13):** phase 2c, built by the builder, reviewed (one fix: a test that hung instead of failing when the outburst cap broke), its demo run by the owner in Montaigne and Babylon, and merged (49ad023). The demo showed Babylon's bursts; no agent cut in or burst out (see *Phase 2c*), so the outbursts still need a look on a real model.
+- **Next, in order:** (1) the plan for phase 2d; (2) the builder builds it; (3) the reviewer reviews it. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -88,7 +89,7 @@ Agents that listen, and a Director that weighs what they hear. Plan: `docs/super
 
 **Done when:** simulations cover engagement, dozing and waking, call priority under the ceiling, and a budget error pausing the salon; the owner has run a demo with listening, and the container with the named volume.
 
-### Phase 2c — Interruptions and two new modes
+### Phase 2c — Interruptions and two new modes — done
 
 Plan: `docs/superpowers/plans/2026-12-13-phase-2c-interruptions-and-two-modes.md`.
 
@@ -96,11 +97,13 @@ Plan: `docs/superpowers/plans/2026-12-13-phase-2c-interruptions-and-two-modes.md
 - Babylon and Montaigne join as presets, with their prompt texts (the dynamics spec).
 - From the phase 1 demo: nearly every message @-mentioned everyone, so revisit `mention_bonus` with `simulate`, now that listening is in.
 - From the phase 2b demo (gpt-oss-120b, 4 beats, 5 messages, 2026-12-13): 27,654 tokens, 65% of them listening (two listen calls per message, 1,219 to 2,037 tokens in each); 66% of input cached, but speaking and listening calls cache apart, since the model writes the reasoning level at the start of its prompt (kept: one cache would cost more reasoning); about 25 seconds a message. Settled with the owner (2026-12-13): listening stays one call per message as it lands, so an agent can react to the first message of a burst while the second is still being written (the extra calls come only in bursts, and only in modes that have them); tune `sharp_ears_from` (and, if needed, the smoothing) with `simulate` so that sharpening ears takes several high reports, not one: one report of 9 lifts engagement from 5 to 7, and every agent was sharpening its ears after the first message. Every report gave relevance 8 or 9 and agreed: judge their honesty in 2e, on a topic that divides.
+- From the phase 2c demo (gpt-oss-120b, Montaigne and Babylon, 30,000-token cap each, 2026-12-13): the cap ran out after 3 or 4 beats (5 and 6 messages); listening took 65% and 63% of the tokens. Babylon burst (three agents in its first beat, two in its third); Montaigne kept one voice at a time. No agent cut in: none of the demo's three personas is blunt and contrary enough (politeness at most 3, contrarianism at least 7). No agent burst out: every report was *agree* or *neither*, and *calm*. Montaigne's agents agreed and praised each other rather than contradict. Some listen replies gave no report, or relevance 0 for a message addressed to the listener. Agents still @-mentioned both others. Prompt caching stayed patchy (several calls had 64 of about 1,900 tokens cached). In simulate, Babylon's two blunt contrarians cut in nearly every beat (busiest to quietest up to 2.21 on other seeds): kept, to be judged on a real model (owner, 2026-12-13).
 
 ### Phase 2d — Settings in the database
 
 - Global settings, mode presets, salon settings' defaults and the defaults for new agents (max length, temperature, reasoning effort, token cap; copied on creation) stored in the database, with each setting's limits, default and one-line explanation (for phase 3's settings screen), checked on save. Every salon capped; the maximum number of agents a salon setting.
 - The built-in agents, the Rapporteur and the auto Chair (decision 15), created with their models from global settings.
+- From the phase 2c demo: a demo cast that can cut in (one persona blunt and contrary), so the owner can see interjections and outbursts on a real model: their length, their tokens, and whether an agent stays silent when offered an outburst.
 
 ### Phase 2e — The arc and the guard
 
@@ -110,7 +113,7 @@ Plan: `docs/superpowers/plans/2026-12-13-phase-2c-interruptions-and-two-modes.md
 - The guard model and the guardrails: compose, guard, store, publish; failing closed; a withheld message in the author's stream only; guard calls first under the ceiling (decision 6).
 - `simulate` and the demo print phases and problems.
 
-**Done when:** a simulation shows each problem leading to its remark; a test shows a withheld message stays out of every prompt; the owner has run a demo with real models and looked at the phases, and at how honest the listeners' reports are.
+**Done when:** a simulation shows each problem leading to its remark; a test shows a withheld message stays out of every prompt; the owner has run a demo with real models and looked at the phases, at how honest the listeners' reports are, and at the outbursts they lead to (none came in the phase 2c demo, since no report said *challenged*).
 
 ### Design track — in parallel with phases 1 and 2a–2e
 
