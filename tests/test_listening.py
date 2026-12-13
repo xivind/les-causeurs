@@ -265,6 +265,31 @@ async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:
     assert r.engine._listeners == {}
 
 
+class SlowListeningClient(FakeModelClient):
+    """Yields twenty times before answering Ida's listen requests."""
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if is_listen_request(request) and agent_name(request) == "Ida Holm":
+            for _ in range(20):
+                await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+async def test_a_failing_listener_leaves_no_listener_behind(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = SlowListeningClient(
+        ['{"message": "Hello, salon."}'], listen_scripts={"Tom Berg": [RuntimeError("boom")]}
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await r.engine.run(max_beats=2)
+
+    assert r.engine._listeners == {}
+    assert (1, ida.id) in report_keys()
+
+
 class IfPresentDirector(ScriptedDirector):
     """Picks the scripted ids that are still candidates."""
 

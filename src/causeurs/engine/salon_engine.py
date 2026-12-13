@@ -100,18 +100,20 @@ class SalonEngine:
 
     async def run(self, max_beats: int | None = None) -> None:
         """Run beats, resting between them, until the salon stops running or max_beats is hit."""
-        beats = 0
-        while get_salon(self.salon_id).state in RUNNING_STATES:
-            if max_beats is not None and beats >= max_beats:
-                break
-            await self.run_beat()
-            beats += 1
-            if get_salon(self.salon_id).state in RUNNING_STATES:
-                await self.deps.clock.sleep(self.options.rest_seconds)
-        if self._running():
-            await self._wait_for_listeners()
-        if self._listeners:
-            await asyncio.gather(*list(self._listeners.values()))
+        try:
+            beats = 0
+            while get_salon(self.salon_id).state in RUNNING_STATES:
+                if max_beats is not None and beats >= max_beats:
+                    break
+                await self.run_beat()
+                beats += 1
+                if get_salon(self.salon_id).state in RUNNING_STATES:
+                    await self.deps.clock.sleep(self.options.rest_seconds)
+            if self._running():
+                await self._wait_for_listeners()
+        finally:
+            if self._listeners:
+                await asyncio.gather(*list(self._listeners.values()), return_exceptions=True)
 
     async def run_beat(self) -> list[int]:
         """One beat. Returns the ids of the agents who were given the floor."""

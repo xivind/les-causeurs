@@ -730,3 +730,7 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Fixes 3, 4 and 5 pass at once on unchanged code, as the review said.
 - Check: `./causeurs.sh check` exit 0; 358 tests passed.
 - Commit: "Make the listening tests prove the review focus".
+- Fix 2: the body of `run` is in try/finally; the finally gathers the listeners that remain with `return_exceptions=True`, so the error that ended the run is still the one raised. New `test_a_failing_listener_leaves_no_listener_behind`.
+- RED: fix 2 failed on `engine._listeners == {}` (Ida's listener was still pending when `run` raised).
+- Check: `./causeurs.sh check` exit 0; 359 tests passed.
+- Commit: "Leave no listener running when the engine stops on an error".
