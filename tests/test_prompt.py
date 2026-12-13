@@ -11,6 +11,7 @@ from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import (
     PromptInput,
     build_listen_request,
+    build_outburst_request,
     build_request,
     listen_effort,
     position_lines,
@@ -24,12 +25,16 @@ from causeurs.texts.prompt import (
     CHAIR_LEFT,
     GROUND_RULES,
     HAND_UP,
+    INTERJECT_TURN,
     LISTEN_FORMAT_HEAD,
     LISTEN_GUIDE,
     LISTEN_TURN,
     MESSAGE_LIMIT,
+    MODE_NAMES,
+    MODE_TEXTS,
     NO_TOPIC,
     NOBODY_YET,
+    OUTBURST_TURN,
     REPLY_FORMAT_HEAD,
     REPLY_FORMAT_TAIL,
     VERBOSITY_TEXTS,
@@ -237,6 +242,47 @@ def test_the_ending(db: SqliteDatabase) -> None:
     assert after == turn
 
 
+def test_the_interjection_ending(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon, events=(a_message(),))
+
+    plain = build_request(prompt, SPECS, SETTINGS)
+    cutting_in = build_request(prompt, SPECS, SETTINGS, turn=INTERJECT_TURN)
+
+    assert cutting_in.messages[:2] == plain.messages[:2]
+    assert cutting_in.messages[2].content == (
+        "You cut in, Sally Fisher: someone else has the floor and is speaking now. "
+        "Reply with the JSON object."
+    )
+
+
+def test_the_outburst_request(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon, events=(a_message(4),))
+
+    plain = build_request(prompt, SPECS, SETTINGS)
+    request = build_outburst_request(prompt, 4, SPECS, SETTINGS)
+
+    assert request.messages[:2] == plain.messages[:2]
+    assert request.messages[2].content == (
+        "#4 provoked you, Sally Fisher. You may burst out of turn with one short line, at most "
+        "60 tokens, or stay silent with an empty object. Reply with the JSON object."
+    )
+    assert request.max_tokens == 60 + 2000
+    assert request.reasoning_effort == "low"
+
+    raised = build_outburst_request(
+        prompt_for(agent, salon, events=(a_message(4),), hand_raised=True), 4, SPECS, SETTINGS
+    )
+    assert raised.messages[2].content == (
+        f"{HAND_UP}\n\n{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=60)}"
+    )
+
+    off = make_agent(reasoning_effort="off")
+    off_prompt = prompt_for(as_facts(off), salon_facts(off), events=(a_message(4),))
+    assert build_outburst_request(off_prompt, 4, SPECS, SETTINGS).reasoning_effort == "none"
+
+
 def test_max_tokens_include_the_reasoning_allowance(db: SqliteDatabase) -> None:
     row = make_agent()
     agent = as_facts(row)
@@ -376,7 +422,7 @@ def test_salon_section_lists_the_others_topic_mode_and_chair(db: SqliteDatabase)
 
     assert system.endswith(
         "# This salon\nTopic: The triangle of meaning\n"
-        "Mode: Town hall. One main speaker at a time; raised hands set the order.\n"
+        f"Mode: {MODE_TEXTS[Mode.TOWN_HALL]}\n"
         "The Chair is in the salon.\n"
         "In the salon: Tom Berg (linguist), Ida Holm, and you."
     )
@@ -392,12 +438,7 @@ def test_salon_section_without_topic_alone_and_unattended(db: SqliteDatabase) ->
     system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
 
     assert system.endswith(
-        "# This salon\n"
-        f"{NO_TOPIC}\n"
-        "Mode: Chair-led. Speak only when the Chair gives you the floor; "
-        "raise your hand to ask for it.\n"
-        f"{CHAIR_LEFT}\n"
-        f"{ALONE}"
+        f"# This salon\n{NO_TOPIC}\nMode: {MODE_TEXTS[Mode.CHAIR_LED]}\n{CHAIR_LEFT}\n{ALONE}"
     )
 
 
@@ -406,4 +447,16 @@ def test_free_floor_text(db: SqliteDatabase) -> None:
 
     system = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
 
-    assert "Mode: Free floor. Anyone may speak when provoked; several may speak at once." in system
+    assert f"Mode: {MODE_TEXTS[Mode.FREE_FLOOR]}" in system
+
+
+def test_every_mode_has_its_text_and_name() -> None:
+    assert set(MODE_TEXTS) == set(Mode) == set(MODE_NAMES)
+    assert MODE_TEXTS[Mode.MONTAIGNE].endswith("The aim is a good hunt, not a verdict.")
+
+
+def test_the_ground_rules_ask_for_at_only_in_particular() -> None:
+    assert (
+        "Address someone directly with @ and their name, only when you speak to them in particular."
+        in GROUND_RULES
+    )

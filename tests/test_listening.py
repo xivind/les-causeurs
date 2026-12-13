@@ -26,6 +26,7 @@ from causeurs.facts.records import CastMember
 from causeurs.hub import Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.modes import PRESETS
+from causeurs.rules.engagement import EngagementSettings
 from causeurs.rules.floor import FloorView
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (
@@ -38,6 +39,8 @@ from causeurs.store.salon import (
     get_salon,
 )
 from causeurs.store.streams import entries
+
+ENGAGEMENT_2B = EngagementSettings(smoothing=0.5, sharp_ears_from=7.0)
 
 
 @dataclass
@@ -58,7 +61,11 @@ def rig(
 ) -> Rig:
     hub, clock = RecordingHub(), FakeClock()
     deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
-    return Rig(SalonEngine(salon.id, deps, options), hub, clock)
+    return Rig(
+        SalonEngine(salon.id, deps, options or EngineOptions(engagement=ENGAGEMENT_2B)),
+        hub,
+        clock,
+    )
 
 
 def member(salon_id: int, agent: Agent) -> CastMember:
@@ -94,7 +101,12 @@ async def test_speaking_goes_first_and_messages_pile_up(db: SqliteDatabase) -> N
     sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
     salon = make_salon(sally, tom, ida)
     client = FakeModelClient(['{"message": "First point."}', '{"message": "Second point."}'])
-    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
+    r = rig(
+        salon,
+        client,
+        ScriptedDirector([[sally.id, tom.id]]),
+        EngineOptions(ceiling=1, engagement=ENGAGEMENT_2B),
+    )
 
     await r.engine.run(max_beats=1)
 
@@ -254,7 +266,12 @@ async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom, ida)
     client = PausingSpeakingClient(['{"message": "Hello, salon."}', '{"message": "Second point."}'])
     client.pause_on = "Tom Berg"
-    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
+    r = rig(
+        salon,
+        client,
+        ScriptedDirector([[sally.id, tom.id]]),
+        EngineOptions(ceiling=1, engagement=ENGAGEMENT_2B),
+    )
     client.engine = r.engine
 
     await r.engine.run(max_beats=3)

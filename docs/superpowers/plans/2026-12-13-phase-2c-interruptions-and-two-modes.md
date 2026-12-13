@@ -372,3 +372,136 @@ The one task that changes how the floor is shared.
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: Demo and simulate tested as they are run — done
+
+Added `test_demo.py::test_the_module_runs_as_a_command` and
+`test_simulate.py::test_the_module_runs_as_a_command` (subprocess, `python -m`).
+Both passed at once, as expected. RF 7: demo fails (empty stdout) with its
+`if __name__ == "__main__":` block removed; simulate fails (IndexError on no
+stdout) the same way. Both restored.
+`./causeurs.sh check` → exit=0, 363 tests.
+Commit: "Test demo and simulate as they are run".
+
+### Task 2: Babylon and Montaigne, and the modes' texts — done
+
+Added `Mode.BABYLON` and `Mode.MONTAIGNE`, their presets and `PRESETS` entries,
+the five `MODE_TEXTS` and `MODE_NAMES` (exact), the new `@` sentence in the ground
+rules, `--mode` in demo, and simulate's options defaulting to the chosen mode's
+preset (`run_simulation` replaces that preset only). Tests added/changed as named.
+RED: 7 failures (no `Mode.BABYLON`, no `args.mode`). GREEN: 86 in the five files.
+`./causeurs.sh check` → exit=0, 370 tests; the golden test unchanged.
+Commit: "Add Babylon and Montaigne, and rewrite the modes' texts".
+
+### Task 3: The interruption rules — done
+
+`DirectorSettings` gained the seven fields; `Candidate` gained `politeness` and
+`disagreed`, filled by `candidates()`; `base_score` holds every term but the
+draw, and `RulesDirector.score` is it plus the draw, last. Added
+`rules/interruptions.py` (`interjectors`, `OutburstHistory`, `outburst_target`)
+and `tests/test_interruptions.py` (10 tests). Added
+`test_the_score_is_the_base_score_plus_the_draw` and
+`test_candidates_carry_politeness_and_disagreement`; `test_default_settings`
+gained the seven fields; `test_simulate.py::test_format_report` and the golden
+`Director:` lines gained them. Golden figures unchanged (old = new): 44/51/60/67
+messages, 20 bursts, ratio 1.52; 48/40/57/55, 0 bursts, 1.43; 25/35/32/34, 6
+bursts, 1.40. Only the `Director:` line grew, as planned. No Review Focus test
+in this task.
+RED: `ModuleNotFoundError`/`ImportError`. GREEN: 61 in the four files.
+`./causeurs.sh check` → exit=0, 382 tests.
+Commit: "Add the interjection and outburst rules".
+
+### Task 4: The endings, the outburst request and the records — done
+
+`PromptSettings.outburst_max_tokens` (60); `INTERJECT_TURN` and `OUTBURST_TURN`
+(exact); `ending(..., turn)`, `build_request(..., turn)` and
+`build_outburst_request`; `StreamKind.INTERJECTED`/`BURST_OUT`;
+`streams.entries_of_kind` (with a shared `_facts` row helper);
+`Recorder.interjected`, `.burst_out`, and `message_too_long(..., limit)` (the
+engine passes `agent.max_tokens`); the four outburst toasts and
+`LandingTexts`/`TURN_TEXTS`/`OUTBURST_TEXTS`; `fakes.is_outburst_request`. Tests
+added in the four named files with exact payloads; nothing calls the new pieces
+yet. No Review Focus test in this task.
+RED: ImportError (missing names). GREEN: 100 in the four files.
+`./causeurs.sh check` → exit=0, 388 tests; golden unchanged.
+Commit: "Add the interjection and outburst endings, requests and records".
+
+### Task 5: Interjections in the engine — done
+
+`run_beat` asks `interjectors(view, picked)` after the pick; picked and cutting-in
+agents are marked picked and made busy, each interjector gets `interjected(agent, beat)`
+after `mark_picked`, its request ends with `INTERJECT_TURN`, and the beat returns
+`picked + cutting_in`. New `tests/test_interruptions_in_the_engine.py` (Rig, rig and
+member copied from `test_listening.py`, plus `with_director`), three tests.
+RED: `[3] != [3, 2]` (no interjection). GREEN: 3 passed.
+RF 1: fails with the `interjectors(...)` call removed (`cutting_in = []`).
+`./causeurs.sh check` → exit=0, 391 tests; golden unchanged.
+Commit: "Let provoked, blunt, contrary agents cut in at the pick".
+
+### Task 6: Outbursts in the engine — done
+
+`_land` factors the landing out of `_turn` (a limit and `LandingTexts`); `_heard`
+returns the message to burst out at (`_outburst_target`: the agent's reports,
+intensity, `OutburstHistory` from the `burst_out` stream, the mode's settings);
+`_listen_loop` awaits `_burst_out`, which records before any await, takes a
+`SPEAKING` slot, checks `_should_stop`, builds the request, lands it with
+`OUTBURST_TEXTS`, then kicks. Nine tests in
+`tests/test_interruptions_in_the_engine.py`,
+`test_the_ceiling_holds_with_interruptions` in `test_simulations.py` and
+`test_an_outburst_shares_the_prefix` in `test_prompt_growth.py`.
+RED: 0 outburst requests. GREEN: 34 in the three files.
+RF 2: `this_beat = 0` → two burst out (the chain test then never returns; killed).
+RF 3: a separate task → the pick comes first. RF 4: no `_should_stop` → the paused
+outburst is made. RF 5: no `SPEAKING` slot → max_in_flight 4. All restored.
+`./causeurs.sh check` → exit=0, 403 tests; golden unchanged.
+Commit: "Let provoked listeners burst out with a short line".
+
+### Task 7: The presets switch on, simulate shows it, the golden test is re-recorded — done
+
+Presets: Free floor `mention_bonus=6.0, interjection_max=1, outburst_max=1`;
+Town hall `outburst_max=1`; Babylon `interjection_max=3, outburst_max=3`;
+Montaigne `outburst_max=1`; Chair-led unchanged. `EngagementSettings` defaults
+`smoothing=0.3`, `sharp_ears_from=7.5`. `cli/simulate.py`: `--politeness`,
+`--contrarianism`, `--mention-names`, `SpeakerOptions`, the 4-parameter stand-in,
+outburst replies, floor figures skip `OUTBURST_TEXT`, `named_next`, four new
+`SimulationResult` fields and report lines. Tests in the four named files.
+RED: ImportError (`named_next`) and the preset/engagement asserts. GREEN: 83 in the four files.
+RF 6: fails with the new engagement defaults reverted (`states[0]` sharpening). Restored, diffed.
+Golden, old → new (messages; ratio; listen): case 1 44/51/60/67, 1.52, 620 → 45/51/57/67, 1.49, 624;
+case 2 48/40/57/55, 1.43, 600 → 46/53/48/53, 1.15, 611; case 3 25/35/32/34, 1.40, 366 →
+28/34/32/38, 1.36, 380. New: Babylon 60 seed 1 — bursts 56/60 (93%), interjections 75,
+outbursts 18, ratio 1.84; Montaigne 60 seed 2 — bursts 0, outbursts 5, ratio 1.50.
+Deviation: `test_several_names_per_mention` checks floor messages (outbursts carry no
+mentions by design). `./causeurs.sh check` → exit=0, 412 tests; `test_simulations.py` and
+`test_demo.py` unchanged.
+Commit: "Switch interruptions on per mode, retune sharpening ears and mentions".
+
+### Task 8: The demo shows the interruptions — done
+
+`format_update` prints `    {agent_name} cuts in` for `interjected` and
+`    {agent_name} is provoked by #{message_seq}` for `burst_out`; the README demo
+paragraph mentions `--mode` and the two lines. `test_format_update` gained the
+two assertions.
+RED: both lines returned `None`. GREEN: `test_format_update` passes.
+Deviation: `_format_status` grew past ruff's 6-return limit (PLR0911), so its
+`def` line carries `# noqa: PLR0911  # one branch per kind`; a flat dispatcher
+reads better than splitting it. `./causeurs.sh check` → exit=0, 412 tests.
+`./causeurs.sh simulate --mode babylon --intensities 1,3,5,7,10 --politeness 2
+--contrarianism 8 --challenge-chance 0.3 --beats 60`, last eight lines:
+`Spoke in two beats running: 209 times` / `Busiest to quietest: 1.17` /
+`Listen calls: 357` / `Dozed off: 0 times` / `Sharpened ears: 0 times` /
+`Interjections: 153` / `Outbursts: 26` / `Named spoke next: no mentions`.
+Needs the owner: `./causeurs.sh demo --model <model> --beats 6 --mode montaigne`
+and `--mode babylon` against the real endpoint: look for `cuts in` and `is
+provoked by` lines, the outbursts' length and tokens, and whether an agent stays
+silent when offered an outburst.
+Commit: "Show interjections and outbursts in the demo".
+
+### Review fix: the chain test fails instead of hanging — done
+
+`ProvokedListenClient` counts its listen calls and reports challenges only for the
+first 40; after that every report is plain (`challenged: false`, relevance 5), so a
+broken cap ends the chain instead of spinning. Nothing else in the test changed.
+RF 2 (chain): with `this_beat = 0` in `_outburst_target`, the test fails in 1.6s
+(`assert 20 <= 3`); restored, it passes. `./causeurs.sh check` → exit=0, 412 tests.
+Commit: "Make the outburst chain test fail instead of hang".

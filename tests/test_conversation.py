@@ -1,9 +1,10 @@
 """The conversation renderer: entries only ever append, and the jump keeps the newest ones."""
 
-from causeurs.facts.enums import EventKind
+from causeurs.facts.enums import EventKind, Mode
 from causeurs.facts.records import SalonEventFacts
 from causeurs.prompts.conversation import excerpt, jump_start, render_conversation, render_entry
 from causeurs.prompts.settings import PromptSettings
+from causeurs.texts.prompt import MODE_TEXTS
 
 SETTINGS = PromptSettings()
 
@@ -58,8 +59,7 @@ def test_render_entry_formats() -> None:
     )
     assert render_entry(topic, SETTINGS) == "(The Chair set the topic: A new topic)"
     assert render_entry(mode, SETTINGS) == (
-        "(The Chair changed the mode. Town hall. One main speaker at a time; "
-        "raised hands set the order.)"
+        "(The Chair changed the mode. " + MODE_TEXTS[Mode.TOWN_HALL] + ")"
     )
     assert render_entry(chair_left, SETTINGS) == (
         "(The Chair has left; the salon carries on without them.)"

@@ -64,6 +64,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help="salon token cap")
     parser.add_argument("--beats", type=int, default=DEFAULT_BEATS, help="at most this many")
+    parser.add_argument("--mode", choices=list(Mode), default=Mode.FREE_FLOOR)
     return parser.parse_args(argv)
 
 
@@ -118,10 +119,14 @@ def _format_salon_update(item: SalonUpdate) -> str | None:
     return None
 
 
-def _format_status(item: StatusUpdate) -> str | None:
+def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one branch per kind
     payload = item.payload
     if item.kind == "hand":
         return f"    {payload['agent_name']} raised a hand" if payload["raised"] else None
+    if item.kind == "interjected":
+        return f"    {payload['agent_name']} cuts in"
+    if item.kind == "burst_out":
+        return f"    {payload['agent_name']} is provoked by #{payload['message_seq']}"
     if item.kind == "salon_state":
         return f"Salon {payload['state']}."
     if item.kind == "tokens":
@@ -166,7 +171,7 @@ async def run_demo(
 ) -> None:
     members = create_personas(parts, args.model, rng)
     salon = parts.salons.create_salon(
-        args.topic, Mode.FREE_FLOOR, [agent.id for agent in members], token_cap=args.cap
+        args.topic, Mode(args.mode), [agent.id for agent in members], token_cap=args.cap
     )
     queue = parts.hub.subscribe()
     print(f"Salon: {args.topic}", file=out)

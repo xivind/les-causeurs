@@ -3,6 +3,8 @@
 import io
 import json
 import random
+import subprocess
+import sys
 
 import pytest
 from fakes import FakeClock, FakeModelClient
@@ -21,7 +23,14 @@ def test_parse_args_defaults() -> None:
     assert args.topic == DEFAULT_TOPIC
     assert args.cap == 30_000
     assert args.beats == 12
+    assert args.mode == "free_floor"
     assert DEFAULT_TOPIC == "The practical implications of Ogden and Richards's triangle of meaning"
+
+
+def test_the_mode_is_an_option() -> None:
+    assert parse_args(["--model", "m", "--mode", "babylon"]).mode == "babylon"
+    with pytest.raises(SystemExit):
+        parse_args(["--model", "m", "--mode", "nonsense"])
 
 
 def test_model_is_required() -> None:
@@ -100,6 +109,14 @@ def test_format_update() -> None:
     assert (
         format_update(status("agent_state", agent_id=1, agent_name="Tom Berg", state="listening"))
         is None
+    )
+    assert (
+        format_update(status("interjected", agent_id=2, agent_name="Tom Berg", beat=2))
+        == "    Tom Berg cuts in"
+    )
+    assert (
+        format_update(status("burst_out", agent_id=2, agent_name="Tom Berg", message_seq=5))
+        == "    Tom Berg is provoked by #5"
     )
     assert (
         format_update(
@@ -189,6 +206,18 @@ async def test_the_demo_prints_each_calls_tokens() -> None:
             f"    tokens: {message.author_name} speaking: 100 in (60 cached), 20 out (0 reasoning)"
             in out.getvalue()
         )
+
+
+def test_the_module_runs_as_a_command() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "causeurs.cli.demo", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "usage: causeurs.sh demo" in result.stdout
 
 
 def test_main_needs_the_model_endpoint(

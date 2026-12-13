@@ -1,5 +1,7 @@
 """Pins decision 13: each prompt starts with the one before, except once per jump."""
 
+import json
+from dataclasses import replace
 from itertools import pairwise
 
 from factories import T0, make_agent, make_salon
@@ -16,7 +18,8 @@ from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import SalonChange
+from causeurs.facts.enums import Mode, SalonChange
+from causeurs.modes import PRESETS
 from causeurs.prompts.settings import PromptSettings
 from causeurs.rules.floor import Director
 from causeurs.store.salon import Salon, add_salon_change, get_salon
@@ -126,3 +129,43 @@ async def test_a_jump_restarts_the_prompt_once(db: SqliteDatabase) -> None:
     assert len(breaks) == 2 * jumps
     assert all(EARLIER_OMITTED in request.messages[1].content for request in breaks)
     assert get_salon(salon.id).stretch.start_seq > 1
+
+
+async def test_an_outburst_shares_the_prefix(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    provoked = json.dumps(
+        {
+            "reports": [
+                {
+                    "message": 1,
+                    "relevance": 9,
+                    "challenged": True,
+                    "stance": "neither",
+                    "thread": "answers",
+                    "moved": False,
+                    "tone": "calm",
+                }
+            ]
+        }
+    )
+    client = FakeModelClient(
+        ['{"message": "First point."}', '{"message": "Second point."}'],
+        listen_scripts={"Tom Berg": [provoked]},
+    )
+    preset = PRESETS[Mode.FREE_FLOOR]
+    options = EngineOptions(
+        presets={
+            **PRESETS,
+            Mode.FREE_FLOOR: replace(preset, director=replace(preset.director, outburst_max=1)),
+        }
+    )
+    engine = rig(salon, client, ScriptedDirector([[sally.id], [ida.id]]), options)
+
+    await engine.run(max_beats=2)
+
+    requests = [request for request in client.all_requests if agent_name(request) == "Tom Berg"]
+    assert len(requests) >= 2
+    for before, after in pairwise(requests):
+        assert after.messages[0] == before.messages[0]
+        assert after.messages[1].content.startswith(before.messages[1].content)

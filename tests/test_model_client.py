@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from fakes import FakeModelClient
+from fakes import FakeModelClient, is_outburst_request
 from openai import AsyncOpenAI
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
@@ -392,6 +392,22 @@ def listen_request(ending: str | None = None) -> ChatRequest:
         temperature=0.8,
         max_tokens=2400,
     )
+
+
+async def test_fake_client_tells_outburst_requests() -> None:
+    fake = FakeModelClient()
+    outburst = listen_request(
+        "#4 provoked you, Sally Fisher. You may burst out of turn with one short line, at most "
+        "60 tokens, or stay silent with an empty object. Reply with the JSON object."
+    )
+
+    await fake.chat(outburst)
+    await fake.chat(REQUEST)
+
+    assert fake.requests == [outburst, REQUEST]
+    assert fake.listen_requests == []
+    assert is_outburst_request(outburst) is True
+    assert is_outburst_request(REQUEST) is False
 
 
 async def test_fake_client_answers_listen_calls_apart() -> None:

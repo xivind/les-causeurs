@@ -32,6 +32,7 @@ from causeurs.texts.prompt import (
     MOTIVATION_HEADER,
     NO_TOPIC,
     NOBODY_YET,
+    OUTBURST_TURN,
     REPLY_FORMAT_HEAD,
     REPLY_FORMAT_TAIL,
     TRAIT_TEXTS,
@@ -172,14 +173,14 @@ def salon_section(prompt: PromptInput) -> str:
     return "\n".join(lines)
 
 
-def ending(prompt: PromptInput) -> str:
+def ending(prompt: PromptInput, turn: str = YOUR_TURN) -> str:
     """What changes every call, after the conversation."""
     lines = []
     if not prompt.events and prompt.salon.stretch.start_seq <= 1:
         lines.append(NOBODY_YET)
     if prompt.hand_raised:
         lines.append(HAND_UP)
-    lines.append(YOUR_TURN.format(name=prompt.agent.name))
+    lines.append(turn.format(name=prompt.agent.name))
     return "\n\n".join(lines)
 
 
@@ -225,7 +226,10 @@ def _conversation(prompt: PromptInput, settings: PromptSettings) -> str:
 
 
 def build_request(
-    prompt: PromptInput, specs: Sequence[ActionSpec], settings: PromptSettings
+    prompt: PromptInput,
+    specs: Sequence[ActionSpec],
+    settings: PromptSettings,
+    turn: str = YOUR_TURN,
 ) -> ChatRequest:
     """Three messages: the cached system prompt, the conversation, and the ending."""
     agent = prompt.agent
@@ -234,7 +238,7 @@ def build_request(
         messages=(
             ChatMessage("system", _system(prompt, specs)),
             ChatMessage("user", _conversation(prompt, settings)),
-            ChatMessage("user", ending(prompt)),
+            ChatMessage("user", ending(prompt, turn)),
         ),
         temperature=agent.temperature,
         max_tokens=agent.max_tokens + settings.reasoning_allowance_tokens,
@@ -262,5 +266,32 @@ def build_listen_request(
         ),
         temperature=agent.temperature,
         max_tokens=settings.listen_max_tokens + settings.reasoning_allowance_tokens,
+        reasoning_effort=reasoning_effort(listen_effort(agent.reasoning_effort)),
+    )
+
+
+def build_outburst_request(
+    prompt: PromptInput,
+    provoked_seq: int,
+    specs: Sequence[ActionSpec],
+    settings: PromptSettings,
+) -> ChatRequest:
+    """The speaking prompt, ended by the outburst turn for the message that provoked it."""
+    agent = prompt.agent
+    lines = [HAND_UP] if prompt.hand_raised else []
+    lines.append(
+        OUTBURST_TURN.format(
+            seq=provoked_seq, name=agent.name, max_tokens=settings.outburst_max_tokens
+        )
+    )
+    return ChatRequest(
+        model=agent.model,
+        messages=(
+            ChatMessage("system", _system(prompt, specs)),
+            ChatMessage("user", _conversation(prompt, settings)),
+            ChatMessage("user", "\n\n".join(lines)),
+        ),
+        temperature=agent.temperature,
+        max_tokens=settings.outburst_max_tokens + settings.reasoning_allowance_tokens,
         reasoning_effort=reasoning_effort(listen_effort(agent.reasoning_effort)),
     )

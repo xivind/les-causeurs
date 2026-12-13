@@ -14,8 +14,8 @@ TRAIT_SCALE = 10
 class EngagementSettings:
     """How listening turns into engagement, dozing and waking. Phase 2d stores them."""
 
-    smoothing: float = 0.5
-    sharp_ears_from: float = 7.0
+    smoothing: float = 0.3
+    sharp_ears_from: float = 7.5
     doze_below: float = 3.0
     doze_after: int = 4
     doze_curiosity_messages: int = 4

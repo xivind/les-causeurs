@@ -276,6 +276,39 @@ def test_salon_events_hold_only_what_agents_see(db: SqliteDatabase) -> None:
     ]
 
 
+def test_interjections_and_outbursts_go_to_the_stream_and_the_hub_not_the_salon(
+    db: SqliteDatabase,
+) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+
+    recorder.interjected(facts(sally), beat=2)
+    recorder.burst_out(facts(sally), message_seq=4, beat=2)
+
+    assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id)] == [
+        (StreamKind.INTERJECTED, {"beat": 2}),
+        (StreamKind.BURST_OUT, {"message_seq": 4, "beat": 2}),
+    ]
+    assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
+        {"agent_id": sally.id, "agent_name": "Sally Fisher", "beat": 2},
+        {"agent_id": sally.id, "agent_name": "Sally Fisher", "message_seq": 4},
+    ]
+    assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
+
+
+def test_message_too_long_keeps_its_limit(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, _ = recorder_for(salon)
+
+    recorder.message_too_long(facts(sally), "a line", tokens=75, limit=60)
+
+    assert [dict(entry.data) for entry in entries(salon.id)] == [
+        {"text": "a line", "tokens": 75, "limit": 60}
+    ]
+
+
 def test_a_report_goes_to_the_stream_and_the_hub_not_the_salon(db: SqliteDatabase) -> None:
     sally = make_agent()
     salon = make_salon(sally)

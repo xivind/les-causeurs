@@ -73,7 +73,7 @@ from causeurs.store.salon import (
     set_topic,
     start_beat,
 )
-from causeurs.store.streams import add_entry, entries
+from causeurs.store.streams import add_entry, entries, entries_of_kind
 
 
 def test_open_database_creates_the_file_in_wal_mode(tmp_path: Path) -> None:
@@ -303,6 +303,23 @@ def test_stream_entries_filter_by_agent(db: SqliteDatabase) -> None:
     assert [entry.kind for entry in entries(salon_id)] == [StreamKind.STATE, StreamKind.HAND]
     assert [entry.kind for entry in entries(salon_id, sally.id)] == [StreamKind.STATE]
     assert entries(salon_id)[0].data == {"state": "composing"}
+
+
+def test_entries_of_kind(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    salon_id = a_salon()
+
+    add_entry(salon_id, sally.id, StreamKind.INTERJECTED, {"beat": 1}, T0)
+    add_entry(salon_id, tom.id, StreamKind.BURST_OUT, {"message_seq": 3, "beat": 1}, T0)
+    add_entry(salon_id, sally.id, StreamKind.INTERJECTED, {"beat": 2}, T0)
+
+    found = entries_of_kind(salon_id, StreamKind.INTERJECTED)
+
+    assert [(entry.agent_id, dict(entry.data)) for entry in found] == [
+        (sally.id, {"beat": 1}),
+        (sally.id, {"beat": 2}),
+    ]
 
 
 def test_set_hand_and_agent_state_report_a_change(db: SqliteDatabase) -> None:

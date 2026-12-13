@@ -123,6 +123,11 @@ def is_listen_request(request: ChatRequest) -> bool:
     return len(request.messages) >= 3 and "You are listening, " in request.messages[2].content
 
 
+def is_outburst_request(request: ChatRequest) -> bool:
+    """An outburst request's third message is the outburst ending."""
+    return len(request.messages) >= 3 and "provoked you, " in request.messages[2].content
+
+
 def agent_name(request: ChatRequest) -> str:
     """The agent named in the system message's Name line."""
     found = re.search(r"^Name: (.+)$", request.messages[0].content, re.MULTILINE)
