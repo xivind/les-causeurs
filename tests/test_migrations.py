@@ -215,6 +215,8 @@ def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     assert migrate(db) == 3
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM invitation") == [(1,)]
     assert _fetch(db, "SELECT COUNT(*) FROM setting") == [(0,)]
     assert _fetch(
         db,

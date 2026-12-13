@@ -457,3 +457,12 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Deviation: in `test_a_saved_setting_reaches_a_running_salon`, `SavingClient` saves at its first speaking call via a flag plus `is_listen_request`, because the rules director has both agents speak in the first beat, so `len(self.requests) == 1` never holds (the plan's "as `PausingClient`" could not trigger).
 - Needs a browser check: none for this task (no screen changed).
 
+
+### Review fixes
+
+#### Fix 1: The step 3 test keeps the old rows
+
+- Done: `test_step_3_adds_settings_max_agents_and_the_built_in_agents` now also asserts `SELECT COUNT(*) FROM salon == [(1,)]` and `SELECT COUNT(*) FROM invitation == [(1,)]` after `migrate`.
+- RF 7b: the reviewer's mutation (remove `db.pragma("foreign_keys", 0)` in `migrate`) does not fail on this machine: SQLite 3.54.1 makes `add_column` use `ALTER COLUMN ... SET NOT NULL`, so step 3 never rebuilds `salon`. Forcing the legacy rebuild path as well (`migrator.sqlite_version = (3, 40, 0)`) makes the test fail on the invitation count (`[(0,)]`); restored. Deviation: logged for the reviewer.
+- Commit: `Check that migration step 3 keeps the old rows`.
+- Check: `./causeurs.sh check` exit=0 (451 passed).
