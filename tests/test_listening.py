@@ -237,28 +237,30 @@ async def test_listen_replies_react_and_raise_hands(db: SqliteDatabase) -> None:
 
 
 class PausingSpeakingClient(FakeModelClient):
-    """Pauses the salon through the engine before its speaking reply returns."""
+    """Pauses the salon through the engine before one named agent's speaking reply returns."""
 
     engine: SalonEngine | None = None
+    pause_on: str = ""
 
     async def chat(self, request: ChatRequest) -> ChatResult:
-        if not is_listen_request(request):
+        if not is_listen_request(request) and agent_name(request) == self.pause_on:
             assert self.engine is not None
             self.engine.apply(Pause())
         return await super().chat(request)
 
 
 async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:
-    sally = make_agent("Sally Fisher")
-    salon = make_salon(sally)
-    client = PausingSpeakingClient(['{"message": "Hello, salon."}'])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = PausingSpeakingClient(['{"message": "Hello, salon."}', '{"message": "Second point."}'])
+    client.pause_on = "Tom Berg"
+    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
     client.engine = r.engine
 
     await r.engine.run(max_beats=3)
 
     assert get_salon(salon.id).state == SalonState.PAUSED
-    assert Message.select().count() == 1
+    assert Message.select().count() == 2
     assert client.listen_requests == []
     assert r.engine._listeners == {}
 
@@ -456,3 +458,6 @@ async def test_a_chair_mention_while_paused_wakes_on_resume(db: SqliteDatabase) 
 
     assert member(salon.id, ida).state != AgentState.DOZING
     assert (5, ida.id) in report_keys()
+    assert [entry.data for entry in entries(salon.id, ida.id) if entry.kind == StreamKind.WOKE] == [
+        {"message_seq": 5}
+    ]

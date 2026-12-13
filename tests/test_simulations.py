@@ -212,6 +212,7 @@ async def test_listeners_that_always_fail_never_stall_the_salon(db: SqliteDataba
     ]
     assert client.listen_requests
     assert len(warnings) == len(client.listen_requests)
+    assert get_salon(salon.id).beat == 10
 
 
 async def test_a_budget_error_pauses_the_salon_at_once(db: SqliteDatabase) -> None:
@@ -219,7 +220,7 @@ async def test_a_budget_error_pauses_the_salon_at_once(db: SqliteDatabase) -> No
     salon = make_salon(*agents)
     client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)] * 3)
     hub = RecordingHub()
-    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=3), hub=hub)
+    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=2), hub=hub)
 
     await engine.run(max_beats=5)
 
@@ -230,4 +231,4 @@ async def test_a_budget_error_pauses_the_salon_at_once(db: SqliteDatabase) -> No
             "The triangle of meaning paused: the model endpoint says the budget is spent.",
         )
     ]
-    assert len(client.requests) == 3
+    assert len(client.all_requests) == 2

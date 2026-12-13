@@ -721,3 +721,12 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Step 4: `./causeurs.sh simulate --relevances 1,6,6,9 --beats 200` prints `Dozed off: 1 times` (Agent 1, at relevance 1, speaks only twice).
 - Needs the owner: `./causeurs.sh demo --model <model> --beats 4` against the real endpoint (listen calls, their reasoning tokens and the reports visible); the container on the host with the named volume (Task 1).
 - Commit: "Show listening, reports and dozing in the demo".
+
+### Review fixes (2026-12-13)
+
+- Fix 1: `test_a_pause_stops_listening` now has Sally, Tom and Ida, `EngineOptions(ceiling=1)`, `ScriptedDirector([[sally.id, tom.id]])` and two scripted messages; Tom's speaking call pauses the salon, and the test asserts the pause, two messages, no listen request and no listener left.
+- Fix 3: the budget test uses `ceiling=2` and asserts `len(client.all_requests) == 2`. Fix 4: the always-failing-listener test asserts `get_salon(salon.id).beat == 10`. Fix 5: the paused mention test asserts Ida's woke entries are `[{"message_seq": 5}]`.
+- RED: fix 1 failed with the `_should_stop()` check removed from `_listen_loop` (Ida's waiting listener started a call, so `client.listen_requests` was not empty).
+- Fixes 3, 4 and 5 pass at once on unchanged code, as the review said.
+- Check: `./causeurs.sh check` exit 0; 358 tests passed.
+- Commit: "Make the listening tests prove the review focus".
