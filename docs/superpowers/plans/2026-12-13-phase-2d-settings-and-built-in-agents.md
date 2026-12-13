@@ -431,3 +431,11 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - Check: `./causeurs.sh check` exit=0 (439 passed).
 - Deviation: none.
 
+### Task 6: New agents copy the defaults; the built-in agents' models
+
+- Done: `store.agents.create_agent` takes `AgentTech`; `AgentService.create` uses `current_tuning().agent`; `built_ins` and `set_built_in_model`; new `tests/test_agent_service.py`; the named `create_agent` call changes in `test_store.py` and `test_backup.py`.
+- RF 3: fails with `AgentTech()` in place of the stored defaults (`test_a_new_agent_copies_the_defaults`: `300 != 500`), restored.
+- Commit: `Copy the stored defaults into new agents; set the built-in agents' models`.
+- Check: `./causeurs.sh check` exit=0 (444 passed; the golden test unchanged).
+- Deviation: none.
+
