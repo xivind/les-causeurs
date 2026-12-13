@@ -11,7 +11,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-12):** the plan for phase 2a (`docs/superpowers/plans/2026-12-12-phase-2a-new-structure.md`), eleven tasks, read by a fresh reviewer and approved by the owner; decision 17 now says how orders are applied (synchronously, between the engine's awaits).
 - **Done (2026-12-12):** phase 2a, built by the builder, reviewed (three fixes: a stale lint cache that hid an import-order error, the Chair's presence on resume, a salon paused after its last beat), its demo run by the owner against a real model (prompt caching confirmed) and its container on the host, and merged (d2efe1d). Decision 12 rewritten: the container's data in a named volume, with an online backup command (built in phase 2b).
 - **Done (2026-12-12):** phase 2b split into 2b (listening and engagement), 2c (interruptions and two new modes) and 2d (settings in the database); the arc and the guard become 2e. The plan for phase 2b (`docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`), twelve tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the budget-error rule made permanent; the gateway key and its models (the app's own gateway client, made 2026-12-12).
-- **Next, in order:** (1) the builder builds phase 2b; (2) review, the owner's demo with listening and the container; (3) the plan for phase 2c. Meanwhile, the design track.
+- **Done (2026-12-13):** phase 2b, built by the builder, reviewed (seven fixes: four tests that did not prove their Review Focus item, a listener that outlived an engine stopped by an error, two unnamed numbers, and a backup command that did nothing when run), its demo run by the owner with listening, the container on the named volume and the backup checked on the host, and merged. A failed listen call is not retried (wording settled with the owner).
+- **Next, in order:** (1) the plan for phase 2c; (2) the builder builds it. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -71,7 +72,7 @@ The code rebuilt for growth, with almost no new behaviour: any change in how the
 
 **Done when:** the check is green with the import and prompt tests in it; `simulate` shares the floor as it did before 2a; the owner has run the demo and seen cached tokens.
 
-### Phase 2b — Listening and engagement
+### Phase 2b — Listening and engagement — done
 
 Agents that listen, and a Director that weighs what they hear. Plan: `docs/superpowers/plans/2026-12-12-phase-2b-listening-and-engagement.md`.
 
@@ -91,6 +92,7 @@ Agents that listen, and a Director that weighs what they hear. Plan: `docs/super
 - Bursts, interjections and outbursts, per mode. An outburst is a short speaking call on the agent's own model, granted by rules from its listen reply.
 - Babylon and Montaigne join as presets, with their prompt texts (the dynamics spec).
 - From the phase 1 demo: nearly every message @-mentioned everyone, so revisit `mention_bonus` with `simulate`, now that listening is in.
+- From the phase 2b demo (gpt-oss-120b, 4 beats, 5 messages, 2026-12-13): 27,654 tokens, 65% of them listening (two listen calls per message, 1,219 to 2,037 tokens in each); 66% of input cached, but speaking and listening calls cache apart, since the model writes the reasoning level at the start of its prompt (kept: one cache would cost more reasoning); about 25 seconds a message. Ideas: listen once at the end of a beat, so a burst is heard in one call; tune `sharp_ears_from` with `simulate`, since one report of 9 lifts engagement from 5 to 7 and every agent was sharpening its ears after the first message. Every report gave relevance 8 or 9 and agreed: judge their honesty in 2e, on a topic that divides.
 
 ### Phase 2d — Settings in the database
 
