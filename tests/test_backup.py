@@ -1,6 +1,9 @@
 """The online backup of the database."""
 
+import os
 import sqlite3
+import subprocess
+import sys
 from io import BytesIO
 from pathlib import Path
 
@@ -79,3 +82,31 @@ def test_main_writes_the_copy_to_out(tmp_path: Path) -> None:
         assert out.getvalue().startswith(b"SQLite format 3\x00")
     finally:
         database.close()
+
+
+def test_the_module_runs_as_a_command(tmp_path: Path) -> None:
+    a_database(tmp_path)
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "causeurs.cli.backup"],
+            env={**os.environ, "CAUSEURS_DATA_DIR": str(tmp_path)},
+            capture_output=True,
+            check=False,
+        )
+    finally:
+        database.close()
+
+    assert result.returncode == 0
+    assert result.stdout.startswith(b"SQLite format 3\x00")
+
+
+def test_the_module_says_when_the_database_is_missing(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "causeurs.cli.backup"],
+        env={**os.environ, "CAUSEURS_DATA_DIR": str(tmp_path)},
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert result.stderr == f"causeurs backup: no database at {tmp_path}/causeurs.db\n".encode()

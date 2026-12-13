@@ -737,3 +737,7 @@ The one task that changes how the floor is shared, and the one that re-records t
 - Fix 6: `TRAIT_SCALE = 10` in `rules/engagement.py`, used by `doze_limit`; `RELEVANCE_MIN` and `RELEVANCE_MAX` in `cli/simulate.py`. No behaviour change; the golden test is unchanged.
 - Check: `./causeurs.sh check` exit 0; 359 tests passed.
 - Commit: "Name the trait scale and the relevance range".
+- Fix 7: `cli/backup.py` gains `if __name__ == "__main__": sys.exit(main())`, like `cli/demo.py` and `cli/simulate.py`; `test_the_module_runs_as_a_command` checks the SQLite header and `test_the_module_says_when_the_database_is_missing` checks exit 1 and the message (the "also run it" split into its own test so each has its own `tmp_path`).
+- RED: both new tests failed before the fix: `python -m causeurs.cli.backup` exited 0 with empty stdout and stderr.
+- Check: `./causeurs.sh check` exit 0; 361 tests passed.
+- Commit: "Run the backup module as a command".
