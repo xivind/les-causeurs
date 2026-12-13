@@ -2,7 +2,9 @@
 
 import json
 import random
+import re
 from collections import Counter, defaultdict
+from dataclasses import replace
 
 import pytest
 from factories import make_agent, make_salon
@@ -12,9 +14,10 @@ from peewee import SqliteDatabase
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import GiveFloor
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import Mode, SalonState
+from causeurs.facts.enums import Mode, SalonState, StreamKind
 from causeurs.hub import Toast
 from causeurs.llm.client import ModelCallError
+from causeurs.modes import PRESETS
 from causeurs.rules.floor import RulesDirector
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (
@@ -25,6 +28,7 @@ from causeurs.store.salon import (
     get_salon,
     salon_tokens,
 )
+from causeurs.store.streams import entries_of_kind
 
 
 def speakers_by_beat(salon: Salon) -> dict[int, list[int]]:
@@ -187,6 +191,57 @@ async def test_the_ceiling_holds_with_listening(db: SqliteDatabase) -> None:
             report.agent.id for report in Report.select().where(Report.message_seq == message.seq)
         }
         assert reporters == {agent.id for agent in agents if agent.id != author_id}
+
+
+class ProvokedClient(FakeModelClient):
+    """Every listen reply reports every message heard as a disagreement."""
+
+    def _next_listen(self, request: ChatRequest) -> str:
+        found = re.search(r"New: ([^.]*)\.", request.messages[2].content)
+        seqs = [int(seq) for seq in re.findall(r"#(\d+)", found.group(1) if found else "")]
+        reports = [
+            {
+                "message": seq,
+                "relevance": 9,
+                "challenged": True,
+                "stance": "disagree",
+                "thread": "answers",
+                "moved": False,
+                "tone": "calm",
+            }
+            for seq in seqs
+        ]
+        return json.dumps({"reports": reports})
+
+
+async def test_the_ceiling_holds_with_interruptions(db: SqliteDatabase) -> None:
+    agents = [
+        make_agent("Agent 0", politeness=2, contrarianism=8),
+        make_agent("Agent 1", politeness=2, contrarianism=8),
+        make_agent("Agent 2"),
+        make_agent("Agent 3"),
+        make_agent("Agent 4"),
+    ]
+    salon = make_salon(*agents)
+    client = ProvokedClient()
+    preset = PRESETS[Mode.FREE_FLOOR]
+    options = EngineOptions(
+        presets={
+            **PRESETS,
+            Mode.FREE_FLOOR: replace(
+                preset,
+                director=replace(preset.director, interjection_max=1, outburst_max=3),
+            ),
+        },
+        ceiling=2,
+    )
+    engine = engine_for(salon, client, RulesDirector(random.Random(3)), options)
+
+    await engine.run(max_beats=10)
+
+    assert client.max_in_flight <= 2
+    assert entries_of_kind(salon.id, StreamKind.INTERJECTED)
+    assert entries_of_kind(salon.id, StreamKind.BURST_OUT)
 
 
 class FailingListenClient(FakeModelClient):

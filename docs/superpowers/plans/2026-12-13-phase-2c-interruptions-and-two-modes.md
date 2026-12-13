@@ -437,3 +437,21 @@ RED: `[3] != [3, 2]` (no interjection). GREEN: 3 passed.
 RF 1: fails with the `interjectors(...)` call removed (`cutting_in = []`).
 `./causeurs.sh check` → exit=0, 391 tests; golden unchanged.
 Commit: "Let provoked, blunt, contrary agents cut in at the pick".
+
+### Task 6: Outbursts in the engine — done
+
+`_land` factors the landing out of `_turn` (a limit and `LandingTexts`); `_heard`
+returns the message to burst out at (`_outburst_target`: the agent's reports,
+intensity, `OutburstHistory` from the `burst_out` stream, the mode's settings);
+`_listen_loop` awaits `_burst_out`, which records before any await, takes a
+`SPEAKING` slot, checks `_should_stop`, builds the request, lands it with
+`OUTBURST_TEXTS`, then kicks. Nine tests in
+`tests/test_interruptions_in_the_engine.py`,
+`test_the_ceiling_holds_with_interruptions` in `test_simulations.py` and
+`test_an_outburst_shares_the_prefix` in `test_prompt_growth.py`.
+RED: 0 outburst requests. GREEN: 34 in the three files.
+RF 2: `this_beat = 0` → two burst out (the chain test then never returns; killed).
+RF 3: a separate task → the pick comes first. RF 4: no `_should_stop` → the paused
+outburst is made. RF 5: no `SPEAKING` slot → max_in_flight 4. All restored.
+`./causeurs.sh check` → exit=0, 403 tests; golden unchanged.
+Commit: "Let provoked listeners burst out with a short line".
