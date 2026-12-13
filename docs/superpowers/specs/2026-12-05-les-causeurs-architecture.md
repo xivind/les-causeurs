@@ -212,6 +212,7 @@ src/causeurs/
   modes/      domain          one preset per mode
   texts/      domain          every text the agents or the user see, except an action's own
   facts/      domain          the plain, frozen records passed between layers
+  catalog/    domain          every setting: its limits, default and explanation; overrides into effective values
   store/      infrastructure  the tables, each with one owner; migrations
   llm/        infrastructure  the model client: the call, retries, reasoning fields, usage
   hub, clock and random source, files: infrastructure
@@ -235,7 +236,7 @@ src/causeurs/
   - `agents`: agents and their kinds, Tech, memory, documents' extracted text, the evolution log;
   - `salon`: salons, invitations, messages, reactions, salon events, the listeners' reports, the salon's state per message, problem episodes, opinion map frames, token counters;
   - `streams`: each agent's stream and the salon-level entries (decision 4);
-  - `settings`: global settings, mode presets, salon settings' defaults;
+  - `settings`: global settings, mode presets, salon settings' defaults, stored as overrides of the code's defaults (settled 2026-12-13);
   - `workspace`: the Workspace's documents and the paths of uploaded originals;
   - `whiteboard`: boards and their versions.
 - **Rules and values** (principle 4). The rules are pure, typed functions: facts in, decisions out; no database, no model calls, no clock, no I/O. Every number is a setting with limits and a default (product principle 4). Every text lives in `texts/`, except an action's own texts, which live in its module so a tool stays one piece. Each mode is a preset that holds values and names the rules it uses (its floor rule: `score`, `queue` or `chair`; whether bursts, interjections and outbursts are allowed; which problems it acts on); no code branches on which mode it is in. Two plain registries: the actions, and the rules by name. No rules engine and no rule language: plain typed Python, checked by mypy.
