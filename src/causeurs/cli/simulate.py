@@ -29,6 +29,8 @@ from causeurs.wiring import SystemClock, build_in_memory
 
 UNLIMITED = 10**12
 DEFAULT_RELEVANCE = 5
+RELEVANCE_MIN = 0
+RELEVANCE_MAX = 10
 MODE_NAMES = {Mode.FREE_FLOOR: "free floor", Mode.TOWN_HALL: "town hall"}
 
 
@@ -84,7 +86,8 @@ class SimulatedModelClient:
         reports = []
         for seq in (int(seq) for seq in heard):
             relevance = min(
-                10, max(0, level + self._rng.randint(-listeners.noise, listeners.noise))
+                RELEVANCE_MAX,
+                max(RELEVANCE_MIN, level + self._rng.randint(-listeners.noise, listeners.noise)),
             )
             challenged = self._rng.random() < listeners.challenge_chance
             stance = "disagree" if self._rng.random() < listeners.disagree_chance else "agree"

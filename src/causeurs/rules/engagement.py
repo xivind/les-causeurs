@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from causeurs.facts.enums import AgentState
 from causeurs.facts.records import AgentFacts
 
+TRAIT_SCALE = 10
+
 
 @dataclass(frozen=True)
 class EngagementSettings:
@@ -118,7 +120,7 @@ def after_hearing(
 
 def doze_limit(curiosity: int, settings: EngagementSettings) -> int:
     """How many low reports in a row this agent needs before it may doze."""
-    return settings.doze_after + round(settings.doze_curiosity_messages * curiosity / 10)
+    return settings.doze_after + round(settings.doze_curiosity_messages * curiosity / TRAIT_SCALE)
 
 
 def should_doze(

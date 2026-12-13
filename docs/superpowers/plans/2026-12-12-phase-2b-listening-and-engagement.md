@@ -734,3 +734,6 @@ The one task that changes how the floor is shared, and the one that re-records t
 - RED: fix 2 failed on `engine._listeners == {}` (Ida's listener was still pending when `run` raised).
 - Check: `./causeurs.sh check` exit 0; 359 tests passed.
 - Commit: "Leave no listener running when the engine stops on an error".
+- Fix 6: `TRAIT_SCALE = 10` in `rules/engagement.py`, used by `doze_limit`; `RELEVANCE_MIN` and `RELEVANCE_MAX` in `cli/simulate.py`. No behaviour change; the golden test is unchanged.
+- Check: `./causeurs.sh check` exit 0; 359 tests passed.
+- Commit: "Name the trait scale and the relevance range".
