@@ -38,10 +38,12 @@ from causeurs.rules.engagement import (
     wakes,
 )
 from causeurs.rules.floor import Director, FloorView, candidates
+from causeurs.rules.interruptions import interjectors
 from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
+from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
     AGENT_SPENT,
     BUDGET_PAUSED,
@@ -150,11 +152,14 @@ class SalonEngine:
             salon.floor_agent_id,
         )
         picked = self.deps.director.pick(view)
+        cutting_in = interjectors(view, picked)
         beat = salon_store.start_beat(self.salon_id)
-        agents = [get_agent(agent_id) for agent_id in picked]
+        agents = [get_agent(agent_id) for agent_id in picked + cutting_in]
         for agent in agents:
             self.recorder.mark_picked(agent, beat)
             self._busy.add(agent.id)
+        for agent in agents[len(picked) :]:
+            self.recorder.interjected(agent, beat)
         members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         cast = tuple(member.agent for member in members)
         hands = {member.agent.id: member.hand_raised_at is not None for member in members}
@@ -171,13 +176,14 @@ class SalonEngine:
                     ),
                     SPECS,
                     self.options.prompt,
+                    turn=INTERJECT_TURN if agent.id in cutting_in else YOUR_TURN,
                 ),
                 ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat),
             )
             for agent in agents
         ]
         await asyncio.gather(*(self._turn(request, ctx) for request, ctx in turns))
-        return picked
+        return picked + cutting_in
 
     def refresh_stretch(self) -> None:
         """Bring the salon section up to date, keeping the conversation's start."""

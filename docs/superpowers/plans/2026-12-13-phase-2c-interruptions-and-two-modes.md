@@ -425,3 +425,15 @@ yet. No Review Focus test in this task.
 RED: ImportError (missing names). GREEN: 100 in the four files.
 `./causeurs.sh check` → exit=0, 388 tests; golden unchanged.
 Commit: "Add the interjection and outburst endings, requests and records".
+
+### Task 5: Interjections in the engine — done
+
+`run_beat` asks `interjectors(view, picked)` after the pick; picked and cutting-in
+agents are marked picked and made busy, each interjector gets `interjected(agent, beat)`
+after `mark_picked`, its request ends with `INTERJECT_TURN`, and the beat returns
+`picked + cutting_in`. New `tests/test_interruptions_in_the_engine.py` (Rig, rig and
+member copied from `test_listening.py`, plus `with_director`), three tests.
+RED: `[3] != [3, 2]` (no interjection). GREEN: 3 passed.
+RF 1: fails with the `interjectors(...)` call removed (`cutting_in = []`).
+`./causeurs.sh check` → exit=0, 391 tests; golden unchanged.
+Commit: "Let provoked, blunt, contrary agents cut in at the pick".
