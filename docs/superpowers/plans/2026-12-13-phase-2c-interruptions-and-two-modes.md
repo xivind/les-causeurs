@@ -455,3 +455,23 @@ RF 3: a separate task → the pick comes first. RF 4: no `_should_stop` → the 
 outburst is made. RF 5: no `SPEAKING` slot → max_in_flight 4. All restored.
 `./causeurs.sh check` → exit=0, 403 tests; golden unchanged.
 Commit: "Let provoked listeners burst out with a short line".
+
+### Task 7: The presets switch on, simulate shows it, the golden test is re-recorded — done
+
+Presets: Free floor `mention_bonus=6.0, interjection_max=1, outburst_max=1`;
+Town hall `outburst_max=1`; Babylon `interjection_max=3, outburst_max=3`;
+Montaigne `outburst_max=1`; Chair-led unchanged. `EngagementSettings` defaults
+`smoothing=0.3`, `sharp_ears_from=7.5`. `cli/simulate.py`: `--politeness`,
+`--contrarianism`, `--mention-names`, `SpeakerOptions`, the 4-parameter stand-in,
+outburst replies, floor figures skip `OUTBURST_TEXT`, `named_next`, four new
+`SimulationResult` fields and report lines. Tests in the four named files.
+RED: ImportError (`named_next`) and the preset/engagement asserts. GREEN: 83 in the four files.
+RF 6: fails with the new engagement defaults reverted (`states[0]` sharpening). Restored, diffed.
+Golden, old → new (messages; ratio; listen): case 1 44/51/60/67, 1.52, 620 → 45/51/57/67, 1.49, 624;
+case 2 48/40/57/55, 1.43, 600 → 46/53/48/53, 1.15, 611; case 3 25/35/32/34, 1.40, 366 →
+28/34/32/38, 1.36, 380. New: Babylon 60 seed 1 — bursts 56/60 (93%), interjections 75,
+outbursts 18, ratio 1.84; Montaigne 60 seed 2 — bursts 0, outbursts 5, ratio 1.50.
+Deviation: `test_several_names_per_mention` checks floor messages (outbursts carry no
+mentions by design). `./causeurs.sh check` → exit=0, 412 tests; `test_simulations.py` and
+`test_demo.py` unchanged.
+Commit: "Switch interruptions on per mode, retune sharpening ears and mentions".

@@ -12,5 +12,6 @@ MONTAIGNE = ModePreset(
         mention_bonus=4.0,
         burst_max=1,
         challenge_bonus=6.0,
+        outburst_max=1,
     ),
 )

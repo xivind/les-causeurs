@@ -3,4 +3,9 @@
 from causeurs.facts.enums import Mode
 from causeurs.modes.preset import DirectorSettings, ModePreset
 
-FREE_FLOOR = ModePreset(Mode.FREE_FLOOR, "score", False, DirectorSettings())
+FREE_FLOOR = ModePreset(
+    Mode.FREE_FLOOR,
+    "score",
+    False,
+    DirectorSettings(mention_bonus=6.0, interjection_max=1, outburst_max=1),
+)

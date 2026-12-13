@@ -15,16 +15,19 @@ from causeurs.cli.simulate import (
     floor_stats,
     format_report,
     main,
+    named_next,
     parse_args,
     run_simulation,
     settings_from_args,
 )
-from causeurs.facts.enums import Mode
+from causeurs.facts.enums import AuthorKind, Mode
+from causeurs.facts.records import MessageFacts
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import database
+from causeurs.store.salon import Salon, messages
 
 
 def test_every_director_setting_is_an_option_with_its_default() -> None:
@@ -84,6 +87,32 @@ def test_floor_stats_ratio_and_ties() -> None:
     assert stats.repeats == 0
 
 
+def message(seq: int, author: int, beat: int, mentions: tuple[int, ...] = ()) -> MessageFacts:
+    return MessageFacts(
+        seq=seq,
+        author_kind=AuthorKind.AGENT,
+        author_id=author,
+        author_name=f"Agent {author}",
+        text="A line.",
+        quote_seq=None,
+        beat=beat,
+        mention_ids=mentions,
+    )
+
+
+def test_named_spoke_next() -> None:
+    lines = [
+        message(1, 1, 1, mentions=(2,)),
+        message(2, 2, 2),
+        message(3, 3, 2, mentions=(4,)),
+        message(4, 5, 3),
+        message(5, 1, 3, mentions=(3,)),
+    ]
+
+    assert named_next(lines, 3) == (1, 2)
+    assert named_next([message(1, 1, 1)], 1) == (0, 0)
+
+
 def test_format_report(db: SqliteDatabase) -> None:
     agents = [
         agent_facts(Agent.create(name="Agent 1", model="m", intensity=1, created_at=T0)),
@@ -93,23 +122,33 @@ def test_format_report(db: SqliteDatabase) -> None:
         messages={agents[0].id: 4, agents[1].id: 8}, bursts=2, longest_silence=3,
         longest_silence_agent=agents[0].id, repeats=0, ratio=2.0,
     )  # fmt: skip
-    result = SimulationResult(agents, stats, listen_calls=7, dozes=1)
+    result = SimulationResult(
+        agents,
+        stats,
+        listen_calls=7,
+        dozes=1,
+        sharpened=0,
+        interjections=0,
+        outbursts=0,
+        named_spoke_next=(0, 0),
+    )
 
     report = format_report(parse_args(["--beats", "10", "--seed", "7"]), result)
 
     assert report == (
         "Simulated 10 beats, free floor, seed 7\n"
-        "Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, "
+        "Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, "
         "just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, "
         "engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, "
-        "interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, "
-        "outburst-max 0, outburst-relevance-min 8, outburst-intensity-min 5, "
+        "interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, "
+        "outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, "
         "outburst-cooldown 5\n"
-        "Engagement: smoothing 0.5, sharp-ears-from 7.0, doze-below 3.0, doze-after 4, "
+        "Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, "
         "doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, "
         "wake-engagement 5.0, awake-min 2\n"
         "Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.1, "
         "disagree-chance 0.3\n"
+        "Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1\n"
         "\n"
         "Agent      Intensity  Messages\n"
         "Agent 1            1         4\n"
@@ -120,17 +159,34 @@ def test_format_report(db: SqliteDatabase) -> None:
         "Spoke in two beats running: 0 times\n"
         "Busiest to quietest: 2.00\n"
         "Listen calls: 7\n"
-        "Dozed off: 1 times"
+        "Dozed off: 1 times\n"
+        "Sharpened ears: 0 times\n"
+        "Interjections: 0\n"
+        "Outbursts: 0\n"
+        "Named spoke next: no mentions"
     )
 
 
 def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
     agent = agent_facts(Agent.create(name="Agent 1", model="m", created_at=T0))
     stats = FloorStats({agent.id: 0}, 0, 5, agent.id, 0, None)
-    result = SimulationResult([agent], stats, listen_calls=0, dozes=0)
+    result = SimulationResult(
+        [agent],
+        stats,
+        listen_calls=0,
+        dozes=0,
+        sharpened=0,
+        interjections=0,
+        outbursts=0,
+        named_spoke_next=(0, 0),
+    )
 
     assert format_report(parse_args(["--beats", "5"]), result).endswith(
-        "Busiest to quietest: someone never spoke\nListen calls: 0\nDozed off: 0 times"
+        "Dozed off: 0 times\n"
+        "Sharpened ears: 0 times\n"
+        "Interjections: 0\n"
+        "Outbursts: 0\n"
+        "Named spoke next: no mentions"
     )
 
 
@@ -150,6 +206,71 @@ async def test_a_low_relevance_agent_dozes(db: SqliteDatabase) -> None:
     )
 
     assert result.dozes > 0
+
+
+async def test_a_blunt_contrary_cast_cuts_in(db: SqliteDatabase) -> None:
+    result = await run_simulation(
+        parse_args(
+            [
+                "--politeness",
+                "2",
+                "--contrarianism",
+                "8",
+                "--challenge-chance",
+                "0.5",
+                "--beats",
+                "30",
+            ]
+        )
+    )
+
+    assert result.interjections > 0
+
+
+async def test_outbursts_stay_off_the_floor_figures(db: SqliteDatabase) -> None:
+    result = await run_simulation(
+        parse_args(
+            [
+                "--relevances",
+                "9",
+                "--relevance-noise",
+                "0",
+                "--challenge-chance",
+                "0.5",
+                "--beats",
+                "30",
+            ]
+        )
+    )
+
+    stored = messages(Salon.select().get().id)
+    on_the_floor = [message for message in stored if not message.text.startswith("Outburst ")]
+    assert result.outbursts > 0
+    assert sum(result.floor.messages.values()) == len(on_the_floor)
+
+
+async def test_several_names_per_mention(db: SqliteDatabase) -> None:
+    await run_simulation(
+        parse_args(
+            [
+                "--intensities",
+                "5,5,5,5",
+                "--mention-chance",
+                "1",
+                "--mention-names",
+                "4",
+                "--beats",
+                "10",
+            ]
+        )
+    )
+
+    stored = messages(Salon.select().get().id)
+    floor = [line for line in stored if not line.text.startswith("Outburst ")]
+    assert floor
+    for line in floor:
+        assert len(line.mention_ids) == 3
+        assert line.author_id not in line.mention_ids
 
 
 async def test_without_penalty_or_waiting_the_most_intense_holds_the_floor(

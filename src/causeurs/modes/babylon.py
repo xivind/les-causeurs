@@ -18,5 +18,7 @@ BABYLON = ModePreset(
         burst_margin=2.0,
         burst_max=4,
         challenge_bonus=0.0,
+        interjection_max=3,
+        outburst_max=3,
     ),
 )

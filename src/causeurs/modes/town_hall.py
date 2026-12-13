@@ -3,4 +3,4 @@
 from causeurs.facts.enums import Mode
 from causeurs.modes.preset import DirectorSettings, ModePreset
 
-TOWN_HALL = ModePreset(Mode.TOWN_HALL, "queue", False, DirectorSettings())
+TOWN_HALL = ModePreset(Mode.TOWN_HALL, "queue", False, DirectorSettings(outburst_max=1))

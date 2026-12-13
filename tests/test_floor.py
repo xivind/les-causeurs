@@ -119,10 +119,30 @@ def test_default_settings() -> None:
         outburst_cooldown=5,
     )  # fmt: skip
     assert PRESETS[Mode.FREE_FLOOR] == ModePreset(
-        Mode.FREE_FLOOR, "score", False, DirectorSettings()
+        Mode.FREE_FLOOR,
+        "score",
+        False,
+        DirectorSettings(mention_bonus=6.0, interjection_max=1, outburst_max=1),
     )
-    assert PRESETS[Mode.TOWN_HALL] == ModePreset(Mode.TOWN_HALL, "queue", False, DirectorSettings())
+    assert PRESETS[Mode.TOWN_HALL] == ModePreset(
+        Mode.TOWN_HALL, "queue", False, DirectorSettings(outburst_max=1)
+    )
     assert PRESETS[Mode.CHAIR_LED] == ModePreset(Mode.CHAIR_LED, "chair", True, DirectorSettings())
+
+
+def test_the_presets_switch_interruptions_on() -> None:
+    free_floor = PRESETS[Mode.FREE_FLOOR].director
+    assert (free_floor.interjection_max, free_floor.outburst_max) == (1, 1)
+    assert free_floor.mention_bonus == 6.0
+    town_hall = PRESETS[Mode.TOWN_HALL].director
+    assert (town_hall.interjection_max, town_hall.outburst_max) == (0, 1)
+    assert town_hall.mention_bonus == 20.0
+    babylon = PRESETS[Mode.BABYLON].director
+    assert (babylon.interjection_max, babylon.outburst_max) == (3, 3)
+    montaigne = PRESETS[Mode.MONTAIGNE].director
+    assert (montaigne.interjection_max, montaigne.outburst_max) == (0, 1)
+    chair_led = PRESETS[Mode.CHAIR_LED].director
+    assert (chair_led.interjection_max, chair_led.outburst_max) == (0, 0)
 
 
 def test_every_mode_has_a_preset() -> None:
@@ -137,14 +157,18 @@ def test_babylon_and_montaigne_presets() -> None:
         DirectorSettings(
             hand_bonus=0.3, mention_bonus=1.0, just_spoke_penalty=1.0,
             burst_margin=2.0, burst_max=4, challenge_bonus=0.0,
+            interjection_max=3, outburst_max=3,
         ),
     )  # fmt: skip
     assert PRESETS[Mode.MONTAIGNE] == ModePreset(
         Mode.MONTAIGNE,
         "score",
         False,
-        DirectorSettings(hand_bonus=0.5, mention_bonus=4.0, burst_max=1, challenge_bonus=6.0),
-    )
+        DirectorSettings(
+            hand_bonus=0.5, mention_bonus=4.0, burst_max=1, challenge_bonus=6.0,
+            outburst_max=1,
+        ),
+    )  # fmt: skip
 
 
 def test_score_follows_the_formula() -> None:
