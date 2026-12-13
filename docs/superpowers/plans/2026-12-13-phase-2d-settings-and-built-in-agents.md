@@ -392,3 +392,11 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: A demo cast that can cut in
+
+- Done: the second persona is now the blunt contrarian (politeness 2, intensity 6, verbosity 4, curiosity 5, contrarianism 8) with the plan's positions, motivation and assumptions; knowledge unchanged. New test `test_the_cast_has_one_blunt_contrarian`, RED first (0 qualifying personas).
+- Commit: `Give the demo a blunt, contrary architect`.
+- Check: `./causeurs.sh check` exit=0 (413 passed).
+- Needs the owner: `./causeurs.sh demo --model <model> --beats 6` (Free floor) and `--mode babylon`: look for `cuts in` and `is provoked by` lines, the outbursts' length and tokens, and whether an agent stays silent when offered an outburst.
+

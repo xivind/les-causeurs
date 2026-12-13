@@ -9,8 +9,9 @@ import sys
 import pytest
 from fakes import FakeClock, FakeModelClient
 
-from causeurs.cli.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
+from causeurs.cli.demo import DEFAULT_TOPIC, PERSONAS, format_update, main, parse_args, run_demo
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
+from causeurs.modes.preset import DirectorSettings
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Salon
 from causeurs.wiring import build_in_memory
@@ -136,6 +137,20 @@ def test_format_update() -> None:
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."
     )
+
+
+def test_the_cast_has_one_blunt_contrarian() -> None:
+    d = DirectorSettings()
+    blunt = [
+        persona
+        for persona in PERSONAS
+        if int(persona["politeness"]) <= d.interject_politeness_max
+        and int(persona["contrarianism"]) >= d.interject_contrarianism_min
+    ]
+
+    assert len(blunt) == 1
+    assert blunt[0]["role"] == "software architect"
+    assert int(blunt[0]["intensity"]) >= d.outburst_intensity_min
 
 
 async def test_run_demo_prints_the_salon() -> None:

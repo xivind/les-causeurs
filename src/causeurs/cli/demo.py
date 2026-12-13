@@ -38,10 +38,11 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
     },
     {
         "role": "software architect",
-        "politeness": 4, "intensity": 6, "verbosity": 4, "curiosity": 8, "contrarianism": 5,
-        "positions": "Most failures in large systems are failures of shared vocabulary.",
-        "motivation": "To learn how teams can keep speaking the same language.",
-        "assumptions": "A shared vocabulary can be designed on purpose.",
+        "politeness": 2, "intensity": 6, "verbosity": 4, "curiosity": 5, "contrarianism": 8,
+        "positions": "A word means what the team agrees it means. The triangle of meaning "
+        "is a philosopher's toy that changes nothing in practice.",
+        "motivation": "To show that agreed definitions beat theories of meaning.",
+        "assumptions": "A word can be pinned down by agreement, and should be.",
         "knowledge": "Domain-driven design: a ubiquitous language agreed within each bounded "
         "context.",
     },
