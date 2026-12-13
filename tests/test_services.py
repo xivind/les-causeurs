@@ -8,14 +8,16 @@ from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
+from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
-from causeurs.services.salons import SalonService
-from causeurs.store.salon import Message, add_salon_change, events_from, get_salon
+from causeurs.services.salons import SalonRefused, SalonService
+from causeurs.services.settings import SettingsService
+from causeurs.store.salon import Message, Salon, add_salon_change, events_from, get_salon
 
 
 def service(
@@ -208,6 +210,46 @@ def test_create_salon_with_a_goal(db: SqliteDatabase) -> None:
     assert salon.goal == "Agree on one example"
     assert stored.goal == "Agree on one example"
     assert stored.stretch.goal == "Agree on one example"
+
+
+def test_a_new_salon_takes_the_stored_defaults(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salons, _, clock = service()
+    settings = SettingsService(clock, salons)
+    settings.save("salon.token_cap", "200000")
+    settings.save("salon.max_agents", "3")
+
+    salon = salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, [sally.id])
+
+    stored = get_salon(salon.id)
+    assert (stored.token_cap, stored.max_agents) == (200_000, 3)
+
+
+def test_a_cast_too_large_is_refused(db: SqliteDatabase) -> None:
+    agents = [make_agent(f"Agent {index}") for index in range(3)]
+    salons, _, clock = service()
+    SettingsService(clock, salons).save("salon.max_agents", "2")
+
+    with pytest.raises(SalonRefused) as info:
+        salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, [a.id for a in agents])
+
+    assert str(info.value) == "A salon takes at most 2 agents; this cast has 3."
+    assert Salon.select().count() == 0
+
+
+def test_given_salon_settings_win(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salons, _, _ = service()
+
+    salon = salons.create_salon(
+        "The triangle of meaning",
+        Mode.FREE_FLOOR,
+        [sally.id],
+        settings=SalonSettings(30_000, 3),
+    )
+
+    stored = get_salon(salon.id)
+    assert (stored.token_cap, stored.max_agents) == (30_000, 3)
 
 
 def test_send_without_an_engine_uses_the_store(db: SqliteDatabase) -> None:

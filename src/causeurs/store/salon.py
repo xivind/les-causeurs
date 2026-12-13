@@ -17,6 +17,7 @@ from peewee import (
     fn,
 )
 
+from causeurs.catalog.records import SALON_MAX_AGENTS, SALON_TOKEN_CAP, SalonSettings
 from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
@@ -41,7 +42,6 @@ from causeurs.facts.records import (
     SalonFacts,
     Stretch,
 )
-from causeurs.settings import SALON_TOKEN_CAP
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
 from causeurs.texts.prompt import CHAIR_NAME
@@ -61,6 +61,7 @@ class Salon(BaseModel):
     created_at = UtcDateTimeField()
     goal = TextField(default="")
     stretch_goal = TextField(default="")
+    max_agents = IntegerField(default=SALON_MAX_AGENTS)
 
 
 class Invitation(BaseModel):
@@ -174,6 +175,7 @@ def salon_facts(salon: Salon) -> SalonFacts:
         mode=Mode(salon.mode),
         state=SalonState(salon.state),
         token_cap=salon.token_cap,
+        max_agents=salon.max_agents,
         beat=salon.beat,
         floor_agent_id=salon.floor_agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
         stretch=Stretch(
@@ -224,24 +226,25 @@ def create_salon(
     topic: str,
     mode: Mode,
     state: SalonState,
-    token_cap: int | None,
+    settings: SalonSettings,
     now: datetime,
 ) -> SalonFacts:
     """Store a new salon; its stretch is the salon's own topic, mode and chair presence."""
-    values: dict[str, object] = {
-        "topic": topic,
-        "mode": mode.value,
-        "state": state.value,
-        "stretch_start_seq": 1,
-        "stretch_topic": topic,
-        "stretch_mode": mode.value,
-        "stretch_chair_present": state == SalonState.RUNNING,
-        "stretch_goal": "",
-        "created_at": now,
-    }
-    if token_cap is not None:
-        values["token_cap"] = token_cap
-    return salon_facts(Salon.create(**values))
+    return salon_facts(
+        Salon.create(
+            topic=topic,
+            mode=mode.value,
+            state=state.value,
+            token_cap=settings.token_cap,
+            max_agents=settings.max_agents,
+            stretch_start_seq=1,
+            stretch_topic=topic,
+            stretch_mode=mode.value,
+            stretch_chair_present=state == SalonState.RUNNING,
+            stretch_goal="",
+            created_at=now,
+        )
+    )
 
 
 def invite(salon_id: int, agent_id: int) -> None:

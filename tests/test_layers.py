@@ -11,7 +11,7 @@ LAYERS: dict[str, str] = {
     "web": "presentation", "cli": "presentation",
     "services": "application", "engine": "application", "actions": "application",
     "facts": "domain", "rules": "domain", "modes": "domain", "texts": "domain",
-    "prompts": "domain", "names": "domain",
+    "prompts": "domain", "names": "domain", "catalog": "domain",
     "store": "infrastructure", "llm": "infrastructure", "hub": "infrastructure",
     "clock": "infrastructure", "settings": "infrastructure",
 }  # fmt: skip

@@ -3,9 +3,10 @@
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
+from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, Tuning
 from causeurs.clock import Clock
 from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
@@ -44,7 +45,6 @@ from causeurs.rules.engagement import (
 )
 from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst_target
-from causeurs.settings import BEAT_REST_SECONDS, CALL_CEILING
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
@@ -87,6 +87,17 @@ class EngineOptions:
     prompt: PromptSettings = field(default_factory=PromptSettings)
     engagement: EngagementSettings = field(default_factory=EngagementSettings)
 
+    @classmethod
+    def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
+        """The engine's options from the stored settings."""
+        return cls(
+            ceiling=tuning.run.call_ceiling,
+            rest_seconds=tuning.run.beat_rest_seconds,
+            presets=tuning.presets,
+            prompt=tuning.prompt,
+            engagement=tuning.engagement,
+        )
+
 
 class SalonEngine:
     """Runs the beat loop of one salon."""
@@ -104,6 +115,10 @@ class SalonEngine:
         self._ceiling = PriorityCeiling(self.options.ceiling)
         self._busy: set[int] = set()
         self._listeners: dict[int, asyncio.Task[None]] = {}
+
+    def use_options(self, options: EngineOptions) -> None:
+        """Use the new settings from the next beat, keeping this engine's ceiling."""
+        self.options = replace(options, ceiling=self.options.ceiling)
 
     async def run(self, max_beats: int | None = None) -> None:
         """Run beats, resting between them, until the salon stops running or max_beats is hit."""

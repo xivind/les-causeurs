@@ -12,6 +12,7 @@ from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonService
+from causeurs.services.settings import SettingsService
 from causeurs.settings import SettingsError, data_dir_from, load_settings
 from causeurs.store import init_db, open_database
 from causeurs.store.migrations import MigrationError
@@ -21,11 +22,12 @@ __all__ = ["Parts", "SystemClock", "WiringError", "build", "build_in_memory", "d
 
 @dataclass(frozen=True)
 class Parts:
-    """What the app is handed at start-up: the hub and the two services."""
+    """What the app is handed at start-up: the hub and the three services."""
 
     hub: Hub
     agents: AgentService
     salons: SalonService
+    settings: SettingsService
 
 
 class WiringError(Exception):
@@ -53,7 +55,7 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
     agents = AgentService(clock)
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
     salons.pause_running_salons()
-    return Parts(hub, agents, salons)
+    return Parts(hub, agents, salons, SettingsService(clock, salons))
 
 
 def build_in_memory(
@@ -67,4 +69,4 @@ def build_in_memory(
     hub = Hub()
     agents = AgentService(clock)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)
-    return Parts(hub, agents, salons)
+    return Parts(hub, agents, salons, SettingsService(clock, salons))

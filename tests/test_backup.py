@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from factories import T0
 
+from causeurs.catalog.records import AgentTech
 from causeurs.cli.backup import main
 from causeurs.facts.records import AgentProfile
 from causeurs.store import init_db
@@ -22,7 +23,7 @@ def a_database(tmp_path: Path) -> Path:
     """A file database holding one agent, with its connection left open."""
     path = tmp_path / "causeurs.db"
     init_db(path)
-    create_agent("Sally Fisher", "test-model", AgentProfile(role="semiotician"), T0)
+    create_agent("Sally Fisher", "test-model", AgentProfile(role="semiotician"), AgentTech(), T0)
     return path
 
 
@@ -38,7 +39,9 @@ def test_the_copy_holds_what_was_written_and_passes_the_integrity_check(
         connection = sqlite3.connect(copy)
         try:
             assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-            assert connection.execute("SELECT name FROM agent").fetchall() == [("Sally Fisher",)]
+            assert connection.execute(
+                "SELECT name FROM agent WHERE kind = 'member'"
+            ).fetchall() == [("Sally Fisher",)]
         finally:
             connection.close()
     finally:

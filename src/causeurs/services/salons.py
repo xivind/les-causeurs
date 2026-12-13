@@ -5,6 +5,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import replace
 
+from causeurs.catalog.records import SalonSettings
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Order, OrderResult, apply_order
@@ -14,6 +15,7 @@ from causeurs.facts.records import MessageFacts, SalonFacts
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
+from causeurs.services.tuning import current_tuning
 from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
 
@@ -35,6 +37,10 @@ def _last_presence(salon: SalonFacts) -> bool:
     return salon.stretch.chair_present
 
 
+class SalonRefused(Exception):
+    """A salon could not be created: its message is the text the user sees."""
+
+
 class SalonService:
     """Owns at most one engine: the one salon that is running."""
 
@@ -50,23 +56,34 @@ class SalonService:
         self._clock = clock
         self._client = client
         self._director = director
-        self._options = options if options is not None else EngineOptions()
+        self._options = options
         self._engine: SalonEngine | None = None
         self._task: asyncio.Task[None] | None = None
         self._running: int | None = None
+
+    def _current_options(self) -> EngineOptions:
+        """The fixed options, or the stored settings read again."""
+        return (
+            self._options
+            if self._options is not None
+            else EngineOptions.from_tuning(current_tuning())
+        )
 
     def create_salon(
         self,
         topic: str,
         mode: Mode,
         agent_ids: Sequence[int],
-        token_cap: int | None = None,
         goal: str = "",
+        settings: SalonSettings | None = None,
     ) -> SalonFacts:
-        """Store a salon, paused, with the given agents invited."""
-        salon = salon_store.create_salon(
-            topic, mode, SalonState.PAUSED, token_cap, self._clock.now()
-        )
+        """Store a salon, paused, with the given agents invited; a cast too large is refused."""
+        chosen = settings if settings is not None else current_tuning().salon
+        if len(agent_ids) > chosen.max_agents:
+            raise SalonRefused(
+                toasts.CAST_TOO_LARGE.format(max_agents=chosen.max_agents, count=len(agent_ids))
+            )
+        salon = salon_store.create_salon(topic, mode, SalonState.PAUSED, chosen, self._clock.now())
         for agent_id in agent_ids:
             salon_store.invite(salon.id, agent_id)
         if goal:
@@ -96,7 +113,7 @@ class SalonService:
         if salon.beat > 0 and _last_presence(salon) != attended:
             change = SalonChange.CHAIR_RETURNED if attended else SalonChange.CHAIR_LEFT
             recorder.salon_change(change, "")
-        engine = SalonEngine(salon_id, self._deps(), self._options)
+        engine = SalonEngine(salon_id, self._deps(), self._current_options())
         engine.refresh_stretch()
         self._engine = engine
         self._running = salon_id
@@ -108,7 +125,12 @@ class SalonService:
         if self._running == salon_id and self._engine is not None:
             return self._engine.apply(order)
         recorder = Recorder(salon_id, self._hub, self._clock)
-        return apply_order(recorder, order, self._options.presets)
+        return apply_order(recorder, order, self._current_options().presets)
+
+    def retune(self) -> None:
+        """Give the running engine the stored settings, unless its options are fixed."""
+        if self._options is None and self._engine is not None:
+            self._engine.use_options(EngineOptions.from_tuning(current_tuning()))
 
     async def wait(self) -> None:
         """Wait until the running engine, if any, has ended."""

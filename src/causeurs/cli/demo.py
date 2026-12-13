@@ -14,6 +14,7 @@ import sys
 from collections.abc import Sequence
 from typing import Any, TextIO
 
+from causeurs.catalog.records import SalonSettings
 from causeurs.facts.enums import AgentState, Mode, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
@@ -38,10 +39,11 @@ PERSONAS: tuple[dict[str, str | int], ...] = (
     },
     {
         "role": "software architect",
-        "politeness": 4, "intensity": 6, "verbosity": 4, "curiosity": 8, "contrarianism": 5,
-        "positions": "Most failures in large systems are failures of shared vocabulary.",
-        "motivation": "To learn how teams can keep speaking the same language.",
-        "assumptions": "A shared vocabulary can be designed on purpose.",
+        "politeness": 2, "intensity": 6, "verbosity": 4, "curiosity": 5, "contrarianism": 8,
+        "positions": "A word means what the team agrees it means. The triangle of meaning "
+        "is a philosopher's toy that changes nothing in practice.",
+        "motivation": "To show that agreed definitions beat theories of meaning.",
+        "assumptions": "A word can be pinned down by agreement, and should be.",
         "knowledge": "Domain-driven design: a ubiquitous language agreed within each bounded "
         "context.",
     },
@@ -171,7 +173,10 @@ async def run_demo(
 ) -> None:
     members = create_personas(parts, args.model, rng)
     salon = parts.salons.create_salon(
-        args.topic, Mode(args.mode), [agent.id for agent in members], token_cap=args.cap
+        args.topic,
+        Mode(args.mode),
+        [agent.id for agent in members],
+        settings=SalonSettings(token_cap=args.cap, max_agents=len(members)),
     )
     queue = parts.hub.subscribe()
     print(f"Salon: {args.topic}", file=out)

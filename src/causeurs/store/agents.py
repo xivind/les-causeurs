@@ -4,9 +4,14 @@ from datetime import datetime
 
 from peewee import CharField, FloatField, IntegerField, TextField
 
+from causeurs.catalog.records import (
+    AGENT_MAX_TOKENS,
+    AGENT_TEMPERATURE,
+    AGENT_TOKEN_CAP,
+    AgentTech,
+)
 from causeurs.facts.enums import AgentKind, ReasoningEffort
 from causeurs.facts.records import AgentFacts, AgentProfile
-from causeurs.settings import AGENT_MAX_TOKENS, AGENT_TEMPERATURE, AGENT_TOKEN_CAP
 from causeurs.store.db import BaseModel, UtcDateTimeField
 
 
@@ -63,30 +68,46 @@ def create_agent(
     name: str,
     model: str,
     profile: AgentProfile,
+    tech: AgentTech,
     now: datetime,
-    token_cap: int | None = None,
 ) -> AgentFacts:
-    """Store a new agent; a None cap leaves the column default."""
-    values: dict[str, object] = {
-        "name": name,
-        "model": model,
-        "role": profile.role,
-        "company": profile.company,
-        "politeness": profile.politeness,
-        "intensity": profile.intensity,
-        "verbosity": profile.verbosity,
-        "curiosity": profile.curiosity,
-        "contrarianism": profile.contrarianism,
-        "knowledge": profile.knowledge,
-        "positions": profile.positions,
-        "motivation": profile.motivation,
-        "assumptions": profile.assumptions,
-        "created_at": now,
-    }
-    if token_cap is not None:
-        values["token_cap"] = token_cap
-    return agent_facts(Agent.create(**values))
+    """Store a new agent with the given technology."""
+    return agent_facts(
+        Agent.create(
+            name=name,
+            model=model,
+            role=profile.role,
+            company=profile.company,
+            politeness=profile.politeness,
+            intensity=profile.intensity,
+            verbosity=profile.verbosity,
+            curiosity=profile.curiosity,
+            contrarianism=profile.contrarianism,
+            knowledge=profile.knowledge,
+            positions=profile.positions,
+            motivation=profile.motivation,
+            assumptions=profile.assumptions,
+            max_tokens=tech.max_tokens,
+            temperature=tech.temperature,
+            reasoning_effort=tech.reasoning_effort.value,
+            token_cap=tech.token_cap,
+            created_at=now,
+        )
+    )
 
 
 def get_agent(agent_id: int) -> AgentFacts:
     return agent_facts(Agent.get_by_id(agent_id))
+
+
+def built_in(kind: AgentKind) -> AgentFacts:
+    """The one agent of that kind; the built-ins are the Rapporteur and the auto Chair."""
+    if kind is AgentKind.MEMBER:
+        raise ValueError("a member is not a built-in agent")
+    return agent_facts(Agent.get(Agent.kind == kind.value))
+
+
+def set_model(agent_id: int, model: str) -> AgentFacts:
+    """Store the agent's model."""
+    Agent.update(model=model).where(Agent.id == agent_id).execute()
+    return get_agent(agent_id)

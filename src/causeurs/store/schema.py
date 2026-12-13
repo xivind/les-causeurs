@@ -13,6 +13,7 @@ from causeurs.store.salon import (
     SalonEvent,
     TokenUsage,
 )
+from causeurs.store.settings import Setting
 from causeurs.store.streams import StreamEntry
 
 ALL_TABLES: list[type[Model]] = [
@@ -26,4 +27,5 @@ ALL_TABLES: list[type[Model]] = [
     TokenUsage,
     StreamEntry,
     Report,
+    Setting,
 ]

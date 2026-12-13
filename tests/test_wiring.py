@@ -1,15 +1,18 @@
 """The composition root: settings, the database and the parts, built once at start-up."""
 
+import random
 from pathlib import Path
 
 import pytest
 from factories import make_agent, make_salon
+from fakes import FakeClock, FakeModelClient
 
+from causeurs.catalog.records import Tuning
 from causeurs.facts.enums import SalonState
 from causeurs.store import init_db
 from causeurs.store.db import database
 from causeurs.store.salon import get_salon
-from causeurs.wiring import WiringError, build
+from causeurs.wiring import WiringError, build, build_in_memory
 
 
 def test_build_reports_a_missing_setting() -> None:
@@ -32,3 +35,9 @@ def test_build_pauses_salons_left_running(tmp_path: Path) -> None:
 
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert parts.salons.running_salon_id() is None
+
+
+def test_the_parts_hold_the_settings() -> None:
+    parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
+
+    assert parts.settings.tuning() == Tuning()

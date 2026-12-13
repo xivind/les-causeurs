@@ -9,8 +9,10 @@ import sys
 import pytest
 from fakes import FakeClock, FakeModelClient
 
-from causeurs.cli.demo import DEFAULT_TOPIC, format_update, main, parse_args, run_demo
+from causeurs.cli.demo import DEFAULT_TOPIC, PERSONAS, format_update, main, parse_args, run_demo
+from causeurs.facts.enums import AgentKind
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
+from causeurs.modes.preset import DirectorSettings
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Salon
 from causeurs.wiring import build_in_memory
@@ -138,6 +140,20 @@ def test_format_update() -> None:
     )
 
 
+def test_the_cast_has_one_blunt_contrarian() -> None:
+    d = DirectorSettings()
+    blunt = [
+        persona
+        for persona in PERSONAS
+        if int(persona["politeness"]) <= d.interject_politeness_max
+        and int(persona["contrarianism"]) >= d.interject_contrarianism_min
+    ]
+
+    assert len(blunt) == 1
+    assert blunt[0]["role"] == "software architect"
+    assert int(blunt[0]["intensity"]) >= d.outburst_intensity_min
+
+
 async def test_run_demo_prints_the_salon() -> None:
     out = io.StringIO()
     client = FakeModelClient([json.dumps({"message": "Shall we begin?", "hand": "up"})])
@@ -148,7 +164,10 @@ async def test_run_demo_prints_the_salon() -> None:
 
     text = out.getvalue()
     lines = text.splitlines()
-    names = [a.name for a in Agent.select().order_by(Agent.id)]
+    names = [
+        a.name
+        for a in Agent.select().where(Agent.kind == AgentKind.MEMBER.value).order_by(Agent.id)
+    ]
     assert lines[0] == f"Salon: {DEFAULT_TOPIC}"
     assert lines[1] == (
         f"Cast: {names[0]} (semiotician), {names[1]} (software architect), "
@@ -170,7 +189,10 @@ async def test_the_demo_shows_listening() -> None:
     await run_demo(args, parts, random.Random(4), out)
 
     text = out.getvalue()
-    names = [a.name for a in Agent.select().order_by(Agent.id)]
+    names = [
+        a.name
+        for a in Agent.select().where(Agent.kind == AgentKind.MEMBER.value).order_by(Agent.id)
+    ]
     messages = parts.salons.messages(Salon.get().id)
     assert len(messages) == 1
     speaker = messages[0].author_name

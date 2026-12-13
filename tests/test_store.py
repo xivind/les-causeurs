@@ -7,6 +7,7 @@ import pytest
 from factories import T0, make_agent, make_salon
 from peewee import IntegrityError, SqliteDatabase
 
+from causeurs.catalog.records import AgentTech, SalonSettings
 from causeurs.facts.enums import (
     AgentKind,
     AgentState,
@@ -31,7 +32,7 @@ from causeurs.facts.records import (
     Stretch,
 )
 from causeurs.store import open_database
-from causeurs.store.agents import Agent, create_agent, get_agent
+from causeurs.store.agents import Agent, built_in, create_agent, get_agent, set_model
 from causeurs.store.db import database
 from causeurs.store.salon import (
     Invitation,
@@ -73,6 +74,7 @@ from causeurs.store.salon import (
     set_topic,
     start_beat,
 )
+from causeurs.store.settings import delete_override, overrides, set_override
 from causeurs.store.streams import add_entry, entries, entries_of_kind
 
 
@@ -116,11 +118,30 @@ def test_new_records_get_the_planned_defaults(db: SqliteDatabase) -> None:
     assert fresh.mode == Mode.FREE_FLOOR
     assert fresh.state == SalonState.PAUSED
     assert fresh.token_cap == 500_000
+    assert fresh.max_agents == 6
     assert fresh.beat == 0
     assert invitation.state == AgentState.LISTENING
     assert invitation.snoozed is False
     assert invitation.hand_raised_at is None
     assert invitation.last_picked_beat == 0
+
+
+def test_overrides_round_trip(db: SqliteDatabase) -> None:
+    set_override("salon.max_agents", 4, T0)
+    set_override("agent.temperature", 1.2, T0)
+    set_override("agent.reasoning_effort", "low", T0)
+
+    assert overrides() == {
+        "salon.max_agents": 4,
+        "agent.temperature": 1.2,
+        "agent.reasoning_effort": "low",
+    }
+
+    set_override("salon.max_agents", 5, T0)
+    assert overrides()["salon.max_agents"] == 5
+    assert delete_override("salon.max_agents") is True
+    assert delete_override("salon.max_agents") is False
+    assert overrides() == {"agent.temperature": 1.2, "agent.reasoning_effort": "low"}
 
 
 def test_message_seq_is_unique_per_salon(db: SqliteDatabase) -> None:
@@ -133,12 +154,14 @@ def test_message_seq_is_unique_per_salon(db: SqliteDatabase) -> None:
 
 
 def a_salon(mode: Mode = Mode.FREE_FLOOR, state: SalonState = SalonState.RUNNING) -> int:
-    salon = create_salon("The triangle of meaning", mode, state, None, T0)
+    salon = create_salon("The triangle of meaning", mode, state, SalonSettings(), T0)
     return salon.id
 
 
 def test_create_agent_returns_facts_with_defaults(db: SqliteDatabase) -> None:
-    facts = create_agent("Sally Fisher", "test-model", AgentProfile(role="semiotician"), T0)
+    facts = create_agent(
+        "Sally Fisher", "test-model", AgentProfile(role="semiotician"), AgentTech(), T0
+    )
 
     assert facts.name == "Sally Fisher"
     assert facts.kind is AgentKind.MEMBER
@@ -148,9 +171,22 @@ def test_create_agent_returns_facts_with_defaults(db: SqliteDatabase) -> None:
     assert get_agent(facts.id) == facts
 
 
+def test_the_built_in_agents(db: SqliteDatabase) -> None:
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+    assert rapporteur.name == "The Rapporteur"
+    assert built_in(AgentKind.CHAIR).name == "The auto Chair"
+    with pytest.raises(ValueError, match="a member is not a built-in agent"):
+        built_in(AgentKind.MEMBER)
+
+    updated = set_model(rapporteur.id, "gpt-oss-120b")
+
+    assert updated.model == "gpt-oss-120b"
+    assert built_in(AgentKind.RAPPORTEUR).model == "gpt-oss-120b"
+
+
 def test_add_message_stores_the_mentions_and_one_event(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     invite(salon_id, tom.id)
@@ -204,7 +240,7 @@ def test_add_message_stores_the_mentions_and_one_event(db: SqliteDatabase) -> No
 
 
 def test_a_quote_carries_the_quoted_author_and_text(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     first, _ = add_message(salon_id, NewMessage(sally, "Words are labels.", None, (), 1, T0))
@@ -218,8 +254,8 @@ def test_a_quote_carries_the_quoted_author_and_text(db: SqliteDatabase) -> None:
 
 
 def test_message_and_event_seqs_count_separately(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     invite(salon_id, tom.id)
@@ -234,8 +270,8 @@ def test_message_and_event_seqs_count_separately(db: SqliteDatabase) -> None:
 
 
 def test_a_reaction_is_stored_once(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     invite(salon_id, tom.id)
@@ -256,7 +292,7 @@ def test_a_reaction_is_stored_once(db: SqliteDatabase) -> None:
 
 
 def test_events_from_returns_the_stretch_in_order(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     first, _ = add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
@@ -273,8 +309,8 @@ def test_events_from_returns_the_stretch_in_order(db: SqliteDatabase) -> None:
 
 
 def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     record_usage(
@@ -293,8 +329,8 @@ def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
 
 
 def test_stream_entries_filter_by_agent(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     add_entry(salon_id, sally.id, StreamKind.STATE, {"state": "composing"}, T0)
@@ -306,8 +342,8 @@ def test_stream_entries_filter_by_agent(db: SqliteDatabase) -> None:
 
 
 def test_entries_of_kind(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     add_entry(salon_id, sally.id, StreamKind.INTERJECTED, {"beat": 1}, T0)
@@ -323,7 +359,7 @@ def test_entries_of_kind(db: SqliteDatabase) -> None:
 
 
 def test_set_hand_and_agent_state_report_a_change(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
 
@@ -338,18 +374,20 @@ def test_set_hand_and_agent_state_report_a_change(db: SqliteDatabase) -> None:
 
 
 def test_create_salon_takes_the_stretch_snapshot(db: SqliteDatabase) -> None:
-    salon = create_salon("The triangle", Mode.TOWN_HALL, SalonState.RUNNING, None, T0)
+    salon = create_salon("The triangle", Mode.TOWN_HALL, SalonState.RUNNING, SalonSettings(), T0)
 
     assert salon.stretch == Stretch(
         start_seq=1, topic="The triangle", mode=Mode.TOWN_HALL, chair_present=True
     )
-    unattended = create_salon("Other", Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, 1000, T0)
+    unattended = create_salon(
+        "Other", Mode.FREE_FLOOR, SalonState.RUNNING_UNATTENDED, SalonSettings(token_cap=1000), T0
+    )
     assert unattended.stretch.chair_present is False
     assert unattended.token_cap == 1000
 
 
 def test_salon_reads_and_writes_round_trip(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     set_state(salon_id, SalonState.PAUSED)
@@ -371,7 +409,7 @@ def test_salon_reads_and_writes_round_trip(db: SqliteDatabase) -> None:
 
 
 def test_start_beat_and_last_picked(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
 
@@ -384,8 +422,8 @@ def test_start_beat_and_last_picked(db: SqliteDatabase) -> None:
 
 
 def test_cast_includes_snoozed_agents_by_agent_id(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, tom.id)
     invite(salon_id, sally.id)
@@ -398,7 +436,7 @@ def test_cast_includes_snoozed_agents_by_agent_id(db: SqliteDatabase) -> None:
 
 
 def test_find_and_list_messages(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
@@ -424,6 +462,7 @@ def test_motivation_and_assumptions_are_stored(db: SqliteDatabase) -> None:
         "Sally Fisher",
         "m",
         AgentProfile(motivation="To be understood", assumptions="Words are labels"),
+        AgentTech(),
         T0,
     )
 
@@ -435,7 +474,7 @@ def test_motivation_and_assumptions_are_stored(db: SqliteDatabase) -> None:
 
 
 def test_the_goal_and_the_stretch_goal_are_stored(db: SqliteDatabase) -> None:
-    salon = create_salon("The triangle", Mode.FREE_FLOOR, SalonState.RUNNING, None, T0)
+    salon = create_salon("The triangle", Mode.FREE_FLOOR, SalonState.RUNNING, SalonSettings(), T0)
     assert salon.goal == ""
 
     set_goal(salon.id, "Agree on what a sign means")
@@ -447,7 +486,7 @@ def test_the_goal_and_the_stretch_goal_are_stored(db: SqliteDatabase) -> None:
 
 
 def test_engagement_and_heard_are_stored_per_invitation(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
 
@@ -462,8 +501,8 @@ def test_engagement_and_heard_are_stored_per_invitation(db: SqliteDatabase) -> N
 
 
 def test_an_agent_invited_later_has_heard_the_past(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
@@ -479,9 +518,9 @@ def test_an_agent_invited_later_has_heard_the_past(db: SqliteDatabase) -> None:
 
 
 def test_messages_after_carry_their_mentions(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
-    ana = create_agent("Ana Ruiz", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
+    ana = create_agent("Ana Ruiz", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     add_message(salon_id, NewMessage(sally, "One", None, (tom.id, ana.id), 1, T0))
     add_message(salon_id, NewMessage(sally, "Two", None, (ana.id,), 2, T0))
@@ -494,7 +533,7 @@ def test_messages_after_carry_their_mentions(db: SqliteDatabase) -> None:
 
 
 def test_a_report_is_stored_once(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     report = ReportFacts(
         message_seq=1,
@@ -513,8 +552,8 @@ def test_a_report_is_stored_once(db: SqliteDatabase) -> None:
 
 
 def test_reports_come_by_message_then_agent(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     def report(message_seq: int, agent_id: int) -> ReportFacts:
@@ -540,8 +579,8 @@ def test_reports_come_by_message_then_agent(db: SqliteDatabase) -> None:
 
 
 def test_floor_facts_hold_only_the_last_beats_mentions_and_reports(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
-    tom = create_agent("Tom Berg", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     invite(salon_id, tom.id)
@@ -572,7 +611,7 @@ def test_floor_facts_hold_only_the_last_beats_mentions_and_reports(db: SqliteDat
 
 
 def test_reasoning_tokens_are_stored_not_added(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     record_usage(salon_id, NewUsage(sally.id, UsageKind.SPEAKING, 100, 0, 20, T0, 15))
@@ -582,7 +621,7 @@ def test_reasoning_tokens_are_stored_not_added(db: SqliteDatabase) -> None:
 
 
 def test_tokens_by_kind(db: SqliteDatabase) -> None:
-    sally = create_agent("Sally Fisher", "m", AgentProfile(), T0)
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
 
     record_usage(salon_id, NewUsage(sally.id, UsageKind.SPEAKING, 100, 0, 20, T0))

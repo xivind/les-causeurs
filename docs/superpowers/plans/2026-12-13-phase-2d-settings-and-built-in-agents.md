@@ -392,3 +392,84 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: A demo cast that can cut in
+
+- Done: the second persona is now the blunt contrarian (politeness 2, intensity 6, verbosity 4, curiosity 5, contrarianism 8) with the plan's positions, motivation and assumptions; knowledge unchanged. New test `test_the_cast_has_one_blunt_contrarian`, RED first (0 qualifying personas).
+- Commit: `Give the demo a blunt, contrary architect`.
+- Check: `./causeurs.sh check` exit=0 (413 passed).
+- Needs the owner: `./causeurs.sh demo --model <model> --beats 6` (Free floor) and `--mode babylon`: look for `cuts in` and `is provoked by` lines, the outbursts' length and tokens, and whether an agent stays silent when offered an outburst.
+
+### Task 2: The catalogue
+
+- Done: new domain package `catalog` (`records.py`, `specs.py`), `texts/settings.py` (46 labels and explanations); the seven constants moved from `settings.py` to `catalog/records.py` and their imports updated; `catalog` added to `LAYERS`; `tests/test_catalog.py` with the eight planned tests.
+- Commit: `Describe every setting: limits, defaults and explanations`.
+- Check: `./causeurs.sh check` exit=0 (421 passed).
+- Deviation: none.
+
+### Task 3: Checking a value, and the effective settings
+
+- Done: `catalog/values.py` (`SettingRefused`, `format_value`, `check_value`, `valid_overrides`, `tuning_from`); the new toast constants; nine new tests in `tests/test_catalog.py`.
+- RF 1: fails with the editable and `check_value` filter in `valid_overrides` removed (`test_stale_overrides_are_ignored`: `TypeError: DirectorSettings.__init__() got an unexpected keyword argument 'gone'`), restored.
+- Commit: `Check setting values and apply the overrides`.
+- Check: `./causeurs.sh check` exit=0 (430 passed).
+- Deviation: none.
+
+### Task 4: Migration step 3, the overrides table and the built-in agents
+
+- Done: `store/settings.py` (`Setting`, `overrides`, `set_override`, `delete_override`) added last to `ALL_TABLES`; `Salon.max_agents` and `SalonFacts.max_agents`; `built_in` and `set_model` in `store/agents.py`; `_step_3` (setting table, `max_agents` column at 6, the Rapporteur and the auto Chair) with `SCHEMA_VERSION` 3; the named test changes in migrations, store, demo and backup.
+- RF 7: fails with the two inserts removed (`test_step_3_adds_settings_max_agents_and_the_built_in_agents`: the agent query has two fewer rows), restored.
+- Commit: `Add migration step 3: settings, a salon's cast limit, the built-in agents`.
+- Check: `./causeurs.sh check` exit=0 (433 passed; the golden test unchanged).
+- Deviation: none.
+
+### Task 5: The settings service
+
+- Done: `services/tuning.py` (`current_tuning`); `services/settings.py` (`SettingsService` with `tuning`, `entries`, `save`, `reset`); `Parts.settings` built by `build` and `build_in_memory`; new `tests/test_settings_service.py` and `test_the_parts_hold_the_settings`.
+- RF 2: fails with `set_override` called on the raw text before `check_value` (`test_a_refused_value_stores_nothing`: `{'mode.free_floor.mention_bonus': '51'}` left stored), restored.
+- Commit: `Add the settings service: save, reset and list every setting`.
+- Check: `./causeurs.sh check` exit=0 (439 passed).
+- Deviation: none.
+
+### Task 6: New agents copy the defaults; the built-in agents' models
+
+- Done: `store.agents.create_agent` takes `AgentTech`; `AgentService.create` uses `current_tuning().agent`; `built_ins` and `set_built_in_model`; new `tests/test_agent_service.py`; the named `create_agent` call changes in `test_store.py` and `test_backup.py`.
+- RF 3: fails with `AgentTech()` in place of the stored defaults (`test_a_new_agent_copies_the_defaults`: `300 != 500`), restored.
+- Commit: `Copy the stored defaults into new agents; set the built-in agents' models`.
+- Check: `./causeurs.sh check` exit=0 (444 passed; the golden test unchanged).
+- Deviation: none.
+
+### Task 7: Salons take their defaults and their cast limit
+
+- Done: `store.salon.create_salon` takes `SalonSettings` and stores `token_cap` and `max_agents`; `SalonRefused`; `SalonService.create_salon` reads `current_tuning().salon` when no settings are given and refuses a cast over the limit before storing; the demo and simulate calls pass their own settings; the named `test_store.py` call changes and the three new `test_services.py` tests.
+- RF 4: fails with the count check moved after `salon_store.create_salon` (`test_a_cast_too_large_is_refused`: `assert 1 == 0`), restored.
+- Commit: `Give new salons the stored defaults and refuse a cast too large`.
+- Check: `./causeurs.sh check` exit=0 (447 passed; the golden test unchanged).
+- Deviation: none.
+
+### Task 8: The engine runs on the stored settings
+
+- Done: `EngineOptions.from_tuning`; `SalonEngine.use_options` (keeps the engine's ceiling); `SalonService` keeps `options` fixed when given and otherwise reads `EngineOptions.from_tuning(current_tuning())` at every `start` and `send`, with `retune()`; `SettingsService.save` and `.reset` retune after storing; `test_new_options_keep_the_ceiling` and the three settings-service tests.
+- RF 5: fails with `start` given `EngineOptions()` instead of the stored settings (`test_a_saved_setting_reaches_the_next_start`: `{2400} != {2600}`), restored.
+- RF 6: fails with the `retune()` call removed from `save` (`test_a_saved_setting_reaches_a_running_salon`: `{2400} != {2600}`), restored.
+- Commit: `Run the engine on the stored settings, and retune it on save`.
+- Check: `./causeurs.sh check` exit=0 (451 passed; the golden test and `test_simulations.py` unchanged).
+- Deviation: in `test_a_saved_setting_reaches_a_running_salon`, `SavingClient` saves at its first speaking call via a flag plus `is_listen_request`, because the rules director has both agents speak in the first beat, so `len(self.requests) == 1` never holds (the plan's "as `PausingClient`" could not trigger).
+- Needs a browser check: none for this task (no screen changed).
+
+
+### Review fixes
+
+#### Fix 1: The step 3 test keeps the old rows
+
+- Done: `test_step_3_adds_settings_max_agents_and_the_built_in_agents` now also asserts `SELECT COUNT(*) FROM salon == [(1,)]` and `SELECT COUNT(*) FROM invitation == [(1,)]` after `migrate`.
+- RF 7b: the reviewer's mutation (remove `db.pragma("foreign_keys", 0)` in `migrate`) does not fail on this machine: SQLite 3.54.1 makes `add_column` use `ALTER COLUMN ... SET NOT NULL`, so step 3 never rebuilds `salon`. Forcing the legacy rebuild path as well (`migrator.sqlite_version = (3, 40, 0)`) makes the test fail on the invitation count (`[(0,)]`); restored. Deviation: logged for the reviewer.
+- Commit: `Check that migration step 3 keeps the old rows`.
+- Check: `./causeurs.sh check` exit=0 (451 passed).
+
+#### Fix 2: Drop a branch for settings that cannot be saved
+
+- Done: `_apply` in `catalog/values.py` always replaces the preset's `director`; the branch for `floor_rule` and `mention_raises_hand` is gone (both read-only, so `valid_overrides` never lets them through).
+- No test change; the check stays green.
+- Commit: `Drop a branch for settings that cannot be saved`.
+- Check: `./causeurs.sh check` exit=0 (451 passed).
