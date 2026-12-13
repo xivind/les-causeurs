@@ -112,10 +112,7 @@ def _apply(tuning: Tuning, key: str, value: SettingValue) -> Tuning:
         mode = Mode(mode_text)
         preset = tuning.presets[mode]
         mode_changes: dict[str, Any] = {mode_field: value}
-        if mode_field in ("floor_rule", "mention_raises_hand"):
-            preset = replace(preset, **mode_changes)
-        else:
-            preset = replace(preset, director=replace(preset.director, **mode_changes))
+        preset = replace(preset, director=replace(preset.director, **mode_changes))
         presets = dict(tuning.presets)
         presets[mode] = preset
         tuning = replace(tuning, presets=presets)

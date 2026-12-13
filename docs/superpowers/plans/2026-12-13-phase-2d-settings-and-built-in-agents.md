@@ -466,3 +466,10 @@ BUILT_IN_MODEL_SET = "{name} now uses {model}."
 - RF 7b: the reviewer's mutation (remove `db.pragma("foreign_keys", 0)` in `migrate`) does not fail on this machine: SQLite 3.54.1 makes `add_column` use `ALTER COLUMN ... SET NOT NULL`, so step 3 never rebuilds `salon`. Forcing the legacy rebuild path as well (`migrator.sqlite_version = (3, 40, 0)`) makes the test fail on the invitation count (`[(0,)]`); restored. Deviation: logged for the reviewer.
 - Commit: `Check that migration step 3 keeps the old rows`.
 - Check: `./causeurs.sh check` exit=0 (451 passed).
+
+#### Fix 2: Drop a branch for settings that cannot be saved
+
+- Done: `_apply` in `catalog/values.py` always replaces the preset's `director`; the branch for `floor_rule` and `mention_raises_hand` is gone (both read-only, so `valid_overrides` never lets them through).
+- No test change; the check stays green.
+- Commit: `Drop a branch for settings that cannot be saved`.
+- Check: `./causeurs.sh check` exit=0 (451 passed).
