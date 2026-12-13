@@ -111,6 +111,14 @@ def test_format_update() -> None:
         is None
     )
     assert (
+        format_update(status("interjected", agent_id=2, agent_name="Tom Berg", beat=2))
+        == "    Tom Berg cuts in"
+    )
+    assert (
+        format_update(status("burst_out", agent_id=2, agent_name="Tom Berg", message_seq=5))
+        == "    Tom Berg is provoked by #5"
+    )
+    assert (
         format_update(
             status(
                 "tokens",

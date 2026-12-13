@@ -475,3 +475,24 @@ Deviation: `test_several_names_per_mention` checks floor messages (outbursts car
 mentions by design). `./causeurs.sh check` → exit=0, 412 tests; `test_simulations.py` and
 `test_demo.py` unchanged.
 Commit: "Switch interruptions on per mode, retune sharpening ears and mentions".
+
+### Task 8: The demo shows the interruptions — done
+
+`format_update` prints `    {agent_name} cuts in` for `interjected` and
+`    {agent_name} is provoked by #{message_seq}` for `burst_out`; the README demo
+paragraph mentions `--mode` and the two lines. `test_format_update` gained the
+two assertions.
+RED: both lines returned `None`. GREEN: `test_format_update` passes.
+Deviation: `_format_status` grew past ruff's 6-return limit (PLR0911), so its
+`def` line carries `# noqa: PLR0911  # one branch per kind`; a flat dispatcher
+reads better than splitting it. `./causeurs.sh check` → exit=0, 412 tests.
+`./causeurs.sh simulate --mode babylon --intensities 1,3,5,7,10 --politeness 2
+--contrarianism 8 --challenge-chance 0.3 --beats 60`, last eight lines:
+`Spoke in two beats running: 209 times` / `Busiest to quietest: 1.17` /
+`Listen calls: 357` / `Dozed off: 0 times` / `Sharpened ears: 0 times` /
+`Interjections: 153` / `Outbursts: 26` / `Named spoke next: no mentions`.
+Needs the owner: `./causeurs.sh demo --model <model> --beats 6 --mode montaigne`
+and `--mode babylon` against the real endpoint: look for `cuts in` and `is
+provoked by` lines, the outbursts' length and tokens, and whether an agent stays
+silent when offered an outburst.
+Commit: "Show interjections and outbursts in the demo".

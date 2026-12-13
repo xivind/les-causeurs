@@ -119,10 +119,14 @@ def _format_salon_update(item: SalonUpdate) -> str | None:
     return None
 
 
-def _format_status(item: StatusUpdate) -> str | None:
+def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one branch per kind
     payload = item.payload
     if item.kind == "hand":
         return f"    {payload['agent_name']} raised a hand" if payload["raised"] else None
+    if item.kind == "interjected":
+        return f"    {payload['agent_name']} cuts in"
+    if item.kind == "burst_out":
+        return f"    {payload['agent_name']} is provoked by #{payload['message_seq']}"
     if item.kind == "salon_state":
         return f"Salon {payload['state']}."
     if item.kind == "tokens":
