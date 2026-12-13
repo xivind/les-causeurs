@@ -29,7 +29,7 @@ from causeurs.facts.records import (
 )
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings, ModePreset
-from causeurs.rules.floor import Candidate, FloorView, RulesDirector, candidates
+from causeurs.rules.floor import Candidate, FloorView, RulesDirector, base_score, candidates
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
 SRC = Path(__file__).resolve().parents[1] / "src" / "causeurs"
@@ -114,6 +114,9 @@ def test_default_settings() -> None:
         wait_weight=1.0, intensity_weight=2.0, hand_bonus=1.5, mention_bonus=20.0,
         just_spoke_penalty=10.0, jitter=1.0, burst_margin=0.25, burst_max=3,
         engagement_weight=2.0, challenge_bonus=3.0, minority_bonus=2.0,
+        interjection_max=0, interject_politeness_max=3, interject_contrarianism_min=7,
+        outburst_max=0, outburst_relevance_min=8, outburst_intensity_min=5,
+        outburst_cooldown=5,
     )  # fmt: skip
     assert PRESETS[Mode.FREE_FLOOR] == ModePreset(
         Mode.FREE_FLOOR, "score", False, DirectorSettings()
@@ -157,6 +160,21 @@ def test_score_follows_the_formula() -> None:
     )
 
     assert director.score(c, EXACT) == 3 * 1.0 + 2.0 * 0.7 + 1.5 + 20.0 - 10.0
+
+
+def test_the_score_is_the_base_score_plus_the_draw() -> None:
+    director = RulesDirector(random.Random(0))
+    c = candidate(
+        1,
+        intensity=7,
+        waited=3,
+        hand_raised_at=T0,
+        mentioned=True,
+        mention_share=1.0,
+        just_spoke=True,
+    )
+
+    assert director.score(c, EXACT) == base_score(c, EXACT)
 
 
 def test_jitter_adds_at_most_one_point() -> None:
@@ -437,6 +455,23 @@ def test_candidates_read_the_last_beats_facts() -> None:
     assert by_id[2].engagement == 7.5
     assert by_id[2].contrarianism == 5
     assert by_id[1].challenged is False
+
+
+def test_candidates_carry_politeness_and_disagreement() -> None:
+    blunt = replace(member(1), agent=replace(agent_facts(1), profile=AgentProfile(politeness=2)))
+    facts = FloorFacts(
+        total_messages=1,
+        last_seq={},
+        mentions=(),
+        reports=(report(1, stance=Stance.DISAGREE), report(2)),
+    )
+
+    by_id = {c.agent_id: c for c in candidates((blunt, member(2)), facts, beat=0)}
+
+    assert by_id[1].politeness == 2
+    assert by_id[1].disagreed is True
+    assert by_id[2].politeness == 5
+    assert by_id[2].disagreed is False
 
 
 def test_no_code_branches_on_the_mode() -> None:

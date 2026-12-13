@@ -392,3 +392,21 @@ preset (`run_simulation` replaces that preset only). Tests added/changed as name
 RED: 7 failures (no `Mode.BABYLON`, no `args.mode`). GREEN: 86 in the five files.
 `./causeurs.sh check` → exit=0, 370 tests; the golden test unchanged.
 Commit: "Add Babylon and Montaigne, and rewrite the modes' texts".
+
+### Task 3: The interruption rules — done
+
+`DirectorSettings` gained the seven fields; `Candidate` gained `politeness` and
+`disagreed`, filled by `candidates()`; `base_score` holds every term but the
+draw, and `RulesDirector.score` is it plus the draw, last. Added
+`rules/interruptions.py` (`interjectors`, `OutburstHistory`, `outburst_target`)
+and `tests/test_interruptions.py` (10 tests). Added
+`test_the_score_is_the_base_score_plus_the_draw` and
+`test_candidates_carry_politeness_and_disagreement`; `test_default_settings`
+gained the seven fields; `test_simulate.py::test_format_report` and the golden
+`Director:` lines gained them. Golden figures unchanged (old = new): 44/51/60/67
+messages, 20 bursts, ratio 1.52; 48/40/57/55, 0 bursts, 1.43; 25/35/32/34, 6
+bursts, 1.40. Only the `Director:` line grew, as planned. No Review Focus test
+in this task.
+RED: `ModuleNotFoundError`/`ImportError`. GREEN: 61 in the four files.
+`./causeurs.sh check` → exit=0, 382 tests.
+Commit: "Add the interjection and outburst rules".

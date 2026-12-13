@@ -11,7 +11,7 @@ CASES: list[tuple[list[str], str]] = [
         ["--beats", "200", "--seed", "0"],
         """\
 Simulated 200 beats, free floor, seed 0
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 0, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5
 Engagement: smoothing 0.5, sharp-ears-from 7.0, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.1, disagree-chance 0.3
 
@@ -44,7 +44,7 @@ Dozed off: 0 times
         ],
         """\
 Simulated 200 beats, town hall, seed 3
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 0, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5
 Engagement: smoothing 0.5, sharp-ears-from 7.0, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.1, disagree-chance 0.3
 
@@ -77,7 +77,7 @@ Dozed off: 0 times
         ],
         """\
 Simulated 120 beats, free floor, seed 7
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 0.5, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 0.5, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 0, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5
 Engagement: smoothing 0.5, sharp-ears-from 7.0, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.1, disagree-chance 0.3
 

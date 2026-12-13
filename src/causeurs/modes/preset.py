@@ -28,6 +28,13 @@ class DirectorSettings:
     engagement_weight: float = 2.0
     challenge_bonus: float = 3.0
     minority_bonus: float = 2.0
+    interjection_max: int = 0
+    interject_politeness_max: int = 3
+    interject_contrarianism_min: int = 7
+    outburst_max: int = 0
+    outburst_relevance_min: int = 8
+    outburst_intensity_min: int = 5
+    outburst_cooldown: int = 5
 
 
 @dataclass(frozen=True)

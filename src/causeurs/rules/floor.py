@@ -29,6 +29,8 @@ class Candidate:
     challenged: bool = False
     minority: bool = False
     contrarianism: int = 5
+    politeness: int = 5
+    disagreed: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,8 @@ def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tupl
                 challenged=any(report.challenged for report in own_reports),
                 minority=any(_in_the_minority(report, facts) for report in own_reports),
                 contrarianism=agent.profile.contrarianism,
+                politeness=agent.profile.politeness,
+                disagreed=any(report.stance is Stance.DISAGREE for report in own_reports),
             )
         )
     return tuple(found)
@@ -95,6 +99,23 @@ def _in_the_minority(report: ReportFacts, facts: FloorFacts) -> bool:
     return 2 * disagreeing < len(on_the_message)
 
 
+def base_score(candidate: Candidate, settings: DirectorSettings) -> float:
+    """What the Director's score adds before the random draw."""
+    score = settings.wait_weight * candidate.waited
+    score += settings.intensity_weight * candidate.intensity / TRAIT_SCALE
+    if candidate.hand_raised_at is not None:
+        score += settings.hand_bonus
+    score += settings.mention_bonus * candidate.mention_share
+    if candidate.just_spoke:
+        score -= settings.just_spoke_penalty
+    score += settings.engagement_weight * candidate.engagement / TRAIT_SCALE
+    if candidate.challenged:
+        score += settings.challenge_bonus * (CHALLENGE_BASE + candidate.contrarianism / TRAIT_SCALE)
+    if candidate.minority:
+        score += settings.minority_bonus
+    return score
+
+
 class RulesDirector:
     """Scores the candidates from waiting time, intensity, hands, @-mentions and jitter."""
 
@@ -102,22 +123,7 @@ class RulesDirector:
         self._rng = rng
 
     def score(self, candidate: Candidate, settings: DirectorSettings) -> float:
-        score = settings.wait_weight * candidate.waited
-        score += settings.intensity_weight * candidate.intensity / TRAIT_SCALE
-        if candidate.hand_raised_at is not None:
-            score += settings.hand_bonus
-        score += settings.mention_bonus * candidate.mention_share
-        if candidate.just_spoke:
-            score -= settings.just_spoke_penalty
-        score += settings.engagement_weight * candidate.engagement / TRAIT_SCALE
-        if candidate.challenged:
-            score += settings.challenge_bonus * (
-                CHALLENGE_BASE + candidate.contrarianism / TRAIT_SCALE
-            )
-        if candidate.minority:
-            score += settings.minority_bonus
-        score += self._rng.uniform(0, settings.jitter)
-        return score
+        return base_score(candidate, settings) + self._rng.uniform(0, settings.jitter)
 
     def pick(self, view: FloorView) -> list[int]:
         ordered = sorted(view.candidates, key=lambda candidate: candidate.agent_id)
