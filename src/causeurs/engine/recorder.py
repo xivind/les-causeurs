@@ -185,14 +185,44 @@ class Recorder:
         if salon_store.get_salon(self.salon_id).floor_agent_id == agent.id:
             self.set_floor(None)
 
-    def message_too_long(self, agent: AgentFacts, text: str, tokens: int) -> None:
+    def message_too_long(self, agent: AgentFacts, text: str, tokens: int, limit: int) -> None:
         """Keep an overlong message in the agent's own stream; it never reaches the salon."""
         streams.add_entry(
             self.salon_id,
             agent.id,
             StreamKind.TOO_LONG,
-            {"text": text, "tokens": tokens, "limit": agent.max_tokens},
+            {"text": text, "tokens": tokens, "limit": limit},
             self.clock.now(),
+        )
+
+    def interjected(self, agent: AgentFacts, beat: int) -> None:
+        """The agent cuts in: a note of its own, then the screen."""
+        streams.add_entry(
+            self.salon_id, agent.id, StreamKind.INTERJECTED, {"beat": beat}, self.clock.now()
+        )
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "interjected",
+                {"agent_id": agent.id, "agent_name": agent.name, "beat": beat},
+            )
+        )
+
+    def burst_out(self, agent: AgentFacts, message_seq: int, beat: int) -> None:
+        """The agent is granted an outburst at that message: note it now, so it counts."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.BURST_OUT,
+            {"message_seq": message_seq, "beat": beat},
+            self.clock.now(),
+        )
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "burst_out",
+                {"agent_id": agent.id, "agent_name": agent.name, "message_seq": message_seq},
+            )
         )
 
     def reasoning(self, agent: AgentFacts, text: str) -> None:

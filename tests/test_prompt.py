@@ -11,6 +11,7 @@ from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import (
     PromptInput,
     build_listen_request,
+    build_outburst_request,
     build_request,
     listen_effort,
     position_lines,
@@ -24,6 +25,7 @@ from causeurs.texts.prompt import (
     CHAIR_LEFT,
     GROUND_RULES,
     HAND_UP,
+    INTERJECT_TURN,
     LISTEN_FORMAT_HEAD,
     LISTEN_GUIDE,
     LISTEN_TURN,
@@ -32,6 +34,7 @@ from causeurs.texts.prompt import (
     MODE_TEXTS,
     NO_TOPIC,
     NOBODY_YET,
+    OUTBURST_TURN,
     REPLY_FORMAT_HEAD,
     REPLY_FORMAT_TAIL,
     VERBOSITY_TEXTS,
@@ -237,6 +240,47 @@ def test_the_ending(db: SqliteDatabase) -> None:
     assert before == f"{NOBODY_YET}\n\n{turn}"
     assert raised == f"{NOBODY_YET}\n\n{HAND_UP}\n\n{turn}"
     assert after == turn
+
+
+def test_the_interjection_ending(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon, events=(a_message(),))
+
+    plain = build_request(prompt, SPECS, SETTINGS)
+    cutting_in = build_request(prompt, SPECS, SETTINGS, turn=INTERJECT_TURN)
+
+    assert cutting_in.messages[:2] == plain.messages[:2]
+    assert cutting_in.messages[2].content == (
+        "You cut in, Sally Fisher: someone else has the floor and is speaking now. "
+        "Reply with the JSON object."
+    )
+
+
+def test_the_outburst_request(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon, events=(a_message(4),))
+
+    plain = build_request(prompt, SPECS, SETTINGS)
+    request = build_outburst_request(prompt, 4, SPECS, SETTINGS)
+
+    assert request.messages[:2] == plain.messages[:2]
+    assert request.messages[2].content == (
+        "#4 provoked you, Sally Fisher. You may burst out of turn with one short line, at most "
+        "60 tokens, or stay silent with an empty object. Reply with the JSON object."
+    )
+    assert request.max_tokens == 60 + 2000
+    assert request.reasoning_effort == "low"
+
+    raised = build_outburst_request(
+        prompt_for(agent, salon, events=(a_message(4),), hand_raised=True), 4, SPECS, SETTINGS
+    )
+    assert raised.messages[2].content == (
+        f"{HAND_UP}\n\n{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=60)}"
+    )
+
+    off = make_agent(reasoning_effort="off")
+    off_prompt = prompt_for(as_facts(off), salon_facts(off), events=(a_message(4),))
+    assert build_outburst_request(off_prompt, 4, SPECS, SETTINGS).reasoning_effort == "none"
 
 
 def test_max_tokens_include_the_reasoning_allowance(db: SqliteDatabase) -> None:

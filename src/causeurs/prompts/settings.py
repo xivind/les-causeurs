@@ -11,3 +11,4 @@ class PromptSettings:
     reasoning_allowance_tokens: int = 2000
     listen_max_tokens: int = 400
     listen_max_messages: int = 5
+    outburst_max_tokens: int = 60

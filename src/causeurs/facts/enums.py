@@ -75,6 +75,8 @@ class StreamKind(StrEnum):
     DOZED = "dozed"
     WOKE = "woke"
     REASONING_REFUSED = "reasoning_refused"
+    INTERJECTED = "interjected"
+    BURST_OUT = "burst_out"
 
 
 class Stance(StrEnum):

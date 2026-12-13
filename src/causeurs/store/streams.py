@@ -43,12 +43,21 @@ def entries(salon_id: int, agent_id: int | None = None) -> list[StreamEntryFacts
     query = StreamEntry.select().where(StreamEntry.salon == salon_id)
     if agent_id is not None:
         query = query.where(StreamEntry.agent == agent_id)
-    return [
-        StreamEntryFacts(
-            agent_id=row.agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
-            kind=StreamKind(row.kind),
-            data=cast(Mapping[str, Any], json.loads(row.data)),
-            created_at=row.created_at,
-        )
-        for row in query.order_by(StreamEntry.id)
-    ]
+    return [_facts(row) for row in query.order_by(StreamEntry.id)]
+
+
+def entries_of_kind(salon_id: int, kind: StreamKind) -> list[StreamEntryFacts]:
+    """The salon's entries of that kind, every agent's, in order."""
+    query = StreamEntry.select().where(
+        (StreamEntry.salon == salon_id) & (StreamEntry.kind == kind.value)
+    )
+    return [_facts(row) for row in query.order_by(StreamEntry.id)]
+
+
+def _facts(row: StreamEntry) -> StreamEntryFacts:
+    return StreamEntryFacts(
+        agent_id=row.agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+        kind=StreamKind(row.kind),
+        data=cast(Mapping[str, Any], json.loads(row.data)),
+        created_at=row.created_at,
+    )

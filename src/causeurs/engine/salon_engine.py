@@ -206,7 +206,7 @@ class SalonEngine:
             text = outcome.reply.message if outcome.reply is not None else None
             if text is not None and estimate_tokens(text) > agent.max_tokens:
                 tokens = estimate_tokens(text)
-                self.recorder.message_too_long(agent, text, tokens)
+                self.recorder.message_too_long(agent, text, tokens, agent.max_tokens)
                 logger.info(
                     "Message too long from %s: %d tokens, limit %d",
                     agent.name,

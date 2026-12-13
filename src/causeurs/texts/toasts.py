@@ -1,6 +1,7 @@
 """The admin's feedback, in words the user sees; never salon content."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from causeurs.facts.records import SalonFacts
 
@@ -24,6 +25,15 @@ BUDGET_PAUSED = "{label} paused: the model endpoint says the budget is spent."
 MESSAGE_TOO_LONG = (
     "{name} skipped a turn: the message was {tokens} tokens, over the max length of {limit}."
 )
+OUTBURST_TOO_LONG = (
+    "{name}'s outburst was not shown: it was {tokens} tokens, over the outburst length of {limit}."
+)
+OUTBURST_CUT_OFF = (
+    "{name}'s outburst was lost: the reply was cut off at {tokens} tokens, "
+    "{reasoning} of them reasoning."
+)
+OUTBURST_CALL_FAILED = "{name}'s outburst was lost: the model call failed."
+OUTBURST_REPLY_INVALID = "{name}'s outburst was lost: the reply was not valid."
 PAUSED = "{label} paused."
 NOT_RUNNING = "{label} is not running."
 CLOSED = "{label} closed."
@@ -48,6 +58,22 @@ STILL_FINISHING = "{label} is still finishing its last calls. Try again in a mom
 SALON_CLOSED = "{label} is closed."
 SALON_RUNNING = "{label} is running."
 ENGINE_FAILED = "{label} paused: something went wrong."
+
+
+@dataclass(frozen=True)
+class LandingTexts:
+    """The four toasts a call's landing can produce."""
+
+    too_long: str
+    cut_off: str
+    call_failed: str
+    reply_invalid: str
+
+
+TURN_TEXTS = LandingTexts(MESSAGE_TOO_LONG, CUT_OFF, CALL_FAILED, REPLY_INVALID)
+OUTBURST_TEXTS = LandingTexts(
+    OUTBURST_TOO_LONG, OUTBURST_CUT_OFF, OUTBURST_CALL_FAILED, OUTBURST_REPLY_INVALID
+)
 
 
 def salon_label(salon: SalonFacts) -> str:

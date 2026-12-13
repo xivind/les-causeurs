@@ -119,6 +119,14 @@ ALONE = "In the salon: only you."
 CONVERSATION_HEADER = "# The conversation so far"
 HAND_UP = "Your hand is up."
 YOUR_TURN = "You have the floor, {name}. Reply with the JSON object."
+INTERJECT_TURN = (
+    "You cut in, {name}: someone else has the floor and is speaking now. "
+    "Reply with the JSON object."
+)
+OUTBURST_TURN = (
+    "#{seq} provoked you, {name}. You may burst out of turn with one short line, at most "
+    "{max_tokens} tokens, or stay silent with an empty object. Reply with the JSON object."
+)
 MOTIVATION_HEADER = "# What drives you"
 ASSUMPTIONS_HEADER = "# What you take for granted"
 CHANGE_TEXTS = {

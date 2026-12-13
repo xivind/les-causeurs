@@ -410,3 +410,18 @@ in this task.
 RED: `ModuleNotFoundError`/`ImportError`. GREEN: 61 in the four files.
 `./causeurs.sh check` → exit=0, 382 tests.
 Commit: "Add the interjection and outburst rules".
+
+### Task 4: The endings, the outburst request and the records — done
+
+`PromptSettings.outburst_max_tokens` (60); `INTERJECT_TURN` and `OUTBURST_TURN`
+(exact); `ending(..., turn)`, `build_request(..., turn)` and
+`build_outburst_request`; `StreamKind.INTERJECTED`/`BURST_OUT`;
+`streams.entries_of_kind` (with a shared `_facts` row helper);
+`Recorder.interjected`, `.burst_out`, and `message_too_long(..., limit)` (the
+engine passes `agent.max_tokens`); the four outburst toasts and
+`LandingTexts`/`TURN_TEXTS`/`OUTBURST_TEXTS`; `fakes.is_outburst_request`. Tests
+added in the four named files with exact payloads; nothing calls the new pieces
+yet. No Review Focus test in this task.
+RED: ImportError (missing names). GREEN: 100 in the four files.
+`./causeurs.sh check` → exit=0, 388 tests; golden unchanged.
+Commit: "Add the interjection and outburst endings, requests and records".
