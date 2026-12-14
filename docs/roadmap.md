@@ -16,7 +16,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-13):** phase 2c, built by the builder, reviewed (one fix: a test that hung instead of failing when the outburst cap broke), its demo run by the owner in Montaigne and Babylon, and merged (49ad023). The demo showed Babylon's bursts; no agent cut in or burst out (see *Phase 2c*), so the outbursts still need a look on a real model.
 - **Done (2026-12-13):** the plan for phase 2d (`docs/superpowers/plans/2026-12-13-phase-2d-settings-and-built-in-agents.md`), eight tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: only overrides are stored, the code's presets and defaults stay the defaults; the floor settings, the call ceiling, the listen length, the reasoning allowance and the defaults for new agents and salons are editable, the rest read-only (`minority_bonus` too, as an arc setting); a saved setting reaches a running salon from its next beat; the Rapporteur and the auto Chair made by migration, with no model until one is set; most agents 6 (2 to 20), salon cap 500,000 (10,000 to 10,000,000), agent cap 100,000 (1,000 to 10,000,000). Decision 15 gains the `catalog/` package.
 - **Done (2026-12-13):** phase 2d, built by the builder, reviewed (two fixes: the migration test now checks that the old rows survive, and a branch for settings that cannot be saved is gone), its demo run by the owner in Free floor and Babylon with the blunt architect, the container started on the real database (migration step 3), and merged (bf3ab44). The demo showed outbursts and interjections on a real model, and four things for 2e (see *Phase 2d*).
-- **Next, in order:** (1) the plan for phase 2e; (2) the builder builds it; (3) the reviewer reviews it. Meanwhile, the design track.
+- **Done (2026-12-14):** phase 2e split in two: 2e is the phase 2d demo's four fixes and the guard, and 2f is the arc, so the arc's thresholds are tuned on listen reports whose fix has been seen on a real model. The plan for phase 2e (`docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`), nine tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: an agent who cuts in waits for the speaker's message; a length slack of 1.5; listeners told who wrote each message and whether it names them, a missing report noted, never repaired; the cap held by reserving each call's tokens before it starts; the guard on each agent's own model unless `guard.model` is set, failing closed, its tokens a third kind on the author's counters, a private note to the author after a withheld message.
+- **Next, in order:** (1) the builder builds phase 2e; (2) the reviewer reviews it; (3) the plan for phase 2f. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -49,9 +50,9 @@ The salon's heart, proven by simulation.
 
 **Done when:** the check is green, the simulations pass, and the owner has watched the demo conversation.
 
-### Phase 2 — split into 2a to 2e
+### Phase 2 — split into 2a to 2f
 
-Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as five phases, each with its own plan, each ending with the app working and the check green. (First split into 2a, 2b and 2c; 2b split again on 2026-12-12, so the old 2c is now 2e.)
+Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as six phases, each with its own plan, each ending with the app working and the check green. (First split into 2a, 2b and 2c; 2b split again on 2026-12-12, so the old 2c is now 2e; 2e split on 2026-12-14 into 2e, the guard, and 2f, the arc.)
 
 ### Phase 2a — The new structure — done
 
@@ -114,18 +115,25 @@ Plan: `docs/superpowers/plans/2026-12-13-phase-2d-settings-and-built-in-agents.m
   3. **Careless listen reports.** Relevance 0 and *ignores* for a message that named the listener with @, and for a question put to everyone; one listen reply gave no report at all.
   4. **The cap is overshot.** 33,093 and 34,949 tokens used against 30,000: calls in flight when the cap is reached still land, and one message arrived after the salon paused. Small against a real cap of 500,000, but the cap is meant to be hard.
 
-### Phase 2e — The arc and the guard
+### Phase 2e — The four fixes and the guard
+
+Plan: `docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`. Split from the old 2e (the arc and the guard) on 2026-12-14.
+
+- The four things from the phase 2d demo (see *Phase 2d*): an agent who cuts in waits for the speaker's message and cuts in on it; a length slack, so a reply a little over its length is still shown; listeners told who wrote each message and whether it names them, and a missing report noted; the salon cap held by reserving each call's tokens before it starts.
+- The guard model and the guardrails: compose, guard, store, publish; failing closed; a withheld message in the author's stream only, with a private note in the author's next speaking call; the guard call in the slot of the call that wrote the message (decision 6). The guard model and five switches as settings; the hard limits in every agent's ground rules.
+
+**Done when:** a test shows a withheld message stays out of every prompt; a test shows the cap holds with calls in flight; the owner has run a demo with real models and looked at the interjections and outbursts, the guard's tokens and time per message, and how honest the listeners' reports are now.
+
+### Phase 2f — The arc
 
 - The salon's state per message, phases, problems and episodes, as pure rules (the dynamics spec), stored.
 - The Rapporteur's remarks, from our own texts with the injected random source; the midpoint remark; `early_agreement_factor` on the minority bonus.
 - The Glasl ceiling per mode.
-- The guard model and the guardrails: compose, guard, store, publish; failing closed; a withheld message in the author's stream only; guard calls first under the ceiling (decision 6).
 - `simulate` and the demo print phases and problems.
-- The four things from the phase 2d demo (see *Phase 2d*): empty interjections, the outburst length, careless listen reports, the overshot cap.
 
-**Done when:** a simulation shows each problem leading to its remark; a test shows a withheld message stays out of every prompt; the owner has run a demo with real models and looked at the phases, at how honest the listeners' reports are, and at the outbursts and interjections they lead to (the phase 2d demo had three outbursts and two empty interjections).
+**Done when:** a simulation shows each problem leading to its remark; the owner has run a demo with real models and looked at the phases and at the remarks they lead to.
 
-### Design track — in parallel with phases 1 and 2a–2e
+### Design track — in parallel with phases 1 and 2a–2f
 
 - The design profile in Claude Design, as a Design System: starting from the owner's existing profile, with more colour and movement.
 - Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts.
