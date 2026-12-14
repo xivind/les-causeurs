@@ -552,3 +552,19 @@ def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:
 
     assert engine.options.ceiling == 3
     assert engine.options.rest_seconds == 5.0
+
+
+async def test_a_turn_without_a_guard_call_releases_its_guard_part(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, token_cap=12_000)
+    client = FakeModelClient(["{}", "{}", ModelCallError("HTTP 500"), "{}"])
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5))
+
+    await r.engine.run(max_beats=5)
+
+    assert Message.select().where(Message.author == sally).count() == 1
+    assert get_salon(salon.id).state == SalonState.RUNNING
+    cap = Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
+    assert cap not in r.toasts()

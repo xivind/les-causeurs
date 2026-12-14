@@ -580,3 +580,13 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Check: `./causeurs.sh check` exit=0 (496 passed).
 - Deviation: `test_the_demo_shows_a_withheld_message` passed before the change, not after: the demo already prints every toast and Task 6 already toasts a withheld message. The test stays as the plan names it.
 - Needs the owner: `./causeurs.sh demo --model <model> --beats 6` and `--mode babylon`. Look at: whether an agent who cuts in now writes a message; whether any outburst is refused as too long; `Tokens used` at or below the cap; the `guard` token lines (tokens and seconds a message), and any withheld message; the `heard #n` reports, especially for messages that name the listener, and any `gave no report` lines.
+
+## Review fixes
+
+### Fix 1: A turn with no guard call releases its guard part
+
+- Done: `test_a_turn_without_a_guard_call_releases_its_guard_part` in `tests/test_engine.py`: Sally and Tom on the default options, cap 12,000; four speaking calls that store nothing (three invalid replies, one failed call) then a normal one. Sally stores one message, the salon stays running, and no cap toast fires.
+- Fix 1: fails with the release removed from the first branch of `_check` (the test: no message stored, the cap toast fired), restored.
+- Commit: `Check that a turn with no guard call releases its guard part`.
+- Check: `./causeurs.sh check` exit=0 (497 passed).
+- Deviation: none.
