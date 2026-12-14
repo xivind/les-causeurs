@@ -12,3 +12,4 @@ class PromptSettings:
     listen_max_tokens: int = 400
     listen_max_messages: int = 5
     outburst_max_tokens: int = 60
+    length_slack: float = 1.5

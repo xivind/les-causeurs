@@ -41,7 +41,7 @@ def test_the_catalogue_follows_the_records() -> None:
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(DirectorSettings)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 126
+    assert len(CATALOG) == 127
 
 
 def test_every_setting_has_its_texts() -> None:

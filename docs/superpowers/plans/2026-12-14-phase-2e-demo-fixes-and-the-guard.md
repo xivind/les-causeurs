@@ -505,3 +505,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The length slack
+
+- Done: `PromptSettings.length_slack` (1.5) as the last field; `prompt.length_slack` in the catalogue (1.0–3.0, read-only) with its label and explanation; `_land` refuses only past `math.floor(limit * length_slack)` and the stream entry and toast show that floor. New tests `test_an_outburst_within_the_slack_is_shown` (`"x" * 276`) and `test_a_message_within_the_slack_is_shown` (`"x" * 60`, max 10); the named tests now use `"x" * 400` (limit 90) and `"limit": 15`; catalogue count 127.
+- RF 6: fails with `length_slack` dropped from the check (`test_an_outburst_within_the_slack_is_shown`: no Tom message stored), restored.
+- Commit: `Accept replies a little over their length`.
+- Check: `./causeurs.sh check` exit=0 (453 passed).
+- Deviation: none.

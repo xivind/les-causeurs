@@ -349,14 +349,27 @@ async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
         (entry.kind, dict(entry.data))
         for entry in entries(salon.id, sally.id)
         if entry.kind == StreamKind.TOO_LONG
-    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 10})]
+    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 15})]
     assert r.toasts() == [
         Toast(
             "warning",
-            "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 10.",
+            "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 15.",
         )
     ]
     assert agent_tokens(salon.id, sally.id) == 240
+
+
+async def test_a_message_within_the_slack_is_shown(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", max_tokens=10)
+    salon = make_salon(sally)
+    client = FakeModelClient([json.dumps({"message": "x" * 60})])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    assert [message.text for message in Message.select()] == ["x" * 60]
+    assert not [entry for entry in entries(salon.id, sally.id) if entry.kind == StreamKind.TOO_LONG]
+    assert r.toasts() == []
 
 
 async def test_the_call_had_room_for_reasoning(db: SqliteDatabase) -> None:

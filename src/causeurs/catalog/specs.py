@@ -41,6 +41,7 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "prompt.listen_max_tokens": (100, 4000, True),
     "prompt.listen_max_messages": (1, 20, False),
     "prompt.outburst_max_tokens": (20, 500, False),
+    "prompt.length_slack": (1.0, 3.0, False),
     "engagement.smoothing": (0.0, 1.0, False),
     "engagement.sharp_ears_from": (0.0, 10.0, False),
     "engagement.doze_below": (0.0, 10.0, False),

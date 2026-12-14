@@ -54,6 +54,11 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Outburst length",
         "The most tokens an outburst may write, on top of the reasoning allowance.",
     ),
+    "prompt.length_slack": SettingText(
+        "Length slack",
+        "How far past its length a message or an outburst may run before it is refused, since "
+        "models count tokens loosely: 1.5 lets 60 run to 90.",
+    ),
     "engagement.smoothing": SettingText(
         "Smoothing",
         "How far one report moves an agent's engagement toward its relevance: 0 not at all, 1 "

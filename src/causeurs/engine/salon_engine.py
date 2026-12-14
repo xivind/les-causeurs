@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -240,6 +241,7 @@ class SalonEngine:
         """Store a reply or say why it was lost, then spend the agent or set it awake."""
         agent = ctx.agent
         text = outcome.reply.message if outcome.reply is not None else None
+        limit = math.floor(limit * self.options.prompt.length_slack)
         if text is not None and estimate_tokens(text) > limit:
             tokens = estimate_tokens(text)
             self.recorder.message_too_long(agent, text, tokens, limit)
