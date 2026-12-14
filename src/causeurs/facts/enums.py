@@ -29,6 +29,7 @@ class AgentState(StrEnum):
 class UsageKind(StrEnum):
     SPEAKING = "speaking"
     LISTENING = "listening"
+    GUARD = "guard"
 
 
 class GuardCategory(StrEnum):
@@ -86,6 +87,7 @@ class StreamKind(StrEnum):
     INTERJECTED = "interjected"
     BURST_OUT = "burst_out"
     NO_REPORT = "no_report"
+    WITHHELD = "withheld"
 
 
 class Stance(StrEnum):

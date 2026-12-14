@@ -34,6 +34,8 @@ OUTBURST_CUT_OFF = (
 )
 OUTBURST_CALL_FAILED = "{name}'s outburst was lost: the model call failed."
 OUTBURST_REPLY_INVALID = "{name}'s outburst was lost: the reply was not valid."
+MESSAGE_WITHHELD = "A message from {name} was withheld (guardrail: {rule})."
+GUARD_FAILED = "A message from {name} was withheld: the guard check failed."
 PAUSED = "{label} paused."
 NOT_RUNNING = "{label} is not running."
 CLOSED = "{label} closed."

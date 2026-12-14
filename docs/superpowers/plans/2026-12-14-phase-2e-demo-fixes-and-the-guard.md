@@ -547,3 +547,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Build the guard's request and read its verdict`.
 - Check: `./causeurs.sh check` exit=0 (473 passed).
 - Deviation: the plan's `test_the_guard_request` sub-case (another model, a rule switched off) is its own test, `test_the_guard_can_use_another_model_and_skip_a_rule`.
+
+### Task 6: The guard in the message's path
+
+- Done: `UsageKind.GUARD` and `StreamKind.WITHHELD` (last members); `MESSAGE_WITHHELD` and `GUARD_FAILED`; `Recorder.withheld` (a `WITHHELD` stream entry only); the engine checks a message straight after the speaking call, in the same ceiling slot, for a turn, an interjection and an outburst, when it has text, passes the slack check and a category is on. The guard's usage goes to the author as `guard` (when not zero) and a budget failure pauses; pass or a switched-off category lands the reply as before; a withhold stores the entry, logs the INFO line and toasts the warning; a failed check withholds with the WARNING and the error toast, except a budget failure, which gives only the budget toast. New tests in `tests/test_guard.py` (`test_a_passed_message_lands`, `test_a_withheld_message_never_enters_the_salon`, `test_a_failed_guard_withholds` [call, invalid, cut_off], `test_a_budget_error_in_the_guard_pauses_the_salon`, `test_a_switched_off_category_is_not_enforced`, `test_no_guard_call_with_every_category_off`, `test_no_guard_call_for_silence_or_an_overlong_message`, `test_outbursts_and_interjections_are_guarded`), `test_withheld_is_noted_in_the_stream`, the two new enum values, and `UsageKind.GUARD: 0` in the two totals tests.
+- RF 1: fails with the reply applied whatever the verdict (`test_a_withheld_message_never_enters_the_salon`), restored. RF 2: fails with a failed guard call treated as a pass (all three cases of `test_a_failed_guard_withholds`), restored. RF 7: fails with every category the guard names enforced (`test_a_switched_off_category_is_not_enforced`), restored.
+- Commit: `Guard every message before it is shown, failing closed`.
+- Check: `./causeurs.sh check` exit=0 (484 passed).
+- Deviation: none.

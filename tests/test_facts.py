@@ -15,6 +15,7 @@ from causeurs.facts.enums import (
     StreamKind,
     Thread,
     Tone,
+    UsageKind,
 )
 from causeurs.facts.records import AgentProfile
 
@@ -33,6 +34,8 @@ def test_new_enum_values() -> None:
     assert AgentState.DOZING.value == "dozing"
     assert StreamKind.REASONING_REFUSED.value == "reasoning_refused"
     assert StreamKind.NO_REPORT.value == "no_report"
+    assert StreamKind.WITHHELD.value == "withheld"
+    assert UsageKind.GUARD.value == "guard"
 
 
 def test_the_guard_categories() -> None:

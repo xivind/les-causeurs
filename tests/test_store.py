@@ -641,4 +641,5 @@ def test_tokens_by_kind(db: SqliteDatabase) -> None:
     assert agent_tokens_by_kind(salon_id, sally.id) == {
         UsageKind.SPEAKING: 120,
         UsageKind.LISTENING: 0,
+        UsageKind.GUARD: 0,
     }

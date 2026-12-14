@@ -12,6 +12,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
+    GuardCategory,
     SalonChange,
     SalonState,
     Stance,
@@ -389,3 +390,16 @@ async def test_timestamps_come_from_the_clock(db: SqliteDatabase) -> None:
 
     row = Message.get((Message.salon == salon.id) & (Message.seq == message.seq))
     assert row.created_at == clock.now()
+
+
+def test_withheld_is_noted_in_the_stream(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+
+    recorder.withheld(facts(sally), "A bad line.", GuardCategory.HATE, 3)
+
+    assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id, sally.id)] == [
+        (StreamKind.WITHHELD, {"text": "A bad line.", "category": "hate", "after_seq": 3})
+    ]
+    assert [item for item in hub.published if isinstance(item, (SalonUpdate, StatusUpdate))] == []
