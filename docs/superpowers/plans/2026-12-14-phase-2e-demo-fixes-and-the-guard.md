@@ -505,3 +505,96 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The length slack
+
+- Done: `PromptSettings.length_slack` (1.5) as the last field; `prompt.length_slack` in the catalogue (1.0–3.0, read-only) with its label and explanation; `_land` refuses only past `math.floor(limit * length_slack)` and the stream entry and toast show that floor. New tests `test_an_outburst_within_the_slack_is_shown` (`"x" * 276`) and `test_a_message_within_the_slack_is_shown` (`"x" * 60`, max 10); the named tests now use `"x" * 400` (limit 90) and `"limit": 15`; catalogue count 127.
+- RF 6: fails with `length_slack` dropped from the check (`test_an_outburst_within_the_slack_is_shown`: no Tom message stored), restored.
+- Commit: `Accept replies a little over their length`.
+- Check: `./causeurs.sh check` exit=0 (453 passed).
+- Deviation: none.
+
+### Task 2: Who wrote what; a missing report
+
+- Done: `LISTEN_TURN` now says `New: {heard}` with `HEARD_ENTRY` and `NAMES_YOU`; the relevance line names mentions. `build_listen_request` takes `Sequence[MessageFacts]`; the engine fetches the heard facts. `StreamKind.NO_REPORT`, `Recorder.no_report`, and the engine notes the heard messages with no stored report (log `No report from {name} on {seqs}`); failed, invalid and cut-off calls note nothing. New tests `test_the_listen_ending_names_authors_and_mentions`, `test_a_missing_report_is_noted`, `test_a_failed_listen_call_notes_no_missing_report`, `test_no_report_is_noted`; the named endings updated.
+- RF 5: fails with the plain `#3, #4` list rendered (`test_the_listen_ending_names_authors_and_mentions`), restored.
+- Commit: `Tell listeners who wrote each message; note a missing report`.
+- Check: `./causeurs.sh check` exit=0 (457 passed).
+- Deviation: none.
+
+### Task 3: An agent who cuts in sees what it cuts into
+
+- Done: `INTERJECT_TURN` is `You cut in on {seqs}, {name}, before anyone else has the floor.`; `ending`/`build_request` take `cut_in_on` and format it with `seqs_text`; `store.salon.last_seq`; `run_beat` marks everyone busy at once, runs the picked speakers, then finds the messages they landed and releases the interjectors if there are none, else marks and notes them and runs them with `landed` as `cut_in_on`. New `_speak` reads the salon when its turn starts. New tests `test_last_seq`, `test_an_agent_who_cuts_in_sees_what_it_cuts_into`, `test_no_one_cuts_in_on_silence`; the named interjection tests updated. The Babylon golden case now gives the plan's figures exactly (41/28/26/44/32, 57 bursts, 464 listen calls, 69 interjections, 12 outbursts); the other four cases unchanged.
+- RF 4: fails with the interjectors run together with the speakers (built before any turn), restored.
+- Commit: `Let an agent cut in on what the speakers said`.
+- Check: `./causeurs.sh check` exit=0 (460 passed).
+- Deviation: none.
+
+### Task 4: The guard's settings
+
+- Done: `GuardCategory` (five values, in the plan's order); `GUARD_MAX_TOKENS = 50` and `GuardSettings` with `categories()`; `Tuning.guard` and `EngineOptions.guard` (last field, passed by `from_tuning`); the `guard` group in the catalogue after `salon` (134 settings), with `SettingKind.TEXT` and a `str` default with no choices read as text; switches now editable, `check_value` reading `on`/`off` and text stripped, `format_value("")` `empty`, `valid_overrides` reading stored bools as `on`/`off`, `tuning_from` applying `guard.*`; the seven `guard.*` texts and `SETTING_NOT_A_SWITCH`.
+- Tests: the plan's new tests (`test_the_guard_settings`, `test_a_switch_is_checked`, `test_a_text_is_checked`, `test_stored_switches_and_texts_survive`, `test_a_guardrail_can_be_switched_off`, `test_the_options_carry_the_guard`, `test_the_guard_categories`) and the named changes.
+- RF: none in this task (no Review Focus test here).
+- Commit: `Add the guard's settings: a model and five guardrails`.
+- Check: `./causeurs.sh check` exit=0 (467 passed).
+- Deviation: none.
+
+### Task 5: The guard's request and verdict
+
+- Done: `texts/guard.py` (`GUARD_HEAD`, `GUARD_TAIL`, `GUARD_RULES`, `GUARD_RULE_NAMES`); `prompts/guard.py` (`GUARD_TEMPERATURE`, `guard_system`, `build_guard_request`, `GuardVerdict`, `parse_verdict`); `engine/reply.py` gains `VerdictOutcome` and `get_verdict`, with `get_reply` and `get_verdict` sharing the call-and-one-repair path through `_attempt`/`_read` (its behaviour unchanged); the fake client answers guard requests first, from `guard_script` or a pass, appending only to `guard_requests` and never moving `in_flight` or the `Line <n>` count; the stand-in model passes every guard request without touching `calls`.
+- Tests: `tests/test_guard.py` (`test_the_guard_request`, `test_the_guard_can_use_another_model_and_skip_a_rule`, `test_parse_verdict`, `test_get_verdict`), `test_fake_client_answers_guard_requests`, `test_the_stand_in_model_passes_every_message`.
+- RF: none in this task (no Review Focus test here).
+- Commit: `Build the guard's request and read its verdict`.
+- Check: `./causeurs.sh check` exit=0 (473 passed).
+- Deviation: the plan's `test_the_guard_request` sub-case (another model, a rule switched off) is its own test, `test_the_guard_can_use_another_model_and_skip_a_rule`.
+
+### Task 6: The guard in the message's path
+
+- Done: `UsageKind.GUARD` and `StreamKind.WITHHELD` (last members); `MESSAGE_WITHHELD` and `GUARD_FAILED`; `Recorder.withheld` (a `WITHHELD` stream entry only); the engine checks a message straight after the speaking call, in the same ceiling slot, for a turn, an interjection and an outburst, when it has text, passes the slack check and a category is on. The guard's usage goes to the author as `guard` (when not zero) and a budget failure pauses; pass or a switched-off category lands the reply as before; a withhold stores the entry, logs the INFO line and toasts the warning; a failed check withholds with the WARNING and the error toast, except a budget failure, which gives only the budget toast. New tests in `tests/test_guard.py` (`test_a_passed_message_lands`, `test_a_withheld_message_never_enters_the_salon`, `test_a_failed_guard_withholds` [call, invalid, cut_off], `test_a_budget_error_in_the_guard_pauses_the_salon`, `test_a_switched_off_category_is_not_enforced`, `test_no_guard_call_with_every_category_off`, `test_no_guard_call_for_silence_or_an_overlong_message`, `test_outbursts_and_interjections_are_guarded`), `test_withheld_is_noted_in_the_stream`, the two new enum values, and `UsageKind.GUARD: 0` in the two totals tests.
+- RF 1: fails with the reply applied whatever the verdict (`test_a_withheld_message_never_enters_the_salon`), restored. RF 2: fails with a failed guard call treated as a pass (all three cases of `test_a_failed_guard_withholds`), restored. RF 7: fails with every category the guard names enforced (`test_a_switched_off_category_is_not_enforced`), restored.
+- Commit: `Guard every message before it is shown, failing closed`.
+- Check: `./causeurs.sh check` exit=0 (484 passed).
+- Deviation: none.
+
+### Task 7: The salon cap is never passed
+
+- Done: `reservation(request)` in `prompts/tokens.py` (the estimated prompt plus `max_tokens`); `guard_reservation` in `prompts/guard.py` (0 with every category off, else the guard's system prompt, the text limit, `guard.max_tokens` and the reasoning allowance). The engine keeps `_reserved`, and `_may_start` inside each call's slot refuses a call when the salon's tokens plus the reservations in flight plus its own would pass the cap, pausing with the existing cap toast and log. A turn, an interjection and an outburst reserve their prompt and maximum plus the guard's part; a listen call reserves its prompt and maximum. Each reservation is released when its call returns; the guard's part when the guard call returns or as soon as no guard call is made. New tests `test_a_reservation_is_the_prompt_and_the_maximum`, `test_the_guard_reservation`, `test_the_cap_holds_with_calls_in_flight` (RF 3), `test_reservations_are_released`; the named changes in `test_reaching_the_salon_cap_pauses_the_salon` and `test_the_cap_is_checked_before_every_call` (both with `NO_GUARD`), and `test_the_salon_cap_winds_the_salon_down` (cap 20,000).
+- RF 3: fails with the reservations in flight left out of the check (`test_the_cap_holds_with_calls_in_flight`: 9,000 tokens spent, cap passed), restored.
+- Commit: `Reserve each call's tokens so the salon cap holds`.
+- Check: `./causeurs.sh check` exit=0 (488 passed).
+- Deviation: none.
+
+### Task 8: The hard limits in every prompt; the note after a withheld message
+
+- Done: `HARD_LIMITS_HEAD`, `HARD_LIMITS_TAIL` and `WITHHELD_NOTE` in `texts/guard.py`; `PromptInput` gains `guardrails` and `withheld`; `hard_limits_section` sits after `GROUND_RULES` and before the reply format; the ending and the outburst ending put the note first, the listen ending never does. The engine passes the five categories to every request, and the note to a turn, an interjection and an outburst: the category of the author's latest `WITHHELD` entry while the author has stored no message above its `after_seq`. New tests `test_the_hard_limits_follow_the_ground_rules`, `test_the_withheld_note`, `test_the_author_hears_why_its_message_was_withheld` (RF 8), `test_a_failed_guard_gives_no_note`, `test_every_call_states_the_hard_limits`.
+- RF 8: fails with the `after_seq` condition dropped (`test_the_author_hears_why_its_message_was_withheld`: Sally's third request carries the note), restored.
+- Commit: `State the hard limits in every prompt; tell an author why it was withheld`.
+- Check: `./causeurs.sh check` exit=0 (493 passed).
+- Deviation: none.
+
+### Task 9: The demo shows the guard and the missing reports
+
+- Done: `--guard-model` (default none) saved as `guard.model` before the salon starts; `_format_status` prints `no_report` as `    <name> gave no report on #1, #2`; the closing tally adds `guard <n>`. New tests `test_the_guard_model_is_an_option`, `test_the_demo_uses_the_guard_model`, `test_the_demo_shows_a_withheld_message`, the `no_report` line in `test_format_update`; the named changes in `test_the_demo_shows_listening` and `test_the_module_runs_as_a_command`.
+- RF: none in this task (no Review Focus test here).
+- Commit: `Show the guard and missing reports in the demo`.
+- Check: `./causeurs.sh check` exit=0 (496 passed).
+- Deviation: `test_the_demo_shows_a_withheld_message` passed before the change, not after: the demo already prints every toast and Task 6 already toasts a withheld message. The test stays as the plan names it.
+- Needs the owner: `./causeurs.sh demo --model <model> --beats 6` and `--mode babylon`. Look at: whether an agent who cuts in now writes a message; whether any outburst is refused as too long; `Tokens used` at or below the cap; the `guard` token lines (tokens and seconds a message), and any withheld message; the `heard #n` reports, especially for messages that name the listener, and any `gave no report` lines.
+
+## Review fixes
+
+### Fix 1: A turn with no guard call releases its guard part
+
+- Done: `test_a_turn_without_a_guard_call_releases_its_guard_part` in `tests/test_engine.py`: Sally and Tom on the default options, cap 12,000; four speaking calls that store nothing (three invalid replies, one failed call) then a normal one. Sally stores one message, the salon stays running, and no cap toast fires.
+- Fix 1: fails with the release removed from the first branch of `_check` (the test: no message stored, the cap toast fired), restored.
+- Commit: `Check that a turn with no guard call releases its guard part`.
+- Check: `./causeurs.sh check` exit=0 (497 passed).
+- Deviation: none.
+
+### Fix 2: The note reads only the withheld entries
+
+- Done: `_withheld_note` reads `entries_of_kind(salon_id, StreamKind.WITHHELD)` and keeps the agent's, instead of the agent's whole stream. Behaviour unchanged; no test changes.
+- Fix 2: the RF 8 mutation (the `after_seq` condition dropped) still fails (`test_the_author_hears_why_its_message_was_withheld`), restored.
+- Commit: `Read only the withheld entries for the note`.
+- Check: `./causeurs.sh check` exit=0 (497 passed).
+- Deviation: none.

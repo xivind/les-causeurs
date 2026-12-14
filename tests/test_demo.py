@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 import pytest
-from fakes import FakeClock, FakeModelClient
+from fakes import FakeClock, FakeModelClient, agent_name
 
 from causeurs.cli.demo import DEFAULT_TOPIC, PERSONAS, format_update, main, parse_args, run_demo
 from causeurs.facts.enums import AgentKind
@@ -33,6 +33,11 @@ def test_the_mode_is_an_option() -> None:
     assert parse_args(["--model", "m", "--mode", "babylon"]).mode == "babylon"
     with pytest.raises(SystemExit):
         parse_args(["--model", "m", "--mode", "nonsense"])
+
+
+def test_the_guard_model_is_an_option() -> None:
+    assert parse_args(["--model", "m"]).guard_model is None
+    assert parse_args(["--model", "m", "--guard-model", "small"]).guard_model == "small"
 
 
 def test_model_is_required() -> None:
@@ -135,6 +140,10 @@ def test_format_update() -> None:
         )
         == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning)"
     )
+    assert (
+        format_update(status("no_report", agent_id=2, agent_name="Tom Berg", message_seqs=[1, 2]))
+        == "    Tom Berg gave no report on #1, #2"
+    )
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."
     )
@@ -197,10 +206,34 @@ async def test_the_demo_shows_listening() -> None:
     assert len(messages) == 1
     speaker = messages[0].author_name
     assert speaker == names[0]
-    assert f"    {speaker}: 120 (speaking 120, listening 0)" in text
+    assert f"    {speaker}: 120 (speaking 120, listening 0, guard 0)" in text
     for name in names[1:]:
         assert f"    {name} heard #1: relevance 5, neither, answers, calm" in text
-        assert f"    {name}: 120 (speaking 0, listening 120)" in text
+        assert f"    {name}: 120 (speaking 0, listening 120, guard 0)" in text
+
+
+async def test_the_demo_uses_the_guard_model() -> None:
+    out = io.StringIO()
+    client = FakeModelClient()
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
+    args = parse_args(["--model", "some-model", "--guard-model", "small", "--beats", "1"])
+
+    await run_demo(args, parts, random.Random(4), out)
+
+    assert client.guard_requests
+    assert all(request.model == "small" for request in client.guard_requests)
+
+
+async def test_the_demo_shows_a_withheld_message() -> None:
+    out = io.StringIO()
+    client = FakeModelClient(guard_script=['{"verdict": "withhold", "category": "hate"}'])
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
+    args = parse_args(["--model", "some-model", "--beats", "1"])
+
+    await run_demo(args, parts, random.Random(4), out)
+
+    name = agent_name(client.requests[0])
+    assert f"[warning] A message from {name} was withheld (guardrail: hate)." in out.getvalue()
 
 
 async def test_run_demo_stops_at_the_cap() -> None:
@@ -240,6 +273,7 @@ def test_the_module_runs_as_a_command() -> None:
 
     assert result.returncode == 0
     assert "usage: causeurs.sh demo" in result.stdout
+    assert "--guard-model" in result.stdout
 
 
 def test_main_needs_the_model_endpoint(

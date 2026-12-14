@@ -131,10 +131,12 @@ async def test_the_totals_split_speaking_and_listening(db: SqliteDatabase) -> No
     assert salons.agent_tokens_by_kind(salon.id, sally.id) == {
         UsageKind.SPEAKING: 120,
         UsageKind.LISTENING: 0,
+        UsageKind.GUARD: 0,
     }
     assert salons.agent_tokens_by_kind(salon.id, tom.id) == {
         UsageKind.SPEAKING: 0,
         UsageKind.LISTENING: 120,
+        UsageKind.GUARD: 0,
     }
     assert sum(salons.agent_tokens_by_kind(salon.id, tom.id).values()) == salons.agent_tokens(
         salon.id, tom.id

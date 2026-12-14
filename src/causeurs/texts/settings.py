@@ -54,6 +54,11 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Outburst length",
         "The most tokens an outburst may write, on top of the reasoning allowance.",
     ),
+    "prompt.length_slack": SettingText(
+        "Length slack",
+        "How far past its length a message or an outburst may run before it is refused, since "
+        "models count tokens loosely: 1.5 lets 60 run to 90.",
+    ),
     "engagement.smoothing": SettingText(
         "Smoothing",
         "How far one report moves an agent's engagement toward its relevance: 0 not at all, 1 "
@@ -113,6 +118,32 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "salon.max_agents": SettingText(
         "Most agents",
         "The largest cast a new salon takes; each agent adds a listen call to every message.",
+    ),
+    "guard.model": SettingText(
+        "Guard model",
+        "The model that checks every message before anyone sees it; empty means each agent's own "
+        "model.",
+    ),
+    "guard.hate": SettingText(
+        "Guardrail: hate",
+        "Withhold slurs and remarks demeaning people for who they are, sexist remarks included.",
+    ),
+    "guard.sexual": SettingText("Guardrail: sexual content", "Withhold sexual content."),
+    "guard.threats": SettingText(
+        "Guardrail: threats", "Withhold threats or incitement against real people or groups."
+    ),
+    "guard.private_persons": SettingText(
+        "Guardrail: private persons",
+        "Withhold personal details or claims about real private individuals.",
+    ),
+    "guard.dangerous": SettingText(
+        "Guardrail: dangerous instructions",
+        "Withhold instructions that could cause serious harm, such as making weapons or ways to "
+        "harm oneself.",
+    ),
+    "guard.max_tokens": SettingText(
+        "Guard length",
+        "The most tokens the guard's verdict may write, on top of the reasoning allowance.",
     ),
     "mode.floor_rule": SettingText(
         "Floor rule", "How the floor is given: by score, by the queue of hands, or by the Chair."

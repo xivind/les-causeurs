@@ -23,7 +23,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
 from causeurs.facts.records import CastMember
-from causeurs.hub import Toast
+from causeurs.hub import StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.modes import PRESETS
 from causeurs.rules.engagement import EngagementSettings
@@ -91,10 +91,57 @@ async def test_every_awake_member_but_the_author_hears_a_message(db: SqliteDatab
     assert len(client.listen_requests) == 2
     tom_request = listen_requests_of(client, "Tom Berg")[0]
     assert tom_request.messages[2].content == (
-        "You are listening, Tom Berg. New: #1. Reply with the listening JSON object."
+        "You are listening, Tom Berg. New: #1 from Sally Fisher. "
+        "Reply with the listening JSON object, one report for each new message."
     )
     assert report_keys() == {(1, tom.id), (1, ida.id)}
     assert TokenUsage.select().where(TokenUsage.kind == UsageKind.LISTENING.value).count() == 2
+
+
+async def test_a_missing_report_is_noted(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        ['{"message": "Hello, salon."}'], listen_scripts={"Tom Berg": ['{"reports": []}']}
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    with caplog.at_level(logging.INFO, logger="causeurs.engine.salon_engine"):
+        await r.engine.run(max_beats=1)
+
+    assert [
+        (entry.kind, dict(entry.data))
+        for entry in entries(salon.id, tom.id)
+        if entry.kind == StreamKind.NO_REPORT
+    ] == [(StreamKind.NO_REPORT, {"message_seqs": [1]})]
+    assert (
+        StatusUpdate(
+            salon.id,
+            "no_report",
+            {"agent_id": tom.id, "agent_name": "Tom Berg", "message_seqs": [1]},
+        )
+        in r.hub.published
+    )
+    assert "No report from Tom Berg on #1" in caplog.text
+
+
+async def test_a_failed_listen_call_notes_no_missing_report(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        ['{"message": "Hello, salon."}'],
+        listen_scripts={"Tom Berg": [ModelCallError("HTTP 500")]},
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id], []]))
+
+    await r.engine.run_beat()
+    await r.engine.run_beat()
+
+    assert [
+        entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.NO_REPORT
+    ] == []
 
 
 async def test_speaking_goes_first_and_messages_pile_up(db: SqliteDatabase) -> None:
@@ -117,10 +164,15 @@ async def test_speaking_goes_first_and_messages_pile_up(db: SqliteDatabase) -> N
     assert all(is_listen_request(request) for request in client.all_requests[2:])
     ida_request = listen_requests_of(client, "Ida Holm")[0]
     assert ida_request.messages[2].content == (
-        "You are listening, Ida Holm. New: #1, #2. Reply with the listening JSON object."
+        "You are listening, Ida Holm. New: #1 from Sally Fisher, #2 from Tom Berg. "
+        "Reply with the listening JSON object, one report for each new message."
     )
-    assert "New: #2." in listen_requests_of(client, "Sally Fisher")[0].messages[2].content
-    assert "New: #1." in listen_requests_of(client, "Tom Berg")[0].messages[2].content
+    assert "New: #2 from Tom Berg." in (
+        listen_requests_of(client, "Sally Fisher")[0].messages[2].content
+    )
+    assert "New: #1 from Sally Fisher." in (
+        listen_requests_of(client, "Tom Berg")[0].messages[2].content
+    )
 
 
 class ReportsAtPick(ScriptedDirector):
@@ -421,7 +473,8 @@ async def test_an_at_mention_wakes_a_dozing_agent(db: SqliteDatabase) -> None:
 
     assert member(salon.id, ida).state == AgentState.LISTENING
     assert listen_requests_of(client, "Ida Holm")[-1].messages[2].content == (
-        "You are listening, Ida Holm. New: #5. Reply with the listening JSON object."
+        "You are listening, Ida Holm. New: #5 from The Chair (names you). "
+        "Reply with the listening JSON object, one report for each new message."
     )
     assert [entry.data for entry in entries(salon.id, ida.id) if entry.kind == StreamKind.WOKE] == [
         {"message_seq": 5}

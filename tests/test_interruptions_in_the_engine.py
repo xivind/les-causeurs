@@ -120,14 +120,13 @@ async def test_a_provoked_blunt_contrarian_cuts_in(db: SqliteDatabase) -> None:
         "You have the floor, Ida Holm. Reply with the JSON object."
     ]
     assert requests_of(client, "Tom Berg") == [
-        "You cut in, Tom Berg: someone else has the floor and is speaking now. "
-        "Reply with the JSON object."
+        "You cut in on #2, Tom Berg, before anyone else has the floor. Reply with the JSON object."
     ]
     lines = {message.author_id: message.text for message in messages(salon.id) if message.beat == 2}
     ida_request = next(item for item in client.requests if agent_name(item) == "Ida Holm")
     tom_request = next(item for item in client.requests if agent_name(item) == "Tom Berg")
     assert lines[tom.id] not in ida_request.messages[1].content
-    assert lines[ida.id] not in tom_request.messages[1].content
+    assert lines[ida.id] in tom_request.messages[1].content
     assert member(salon.id, tom).last_picked_beat == 2
     assert [
         entry.data for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.INTERJECTED
@@ -140,6 +139,68 @@ async def test_a_provoked_blunt_contrarian_cuts_in(db: SqliteDatabase) -> None:
         )
         in r.hub.published
     )
+
+
+async def test_an_agent_who_cuts_in_sees_what_it_cuts_into(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        ['{"message": "First point."}'], listen_scripts={"Tom Berg": [provoked(1, relevance=5)]}
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id], [ida.id]]),
+        with_director(interjection_max=1),
+    )
+
+    first = await r.engine.run_beat()
+    second = await r.engine.run_beat()
+
+    assert first == [sally.id]
+    assert second == [ida.id, tom.id]
+    assert requests_of(client, "Tom Berg") == [
+        "You cut in on #2, Tom Berg, before anyone else has the floor. Reply with the JSON object."
+    ]
+    ida_message = next(message for message in messages(salon.id) if message.author_id == ida.id)
+    tom_request = next(item for item in client.requests if agent_name(item) == "Tom Berg")
+    assert ida_message.text in tom_request.messages[1].content
+    tom_message = next(message for message in messages(salon.id) if message.author_id == tom.id)
+    assert tom_message.seq > ida_message.seq
+
+
+async def test_no_one_cuts_in_on_silence(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        ['{"message": "First point."}', "{}"],
+        listen_scripts={"Tom Berg": [provoked(1, relevance=5)]},
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id], [ida.id]]),
+        with_director(interjection_max=1),
+    )
+
+    first = await r.engine.run_beat()
+    second = await r.engine.run_beat()
+
+    assert first == [sally.id]
+    assert second == [ida.id]
+    assert requests_of(client, "Tom Berg") == []
+    assert [
+        entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.INTERJECTED
+    ] == []
+    assert not any(
+        isinstance(item, StatusUpdate) and item.kind == "interjected" for item in r.hub.published
+    )
+    assert member(salon.id, tom).last_picked_beat == 0
+    assert r.engine._busy == set()
 
 
 async def test_a_polite_agent_does_not_cut_in(db: SqliteDatabase) -> None:
@@ -386,7 +447,7 @@ async def test_an_overlong_outburst_is_not_shown(db: SqliteDatabase) -> None:
     tom = make_agent("Tom Berg")
     ida = make_agent("Ida Holm")
     salon = make_salon(sally, tom, ida)
-    text = "x" * 300
+    text = "x" * 400
     client = FakeModelClient(
         ['{"message": "First point."}', json.dumps({"message": text})],
         listen_scripts={"Tom Berg": [provoked(1)]},
@@ -398,15 +459,33 @@ async def test_an_overlong_outburst_is_not_shown(db: SqliteDatabase) -> None:
     assert not [message for message in messages(salon.id) if message.author_id == tom.id]
     too_long = [entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.TOO_LONG]
     tokens = estimate_tokens(text)
-    assert [entry.data for entry in too_long] == [{"text": text, "tokens": tokens, "limit": 60}]
+    assert [entry.data for entry in too_long] == [{"text": text, "tokens": tokens, "limit": 90}]
     assert (
         Toast(
             "warning",
             f"Tom Berg's outburst was not shown: it was {tokens} tokens, "
-            "over the outburst length of 60.",
+            "over the outburst length of 90.",
         )
         in r.toasts()
     )
+
+
+async def test_an_outburst_within_the_slack_is_shown(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    text = "x" * 276
+    client = FakeModelClient(
+        ['{"message": "First point."}', json.dumps({"message": text})],
+        listen_scripts={"Tom Berg": [provoked(1)]},
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
+
+    await r.engine.run(max_beats=1)
+
+    assert [message.text for message in messages(salon.id) if message.author_id == tom.id] == [text]
+    assert not [entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.TOO_LONG]
 
 
 async def test_a_failed_outburst_says_so(db: SqliteDatabase) -> None:

@@ -5,7 +5,14 @@ from typing import Literal
 
 from causeurs.clock import Clock
 from causeurs.engine.reply import UsageNumbers
-from causeurs.facts.enums import AgentState, SalonChange, SalonState, StreamKind, UsageKind
+from causeurs.facts.enums import (
+    AgentState,
+    GuardCategory,
+    SalonChange,
+    SalonState,
+    StreamKind,
+    UsageKind,
+)
 from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
 from causeurs.store import salon as salon_store
@@ -193,6 +200,43 @@ class Recorder:
             StreamKind.TOO_LONG,
             {"text": text, "tokens": tokens, "limit": limit},
             self.clock.now(),
+        )
+
+    def withheld(
+        self, agent: AgentFacts, text: str, category: GuardCategory | None, after_seq: int
+    ) -> None:
+        """Keep a withheld message in the agent's own stream; the salon never sees it."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.WITHHELD,
+            {
+                "text": text,
+                "category": category.value if category is not None else None,
+                "after_seq": after_seq,
+            },
+            self.clock.now(),
+        )
+
+    def no_report(self, agent: AgentFacts, message_seqs: Sequence[int]) -> None:
+        """Note the heard messages the agent reported nothing on, in its own stream."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.NO_REPORT,
+            {"message_seqs": list(message_seqs)},
+            self.clock.now(),
+        )
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "no_report",
+                {
+                    "agent_id": agent.id,
+                    "agent_name": agent.name,
+                    "message_seqs": list(message_seqs),
+                },
+            )
         )
 
     def interjected(self, agent: AgentFacts, beat: int) -> None:

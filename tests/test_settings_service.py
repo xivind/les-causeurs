@@ -58,6 +58,18 @@ def test_reset_goes_back_to_the_default() -> None:
     assert overrides() == {}
 
 
+def test_a_guardrail_can_be_switched_off() -> None:
+    parts = the_parts()
+
+    assert parts.settings.save("guard.hate", "off") == OrderResult(
+        True, "Guardrail: hate is now off."
+    )
+    assert parts.settings.tuning().guard.hate is False
+    assert parts.settings.reset("guard.hate") == OrderResult(
+        True, "Guardrail: hate is back to its default, on."
+    )
+
+
 def test_entries() -> None:
     parts = the_parts()
     parts.settings.save("mode.babylon.burst_max", "5")

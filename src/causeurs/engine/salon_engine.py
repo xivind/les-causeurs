@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -11,9 +12,9 @@ from causeurs.clock import Clock
 from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.engine.reply import ReplyOutcome, get_reply
+from causeurs.engine.reply import ReplyOutcome, get_reply, get_verdict
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import AgentState, Mode, SalonState, StreamKind, UsageKind
+from causeurs.facts.enums import AgentState, GuardCategory, Mode, SalonState, StreamKind, UsageKind
 from causeurs.facts.records import (
     START_ENGAGEMENT,
     AgentFacts,
@@ -32,8 +33,9 @@ from causeurs.prompts.builder import (
     build_request,
 )
 from causeurs.prompts.conversation import jump_start
-from causeurs.prompts.settings import PromptSettings
-from causeurs.prompts.tokens import estimate_tokens
+from causeurs.prompts.guard import build_guard_request, guard_reservation
+from causeurs.prompts.settings import GuardSettings, PromptSettings
+from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.rules.engagement import (
     Engagement,
     EngagementSettings,
@@ -49,13 +51,16 @@ from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
 from causeurs.store.streams import entries_of_kind
+from causeurs.texts.guard import GUARD_RULE_NAMES
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
     AGENT_SPENT,
     BUDGET_PAUSED,
+    GUARD_FAILED,
     LISTEN_CALL_FAILED,
     LISTEN_CUT_OFF,
     LISTEN_REPLY_INVALID,
+    MESSAGE_WITHHELD,
     OUTBURST_TEXTS,
     SALON_CAP,
     TURN_TEXTS,
@@ -67,6 +72,16 @@ from causeurs.texts.toasts import (
 logger = logging.getLogger(__name__)
 
 RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+
+
+@dataclass(frozen=True)
+class _Withheld:
+    """A message the guard keeps out of the salon: its text, and the rule or the failure."""
+
+    text: str
+    category: GuardCategory | None = None
+    detail: str | None = None
+    budget: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,6 +101,7 @@ class EngineOptions:
     presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
     prompt: PromptSettings = field(default_factory=PromptSettings)
     engagement: EngagementSettings = field(default_factory=EngagementSettings)
+    guard: GuardSettings = field(default_factory=GuardSettings)
 
     @classmethod
     def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
@@ -96,6 +112,7 @@ class EngineOptions:
             presets=tuning.presets,
             prompt=tuning.prompt,
             engagement=tuning.engagement,
+            guard=tuning.guard,
         )
 
 
@@ -115,6 +132,7 @@ class SalonEngine:
         self._ceiling = PriorityCeiling(self.options.ceiling)
         self._busy: set[int] = set()
         self._listeners: dict[int, asyncio.Task[None]] = {}
+        self._reserved = 0
 
     def use_options(self, options: EngineOptions) -> None:
         """Use the new settings from the next beat, keeping this engine's ceiling."""
@@ -174,36 +192,76 @@ class SalonEngine:
         picked = self.deps.director.pick(view)
         cutting_in = interjectors(view, picked)
         beat = salon_store.start_beat(self.salon_id)
-        agents = [get_agent(agent_id) for agent_id in picked + cutting_in]
-        for agent in agents:
+        before = salon_store.last_seq(self.salon_id)
+        for agent_id in picked + cutting_in:
+            self._busy.add(agent_id)
+        speakers = [get_agent(agent_id) for agent_id in picked]
+        for agent in speakers:
             self.recorder.mark_picked(agent, beat)
-            self._busy.add(agent.id)
-        for agent in agents[len(picked) :]:
+        await asyncio.gather(*(self._speak(agent, beat, preset, ()) for agent in speakers))
+        landed = [
+            message.seq
+            for message in salon_store.messages_after(self.salon_id, before)
+            if message.author_id in picked
+        ]
+        interjecting = [get_agent(agent_id) for agent_id in cutting_in]
+        if not landed:
+            for agent in interjecting:
+                self._busy.discard(agent.id)
+            self._kick()
+            return picked
+        for agent in interjecting:
+            self.recorder.mark_picked(agent, beat)
             self.recorder.interjected(agent, beat)
+        await asyncio.gather(*(self._speak(agent, beat, preset, landed) for agent in interjecting))
+        return picked + cutting_in
+
+    async def _speak(
+        self, agent: AgentFacts, beat: int, preset: ModePreset, cut_in_on: Sequence[int]
+    ) -> None:
+        """One speaking turn: the salon as it is now, ended by the turn it is given."""
+        salon = get_salon(self.salon_id)
+        events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         cast = tuple(member.agent for member in members)
-        hands = {member.agent.id: member.hand_raised_at is not None for member in members}
-        salon = get_salon(self.salon_id)
-        turns = [
-            (
-                build_request(
-                    PromptInput(
-                        agent,
-                        salon,
-                        others=tuple(other for other in cast if other.id != agent.id),
-                        events=tuple(events),
-                        hand_raised=hands[agent.id],
-                    ),
-                    SPECS,
-                    self.options.prompt,
-                    turn=INTERJECT_TURN if agent.id in cutting_in else YOUR_TURN,
-                ),
-                ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat),
-            )
-            for agent in agents
+        hand_raised = any(
+            member.agent.id == agent.id and member.hand_raised_at is not None for member in members
+        )
+        request = build_request(
+            PromptInput(
+                agent,
+                salon,
+                others=tuple(other for other in cast if other.id != agent.id),
+                events=tuple(events),
+                hand_raised=hand_raised,
+                guardrails=self.options.guard.categories(),
+                withheld=self._withheld_note(agent),
+            ),
+            SPECS,
+            self.options.prompt,
+            turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
+            cut_in_on=cut_in_on,
+        )
+        ctx = ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat)
+        await self._turn(request, ctx)
+
+    def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
+        """The rule the agent's last message broke, until the agent has spoken since."""
+        own = [
+            entry
+            for entry in entries_of_kind(self.salon_id, StreamKind.WITHHELD)
+            if entry.agent_id == agent.id
         ]
-        await asyncio.gather(*(self._turn(request, ctx) for request, ctx in turns))
-        return picked + cutting_in
+        if not own:
+            return None
+        category = own[-1].data.get("category")
+        if category is None:
+            return None
+        after_seq = int(own[-1].data["after_seq"])
+        spoken = salon_store.messages_after(self.salon_id, after_seq)
+        if any(message.author_id == agent.id for message in spoken):
+            return None
+        return GuardCategory(category)
 
     def refresh_stretch(self) -> None:
         """Bring the salon section up to date, keeping the conversation's start."""
@@ -224,22 +282,90 @@ class SalonEngine:
         try:
             self.recorder.set_agent_state(agent, AgentState.COMPOSING)
             async with self._ceiling.slot(CallPriority.SPEAKING):
-                if self._should_stop():
+                speaking = reservation(request)
+                guard = self._guard_part(agent.max_tokens)
+                if not self._may_start(speaking + guard):
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
                 outcome = await get_reply(self.deps.client, request)
-            self._after_call(agent, UsageKind.SPEAKING, outcome)
-            self._land(ctx, outcome, agent.max_tokens, TURN_TEXTS)
+                self._reserved -= speaking
+                self._after_call(agent, UsageKind.SPEAKING, outcome)
+                withheld = await self._check(agent, outcome, agent.max_tokens, guard)
+            self._land(ctx, outcome, agent.max_tokens, TURN_TEXTS, withheld)
         finally:
             self._busy.discard(agent.id)
             self._kick()
 
+    def _length_limit(self, limit: int) -> int:
+        """The most tokens a message may run to, slack included."""
+        return math.floor(limit * self.options.prompt.length_slack)
+
+    def _guard_part(self, limit: int) -> int:
+        """Rough tokens a guard call for a message of that limit may spend."""
+        return guard_reservation(self._length_limit(limit), self.options.guard, self.options.prompt)
+
+    async def _check(
+        self, agent: AgentFacts, outcome: ReplyOutcome, limit: int, reserved: int
+    ) -> _Withheld | None:
+        """Ask the guard about a message that would otherwise be shown; None when it may show."""
+        text = outcome.reply.message if outcome.reply is not None else None
+        if text is None or estimate_tokens(text) > self._length_limit(limit):
+            self._reserved -= reserved
+            return None
+        categories = self.options.guard.categories()
+        if not categories:
+            self._reserved -= reserved
+            return None
+        request = build_guard_request(text, agent, self.options.guard, self.options.prompt)
+        verdict = await get_verdict(self.deps.client, request)
+        self._reserved -= reserved
+        usage = verdict.usage
+        if usage.prompt_tokens or usage.completion_tokens or usage.reasoning_tokens:
+            self.recorder.record_usage(agent, UsageKind.GUARD, usage)
+        if verdict.failure == "budget":
+            self._pause_on_budget(verdict.detail or "")
+        if verdict.verdict is not None:
+            if verdict.verdict.verdict == "pass":
+                return None
+            category = verdict.verdict.category
+            if category is None or category not in categories:
+                return None
+            return _Withheld(text, category)
+        return _Withheld(text, detail=verdict.detail, budget=verdict.failure == "budget")
+
+    def _withhold(self, agent: AgentFacts, withheld: _Withheld) -> None:
+        """Keep a message out of the salon: its stream entry, then a toast and a log line."""
+        self.recorder.withheld(
+            agent, withheld.text, withheld.category, salon_store.last_seq(self.salon_id)
+        )
+        if withheld.category is None:
+            logger.warning("Guard check failed for %s: %s", agent.name, withheld.detail)
+            if not withheld.budget:
+                self.recorder.toast("error", GUARD_FAILED.format(name=agent.name))
+            return
+        logger.info(
+            "Message withheld: %s in %s (guardrail: %s)",
+            agent.name,
+            salon_label(get_salon(self.salon_id)),
+            withheld.category.value,
+        )
+        self.recorder.toast(
+            "warning",
+            MESSAGE_WITHHELD.format(name=agent.name, rule=GUARD_RULE_NAMES[withheld.category]),
+        )
+
     def _land(
-        self, ctx: ActionContext, outcome: ReplyOutcome, limit: int, texts: LandingTexts
+        self,
+        ctx: ActionContext,
+        outcome: ReplyOutcome,
+        limit: int,
+        texts: LandingTexts,
+        withheld: _Withheld | None = None,
     ) -> None:
         """Store a reply or say why it was lost, then spend the agent or set it awake."""
         agent = ctx.agent
         text = outcome.reply.message if outcome.reply is not None else None
+        limit = self._length_limit(limit)
         if text is not None and estimate_tokens(text) > limit:
             tokens = estimate_tokens(text)
             self.recorder.message_too_long(agent, text, tokens, limit)
@@ -247,6 +373,8 @@ class SalonEngine:
             self.recorder.toast(
                 "warning", texts.too_long.format(name=agent.name, tokens=tokens, limit=limit)
             )
+        elif withheld is not None:
+            self._withhold(agent, withheld)
         elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
         elif outcome.failure == "cut_off":
@@ -336,8 +464,6 @@ class SalonEngine:
         try:
             while True:
                 async with self._ceiling.slot(CallPriority.LISTENING):
-                    if self._should_stop():
-                        return
                     member = self._member(agent.id)
                     if member is None or not self._should_listen(member):
                         return
@@ -345,7 +471,11 @@ class SalonEngine:
                     if not seqs:
                         return
                     request = self._listen_request(member, seqs)
+                    reserved = reservation(request)
+                    if not self._may_start(reserved):
+                        return
                     outcome = await get_reply(self.deps.client, request)
+                    self._reserved -= reserved
                 target = self._heard(agent, seqs, outcome)
                 if target is not None:
                     await self._burst_out(agent, target)
@@ -369,6 +499,15 @@ class SalonEngine:
                 heard=tuple(seqs),
             )
             apply_reply(ctx, outcome.reply, UsageKind.LISTENING)
+            reported = {
+                report.message_seq
+                for report in salon_store.reports(self.salon_id, seqs)
+                if report.agent_id == agent.id
+            }
+            missing = [seq for seq in seqs if seq not in reported]
+            if missing:
+                logger.info("No report from %s on %s", agent.name, seqs_text(missing))
+                self.recorder.no_report(agent, missing)
         elif outcome.failure == "call":
             logger.warning("Listen call failed for %s: %s", agent.name, outcome.detail)
             self.recorder.toast(
@@ -441,12 +580,18 @@ class SalonEngine:
         self.recorder.set_agent_state(agent, AgentState.COMPOSING)
         try:
             async with self._ceiling.slot(CallPriority.SPEAKING):
-                if self._should_stop():
+                request = self._outburst_request(agent, seq)
+                speaking = reservation(request)
+                guard = self._guard_part(self.options.prompt.outburst_max_tokens)
+                if not self._may_start(speaking + guard):
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
-                request = self._outburst_request(agent, seq)
                 outcome = await get_reply(self.deps.client, request)
-            self._after_call(agent, UsageKind.SPEAKING, outcome)
+                self._reserved -= speaking
+                self._after_call(agent, UsageKind.SPEAKING, outcome)
+                withheld = await self._check(
+                    agent, outcome, self.options.prompt.outburst_max_tokens, guard
+                )
             salon = get_salon(self.salon_id)
             members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
             ctx = ActionContext(
@@ -457,7 +602,13 @@ class SalonEngine:
                 agent,
                 salon.beat,
             )
-            self._land(ctx, outcome, self.options.prompt.outburst_max_tokens, OUTBURST_TEXTS)
+            self._land(
+                ctx,
+                outcome,
+                self.options.prompt.outburst_max_tokens,
+                OUTBURST_TEXTS,
+                withheld,
+            )
         finally:
             self._kick()
 
@@ -474,6 +625,8 @@ class SalonEngine:
                 others=tuple(other.agent for other in members if other.agent.id != agent.id),
                 events=tuple(events),
                 hand_raised=member is not None and member.hand_raised_at is not None,
+                guardrails=self.options.guard.categories(),
+                withheld=self._withheld_note(agent),
             ),
             seq,
             SPECS,
@@ -517,6 +670,11 @@ class SalonEngine:
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
+        heard = [
+            message
+            for message in salon_store.messages_after(self.salon_id, member.heard_seq)
+            if message.seq in seqs
+        ]
         return build_listen_request(
             PromptInput(
                 member.agent,
@@ -524,8 +682,9 @@ class SalonEngine:
                 others=tuple(other.agent for other in members if other.agent.id != member.agent.id),
                 events=tuple(events),
                 hand_raised=member.hand_raised_at is not None,
+                guardrails=self.options.guard.categories(),
             ),
-            seqs,
+            heard,
             SPECS,
             self.options.prompt,
         )
@@ -593,6 +752,18 @@ class SalonEngine:
             self._pause_at_cap(salon)
             return True
         return False
+
+    def _may_start(self, amount: int) -> bool:
+        """Whether a call of that reservation fits under the cap with those in flight."""
+        if self._should_stop():
+            return False
+        salon = get_salon(self.salon_id)
+        spent = salon_store.salon_tokens(self.salon_id)
+        if spent + self._reserved + amount > salon.token_cap:
+            self._pause_at_cap(salon)
+            return False
+        self._reserved += amount
+        return True
 
     def _refresh_spent(self) -> None:
         """Spent follows the cap: a raised cap brings an agent back, a lowered one benches it."""

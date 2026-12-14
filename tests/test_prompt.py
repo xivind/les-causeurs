@@ -1,25 +1,38 @@
 """The prompt builder. The first test pins the order that keeps the provider's cache valid."""
 
+from dataclasses import replace
 from typing import Any
 
 from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.actions import SPECS
-from causeurs.facts.enums import EventKind, Mode, ReasoningEffort, SalonState, UsageKind
-from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
+from causeurs.facts.chat import ChatMessage, ChatRequest
+from causeurs.facts.enums import (
+    AuthorKind,
+    EventKind,
+    GuardCategory,
+    Mode,
+    ReasoningEffort,
+    SalonState,
+    UsageKind,
+)
+from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import (
     PromptInput,
     build_listen_request,
     build_outburst_request,
     build_request,
+    ending,
     listen_effort,
     position_lines,
     trait_text,
 )
 from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.tokens import reservation
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import get_salon
+from causeurs.texts.guard import GUARD_RULES, HARD_LIMITS_HEAD, HARD_LIMITS_TAIL, WITHHELD_NOTE
 from causeurs.texts.prompt import (
     ALONE,
     CHAIR_LEFT,
@@ -91,6 +104,10 @@ def a_message(seq: int = 1, author: str = "Tom Berg", text: str = "Line 1") -> S
     return SalonEventFacts(
         seq, EventKind.MESSAGE, {"author_name": author, "text": text, "quote_seq": None}
     )
+
+
+def heard_message(seq: int) -> MessageFacts:
+    return MessageFacts(seq, AuthorKind.AGENT, 2, "Tom Berg", "Line", None, 1)
 
 
 def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
@@ -176,7 +193,7 @@ def test_a_listen_request_shares_the_speaking_prompt(db: SqliteDatabase) -> None
     prompt = prompt_for(agent, salon, events=(a_message(1),))
 
     speaking = build_request(prompt, SPECS, SETTINGS)
-    listening = build_listen_request(prompt, [2], SPECS, SETTINGS)
+    listening = build_listen_request(prompt, [heard_message(2)], SPECS, SETTINGS)
 
     assert listening.messages[:2] == speaking.messages[:2]
 
@@ -185,12 +202,30 @@ def test_the_listen_ending(db: SqliteDatabase) -> None:
     agent, salon = solo()
     prompt = prompt_for(agent, salon)
 
-    request = build_listen_request(prompt, [3, 4], SPECS, SETTINGS)
+    request = build_listen_request(prompt, [heard_message(3), heard_message(4)], SPECS, SETTINGS)
 
-    assert request.messages[2].content == LISTEN_TURN.format(name="Sally Fisher", seqs="#3, #4")
-    raised = build_listen_request(prompt_for(agent, salon, hand_raised=True), [3], SPECS, SETTINGS)
+    assert request.messages[2].content == LISTEN_TURN.format(
+        name="Sally Fisher", heard="#3 from Tom Berg, #4 from Tom Berg"
+    )
+    raised = build_listen_request(
+        prompt_for(agent, salon, hand_raised=True), [heard_message(3)], SPECS, SETTINGS
+    )
     assert raised.messages[2].content == (
-        f"{HAND_UP}\n\n{LISTEN_TURN.format(name='Sally Fisher', seqs='#3')}"
+        f"{HAND_UP}\n\n{LISTEN_TURN.format(name='Sally Fisher', heard='#3 from Tom Berg')}"
+    )
+
+
+def test_the_listen_ending_names_authors_and_mentions(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    chair = MessageFacts(4, AuthorKind.CHAIR, None, "The Chair", "Line", None, 1, (agent.id,))
+
+    request = build_listen_request(
+        prompt_for(agent, salon), [heard_message(3), chair], SPECS, SETTINGS
+    )
+
+    assert request.messages[2].content == (
+        "You are listening, Sally Fisher. New: #3 from Tom Berg, #4 from The Chair (names you). "
+        "Reply with the listening JSON object, one report for each new message."
     )
 
 
@@ -205,7 +240,7 @@ def test_listen_calls_lower_the_reasoning() -> None:
 def test_a_listen_call_has_room_for_its_reasoning(db: SqliteDatabase) -> None:
     agent, salon = solo()
 
-    request = build_listen_request(prompt_for(agent, salon), [1], SPECS, SETTINGS)
+    request = build_listen_request(prompt_for(agent, salon), [heard_message(1)], SPECS, SETTINGS)
 
     assert request.max_tokens == 400 + 2000
 
@@ -247,11 +282,11 @@ def test_the_interjection_ending(db: SqliteDatabase) -> None:
     prompt = prompt_for(agent, salon, events=(a_message(),))
 
     plain = build_request(prompt, SPECS, SETTINGS)
-    cutting_in = build_request(prompt, SPECS, SETTINGS, turn=INTERJECT_TURN)
+    cutting_in = build_request(prompt, SPECS, SETTINGS, turn=INTERJECT_TURN, cut_in_on=[2])
 
     assert cutting_in.messages[:2] == plain.messages[:2]
     assert cutting_in.messages[2].content == (
-        "You cut in, Sally Fisher: someone else has the floor and is speaking now. "
+        "You cut in on #2, Sally Fisher, before anyone else has the floor. "
         "Reply with the JSON object."
     )
 
@@ -460,3 +495,68 @@ def test_the_ground_rules_ask_for_at_only_in_particular() -> None:
         "Address someone directly with @ and their name, only when you speak to them in particular."
         in GROUND_RULES
     )
+
+
+def test_a_reservation_is_the_prompt_and_the_maximum() -> None:
+    request = ChatRequest(
+        "m", (ChatMessage("system", "x" * 40), ChatMessage("user", "y" * 8)), 0.8, 100
+    )
+
+    assert reservation(request) == 112
+
+
+def test_the_hard_limits_follow_the_ground_rules(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    all_five = tuple(GuardCategory)
+
+    system = (
+        build_request(replace(prompt_for(agent, salon), guardrails=all_five), SPECS, SETTINGS)
+        .messages[0]
+        .content
+    )
+
+    assert system.startswith(GROUND_RULES + "\n\n" + HARD_LIMITS_HEAD)
+    head, reply = system.index(HARD_LIMITS_HEAD), system.index("# How you reply")
+    assert head < reply
+    assert system[head:reply].rstrip().endswith(HARD_LIMITS_TAIL)
+
+    hate_only = (
+        build_request(
+            replace(prompt_for(agent, salon), guardrails=(GuardCategory.HATE,)), SPECS, SETTINGS
+        )
+        .messages[0]
+        .content
+    )
+    assert f"- {GUARD_RULES[GuardCategory.HATE]}" in hate_only
+    assert f"- {GUARD_RULES[GuardCategory.SEXUAL]}" not in hate_only
+
+    without = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
+    assert HARD_LIMITS_HEAD not in without
+
+    listen = build_listen_request(
+        replace(prompt_for(agent, salon), guardrails=all_five),
+        (heard_message(1),),
+        SPECS,
+        SETTINGS,
+    )
+    assert listen.messages[0].content == system
+
+
+def test_the_withheld_note(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = replace(
+        prompt_for(agent, salon, events=(a_message(),), hand_raised=True),
+        withheld=GuardCategory.PRIVATE_PERSONS,
+    )
+    note = WITHHELD_NOTE.format(rule="private persons")
+
+    assert ending(prompt) == f"{note}\n\n{HAND_UP}\n\n{YOUR_TURN.format(name=agent.name)}"
+
+    outburst = build_outburst_request(prompt, 1, SPECS, SETTINGS)
+    assert outburst.messages[2].content == (
+        f"{note}\n\n{HAND_UP}\n\n"
+        + OUTBURST_TURN.format(seq=1, name=agent.name, max_tokens=SETTINGS.outburst_max_tokens)
+    )
+
+    listen = build_listen_request(prompt, (heard_message(1),), SPECS, SETTINGS)
+    assert note not in listen.messages[2].content

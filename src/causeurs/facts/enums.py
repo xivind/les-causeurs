@@ -29,6 +29,15 @@ class AgentState(StrEnum):
 class UsageKind(StrEnum):
     SPEAKING = "speaking"
     LISTENING = "listening"
+    GUARD = "guard"
+
+
+class GuardCategory(StrEnum):
+    HATE = "hate"
+    SEXUAL = "sexual"
+    THREATS = "threats"
+    PRIVATE_PERSONS = "private_persons"
+    DANGEROUS = "dangerous"
 
 
 class AgentKind(StrEnum):
@@ -77,6 +86,8 @@ class StreamKind(StrEnum):
     REASONING_REFUSED = "reasoning_refused"
     INTERJECTED = "interjected"
     BURST_OUT = "burst_out"
+    NO_REPORT = "no_report"
+    WITHHELD = "withheld"
 
 
 class Stance(StrEnum):

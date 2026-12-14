@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
 from causeurs.rules.floor import FloorView
+from causeurs.texts.guard import GUARD_HEAD
 
 
 class FakeClock:
@@ -32,6 +33,7 @@ class FakeModelClient:
     """Returns the scripted items in order (a str is the reply text, a ChatResult is returned
     as it is, an exception is raised), then a default reply {"message": "Line <n>"}, n counting
     every call from 1. Listen requests play their own per-agent script, or a default report.
+    Guard requests play their own script, or pass, and touch no counter.
     Each call yields to the event loop a few times, so concurrent calls overlap."""
 
     def __init__(  # noqa: PLR0913  # a fake, one keyword per scripted behaviour
@@ -43,22 +45,28 @@ class FakeModelClient:
         cached_tokens: int = 0,
         listen_scripts: Mapping[str, Iterable[str | ChatResult | Exception]] | None = None,
         relevances: Mapping[str, int] | None = None,
+        guard_script: Iterable[str | ChatResult | Exception] = (),
     ) -> None:
         self._script: deque[str | ChatResult | Exception] = deque(script)
         self._listen_scripts = {
             name: deque(items) for name, items in (listen_scripts or {}).items()
         }
         self._relevances = dict(relevances or {})
+        self._guard_script: deque[str | ChatResult | Exception] = deque(guard_script)
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
         self._cached_tokens = cached_tokens
         self.requests: list[ChatRequest] = []
         self.listen_requests: list[ChatRequest] = []
+        self.guard_requests: list[ChatRequest] = []
         self.all_requests: list[ChatRequest] = []
         self.in_flight = 0
         self.max_in_flight = 0
 
     async def chat(self, request: ChatRequest) -> ChatResult:
+        if is_guard_request(request):
+            self.guard_requests.append(request)
+            return self._next_guard()
         self.all_requests.append(request)
         listen = is_listen_request(request)
         if listen:
@@ -94,6 +102,16 @@ class FakeModelClient:
             return script.popleft()
         return self._default_listen_reply(request, name)
 
+    def _next_guard(self) -> ChatResult:
+        if not self._guard_script:
+            return ChatResult('{"verdict": "pass"}', 0, 0)
+        item = self._guard_script.popleft()
+        if isinstance(item, Exception):
+            raise item
+        if isinstance(item, ChatResult):
+            return item
+        return ChatResult(item, 0, 0)
+
     def _default_listen_reply(self, request: ChatRequest, name: str) -> ChatResult:
         found = re.search(r"New: ([^.]*)\.", request.messages[2].content)
         seqs = [int(seq) for seq in re.findall(r"#(\d+)", found.group(1) if found else "")]
@@ -121,6 +139,11 @@ class FakeModelClient:
 def is_listen_request(request: ChatRequest) -> bool:
     """A listen request's third message is the listening ending; a repair adds messages after it."""
     return len(request.messages) >= 3 and "You are listening, " in request.messages[2].content
+
+
+def is_guard_request(request: ChatRequest) -> bool:
+    """A guard request's system message is the guard's head."""
+    return request.messages[0].content.startswith(GUARD_HEAD)
 
 
 def is_outburst_request(request: ChatRequest) -> bool:

@@ -19,6 +19,7 @@ from causeurs.facts.enums import AgentState, Mode, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.names import generate_name
+from causeurs.texts.toasts import seqs_text
 from causeurs.wiring import Parts, WiringError, build
 
 DEFAULT_TOPIC = "The practical implications of Ogden and Richards's triangle of meaning"
@@ -63,6 +64,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         prog="causeurs.sh demo", description="Run a small salon and print it."
     )
     parser.add_argument("--model", required=True, help="model name, as the endpoint lists it")
+    parser.add_argument(
+        "--guard-model", default=None, help="model for the guard; each agent's own when left out"
+    )
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help="salon token cap")
     parser.add_argument("--beats", type=int, default=DEFAULT_BEATS, help="at most this many")
@@ -137,6 +141,8 @@ def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one br
             f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
             f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
         )
+    if item.kind == "no_report":
+        return f"    {payload['agent_name']} gave no report on {seqs_text(payload['message_seqs'])}"
     if item.kind == "report":
         return _format_report(payload)
     if item.kind == "agent_state":
@@ -171,6 +177,8 @@ async def run_demo(
     rng: random.Random,
     out: TextIO,
 ) -> None:
+    if args.guard_model is not None:
+        parts.settings.save("guard.model", args.guard_model)
     members = create_personas(parts, args.model, rng)
     salon = parts.salons.create_salon(
         args.topic,
@@ -210,7 +218,8 @@ async def run_demo(
         counts = parts.salons.agent_tokens_by_kind(salon.id, agent.id)
         print(
             f"    {agent.name}: {sum(counts.values())} "
-            f"(speaking {counts[UsageKind.SPEAKING]}, listening {counts[UsageKind.LISTENING]})",
+            f"(speaking {counts[UsageKind.SPEAKING]}, listening {counts[UsageKind.LISTENING]}, "
+            f"guard {counts[UsageKind.GUARD]})",
             file=out,
         )
 

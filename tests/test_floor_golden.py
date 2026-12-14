@@ -139,22 +139,22 @@ Listeners: relevances 5,5,5,5,5, relevance-noise 3, challenge-chance 0.3, disagr
 Agents: politeness 2,5,8,2,5, contrarianism 8,5,3,9,5, mention-names 1
 
 Agent      Intensity  Messages
-Agent 1            1        46
-Agent 2            3        26
+Agent 1            1        41
+Agent 2            3        28
 Agent 3            5        26
-Agent 4            7        43
-Agent 5           10        25
+Agent 4            7        44
+Agent 5           10        32
 
-Bursts: 56 of 60 beats (93%)
-Longest silence: 5 beats (Agent 5)
-Spoke in two beats running: 67 times
-Busiest to quietest: 1.84
-Listen calls: 328
+Bursts: 57 of 60 beats (95%)
+Longest silence: 3 beats (Agent 1)
+Spoke in two beats running: 70 times
+Busiest to quietest: 1.69
+Listen calls: 464
 Dozed off: 0 times
 Sharpened ears: 0 times
-Interjections: 75
-Outbursts: 18
-Named spoke next: 34 of 49 beats with a mention
+Interjections: 69
+Outbursts: 12
+Named spoke next: 40 of 48 beats with a mention
 """,  # noqa: E501  # the exact report text
     ),
     (

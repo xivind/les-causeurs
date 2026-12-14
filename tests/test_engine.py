@@ -9,6 +9,7 @@ from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
+from causeurs.catalog.values import tuning_from
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import GiveFloor
 from causeurs.facts.chat import ChatRequest, ChatResult
@@ -16,6 +17,7 @@ from causeurs.facts.enums import AgentState, SalonState, StreamKind
 from causeurs.facts.records import CastMember
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
+from causeurs.prompts.settings import GuardSettings
 from causeurs.rules.floor import candidates
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
@@ -31,10 +33,15 @@ from causeurs.store.salon import (
     cast,
     floor_facts,
     get_salon,
+    salon_tokens,
     set_state,
 )
 from causeurs.store.streams import entries
 from causeurs.texts.prompt import NOBODY_YET
+
+NO_GUARD = GuardSettings(
+    hate=False, sexual=False, threats=False, private_persons=False, dangerous=False
+)
 
 
 @dataclass
@@ -257,20 +264,21 @@ async def test_reaching_the_salon_cap_pauses_the_salon(
     db: SqliteDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
     sally = make_agent("Sally Fisher")
-    salon = make_salon(sally, token_cap=200)
-    client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5))
+    salon = make_salon(sally, token_cap=6_000)
+    client = FakeModelClient(prompt_tokens=1_500, completion_tokens=300)
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5), EngineOptions(guard=NO_GUARD))
 
     with caplog.at_level(logging.INFO):
         await r.engine.run()
 
     assert get_salon(salon.id).state == SalonState.PAUSED
     assert len(client.requests) == 2
+    assert salon_tokens(salon.id) == 3_600
     assert r.toasts() == [
         Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
     ]
     assert "Salon paused: The triangle of meaning (salon token cap reached)" in caplog.text
-    assert r.kinds()[-1] == "salon_state"
+    assert r.kinds()[-2:] == ["salon_state", "agent_state"]
 
 
 async def test_run_rests_between_beats_and_stops_after_max_beats(db: SqliteDatabase) -> None:
@@ -349,14 +357,27 @@ async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
         (entry.kind, dict(entry.data))
         for entry in entries(salon.id, sally.id)
         if entry.kind == StreamKind.TOO_LONG
-    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 10})]
+    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 15})]
     assert r.toasts() == [
         Toast(
             "warning",
-            "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 10.",
+            "Sally Fisher skipped a turn: the message was 50 tokens, over the max length of 15.",
         )
     ]
     assert agent_tokens(salon.id, sally.id) == 240
+
+
+async def test_a_message_within_the_slack_is_shown(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", max_tokens=10)
+    salon = make_salon(sally)
+    client = FakeModelClient([json.dumps({"message": "x" * 60})])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    assert [message.text for message in Message.select()] == ["x" * 60]
+    assert not [entry for entry in entries(salon.id, sally.id) if entry.kind == StreamKind.TOO_LONG]
+    assert r.toasts() == []
 
 
 async def test_the_call_had_room_for_reasoning(db: SqliteDatabase) -> None:
@@ -429,9 +450,14 @@ async def test_no_call_starts_once_the_salon_is_paused(db: SqliteDatabase) -> No
 
 async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
-    salon = make_salon(sally, tom, token_cap=120)
-    client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
+    salon = make_salon(sally, tom, token_cap=4_000)
+    client = FakeModelClient(prompt_tokens=1_500, completion_tokens=300)
+    r = rig(
+        salon,
+        client,
+        ScriptedDirector([[sally.id, tom.id]]),
+        EngineOptions(ceiling=1, guard=NO_GUARD),
+    )
 
     await r.engine.run_beat()
 
@@ -440,6 +466,17 @@ async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
     assert r.toasts() == [
         Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
     ]
+
+
+async def test_reservations_are_released(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, token_cap=12_000)
+    r = rig(salon, FakeModelClient(), ScriptedDirector([[sally.id]] * 5))
+
+    await r.engine.run(max_beats=5)
+
+    assert Message.select().where(Message.author == sally).count() == 5
+    assert r.toasts() == []
 
 
 async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
@@ -503,6 +540,10 @@ async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
     assert tokens[0].payload["reasoning_tokens"] == 15
 
 
+def test_the_options_carry_the_guard() -> None:
+    assert EngineOptions.from_tuning(tuning_from({"guard.model": "m"})).guard.model == "m"
+
+
 def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:
     salon = make_salon(make_agent())
     engine = rig(salon, FakeModelClient(), ScriptedDirector([[]]), EngineOptions(ceiling=3)).engine
@@ -511,3 +552,19 @@ def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:
 
     assert engine.options.ceiling == 3
     assert engine.options.rest_seconds == 5.0
+
+
+async def test_a_turn_without_a_guard_call_releases_its_guard_part(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, token_cap=12_000)
+    client = FakeModelClient(["{}", "{}", ModelCallError("HTTP 500"), "{}"])
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5))
+
+    await r.engine.run(max_beats=5)
+
+    assert Message.select().where(Message.author == sally).count() == 1
+    assert get_salon(salon.id).state == SalonState.RUNNING
+    cap = Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
+    assert cap not in r.toasts()

@@ -32,7 +32,7 @@ from causeurs.facts.records import (
     Stretch,
 )
 from causeurs.store import open_database
-from causeurs.store.agents import Agent, built_in, create_agent, get_agent, set_model
+from causeurs.store.agents import Agent, agent_facts, built_in, create_agent, get_agent, set_model
 from causeurs.store.db import database
 from causeurs.store.salon import (
     Invitation,
@@ -55,6 +55,7 @@ from causeurs.store.salon import (
     floor_facts,
     get_salon,
     invite,
+    last_seq,
     messages,
     messages_after,
     record_usage,
@@ -142,6 +143,17 @@ def test_overrides_round_trip(db: SqliteDatabase) -> None:
     assert delete_override("salon.max_agents") is True
     assert delete_override("salon.max_agents") is False
     assert overrides() == {"agent.temperature": 1.2, "agent.reasoning_effort": "low"}
+
+
+def test_last_seq(db: SqliteDatabase) -> None:
+    sally = agent_facts(make_agent())
+    salon = make_salon()
+
+    assert last_seq(salon.id) == 0
+    add_message(salon.id, NewMessage(sally, "One", None, (), 1, T0))
+    add_message(salon.id, NewMessage(sally, "Two", None, (), 2, T0))
+
+    assert last_seq(salon.id) == 2
 
 
 def test_message_seq_is_unique_per_salon(db: SqliteDatabase) -> None:
@@ -629,4 +641,5 @@ def test_tokens_by_kind(db: SqliteDatabase) -> None:
     assert agent_tokens_by_kind(salon_id, sally.id) == {
         UsageKind.SPEAKING: 120,
         UsageKind.LISTENING: 0,
+        UsageKind.GUARD: 0,
     }

@@ -26,6 +26,7 @@ from causeurs.hub import StatusUpdate
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.engagement import EngagementSettings
+from causeurs.texts.guard import GUARD_HEAD
 from causeurs.wiring import SystemClock, build_in_memory
 
 UNLIMITED = 10**12
@@ -82,6 +83,8 @@ class SimulatedModelClient:
         self.outbursts = 0
 
     async def chat(self, request: ChatRequest) -> ChatResult:
+        if request.messages[0].content.startswith(GUARD_HEAD):
+            return ChatResult('{"verdict": "pass"}', 0, 0)
         if request.messages[2:3] and "You are listening, " in request.messages[2].content:
             return self._listen(request)
         if request.messages[2:3] and "provoked you, " in request.messages[2].content:

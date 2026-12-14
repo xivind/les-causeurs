@@ -13,10 +13,10 @@ from causeurs.catalog.values import (
     tuning_from,
     valid_overrides,
 )
-from causeurs.facts.enums import Mode, ReasoningEffort
+from causeurs.facts.enums import GuardCategory, Mode, ReasoningEffort
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
-from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.texts.settings import SETTING_TEXTS, SettingText
 
@@ -30,18 +30,29 @@ def test_the_records_hold_the_codes_defaults() -> None:
     assert Tuning().engagement == EngagementSettings()
 
 
+def test_the_guard_settings() -> None:
+    assert GuardSettings() == GuardSettings("", True, True, True, True, True, 50)
+    assert Tuning().guard == GuardSettings()
+    assert GuardSettings(hate=False, dangerous=False).categories() == (
+        GuardCategory.SEXUAL,
+        GuardCategory.THREATS,
+        GuardCategory.PRIVATE_PERSONS,
+    )
+
+
 def test_the_catalogue_follows_the_records() -> None:
     expected = [f"run.{field.name}" for field in fields(RunSettings)]
     expected += [f"prompt.{field.name}" for field in fields(PromptSettings)]
     expected += [f"engagement.{field.name}" for field in fields(EngagementSettings)]
     expected += [f"agent.{field.name}" for field in fields(AgentTech)]
     expected += [f"salon.{field.name}" for field in fields(SalonSettings)]
+    expected += [f"guard.{field.name}" for field in fields(GuardSettings)]
     for mode in Mode:
         expected += [f"mode.{mode.value}.floor_rule", f"mode.{mode.value}.mention_raises_hand"]
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(DirectorSettings)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 126
+    assert len(CATALOG) == 134
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -75,6 +86,15 @@ def test_kinds_and_defaults() -> None:
     assert raises_hand is not None
     assert raises_hand.kind == SettingKind.SWITCH
     assert raises_hand.default is True
+    guard_model = spec_for("guard.model")
+    assert guard_model is not None
+    assert guard_model.kind == SettingKind.TEXT
+    assert guard_model.default == ""
+    assert guard_model.choices == ()
+    guard_hate = spec_for("guard.hate")
+    assert guard_hate is not None
+    assert guard_hate.kind == SettingKind.SWITCH
+    assert guard_hate.default is True
     assert spec_for("nonsense") is None
 
 
@@ -112,6 +132,12 @@ def test_what_is_editable() -> None:
         "agent.token_cap",
         "salon.token_cap",
         "salon.max_agents",
+        "guard.model",
+        "guard.hate",
+        "guard.sexual",
+        "guard.threats",
+        "guard.private_persons",
+        "guard.dangerous",
         "mode.wait_weight",
         "mode.intensity_weight",
         "mode.hand_bonus",
@@ -174,6 +200,20 @@ def test_a_choice_is_checked() -> None:
         check_value("agent.reasoning_effort", "max")
 
 
+def test_a_switch_is_checked() -> None:
+    assert check_value("guard.hate", " off ") is False
+    assert check_value("guard.hate", "on") is True
+    with pytest.raises(SettingRefused, match=r"^Guardrail: hate must be on or off\.$"):
+        check_value("guard.hate", "maybe")
+    with pytest.raises(SettingRefused, match=r"^Babylon: Mention raises a hand is read-only\.$"):
+        check_value("mode.babylon.mention_raises_hand", "on")
+
+
+def test_a_text_is_checked() -> None:
+    assert check_value("guard.model", "  small-model ") == "small-model"
+    assert check_value("guard.model", "") == ""
+
+
 def test_read_only_and_unknown_settings_are_refused() -> None:
     with pytest.raises(SettingRefused, match=r"^Smoothing is read-only\.$"):
         check_value("engagement.smoothing", "0.9")
@@ -189,6 +229,7 @@ def test_format_value() -> None:
     assert format_value(500_000) == "500,000"
     assert format_value(True) == "on"
     assert format_value("low") == "low"
+    assert format_value("") == "empty"
 
 
 def test_no_overrides_give_the_codes_defaults() -> None:
@@ -209,6 +250,7 @@ def test_an_override_changes_only_its_value() -> None:
     assert tuning.engagement == Tuning().engagement
     assert tuning.agent == Tuning().agent
     assert tuning.salon == Tuning().salon
+    assert tuning.guard == Tuning().guard
 
 
 def test_overrides_reach_every_group() -> None:
@@ -227,6 +269,15 @@ def test_overrides_reach_every_group() -> None:
     assert tuning.agent.reasoning_effort == ReasoningEffort.LOW
     assert tuning.agent.temperature == 1.2
     assert tuning.salon.max_agents == 4
+
+
+def test_stored_switches_and_texts_survive() -> None:
+    stored: dict[str, int | float | str | bool] = {"guard.hate": False, "guard.model": "m"}
+
+    assert valid_overrides(stored) == {"guard.hate": False, "guard.model": "m"}
+    tuning = tuning_from(stored)
+    assert tuning.guard.hate is False
+    assert tuning.guard.model == "m"
 
 
 def test_stale_overrides_are_ignored() -> None:
