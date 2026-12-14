@@ -17,7 +17,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-13):** the plan for phase 2d (`docs/superpowers/plans/2026-12-13-phase-2d-settings-and-built-in-agents.md`), eight tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: only overrides are stored, the code's presets and defaults stay the defaults; the floor settings, the call ceiling, the listen length, the reasoning allowance and the defaults for new agents and salons are editable, the rest read-only (`minority_bonus` too, as an arc setting); a saved setting reaches a running salon from its next beat; the Rapporteur and the auto Chair made by migration, with no model until one is set; most agents 6 (2 to 20), salon cap 500,000 (10,000 to 10,000,000), agent cap 100,000 (1,000 to 10,000,000). Decision 15 gains the `catalog/` package.
 - **Done (2026-12-13):** phase 2d, built by the builder, reviewed (two fixes: the migration test now checks that the old rows survive, and a branch for settings that cannot be saved is gone), its demo run by the owner in Free floor and Babylon with the blunt architect, the container started on the real database (migration step 3), and merged (bf3ab44). The demo showed outbursts and interjections on a real model, and four things for 2e (see *Phase 2d*).
 - **Done (2026-12-14):** phase 2e split in two: 2e is the phase 2d demo's four fixes and the guard, and 2f is the arc, so the arc's thresholds are tuned on listen reports whose fix has been seen on a real model. The plan for phase 2e (`docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`), nine tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: an agent who cuts in waits for the speaker's message; a length slack of 1.5; listeners told who wrote each message and whether it names them, a missing report noted, never repaired; the cap held by reserving each call's tokens before it starts; the guard on each agent's own model unless `guard.model` is set, failing closed, its tokens a third kind on the author's counters, a private note to the author after a withheld message.
-- **Next, in order:** (1) the builder builds phase 2e; (2) the reviewer reviews it; (3) the plan for phase 2f. Meanwhile, the design track.
+- **Done (2026-12-14):** phase 2e, built by the builder, reviewed (two fixes: a test that the guard's share of a reservation is released when no guard call follows, and the withheld note reading only withheld entries), its demo run by the owner in Free floor and Babylon, the container started on the real database, and merged (9a660b4). The demo showed all four fixes on a real model, the guard at 5 to 7% of the tokens, and notes for 2f (see *Phase 2e*).
+- **Next, in order:** (1) the plan for phase 2f; (2) the builder builds it; (3) the reviewer reviews it. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -115,7 +116,7 @@ Plan: `docs/superpowers/plans/2026-12-13-phase-2d-settings-and-built-in-agents.m
   3. **Careless listen reports.** Relevance 0 and *ignores* for a message that named the listener with @, and for a question put to everyone; one listen reply gave no report at all.
   4. **The cap is overshot.** 33,093 and 34,949 tokens used against 30,000: calls in flight when the cap is reached still land, and one message arrived after the salon paused. Small against a real cap of 500,000, but the cap is meant to be hard.
 
-### Phase 2e — The four fixes and the guard
+### Phase 2e — The four fixes and the guard — done
 
 Plan: `docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`. Split from the old 2e (the arc and the guard) on 2026-12-14.
 
@@ -123,6 +124,18 @@ Plan: `docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`. 
 - The guard model and the guardrails: compose, guard, store, publish; failing closed; a withheld message in the author's stream only, with a private note in the author's next speaking call; the guard call in the slot of the call that wrote the message (decision 6). The guard model and five switches as settings; the hard limits in every agent's ground rules.
 
 **Done when:** a test shows a withheld message stays out of every prompt; a test shows the cap holds with calls in flight; the owner has run a demo with real models and looked at the interjections and outbursts, the guard's tokens and time per message, and how honest the listeners' reports are now.
+
+From the phase 2e demo (gpt-oss-120b, three runs of 6 beats: Free floor at 30,000 and 60,000 tokens, Babylon at 60,000, 2026-12-14):
+
+- **The four fixes hold.** Two agents cut in, each with a real message written after the message it cut in on. All six outbursts landed (95 to 134 tokens out, 17 to 51 of them reasoning). Relevance was 6 to 9 in every report but one (a 3), and 7 to 9 for messages that named the listener, with more *disagree*, *sharp* and *challenged* than before. Tokens used stayed under the cap in every run: 22,980 of 30,000, 54,413 and 52,337 of 60,000.
+- **The guard is cheap.** 261 to 413 tokens in and 22 to 48 out a message, 5 to 7% of a run's tokens; nothing was withheld. Its time a message was not measured: the demo prints no time per call.
+
+Notes for 2f:
+
+1. **Every missing report was on an outburst** (three in three runs: two listeners on one outburst in Babylon, one in Free floor). The listen replies were valid; the report on the outburst was missing. A report on a message the listener was not asked about is skipped without a trace (`actions/reports.py`), so a likely cause is a report on the message the outburst quotes or answers. To tell, keep the skipped numbers in the `no_report` entry.
+2. **The blunt architect dominates Free floor.** In the 60,000-token Free floor run the architect wrote 4 of the 8 messages (one outburst, two cut-ins); the teacher wrote one. Look at it with `simulate` when tuning the arc.
+3. **The cap stops early.** A turn reserves about 6,500 tokens (prompt, length, the 2,000 reasoning allowance, the guard's share) while real reasoning was 5 to 620 tokens, so Free floor stopped 7,000 under its 30,000 cap. Small against a real cap of 500,000; revisit only if it matters.
+4. **The demo could print each call's time**, so the guard's seconds a message can be read.
 
 ### Phase 2f — The arc
 
