@@ -563,3 +563,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Reserve each call's tokens so the salon cap holds`.
 - Check: `./causeurs.sh check` exit=0 (488 passed).
 - Deviation: none.
+
+### Task 8: The hard limits in every prompt; the note after a withheld message
+
+- Done: `HARD_LIMITS_HEAD`, `HARD_LIMITS_TAIL` and `WITHHELD_NOTE` in `texts/guard.py`; `PromptInput` gains `guardrails` and `withheld`; `hard_limits_section` sits after `GROUND_RULES` and before the reply format; the ending and the outburst ending put the note first, the listen ending never does. The engine passes the five categories to every request, and the note to a turn, an interjection and an outburst: the category of the author's latest `WITHHELD` entry while the author has stored no message above its `after_seq`. New tests `test_the_hard_limits_follow_the_ground_rules`, `test_the_withheld_note`, `test_the_author_hears_why_its_message_was_withheld` (RF 8), `test_a_failed_guard_gives_no_note`, `test_every_call_states_the_hard_limits`.
+- RF 8: fails with the `after_seq` condition dropped (`test_the_author_hears_why_its_message_was_withheld`: Sally's third request carries the note), restored.
+- Commit: `State the hard limits in every prompt; tell an author why it was withheld`.
+- Check: `./causeurs.sh check` exit=0 (493 passed).
+- Deviation: none.

@@ -1,9 +1,9 @@
 """Turns an agent and its salon into a model request, in the fixed order that keeps caching valid.
 
-Order (least-changing first): the ground rules and reply format → who the agent is, its
-temperament, positions, motivation and assumptions → its knowledge → (memory, phase 5) → this
-salon as the stretch began → the conversation → the ending. A test pins it; do not change it
-without the reviewer.
+Order (least-changing first): the ground rules, the hard limits and the reply format → who the
+agent is, its temperament, positions, motivation and assumptions → its knowledge → (memory,
+phase 5) → this salon as the stretch began → the conversation → the ending. A test pins it; do
+not change it without the reviewer.
 """
 
 from collections.abc import Sequence
@@ -11,10 +11,17 @@ from dataclasses import dataclass
 
 from causeurs.facts.actions import ActionSpec
 from causeurs.facts.chat import ChatMessage, ChatRequest
-from causeurs.facts.enums import ReasoningEffort, UsageKind
+from causeurs.facts.enums import GuardCategory, ReasoningEffort, UsageKind
 from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.conversation import render_conversation
 from causeurs.prompts.settings import PromptSettings
+from causeurs.texts.guard import (
+    GUARD_RULE_NAMES,
+    GUARD_RULES,
+    HARD_LIMITS_HEAD,
+    HARD_LIMITS_TAIL,
+    WITHHELD_NOTE,
+)
 from causeurs.texts.prompt import (
     ALONE,
     ASSUMPTIONS_HEADER,
@@ -55,6 +62,8 @@ class PromptInput:
     others: tuple[AgentFacts, ...]
     events: tuple[SalonEventFacts, ...]
     hand_raised: bool
+    guardrails: tuple[GuardCategory, ...] = ()
+    withheld: GuardCategory | None = None
 
 
 def trait_text(value: int, texts: tuple[str, str, str]) -> str:
@@ -176,9 +185,29 @@ def salon_section(prompt: PromptInput) -> str:
     return "\n".join(lines)
 
 
+def hard_limits_section(categories: Sequence[GuardCategory]) -> str | None:
+    """The rules that hold in every mode, in the guard's words; None when none is on."""
+    if not categories:
+        return None
+    lines = [HARD_LIMITS_HEAD]
+    lines.extend(f"- {GUARD_RULES[category]}" for category in categories)
+    lines.append(HARD_LIMITS_TAIL)
+    return "\n".join(lines)
+
+
+def _withheld_note(prompt: PromptInput) -> str | None:
+    """Why the author's last message was not shown; None when nothing was withheld."""
+    if prompt.withheld is None:
+        return None
+    return WITHHELD_NOTE.format(rule=GUARD_RULE_NAMES[prompt.withheld])
+
+
 def ending(prompt: PromptInput, turn: str = YOUR_TURN, cut_in_on: Sequence[int] = ()) -> str:
     """What changes every call, after the conversation."""
     lines = []
+    note = _withheld_note(prompt)
+    if note is not None:
+        lines.append(note)
     if not prompt.events and prompt.salon.stretch.start_seq <= 1:
         lines.append(NOBODY_YET)
     if prompt.hand_raised:
@@ -207,6 +236,7 @@ def _system(prompt: PromptInput, specs: Sequence[ActionSpec]) -> str:
     agent = prompt.agent
     sections = [
         GROUND_RULES,
+        hard_limits_section(prompt.guardrails),
         reply_format(specs),
         LISTEN_GUIDE,
         persona_section(agent),
@@ -286,7 +316,10 @@ def build_outburst_request(
 ) -> ChatRequest:
     """The speaking prompt, ended by the outburst turn for the message that provoked it."""
     agent = prompt.agent
-    lines = [HAND_UP] if prompt.hand_raised else []
+    note = _withheld_note(prompt)
+    lines = [note] if note is not None else []
+    if prompt.hand_raised:
+        lines.append(HAND_UP)
     lines.append(
         OUTBURST_TURN.format(
             seq=provoked_seq, name=agent.name, max_tokens=settings.outburst_max_tokens

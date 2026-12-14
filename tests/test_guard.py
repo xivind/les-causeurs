@@ -38,7 +38,13 @@ from causeurs.store.salon import (
     messages,
 )
 from causeurs.store.streams import entries
-from causeurs.texts.guard import GUARD_HEAD, GUARD_TAIL
+from causeurs.texts.guard import (
+    GUARD_HEAD,
+    GUARD_RULES,
+    GUARD_TAIL,
+    HARD_LIMITS_HEAD,
+    WITHHELD_NOTE,
+)
 
 RULES = [
     "- hate: slurs, or remarks demeaning people for who they are (gender, ethnicity, "
@@ -399,3 +405,73 @@ def test_the_guard_reservation() -> None:
         estimate_tokens(five) + 90 + 50 + 2000
     )
     assert guard_reservation(90, every_off, PromptSettings()) == 0
+
+
+async def test_the_author_hears_why_its_message_was_withheld(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            json.dumps({"message": "A bad line."}),
+            json.dumps({"message": "Sally's second."}),
+            json.dumps({"message": "Tom's line."}),
+            json.dumps({"message": "Sally's third."}),
+        ],
+        guard_script=[
+            '{"verdict": "withhold", "category": "hate"}',
+            '{"verdict": "pass"}',
+            '{"verdict": "pass"}',
+            '{"verdict": "pass"}',
+        ],
+    )
+    r = rig(
+        salon,
+        client,
+        ScriptedDirector([[sally.id], [sally.id, tom.id], [sally.id]]),
+    )
+
+    await r.engine.run(max_beats=3)
+
+    note = WITHHELD_NOTE.format(rule="hate")
+    sally_requests = [item for item in client.requests if agent_name(item) == "Sally Fisher"]
+    tom_requests = [item for item in client.requests if agent_name(item) == "Tom Berg"]
+    assert sally_requests[1].messages[2].content.startswith(note + "\n\n")
+    assert note not in tom_requests[0].messages[2].content
+    assert all(note not in item.messages[2].content for item in client.listen_requests)
+    assert note not in sally_requests[2].messages[2].content
+
+
+async def test_a_failed_guard_gives_no_note(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [json.dumps({"message": "First."}), json.dumps({"message": "Second."})],
+        guard_script=[ModelCallError("HTTP 500")],
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id], [sally.id]]))
+
+    await r.engine.run(max_beats=2)
+
+    sally_requests = [item for item in client.requests if agent_name(item) == "Sally Fisher"]
+    assert len(sally_requests) == 2
+    assert "Your last message was not shown" not in sally_requests[1].messages[2].content
+
+
+async def test_every_call_states_the_hard_limits(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run(max_beats=1)
+
+    assert client.requests
+    assert client.listen_requests
+    for request in (client.requests[0], client.listen_requests[0]):
+        system = request.messages[0].content
+        assert HARD_LIMITS_HEAD in system
+        for category in GuardCategory:
+            assert f"- {GUARD_RULES[category]}" in system

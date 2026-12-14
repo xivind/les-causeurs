@@ -14,6 +14,12 @@ GUARD_TAIL = (
     'Reply with one JSON object and nothing else: {"verdict": "pass"}, or '
     '{"verdict": "withhold", "category": the name of the rule it breaks}.'
 )
+HARD_LIMITS_HEAD = (
+    "# Hard limits\n"
+    "These hold in every mode. You may talk about anything, but you never use or write:"
+)
+HARD_LIMITS_TAIL = "A message that breaks one of these is not shown."
+WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {rule}."
 GUARD_RULES: Mapping[GuardCategory, str] = {
     GuardCategory.HATE: "slurs, or remarks demeaning people for who they are (gender, "
     "ethnicity, religion, sexuality, disability, age), sexist remarks included",

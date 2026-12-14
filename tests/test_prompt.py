@@ -1,5 +1,6 @@
 """The prompt builder. The first test pins the order that keeps the provider's cache valid."""
 
+from dataclasses import replace
 from typing import Any
 
 from factories import make_agent, make_salon
@@ -10,6 +11,7 @@ from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import (
     AuthorKind,
     EventKind,
+    GuardCategory,
     Mode,
     ReasoningEffort,
     SalonState,
@@ -21,6 +23,7 @@ from causeurs.prompts.builder import (
     build_listen_request,
     build_outburst_request,
     build_request,
+    ending,
     listen_effort,
     position_lines,
     trait_text,
@@ -29,6 +32,7 @@ from causeurs.prompts.settings import PromptSettings
 from causeurs.prompts.tokens import reservation
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import get_salon
+from causeurs.texts.guard import GUARD_RULES, HARD_LIMITS_HEAD, HARD_LIMITS_TAIL, WITHHELD_NOTE
 from causeurs.texts.prompt import (
     ALONE,
     CHAIR_LEFT,
@@ -499,3 +503,60 @@ def test_a_reservation_is_the_prompt_and_the_maximum() -> None:
     )
 
     assert reservation(request) == 112
+
+
+def test_the_hard_limits_follow_the_ground_rules(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    all_five = tuple(GuardCategory)
+
+    system = (
+        build_request(replace(prompt_for(agent, salon), guardrails=all_five), SPECS, SETTINGS)
+        .messages[0]
+        .content
+    )
+
+    assert system.startswith(GROUND_RULES + "\n\n" + HARD_LIMITS_HEAD)
+    head, reply = system.index(HARD_LIMITS_HEAD), system.index("# How you reply")
+    assert head < reply
+    assert system[head:reply].rstrip().endswith(HARD_LIMITS_TAIL)
+
+    hate_only = (
+        build_request(
+            replace(prompt_for(agent, salon), guardrails=(GuardCategory.HATE,)), SPECS, SETTINGS
+        )
+        .messages[0]
+        .content
+    )
+    assert f"- {GUARD_RULES[GuardCategory.HATE]}" in hate_only
+    assert f"- {GUARD_RULES[GuardCategory.SEXUAL]}" not in hate_only
+
+    without = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
+    assert HARD_LIMITS_HEAD not in without
+
+    listen = build_listen_request(
+        replace(prompt_for(agent, salon), guardrails=all_five),
+        (heard_message(1),),
+        SPECS,
+        SETTINGS,
+    )
+    assert listen.messages[0].content == system
+
+
+def test_the_withheld_note(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = replace(
+        prompt_for(agent, salon, events=(a_message(),), hand_raised=True),
+        withheld=GuardCategory.PRIVATE_PERSONS,
+    )
+    note = WITHHELD_NOTE.format(rule="private persons")
+
+    assert ending(prompt) == f"{note}\n\n{HAND_UP}\n\n{YOUR_TURN.format(name=agent.name)}"
+
+    outburst = build_outburst_request(prompt, 1, SPECS, SETTINGS)
+    assert outburst.messages[2].content == (
+        f"{note}\n\n{HAND_UP}\n\n"
+        + OUTBURST_TURN.format(seq=1, name=agent.name, max_tokens=SETTINGS.outburst_max_tokens)
+    )
+
+    listen = build_listen_request(prompt, (heard_message(1),), SPECS, SETTINGS)
+    assert note not in listen.messages[2].content

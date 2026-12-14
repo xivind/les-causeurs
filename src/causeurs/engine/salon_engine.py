@@ -50,7 +50,7 @@ from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
-from causeurs.store.streams import entries_of_kind
+from causeurs.store.streams import entries, entries_of_kind
 from causeurs.texts.guard import GUARD_RULE_NAMES
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
@@ -234,6 +234,8 @@ class SalonEngine:
                 others=tuple(other for other in cast if other.id != agent.id),
                 events=tuple(events),
                 hand_raised=hand_raised,
+                guardrails=self.options.guard.categories(),
+                withheld=self._withheld_note(agent),
             ),
             SPECS,
             self.options.prompt,
@@ -242,6 +244,22 @@ class SalonEngine:
         )
         ctx = ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat)
         await self._turn(request, ctx)
+
+    def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
+        """The rule the agent's last message broke, until the agent has spoken since."""
+        own = [
+            entry for entry in entries(self.salon_id, agent.id) if entry.kind == StreamKind.WITHHELD
+        ]
+        if not own:
+            return None
+        category = own[-1].data.get("category")
+        if category is None:
+            return None
+        after_seq = int(own[-1].data["after_seq"])
+        spoken = salon_store.messages_after(self.salon_id, after_seq)
+        if any(message.author_id == agent.id for message in spoken):
+            return None
+        return GuardCategory(category)
 
     def refresh_stretch(self) -> None:
         """Bring the salon section up to date, keeping the conversation's start."""
@@ -605,6 +623,8 @@ class SalonEngine:
                 others=tuple(other.agent for other in members if other.agent.id != agent.id),
                 events=tuple(events),
                 hand_raised=member is not None and member.hand_raised_at is not None,
+                guardrails=self.options.guard.categories(),
+                withheld=self._withheld_note(agent),
             ),
             seq,
             SPECS,
@@ -660,6 +680,7 @@ class SalonEngine:
                 others=tuple(other.agent for other in members if other.agent.id != member.agent.id),
                 events=tuple(events),
                 hand_raised=member.hand_raised_at is not None,
+                guardrails=self.options.guard.categories(),
             ),
             heard,
             SPECS,
