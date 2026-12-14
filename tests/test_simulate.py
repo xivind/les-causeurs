@@ -1,6 +1,7 @@
 """The simulate command: Director settings tried against a stand-in model, no tokens."""
 
 import io
+import random
 import subprocess
 import sys
 from dataclasses import fields
@@ -10,7 +11,10 @@ from peewee import SqliteDatabase
 
 from causeurs.cli.simulate import (
     FloorStats,
+    ListenerOptions,
+    SimulatedModelClient,
     SimulationResult,
+    SpeakerOptions,
     engagement_from_args,
     floor_stats,
     format_report,
@@ -20,6 +24,7 @@ from causeurs.cli.simulate import (
     run_simulation,
     settings_from_args,
 )
+from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import AuthorKind, Mode
 from causeurs.facts.records import MessageFacts
 from causeurs.modes import PRESETS
@@ -28,6 +33,7 @@ from causeurs.rules.engagement import EngagementSettings
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import database
 from causeurs.store.salon import Salon, messages
+from causeurs.texts.guard import GUARD_HEAD
 
 
 def test_every_director_setting_is_an_option_with_its_default() -> None:
@@ -321,3 +327,24 @@ def test_main_prints_the_report() -> None:
     assert lines[0] == "Simulated 10 beats, free floor, seed 0"
     assert "Agent 2" in out.getvalue()
     assert any(line.startswith("Bursts: ") for line in lines)
+
+
+async def test_the_stand_in_model_passes_every_message() -> None:
+    model = SimulatedModelClient(
+        ["Sally Fisher"],
+        random.Random(0),
+        SpeakerOptions(hand_chance=0.0, mention_chance=0.0, mention_names=1),
+        ListenerOptions(levels=(5,), noise=0, challenge_chance=0.0, disagree_chance=0.0),
+    )
+    guard = ChatRequest(
+        model="m",
+        messages=(ChatMessage("system", GUARD_HEAD), ChatMessage("user", "A line.")),
+        temperature=0.0,
+        max_tokens=50,
+    )
+
+    result = await model.chat(guard)
+
+    assert result.text == '{"verdict": "pass"}'
+    assert (result.prompt_tokens, result.completion_tokens) == (0, 0)
+    assert model.calls == 0

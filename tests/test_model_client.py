@@ -15,6 +15,7 @@ from causeurs.llm.client import (
     OpenAIModelClient,
     is_budget_error,
 )
+from causeurs.texts.guard import GUARD_HEAD
 
 REQUEST = ChatRequest(
     model="test-model",
@@ -450,3 +451,23 @@ async def test_fake_client_answers_listen_calls_apart() -> None:
     assert fake.requests == []
     assert fake.listen_requests == [request, repair]
     assert fake.all_requests == [request, repair]
+
+
+async def test_fake_client_answers_guard_requests() -> None:
+    fake = FakeModelClient()
+    guard = ChatRequest(
+        model="m",
+        messages=(ChatMessage("system", GUARD_HEAD), ChatMessage("user", "A line.")),
+        temperature=0.0,
+        max_tokens=50,
+    )
+
+    result = await fake.chat(guard)
+    speaking = await fake.chat(REQUEST)
+
+    assert result.text == '{"verdict": "pass"}'
+    assert (result.prompt_tokens, result.completion_tokens) == (0, 0)
+    assert fake.guard_requests == [guard]
+    assert fake.requests == [REQUEST]
+    assert fake.all_requests == [REQUEST]
+    assert json.loads(speaking.text) == {"message": "Line 1"}

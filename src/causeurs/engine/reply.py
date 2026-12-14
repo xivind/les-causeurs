@@ -1,10 +1,12 @@
 """One turn's outcome: the model call, one repair attempt, and the tokens both cost."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Generic, Literal, TypeVar
 
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError, ModelClient
+from causeurs.prompts.guard import GuardVerdict, parse_verdict
 from causeurs.prompts.reply import REPAIR_TEXT, Reply, ReplyError, parse_reply
 
 
@@ -23,6 +25,31 @@ class ReplyOutcome:
     """What one turn produced. reply is None when the turn failed; detail then says why."""
 
     reply: Reply | None
+    usage: UsageNumbers
+    failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
+    detail: str | None = None
+    reasoning_text: str = ""
+    reasoning_dropped: bool = False
+
+
+@dataclass(frozen=True)
+class VerdictOutcome:
+    """What the guard said. verdict is None when the call failed; detail then says why."""
+
+    verdict: GuardVerdict | None
+    usage: UsageNumbers
+    failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
+    detail: str | None = None
+
+
+Parsed = TypeVar("Parsed")
+
+
+@dataclass(frozen=True)
+class _Attempt(Generic[Parsed]):
+    """One call, and one repair if the reply did not parse: the value and what both cost."""
+
+    value: Parsed | None
     usage: UsageNumbers
     failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
     detail: str | None = None
@@ -51,8 +78,8 @@ def _failed(
     failure: Literal["call", "invalid", "budget", "cut_off"],
     detail: str,
     *results: ChatResult,
-) -> ReplyOutcome:
-    return ReplyOutcome(
+) -> _Attempt[Any]:
+    return _Attempt(
         None,
         _usage(*results),
         failure=failure,
@@ -62,15 +89,51 @@ def _failed(
     )
 
 
-async def _repair(
-    client: ModelClient, request: ChatRequest, first: ChatResult, error: ReplyError
-) -> ReplyOutcome:
+def _read(
+    result: ChatResult, parse: Callable[[str], Parsed], *earlier: ChatResult
+) -> _Attempt[Parsed]:
+    """One result, read: a cut-off or empty reply fails, unparseable text is invalid."""
+    results = (*earlier, result)
+    if result.finish_reason == "length":
+        return _failed("cut_off", "cut off", *results)
+    if not result.text:
+        return _failed("call", f"empty response (finish_reason: {result.finish_reason})", *results)
+    try:
+        value = parse(result.text)
+    except ReplyError as error:
+        return _Attempt(
+            None,
+            _usage(*results),
+            failure="invalid",
+            detail=str(error),
+            reasoning_text=_reasoning_text(*results),
+            reasoning_dropped=_dropped(*results),
+        )
+    return _Attempt(
+        value,
+        _usage(*results),
+        reasoning_text=_reasoning_text(*results),
+        reasoning_dropped=_dropped(*results),
+    )
+
+
+async def _attempt(
+    client: ModelClient, request: ChatRequest, parse: Callable[[str], Parsed]
+) -> _Attempt[Parsed]:
+    """Call the model; if the reply does not parse, ask once more with the reason."""
+    try:
+        result = await client.chat(request)
+    except ModelCallError as error:
+        return _failed("budget" if error.budget else "call", str(error))
+    first = _read(result, parse)
+    if first.failure != "invalid":
+        return first
     repair = ChatRequest(
         model=request.model,
         messages=(
             *request.messages,
-            ChatMessage("assistant", first.text),
-            ChatMessage("user", REPAIR_TEXT.format(error=error)),
+            ChatMessage("assistant", result.text),
+            ChatMessage("user", REPAIR_TEXT.format(error=first.detail)),
         ),
         temperature=request.temperature,
         max_tokens=request.max_tokens,
@@ -79,41 +142,29 @@ async def _repair(
     try:
         second = await client.chat(repair)
     except ModelCallError as call_error:
-        return _failed("budget" if call_error.budget else "call", str(call_error), first)
-    both = (first, second)
-    if second.finish_reason == "length":
-        return _failed("cut_off", "cut off", *both)
-    if not second.text:
-        return _failed("call", f"empty response (finish_reason: {second.finish_reason})", *both)
-    try:
-        reply = parse_reply(second.text)
-    except ReplyError as second_error:
-        return _failed("invalid", str(second_error), *both)
-    return ReplyOutcome(
-        reply,
-        _usage(*both),
-        reasoning_text=_reasoning_text(*both),
-        reasoning_dropped=_dropped(*both),
-    )
+        return _failed("budget" if call_error.budget else "call", str(call_error), result)
+    return _read(second, parse, result)
 
 
 async def get_reply(client: ModelClient, request: ChatRequest) -> ReplyOutcome:
     """Call the model; if the reply does not validate, ask once more with the reason."""
-    try:
-        result = await client.chat(request)
-    except ModelCallError as error:
-        return _failed("budget" if error.budget else "call", str(error))
-    if result.finish_reason == "length":
-        return _failed("cut_off", "cut off", result)
-    if not result.text:
-        return _failed("call", f"empty response (finish_reason: {result.finish_reason})", result)
-    try:
-        reply = parse_reply(result.text)
-    except ReplyError as error:
-        return await _repair(client, request, result, error)
+    attempt = await _attempt(client, request, parse_reply)
     return ReplyOutcome(
-        reply,
-        _usage(result),
-        reasoning_text=_reasoning_text(result),
-        reasoning_dropped=_dropped(result),
+        attempt.value,
+        attempt.usage,
+        failure=attempt.failure,
+        detail=attempt.detail,
+        reasoning_text=attempt.reasoning_text,
+        reasoning_dropped=attempt.reasoning_dropped,
+    )
+
+
+async def get_verdict(client: ModelClient, request: ChatRequest) -> VerdictOutcome:
+    """Ask the guard about one message; an invalid verdict gets one repair, as a reply does."""
+    attempt = await _attempt(client, request, parse_verdict)
+    return VerdictOutcome(
+        attempt.value,
+        attempt.usage,
+        failure=attempt.failure,
+        detail=attempt.detail,
     )

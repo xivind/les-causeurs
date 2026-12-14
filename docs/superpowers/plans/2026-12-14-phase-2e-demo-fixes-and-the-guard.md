@@ -538,3 +538,12 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Add the guard's settings: a model and five guardrails`.
 - Check: `./causeurs.sh check` exit=0 (467 passed).
 - Deviation: none.
+
+### Task 5: The guard's request and verdict
+
+- Done: `texts/guard.py` (`GUARD_HEAD`, `GUARD_TAIL`, `GUARD_RULES`, `GUARD_RULE_NAMES`); `prompts/guard.py` (`GUARD_TEMPERATURE`, `guard_system`, `build_guard_request`, `GuardVerdict`, `parse_verdict`); `engine/reply.py` gains `VerdictOutcome` and `get_verdict`, with `get_reply` and `get_verdict` sharing the call-and-one-repair path through `_attempt`/`_read` (its behaviour unchanged); the fake client answers guard requests first, from `guard_script` or a pass, appending only to `guard_requests` and never moving `in_flight` or the `Line <n>` count; the stand-in model passes every guard request without touching `calls`.
+- Tests: `tests/test_guard.py` (`test_the_guard_request`, `test_the_guard_can_use_another_model_and_skip_a_rule`, `test_parse_verdict`, `test_get_verdict`), `test_fake_client_answers_guard_requests`, `test_the_stand_in_model_passes_every_message`.
+- RF: none in this task (no Review Focus test here).
+- Commit: `Build the guard's request and read its verdict`.
+- Check: `./causeurs.sh check` exit=0 (473 passed).
+- Deviation: the plan's `test_the_guard_request` sub-case (another model, a rule switched off) is its own test, `test_the_guard_can_use_another_model_and_skip_a_rule`.
