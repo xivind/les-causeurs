@@ -590,3 +590,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Check that a turn with no guard call releases its guard part`.
 - Check: `./causeurs.sh check` exit=0 (497 passed).
 - Deviation: none.
+
+### Fix 2: The note reads only the withheld entries
+
+- Done: `_withheld_note` reads `entries_of_kind(salon_id, StreamKind.WITHHELD)` and keeps the agent's, instead of the agent's whole stream. Behaviour unchanged; no test changes.
+- Fix 2: the RF 8 mutation (the `after_seq` condition dropped) still fails (`test_the_author_hears_why_its_message_was_withheld`), restored.
+- Commit: `Read only the withheld entries for the note`.
+- Check: `./causeurs.sh check` exit=0 (497 passed).
+- Deviation: none.

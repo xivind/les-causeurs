@@ -50,7 +50,7 @@ from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon
-from causeurs.store.streams import entries, entries_of_kind
+from causeurs.store.streams import entries_of_kind
 from causeurs.texts.guard import GUARD_RULE_NAMES
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
@@ -248,7 +248,9 @@ class SalonEngine:
     def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
         """The rule the agent's last message broke, until the agent has spoken since."""
         own = [
-            entry for entry in entries(self.salon_id, agent.id) if entry.kind == StreamKind.WITHHELD
+            entry
+            for entry in entries_of_kind(self.salon_id, StreamKind.WITHHELD)
+            if entry.agent_id == agent.id
         ]
         if not own:
             return None
