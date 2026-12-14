@@ -195,6 +195,27 @@ class Recorder:
             self.clock.now(),
         )
 
+    def no_report(self, agent: AgentFacts, message_seqs: Sequence[int]) -> None:
+        """Note the heard messages the agent reported nothing on, in its own stream."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.NO_REPORT,
+            {"message_seqs": list(message_seqs)},
+            self.clock.now(),
+        )
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "no_report",
+                {
+                    "agent_id": agent.id,
+                    "agent_name": agent.name,
+                    "message_seqs": list(message_seqs),
+                },
+            )
+        )
+
     def interjected(self, agent: AgentFacts, beat: int) -> None:
         """The agent cuts in: a note of its own, then the screen."""
         streams.add_entry(

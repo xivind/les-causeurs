@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from causeurs.facts.actions import ActionSpec
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import ReasoningEffort, UsageKind
-from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
+from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.conversation import render_conversation
 from causeurs.prompts.settings import PromptSettings
 from causeurs.texts.prompt import (
@@ -23,6 +23,7 @@ from causeurs.texts.prompt import (
     GOAL_LINE,
     GROUND_RULES,
     HAND_UP,
+    HEARD_ENTRY,
     IN_THE_SALON,
     LISTEN_FORMAT_HEAD,
     LISTEN_GUIDE,
@@ -30,6 +31,7 @@ from causeurs.texts.prompt import (
     MESSAGE_LIMIT,
     MODE_TEXTS,
     MOTIVATION_HEADER,
+    NAMES_YOU,
     NO_TOPIC,
     NOBODY_YET,
     OUTBURST_TURN,
@@ -248,15 +250,19 @@ def build_request(
 
 def build_listen_request(
     prompt: PromptInput,
-    heard: Sequence[int],
+    heard: Sequence[MessageFacts],
     specs: Sequence[ActionSpec],
     settings: PromptSettings,
 ) -> ChatRequest:
     """The same prompt as speaking, ended by the listening turn for the messages heard."""
     agent = prompt.agent
     lines = [HAND_UP] if prompt.hand_raised else []
-    seqs = ", ".join(f"#{seq}" for seq in heard)
-    lines.append(LISTEN_TURN.format(name=agent.name, seqs=seqs))
+    entries = ", ".join(
+        HEARD_ENTRY.format(seq=message.seq, author=message.author_name)
+        + (NAMES_YOU if agent.id in message.mention_ids else "")
+        for message in heard
+    )
+    lines.append(LISTEN_TURN.format(name=agent.name, heard=entries))
     return ChatRequest(
         model=agent.model,
         messages=(

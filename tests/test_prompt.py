@@ -6,8 +6,15 @@ from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.actions import SPECS
-from causeurs.facts.enums import EventKind, Mode, ReasoningEffort, SalonState, UsageKind
-from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
+from causeurs.facts.enums import (
+    AuthorKind,
+    EventKind,
+    Mode,
+    ReasoningEffort,
+    SalonState,
+    UsageKind,
+)
+from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import (
     PromptInput,
     build_listen_request,
@@ -93,6 +100,10 @@ def a_message(seq: int = 1, author: str = "Tom Berg", text: str = "Line 1") -> S
     )
 
 
+def heard_message(seq: int) -> MessageFacts:
+    return MessageFacts(seq, AuthorKind.AGENT, 2, "Tom Berg", "Line", None, 1)
+
+
 def test_prompt_sections_keep_the_cache_order(db: SqliteDatabase) -> None:
     agent, salon = solo()
 
@@ -176,7 +187,7 @@ def test_a_listen_request_shares_the_speaking_prompt(db: SqliteDatabase) -> None
     prompt = prompt_for(agent, salon, events=(a_message(1),))
 
     speaking = build_request(prompt, SPECS, SETTINGS)
-    listening = build_listen_request(prompt, [2], SPECS, SETTINGS)
+    listening = build_listen_request(prompt, [heard_message(2)], SPECS, SETTINGS)
 
     assert listening.messages[:2] == speaking.messages[:2]
 
@@ -185,12 +196,30 @@ def test_the_listen_ending(db: SqliteDatabase) -> None:
     agent, salon = solo()
     prompt = prompt_for(agent, salon)
 
-    request = build_listen_request(prompt, [3, 4], SPECS, SETTINGS)
+    request = build_listen_request(prompt, [heard_message(3), heard_message(4)], SPECS, SETTINGS)
 
-    assert request.messages[2].content == LISTEN_TURN.format(name="Sally Fisher", seqs="#3, #4")
-    raised = build_listen_request(prompt_for(agent, salon, hand_raised=True), [3], SPECS, SETTINGS)
+    assert request.messages[2].content == LISTEN_TURN.format(
+        name="Sally Fisher", heard="#3 from Tom Berg, #4 from Tom Berg"
+    )
+    raised = build_listen_request(
+        prompt_for(agent, salon, hand_raised=True), [heard_message(3)], SPECS, SETTINGS
+    )
     assert raised.messages[2].content == (
-        f"{HAND_UP}\n\n{LISTEN_TURN.format(name='Sally Fisher', seqs='#3')}"
+        f"{HAND_UP}\n\n{LISTEN_TURN.format(name='Sally Fisher', heard='#3 from Tom Berg')}"
+    )
+
+
+def test_the_listen_ending_names_authors_and_mentions(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    chair = MessageFacts(4, AuthorKind.CHAIR, None, "The Chair", "Line", None, 1, (agent.id,))
+
+    request = build_listen_request(
+        prompt_for(agent, salon), [heard_message(3), chair], SPECS, SETTINGS
+    )
+
+    assert request.messages[2].content == (
+        "You are listening, Sally Fisher. New: #3 from Tom Berg, #4 from The Chair (names you). "
+        "Reply with the listening JSON object, one report for each new message."
     )
 
 
@@ -205,7 +234,7 @@ def test_listen_calls_lower_the_reasoning() -> None:
 def test_a_listen_call_has_room_for_its_reasoning(db: SqliteDatabase) -> None:
     agent, salon = solo()
 
-    request = build_listen_request(prompt_for(agent, salon), [1], SPECS, SETTINGS)
+    request = build_listen_request(prompt_for(agent, salon), [heard_message(1)], SPECS, SETTINGS)
 
     assert request.max_tokens == 400 + 2000
 

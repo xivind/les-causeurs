@@ -371,6 +371,15 @@ class SalonEngine:
                 heard=tuple(seqs),
             )
             apply_reply(ctx, outcome.reply, UsageKind.LISTENING)
+            reported = {
+                report.message_seq
+                for report in salon_store.reports(self.salon_id, seqs)
+                if report.agent_id == agent.id
+            }
+            missing = [seq for seq in seqs if seq not in reported]
+            if missing:
+                logger.info("No report from %s on %s", agent.name, seqs_text(missing))
+                self.recorder.no_report(agent, missing)
         elif outcome.failure == "call":
             logger.warning("Listen call failed for %s: %s", agent.name, outcome.detail)
             self.recorder.toast(
@@ -519,6 +528,11 @@ class SalonEngine:
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
+        heard = [
+            message
+            for message in salon_store.messages_after(self.salon_id, member.heard_seq)
+            if message.seq in seqs
+        ]
         return build_listen_request(
             PromptInput(
                 member.agent,
@@ -527,7 +541,7 @@ class SalonEngine:
                 events=tuple(events),
                 hand_raised=member.hand_raised_at is not None,
             ),
-            seqs,
+            heard,
             SPECS,
             self.options.prompt,
         )

@@ -31,6 +31,7 @@ def test_new_enum_values() -> None:
     assert Tone.HUMILIATING.value == "humiliating"
     assert AgentState.DOZING.value == "dozing"
     assert StreamKind.REASONING_REFUSED.value == "reasoning_refused"
+    assert StreamKind.NO_REPORT.value == "no_report"
 
 
 def test_records_are_frozen() -> None:

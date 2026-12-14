@@ -77,6 +77,7 @@ class StreamKind(StrEnum):
     REASONING_REFUSED = "reasoning_refused"
     INTERJECTED = "interjected"
     BURST_OUT = "burst_out"
+    NO_REPORT = "no_report"
 
 
 class Stance(StrEnum):

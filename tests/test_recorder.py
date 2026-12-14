@@ -309,6 +309,22 @@ def test_message_too_long_keeps_its_limit(db: SqliteDatabase) -> None:
     ]
 
 
+def test_no_report_is_noted(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+
+    recorder.no_report(facts(sally), [1, 2])
+
+    assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id, sally.id)] == [
+        (StreamKind.NO_REPORT, {"message_seqs": [1, 2]})
+    ]
+    assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
+        {"agent_id": sally.id, "agent_name": "Sally Fisher", "message_seqs": [1, 2]}
+    ]
+    assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
+
+
 def test_a_report_goes_to_the_stream_and_the_hub_not_the_salon(db: SqliteDatabase) -> None:
     sally = make_agent()
     salon = make_salon(sally)

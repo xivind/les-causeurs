@@ -513,3 +513,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Accept replies a little over their length`.
 - Check: `./causeurs.sh check` exit=0 (453 passed).
 - Deviation: none.
+
+### Task 2: Who wrote what; a missing report
+
+- Done: `LISTEN_TURN` now says `New: {heard}` with `HEARD_ENTRY` and `NAMES_YOU`; the relevance line names mentions. `build_listen_request` takes `Sequence[MessageFacts]`; the engine fetches the heard facts. `StreamKind.NO_REPORT`, `Recorder.no_report`, and the engine notes the heard messages with no stored report (log `No report from {name} on {seqs}`); failed, invalid and cut-off calls note nothing. New tests `test_the_listen_ending_names_authors_and_mentions`, `test_a_missing_report_is_noted`, `test_a_failed_listen_call_notes_no_missing_report`, `test_no_report_is_noted`; the named endings updated.
+- RF 5: fails with the plain `#3, #4` list rendered (`test_the_listen_ending_names_authors_and_mentions`), restored.
+- Commit: `Tell listeners who wrote each message; note a missing report`.
+- Check: `./causeurs.sh check` exit=0 (457 passed).
+- Deviation: none.
