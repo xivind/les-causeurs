@@ -11,6 +11,7 @@ from causeurs.facts.records import AgentFacts
 from causeurs.prompts.builder import listen_effort, reasoning_effort
 from causeurs.prompts.reply import ReplyError, extract_json
 from causeurs.prompts.settings import GuardSettings, PromptSettings
+from causeurs.prompts.tokens import estimate_tokens
 from causeurs.texts.guard import GUARD_HEAD, GUARD_RULES, GUARD_TAIL
 
 GUARD_TEMPERATURE = 0.0
@@ -22,6 +23,19 @@ def guard_system(categories: Sequence[GuardCategory]) -> str:
     lines += [f"- {category.value}: {GUARD_RULES[category]}." for category in categories]
     lines.append(GUARD_TAIL)
     return "\n".join(lines)
+
+
+def guard_reservation(text_limit: int, guard: GuardSettings, settings: PromptSettings) -> int:
+    """Rough tokens a guard call may spend; 0 when no guardrail is on."""
+    categories = guard.categories()
+    if not categories:
+        return 0
+    return (
+        estimate_tokens(guard_system(categories))
+        + text_limit
+        + guard.max_tokens
+        + settings.reasoning_allowance_tokens
+    )
 
 
 def build_guard_request(

@@ -6,6 +6,7 @@ from factories import make_agent, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.actions import SPECS
+from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import (
     AuthorKind,
     EventKind,
@@ -25,6 +26,7 @@ from causeurs.prompts.builder import (
     trait_text,
 )
 from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.tokens import reservation
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import get_salon
 from causeurs.texts.prompt import (
@@ -489,3 +491,11 @@ def test_the_ground_rules_ask_for_at_only_in_particular() -> None:
         "Address someone directly with @ and their name, only when you speak to them in particular."
         in GROUND_RULES
     )
+
+
+def test_a_reservation_is_the_prompt_and_the_maximum() -> None:
+    request = ChatRequest(
+        "m", (ChatMessage("system", "x" * 40), ChatMessage("user", "y" * 8)), 0.8, 100
+    )
+
+    assert reservation(request) == 112

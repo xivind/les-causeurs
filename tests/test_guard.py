@@ -18,9 +18,15 @@ from causeurs.facts.records import AgentFacts, CastMember
 from causeurs.hub import SalonUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.modes import PRESETS
-from causeurs.prompts.guard import build_guard_request, parse_verdict
+from causeurs.prompts.guard import (
+    build_guard_request,
+    guard_reservation,
+    guard_system,
+    parse_verdict,
+)
 from causeurs.prompts.reply import ReplyError
 from causeurs.prompts.settings import GuardSettings, PromptSettings
+from causeurs.prompts.tokens import estimate_tokens
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
     Message,
@@ -381,3 +387,15 @@ async def test_outbursts_and_interjections_are_guarded(db: SqliteDatabase) -> No
     assert withheld_entries(salon.id, oskar) == [
         {"text": "A cut-in.", "category": "hate", "after_seq": 2}
     ]
+
+
+def test_the_guard_reservation() -> None:
+    five = guard_system(GuardSettings().categories())
+    every_off = GuardSettings(
+        hate=False, sexual=False, threats=False, private_persons=False, dangerous=False
+    )
+
+    assert guard_reservation(90, GuardSettings(), PromptSettings()) == (
+        estimate_tokens(five) + 90 + 50 + 2000
+    )
+    assert guard_reservation(90, every_off, PromptSettings()) == 0

@@ -136,14 +136,29 @@ async def test_town_hall_has_one_speaker_at_a_time(db: SqliteDatabase, seed: int
 
 async def test_the_salon_cap_winds_the_salon_down(db: SqliteDatabase) -> None:
     agents = cast_with_intensities(5, 5, 5, 5)
-    salon = make_salon(*agents, token_cap=2_000)
+    salon = make_salon(*agents, token_cap=20_000)
     hub = RecordingHub()
     engine = engine_for(salon, FakeModelClient(), EveryoneDirector(), hub=hub)
 
     await engine.run(max_beats=100)
 
     assert get_salon(salon.id).state == SalonState.PAUSED
-    assert 2_000 <= salon_tokens(salon.id) < 2_000 + 4 * 120
+    assert 0 < salon_tokens(salon.id) <= 20_000
+    cap = "The triangle of meaning paused: the salon's token cap is reached."
+    assert Toast("warning", cap) in hub.published
+
+
+async def test_the_cap_holds_with_calls_in_flight(db: SqliteDatabase) -> None:
+    agents = cast_with_intensities(5, 5, 5)
+    salon = make_salon(*agents, token_cap=7_000)
+    hub = RecordingHub()
+    client = FakeModelClient(prompt_tokens=2_700, completion_tokens=300)
+    engine = engine_for(salon, client, EveryoneDirector(), EngineOptions(ceiling=3), hub=hub)
+
+    await engine.run(max_beats=1)
+
+    assert salon_tokens(salon.id) <= 7_000
+    assert get_salon(salon.id).state == SalonState.PAUSED
     cap = "The triangle of meaning paused: the salon's token cap is reached."
     assert Toast("warning", cap) in hub.published
 

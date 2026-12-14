@@ -2,7 +2,16 @@
 
 import math
 
+from causeurs.facts.chat import ChatRequest
+
 
 def estimate_tokens(text: str) -> int:
     """Rough token count from text length, for responses that report no usage."""
     return math.ceil(len(text) / 4)
+
+
+def reservation(request: ChatRequest) -> int:
+    """Rough tokens a call may spend: its prompt, plus its maximum reply."""
+    return (
+        sum(estimate_tokens(message.content) for message in request.messages) + request.max_tokens
+    )

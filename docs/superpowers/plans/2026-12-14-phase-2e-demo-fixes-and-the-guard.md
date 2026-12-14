@@ -555,3 +555,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Guard every message before it is shown, failing closed`.
 - Check: `./causeurs.sh check` exit=0 (484 passed).
 - Deviation: none.
+
+### Task 7: The salon cap is never passed
+
+- Done: `reservation(request)` in `prompts/tokens.py` (the estimated prompt plus `max_tokens`); `guard_reservation` in `prompts/guard.py` (0 with every category off, else the guard's system prompt, the text limit, `guard.max_tokens` and the reasoning allowance). The engine keeps `_reserved`, and `_may_start` inside each call's slot refuses a call when the salon's tokens plus the reservations in flight plus its own would pass the cap, pausing with the existing cap toast and log. A turn, an interjection and an outburst reserve their prompt and maximum plus the guard's part; a listen call reserves its prompt and maximum. Each reservation is released when its call returns; the guard's part when the guard call returns or as soon as no guard call is made. New tests `test_a_reservation_is_the_prompt_and_the_maximum`, `test_the_guard_reservation`, `test_the_cap_holds_with_calls_in_flight` (RF 3), `test_reservations_are_released`; the named changes in `test_reaching_the_salon_cap_pauses_the_salon` and `test_the_cap_is_checked_before_every_call` (both with `NO_GUARD`), and `test_the_salon_cap_winds_the_salon_down` (cap 20,000).
+- RF 3: fails with the reservations in flight left out of the check (`test_the_cap_holds_with_calls_in_flight`: 9,000 tokens spent, cap passed), restored.
+- Commit: `Reserve each call's tokens so the salon cap holds`.
+- Check: `./causeurs.sh check` exit=0 (488 passed).
+- Deviation: none.
