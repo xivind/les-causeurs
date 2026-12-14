@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from causeurs.facts.enums import Mode, ReasoningEffort
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import ModePreset
-from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.engagement import EngagementSettings
 
 CALL_CEILING = 3
@@ -56,3 +56,4 @@ class Tuning:
     presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
     agent: AgentTech = field(default_factory=AgentTech)
     salon: SalonSettings = field(default_factory=SalonSettings)
+    guard: GuardSettings = field(default_factory=GuardSettings)

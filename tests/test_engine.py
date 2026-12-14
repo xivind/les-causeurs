@@ -9,6 +9,7 @@ from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
+from causeurs.catalog.values import tuning_from
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import GiveFloor
 from causeurs.facts.chat import ChatRequest, ChatResult
@@ -514,6 +515,10 @@ async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
         item for item in r.hub.published if isinstance(item, StatusUpdate) and item.kind == "tokens"
     ]
     assert tokens[0].payload["reasoning_tokens"] == 15
+
+
+def test_the_options_carry_the_guard() -> None:
+    assert EngineOptions.from_tuning(tuning_from({"guard.model": "m"})).guard.model == "m"
 
 
 def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:

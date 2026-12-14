@@ -31,6 +31,14 @@ class UsageKind(StrEnum):
     LISTENING = "listening"
 
 
+class GuardCategory(StrEnum):
+    HATE = "hate"
+    SEXUAL = "sexual"
+    THREATS = "threats"
+    PRIVATE_PERSONS = "private_persons"
+    DANGEROUS = "dangerous"
+
+
 class AgentKind(StrEnum):
     MEMBER = "member"
     RAPPORTEUR = "rapporteur"

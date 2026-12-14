@@ -23,6 +23,8 @@ def format_value(value: SettingValue) -> str:
         return f"{value:g}"
     if isinstance(value, int):
         return f"{value:,}"
+    if value == "":
+        return "empty"
     return value
 
 
@@ -65,9 +67,12 @@ def check_value(key: str, text: str) -> SettingValue:
         value = _number(stripped, label)
     elif spec.kind == SettingKind.CHOICE:
         value = _choice(spec, stripped, label)
+    elif spec.kind == SettingKind.SWITCH:
+        if stripped not in ("on", "off"):
+            raise SettingRefused(toasts.SETTING_NOT_A_SWITCH.format(label=label))
+        value = stripped == "on"
     else:
-        # A switch is never editable, so the read-only check above already refused it.
-        raise SettingRefused(toasts.SETTING_READ_ONLY.format(label=label))
+        value = stripped
     if spec.minimum is not None and spec.maximum is not None:
         assert isinstance(value, int | float)
         if not spec.minimum <= value <= spec.maximum:
@@ -85,8 +90,9 @@ def valid_overrides(overrides: Mapping[str, SettingValue]) -> dict[str, SettingV
     """The overrides that check_value accepts, and nothing else."""
     valid: dict[str, SettingValue] = {}
     for key, value in overrides.items():
+        text = ("on" if value else "off") if isinstance(value, bool) else str(value)
         try:
-            valid[key] = check_value(key, str(value))
+            valid[key] = check_value(key, text)
         except SettingRefused:
             continue
     return valid
@@ -107,6 +113,8 @@ def _apply(tuning: Tuning, key: str, value: SettingValue) -> Tuning:
         tuning = replace(tuning, agent=replace(tuning.agent, **changes))
     elif group == "salon":
         tuning = replace(tuning, salon=replace(tuning.salon, **changes))
+    elif group == "guard":
+        tuning = replace(tuning, guard=replace(tuning.guard, **changes))
     else:
         mode_text, _, mode_field = field.partition(".")
         mode = Mode(mode_text)

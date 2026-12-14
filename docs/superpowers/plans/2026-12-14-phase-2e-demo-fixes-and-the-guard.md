@@ -529,3 +529,12 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Let an agent cut in on what the speakers said`.
 - Check: `./causeurs.sh check` exit=0 (460 passed).
 - Deviation: none.
+
+### Task 4: The guard's settings
+
+- Done: `GuardCategory` (five values, in the plan's order); `GUARD_MAX_TOKENS = 50` and `GuardSettings` with `categories()`; `Tuning.guard` and `EngineOptions.guard` (last field, passed by `from_tuning`); the `guard` group in the catalogue after `salon` (134 settings), with `SettingKind.TEXT` and a `str` default with no choices read as text; switches now editable, `check_value` reading `on`/`off` and text stripped, `format_value("")` `empty`, `valid_overrides` reading stored bools as `on`/`off`, `tuning_from` applying `guard.*`; the seven `guard.*` texts and `SETTING_NOT_A_SWITCH`.
+- Tests: the plan's new tests (`test_the_guard_settings`, `test_a_switch_is_checked`, `test_a_text_is_checked`, `test_stored_switches_and_texts_survive`, `test_a_guardrail_can_be_switched_off`, `test_the_options_carry_the_guard`, `test_the_guard_categories`) and the named changes.
+- RF: none in this task (no Review Focus test here).
+- Commit: `Add the guard's settings: a model and five guardrails`.
+- Check: `./causeurs.sh check` exit=0 (467 passed).
+- Deviation: none.

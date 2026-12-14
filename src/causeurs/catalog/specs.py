@@ -9,7 +9,7 @@ from causeurs.catalog.records import AgentTech, RunSettings, SalonSettings
 from causeurs.facts.enums import Mode, ReasoningEffort
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings, ModePreset
-from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.settings import SETTING_TEXTS
@@ -22,6 +22,7 @@ class SettingKind(StrEnum):
     FLOAT = "float"
     CHOICE = "choice"
     SWITCH = "switch"
+    TEXT = "text"
 
 
 SettingValue = int | float | str | bool
@@ -58,6 +59,13 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "agent.token_cap": (1000, 10000000, True),
     "salon.token_cap": (10000, 10000000, True),
     "salon.max_agents": (2, 20, True),
+    "guard.model": (None, None, True),
+    "guard.hate": (None, None, True),
+    "guard.sexual": (None, None, True),
+    "guard.threats": (None, None, True),
+    "guard.private_persons": (None, None, True),
+    "guard.dangerous": (None, None, True),
+    "guard.max_tokens": (10, 500, False),
     "mode.floor_rule": (None, None, False),
     "mode.mention_raises_hand": (None, None, False),
     "mode.wait_weight": (0.0, 10.0, True),
@@ -118,14 +126,14 @@ def text_key(key: str) -> str:
     return key
 
 
-def _kind_of(default: SettingValue) -> SettingKind:
+def _kind_of(default: SettingValue, choices: tuple[str, ...]) -> SettingKind:
     if isinstance(default, bool):
         return SettingKind.SWITCH
     if isinstance(default, int):
         return SettingKind.INT
     if isinstance(default, float):
         return SettingKind.FLOAT
-    return SettingKind.CHOICE
+    return SettingKind.CHOICE if choices else SettingKind.TEXT
 
 
 def _plain(default: Any) -> SettingValue:
@@ -139,13 +147,14 @@ def _spec(key: str, default: Any) -> SettingSpec:
     text = text_key(key)
     minimum, maximum, editable = _LIMITS[text]
     value = _plain(default)
+    choices = _CHOICES.get(text, ())
     return SettingSpec(
         key=key,
-        kind=_kind_of(value),
+        kind=_kind_of(value, choices),
         default=value,
         minimum=minimum,
         maximum=maximum,
-        choices=_CHOICES.get(text, ()),
+        choices=choices,
         editable=editable,
     )
 
@@ -173,6 +182,7 @@ CATALOG: tuple[SettingSpec, ...] = (
     *_record_specs("engagement", EngagementSettings()),
     *_record_specs("agent", AgentTech()),
     *_record_specs("salon", SalonSettings()),
+    *_record_specs("guard", GuardSettings()),
     *(spec for mode in Mode for spec in _mode_specs(mode, PRESETS[mode])),
 )
 

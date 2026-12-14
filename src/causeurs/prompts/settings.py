@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass
 
+from causeurs.facts.enums import GuardCategory
+
+GUARD_MAX_TOKENS = 50
+
 
 @dataclass(frozen=True)
 class PromptSettings:
@@ -13,3 +17,20 @@ class PromptSettings:
     listen_max_messages: int = 5
     outburst_max_tokens: int = 60
     length_slack: float = 1.5
+
+
+@dataclass(frozen=True)
+class GuardSettings:
+    """The model that checks messages and the categories it enforces."""
+
+    model: str = ""
+    hate: bool = True
+    sexual: bool = True
+    threats: bool = True
+    private_persons: bool = True
+    dangerous: bool = True
+    max_tokens: int = GUARD_MAX_TOKENS
+
+    def categories(self) -> tuple[GuardCategory, ...]:
+        """The categories switched on, in the enum's order."""
+        return tuple(category for category in GuardCategory if getattr(self, category.value))

@@ -9,6 +9,7 @@ from causeurs.facts.enums import (
     AgentKind,
     AgentState,
     AuthorKind,
+    GuardCategory,
     ReasoningEffort,
     Stance,
     StreamKind,
@@ -32,6 +33,16 @@ def test_new_enum_values() -> None:
     assert AgentState.DOZING.value == "dozing"
     assert StreamKind.REASONING_REFUSED.value == "reasoning_refused"
     assert StreamKind.NO_REPORT.value == "no_report"
+
+
+def test_the_guard_categories() -> None:
+    assert [category.value for category in GuardCategory] == [
+        "hate",
+        "sexual",
+        "threats",
+        "private_persons",
+        "dangerous",
+    ]
 
 
 def test_records_are_frozen() -> None:
