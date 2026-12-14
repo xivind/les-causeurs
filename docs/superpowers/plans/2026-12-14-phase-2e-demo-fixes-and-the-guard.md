@@ -571,3 +571,12 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `State the hard limits in every prompt; tell an author why it was withheld`.
 - Check: `./causeurs.sh check` exit=0 (493 passed).
 - Deviation: none.
+
+### Task 9: The demo shows the guard and the missing reports
+
+- Done: `--guard-model` (default none) saved as `guard.model` before the salon starts; `_format_status` prints `no_report` as `    <name> gave no report on #1, #2`; the closing tally adds `guard <n>`. New tests `test_the_guard_model_is_an_option`, `test_the_demo_uses_the_guard_model`, `test_the_demo_shows_a_withheld_message`, the `no_report` line in `test_format_update`; the named changes in `test_the_demo_shows_listening` and `test_the_module_runs_as_a_command`.
+- RF: none in this task (no Review Focus test here).
+- Commit: `Show the guard and missing reports in the demo`.
+- Check: `./causeurs.sh check` exit=0 (496 passed).
+- Deviation: `test_the_demo_shows_a_withheld_message` passed before the change, not after: the demo already prints every toast and Task 6 already toasts a withheld message. The test stays as the plan names it.
+- Needs the owner: `./causeurs.sh demo --model <model> --beats 6` and `--mode babylon`. Look at: whether an agent who cuts in now writes a message; whether any outburst is refused as too long; `Tokens used` at or below the cap; the `guard` token lines (tokens and seconds a message), and any withheld message; the `heard #n` reports, especially for messages that name the listener, and any `gave no report` lines.
