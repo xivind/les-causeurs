@@ -40,6 +40,7 @@ from causeurs.texts.prompt import (
     TRAIT_TEXTS,
     YOUR_TURN,
 )
+from causeurs.texts.toasts import seqs_text
 
 _LOW_MAX = 3
 _MIDDLE_MAX = 6
@@ -175,14 +176,14 @@ def salon_section(prompt: PromptInput) -> str:
     return "\n".join(lines)
 
 
-def ending(prompt: PromptInput, turn: str = YOUR_TURN) -> str:
+def ending(prompt: PromptInput, turn: str = YOUR_TURN, cut_in_on: Sequence[int] = ()) -> str:
     """What changes every call, after the conversation."""
     lines = []
     if not prompt.events and prompt.salon.stretch.start_seq <= 1:
         lines.append(NOBODY_YET)
     if prompt.hand_raised:
         lines.append(HAND_UP)
-    lines.append(turn.format(name=prompt.agent.name))
+    lines.append(turn.format(name=prompt.agent.name, seqs=seqs_text(cut_in_on)))
     return "\n\n".join(lines)
 
 
@@ -232,6 +233,7 @@ def build_request(
     specs: Sequence[ActionSpec],
     settings: PromptSettings,
     turn: str = YOUR_TURN,
+    cut_in_on: Sequence[int] = (),
 ) -> ChatRequest:
     """Three messages: the cached system prompt, the conversation, and the ending."""
     agent = prompt.agent
@@ -240,7 +242,7 @@ def build_request(
         messages=(
             ChatMessage("system", _system(prompt, specs)),
             ChatMessage("user", _conversation(prompt, settings)),
-            ChatMessage("user", ending(prompt, turn)),
+            ChatMessage("user", ending(prompt, turn, cut_in_on)),
         ),
         temperature=agent.temperature,
         max_tokens=agent.max_tokens + settings.reasoning_allowance_tokens,

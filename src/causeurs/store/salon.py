@@ -475,6 +475,12 @@ def messages_after(salon_id: int, seq: int) -> list[MessageFacts]:
     return [message_facts(row) for row in rows]
 
 
+def last_seq(salon_id: int) -> int:
+    """The highest message number in the salon, 0 when there is none."""
+    row = Message.select(fn.MAX(Message.seq)).where(Message.salon == salon_id).scalar()
+    return row or 0
+
+
 def add_reaction(
     salon_id: int,
     message_seq: int,

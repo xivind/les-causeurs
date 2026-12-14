@@ -175,36 +175,56 @@ class SalonEngine:
         picked = self.deps.director.pick(view)
         cutting_in = interjectors(view, picked)
         beat = salon_store.start_beat(self.salon_id)
-        agents = [get_agent(agent_id) for agent_id in picked + cutting_in]
-        for agent in agents:
+        before = salon_store.last_seq(self.salon_id)
+        for agent_id in picked + cutting_in:
+            self._busy.add(agent_id)
+        speakers = [get_agent(agent_id) for agent_id in picked]
+        for agent in speakers:
             self.recorder.mark_picked(agent, beat)
-            self._busy.add(agent.id)
-        for agent in agents[len(picked) :]:
+        await asyncio.gather(*(self._speak(agent, beat, preset, ()) for agent in speakers))
+        landed = [
+            message.seq
+            for message in salon_store.messages_after(self.salon_id, before)
+            if message.author_id in picked
+        ]
+        interjecting = [get_agent(agent_id) for agent_id in cutting_in]
+        if not landed:
+            for agent in interjecting:
+                self._busy.discard(agent.id)
+            self._kick()
+            return picked
+        for agent in interjecting:
+            self.recorder.mark_picked(agent, beat)
             self.recorder.interjected(agent, beat)
+        await asyncio.gather(*(self._speak(agent, beat, preset, landed) for agent in interjecting))
+        return picked + cutting_in
+
+    async def _speak(
+        self, agent: AgentFacts, beat: int, preset: ModePreset, cut_in_on: Sequence[int]
+    ) -> None:
+        """One speaking turn: the salon as it is now, ended by the turn it is given."""
+        salon = get_salon(self.salon_id)
+        events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         cast = tuple(member.agent for member in members)
-        hands = {member.agent.id: member.hand_raised_at is not None for member in members}
-        salon = get_salon(self.salon_id)
-        turns = [
-            (
-                build_request(
-                    PromptInput(
-                        agent,
-                        salon,
-                        others=tuple(other for other in cast if other.id != agent.id),
-                        events=tuple(events),
-                        hand_raised=hands[agent.id],
-                    ),
-                    SPECS,
-                    self.options.prompt,
-                    turn=INTERJECT_TURN if agent.id in cutting_in else YOUR_TURN,
-                ),
-                ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat),
-            )
-            for agent in agents
-        ]
-        await asyncio.gather(*(self._turn(request, ctx) for request, ctx in turns))
-        return picked + cutting_in
+        hand_raised = any(
+            member.agent.id == agent.id and member.hand_raised_at is not None for member in members
+        )
+        request = build_request(
+            PromptInput(
+                agent,
+                salon,
+                others=tuple(other for other in cast if other.id != agent.id),
+                events=tuple(events),
+                hand_raised=hand_raised,
+            ),
+            SPECS,
+            self.options.prompt,
+            turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
+            cut_in_on=cut_in_on,
+        )
+        ctx = ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat)
+        await self._turn(request, ctx)
 
     def refresh_stretch(self) -> None:
         """Bring the salon section up to date, keeping the conversation's start."""

@@ -276,11 +276,11 @@ def test_the_interjection_ending(db: SqliteDatabase) -> None:
     prompt = prompt_for(agent, salon, events=(a_message(),))
 
     plain = build_request(prompt, SPECS, SETTINGS)
-    cutting_in = build_request(prompt, SPECS, SETTINGS, turn=INTERJECT_TURN)
+    cutting_in = build_request(prompt, SPECS, SETTINGS, turn=INTERJECT_TURN, cut_in_on=[2])
 
     assert cutting_in.messages[:2] == plain.messages[:2]
     assert cutting_in.messages[2].content == (
-        "You cut in, Sally Fisher: someone else has the floor and is speaking now. "
+        "You cut in on #2, Sally Fisher, before anyone else has the floor. "
         "Reply with the JSON object."
     )
 

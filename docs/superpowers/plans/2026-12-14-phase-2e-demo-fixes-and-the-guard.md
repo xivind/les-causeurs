@@ -521,3 +521,11 @@ WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {ru
 - Commit: `Tell listeners who wrote each message; note a missing report`.
 - Check: `./causeurs.sh check` exit=0 (457 passed).
 - Deviation: none.
+
+### Task 3: An agent who cuts in sees what it cuts into
+
+- Done: `INTERJECT_TURN` is `You cut in on {seqs}, {name}, before anyone else has the floor.`; `ending`/`build_request` take `cut_in_on` and format it with `seqs_text`; `store.salon.last_seq`; `run_beat` marks everyone busy at once, runs the picked speakers, then finds the messages they landed and releases the interjectors if there are none, else marks and notes them and runs them with `landed` as `cut_in_on`. New `_speak` reads the salon when its turn starts. New tests `test_last_seq`, `test_an_agent_who_cuts_in_sees_what_it_cuts_into`, `test_no_one_cuts_in_on_silence`; the named interjection tests updated. The Babylon golden case now gives the plan's figures exactly (41/28/26/44/32, 57 bursts, 464 listen calls, 69 interjections, 12 outbursts); the other four cases unchanged.
+- RF 4: fails with the interjectors run together with the speakers (built before any turn), restored.
+- Commit: `Let an agent cut in on what the speakers said`.
+- Check: `./causeurs.sh check` exit=0 (460 passed).
+- Deviation: none.
