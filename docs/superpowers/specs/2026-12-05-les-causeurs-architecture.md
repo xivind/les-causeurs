@@ -112,7 +112,7 @@ Every decision on how the GUI looks rests on the design profile and its tokens; 
 - Each call returns one structured reply (validated JSON): an optional message (with what it quotes), reactions, hand up or down, Whiteboard drawing, memory and knowledge notes, a request to re-read a document, an avatar change, a Workspace file — and its explicit references: whom it @-mentions and what it quotes.
 - Each field maps to one action handler. An action, or a tool, is one module in `actions/`: its reply field, its texts, its handler and its Tech switch, registered in one list (decision 15). Adding an action is one module; switching an action off for an agent removes its field from that agent's reply schema and prompt. The per-agent switches in Tech map one to one onto actions.
 - Real tools that must return a result before the agent speaks (search, later) use native tool calls. The tool interface does not assume every tool is harmless: a tool that runs code a model wrote never runs in the app's process; it needs a sandbox (likely a separate small container), settled when such a tool is built. Re-reading a document does not: the agent asks in its reply and the document is attached to its next call.
-- A reply that fails validation gets one repair attempt; then the call counts as failed.
+- A reply that fails validation gets one repair attempt, if it fits under the salon's cap (its tokens reserved like any call's, decision 17); then the call counts as failed.
 - **Why:** one call and one round trip per turn, predictable tokens, and trivially testable — the fake client returns canned replies. Relevance and challenge are judged by the listeners (decisions 8 and 9).
 
 ### 8. Agents are independent loops; the beat governs only the floor
