@@ -14,7 +14,15 @@ from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import ReplyOutcome, get_reply, get_verdict
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import AgentState, GuardCategory, Mode, SalonState, StreamKind, UsageKind
+from causeurs.facts.enums import (
+    AgentState,
+    GuardCategory,
+    Mode,
+    Problem,
+    SalonState,
+    StreamKind,
+    UsageKind,
+)
 from causeurs.facts.records import (
     START_ENGAGEMENT,
     AgentFacts,
@@ -36,7 +44,7 @@ from causeurs.prompts.conversation import jump_start
 from causeurs.prompts.guard import build_guard_request, guard_reservation
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens, reservation
-from causeurs.rules.arc import ArcSettings
+from causeurs.rules.arc import ArcSettings, Heard, change, measure, opening_over
 from causeurs.rules.engagement import (
     Engagement,
     EngagementSettings,
@@ -157,6 +165,7 @@ class SalonEngine:
         finally:
             if self._listeners:
                 await asyncio.gather(*list(self._listeners.values()), return_exceptions=True)
+            self._measure()
 
     async def run_beat(self) -> list[int]:
         """One beat. Returns the ids of the agents who were given the floor."""
@@ -166,6 +175,7 @@ class SalonEngine:
         await self._wait_for_listeners()
         if self._should_stop():
             return []
+        self._measure()
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         jump = jump_start(events, self.options.prompt)
@@ -218,6 +228,35 @@ class SalonEngine:
             self.recorder.interjected(agent, beat)
         await asyncio.gather(*(self._speak(agent, beat, preset, landed) for agent in interjecting))
         return picked + cutting_in
+
+    def _measure(self) -> int | None:
+        """Store the state after each measured message that has none; the first new crossing."""
+        salon = get_salon(self.salon_id)
+        mode_arc = self.options.presets[salon.mode].arc
+        arc = self.options.arc
+        previous = salon_store.last_state(self.salon_id)
+        measured = salon_store.measured_authors(self.salon_id)
+        members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
+        crossed: int | None = None
+        for index, (seq, _) in enumerate(measured):
+            if previous is not None and seq <= previous.message_seq:
+                continue
+            upto = measured[: index + 1]
+            window = [m for m, _ in upto[-arc.window :]]
+            reports = salon_store.reports(self.salon_id, window)
+            own = tuple(report for report in reports if report.message_seq == seq)
+            spoken = {author for _, author in upto}
+            silent = sum(1 for member in members if member.agent.id not in spoken)
+            heard = Heard(seq, own, tuple(reports), opening_over(len(upto), silent, arc))
+            state = measure(previous, heard, arc, mode_arc)
+            self.recorder.add_state(state, change(previous, state))
+            if crossed is None and any(
+                episode.problem is Problem.OVER_CEILING and episode.held == 1
+                for episode in state.episodes
+            ):
+                crossed = state.message_seq
+            previous = state
+        return crossed
 
     async def _speak(
         self, agent: AgentFacts, beat: int, preset: ModePreset, cut_in_on: Sequence[int]

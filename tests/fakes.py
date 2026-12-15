@@ -4,8 +4,9 @@ import asyncio
 import json
 import re
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
@@ -49,6 +50,7 @@ class FakeModelClient:
         cached_tokens: int = 0,
         listen_scripts: Mapping[str, Iterable[str | ChatResult | Exception]] | None = None,
         relevances: Mapping[str, int] | None = None,
+        report_for: Callable[[int], dict[str, Any]] | None = None,
         guard_script: Iterable[str | ChatResult | Exception] = (),
         call_seconds: float = 0.0,
     ) -> None:
@@ -57,6 +59,7 @@ class FakeModelClient:
             name: deque(items) for name, items in (listen_scripts or {}).items()
         }
         self._relevances = dict(relevances or {})
+        self._report_for = report_for
         self._guard_script: deque[str | ChatResult | Exception] = deque(guard_script)
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
@@ -132,19 +135,22 @@ class FakeModelClient:
     def _default_listen_reply(self, request: ChatRequest, name: str) -> ChatResult:
         found = re.search(r"New: ([^.]*)\.", request.messages[2].content)
         seqs = [int(seq) for seq in re.findall(r"#(\d+)", found.group(1) if found else "")]
-        relevance = self._relevances.get(name, 5)
-        reports = [
-            {
-                "message": seq,
-                "relevance": relevance,
-                "challenged": False,
-                "stance": "neither",
-                "thread": "answers",
-                "moved": False,
-                "tone": "calm",
-            }
-            for seq in seqs
-        ]
+        if self._report_for is not None:
+            reports = [self._report_for(seq) for seq in seqs]
+        else:
+            relevance = self._relevances.get(name, 5)
+            reports = [
+                {
+                    "message": seq,
+                    "relevance": relevance,
+                    "challenged": False,
+                    "stance": "neither",
+                    "thread": "answers",
+                    "moved": False,
+                    "tone": "calm",
+                }
+                for seq in seqs
+            ]
         return ChatResult(
             json.dumps({"reports": reports}),
             self._prompt_tokens,

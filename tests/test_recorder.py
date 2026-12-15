@@ -13,6 +13,8 @@ from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
     GuardCategory,
+    Phase,
+    Problem,
     SalonChange,
     SalonState,
     Stance,
@@ -21,8 +23,9 @@ from causeurs.facts.enums import (
     Tone,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, CastMember, ReportFacts
+from causeurs.facts.records import AgentFacts, CastMember, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, HubItem, SalonUpdate, StatusUpdate
+from causeurs.rules.arc import ArcChange
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
     Message,
@@ -31,6 +34,7 @@ from causeurs.store.salon import (
     agent_tokens,
     cast,
     get_salon,
+    last_state,
     salon_tokens,
     start_beat,
 )
@@ -409,3 +413,44 @@ def test_withheld_is_noted_in_the_stream(db: SqliteDatabase) -> None:
         (StreamKind.WITHHELD, {"text": "A bad line.", "category": "hate", "after_seq": 3})
     ]
     assert [item for item in hub.published if isinstance(item, (SalonUpdate, StatusUpdate))] == []
+
+
+def test_a_state_and_its_changes_are_noted(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+    state = SalonStateFacts(
+        message_seq=4,
+        phase=Phase.DEBATE,
+        taking_sides=0.75,
+        disagreement=0.5,
+        heat=0.4,
+        stage=2,
+        moved_since_debate=True,
+        answers=0.5,
+        forks=0.25,
+        repeats=0.25,
+        ignores=0.0,
+        servile=1,
+        episodes=(),
+    )
+
+    recorder.add_state(state, ArcChange(Phase.DEBATE, (Problem.CIRCLING,), (Problem.SCATTERING,)))
+
+    assert last_state(salon.id) == state
+    assert [dict(entry.data) for entry in entries(salon.id) if entry.agent_id is None] == [
+        {"phase": "debate", "message_seq": 4},
+        {"problem": "circling", "began": True, "message_seq": 4},
+        {"problem": "scattering", "began": False, "message_seq": 4},
+    ]
+    assert [u.kind for u in hub.published if isinstance(u, StatusUpdate)] == [
+        "phase",
+        "problem",
+        "problem",
+    ]
+    assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
+        {"phase": "debate", "message_seq": 4},
+        {"problem": "circling", "began": True, "message_seq": 4},
+        {"problem": "scattering", "began": False, "message_seq": 4},
+    ]
+    assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []

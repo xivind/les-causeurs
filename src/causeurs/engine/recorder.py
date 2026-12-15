@@ -1,6 +1,7 @@
 """Every write the engine makes: stored first, then published; salon events and status apart."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal
 
 from causeurs.clock import Clock
@@ -8,13 +9,15 @@ from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
     GuardCategory,
+    Problem,
     SalonChange,
     SalonState,
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts
+from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
+from causeurs.rules.arc import ArcChange
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.texts.toasts import REASONING_REFUSED
@@ -175,6 +178,25 @@ class Recorder:
             "warning",
             REASONING_REFUSED.format(name=agent.name, model=agent.model),
         )
+
+    def add_state(self, state: SalonStateFacts, change: ArcChange) -> None:
+        """Store the state after a message, then note its new phase and problems."""
+        now = self.clock.now()
+        salon_store.add_state(self.salon_id, state, now)
+        if change.phase is not None:
+            data = {"phase": change.phase.value, "message_seq": state.message_seq}
+            streams.add_entry(self.salon_id, None, StreamKind.PHASE, data, now)
+            self.hub.publish(StatusUpdate(self.salon_id, "phase", data))
+        for problem in change.began:
+            self._note_problem(problem, True, state.message_seq, now)
+        for problem in change.ended:
+            self._note_problem(problem, False, state.message_seq, now)
+
+    def _note_problem(self, problem: Problem, began: bool, message_seq: int, now: datetime) -> None:
+        """Note that a problem began or ended, for the screen."""
+        data = {"problem": problem.value, "began": began, "message_seq": message_seq}
+        streams.add_entry(self.salon_id, None, StreamKind.PROBLEM, data, now)
+        self.hub.publish(StatusUpdate(self.salon_id, "problem", data))
 
     def set_salon_state(self, state: SalonState) -> None:
         now = self.clock.now()

@@ -1114,3 +1114,12 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Store the salon's state after each message; mark the Rapporteur's messages`.
 - Check: `./causeurs.sh check` exit=0 (529 passed); the golden test unchanged.
 - Deviation: none.
+
+### Task 6: The engine measures the salon
+
+- Done: `Recorder.add_state` stores the state, then notes a new phase and each problem that began or ended (a salon entry and a status update each); `SalonEngine._measure` stores the state after every measured message and returns the first new over-the-ceiling crossing; it runs at the start of a beat, after the listeners, and in `run()`'s `finally` after they are gathered.
+- Tests: `test_a_state_and_its_changes_are_noted`; `tests/test_arc_in_the_engine.py` with `test_each_message_gets_its_state`, `test_a_phase_change_is_noted`, `test_the_last_messages_are_measured_when_the_salon_stops`, `test_a_problem_beginning_and_ending_is_noted`. Red run: 5 failed (no `add_state`, no state stored).
+- Hook: the fake gained `report_for`, a callable building the report for a heard seq; the engine tests use it instead of per-agent listen scripts.
+- Commit: `Measure the salon at each beat and note its phases and problems`.
+- Check: `./causeurs.sh check` exit=0 (534 passed); the golden test unchanged.
+- Deviation: none.
