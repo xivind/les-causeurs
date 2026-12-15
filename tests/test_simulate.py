@@ -1,6 +1,7 @@
 """The simulate command: Director settings tried against a stand-in model, no tokens."""
 
 import io
+import json
 import random
 import subprocess
 import sys
@@ -10,11 +11,13 @@ from factories import T0
 from peewee import SqliteDatabase
 
 from causeurs.cli.simulate import (
+    LISTENER_DEFAULTS,
     FloorStats,
     ListenerOptions,
     SimulatedModelClient,
     SimulationResult,
     SpeakerOptions,
+    _choose,
     engagement_from_args,
     floor_stats,
     format_report,
@@ -55,6 +58,21 @@ def test_every_engagement_setting_is_an_option_with_its_default() -> None:
 
     assert engagement_from_args(args) == EngagementSettings()
     assert {f.name for f in fields(EngagementSettings)} <= set(vars(args))
+
+
+def test_every_listener_chance_is_an_option_with_its_default() -> None:
+    args = parse_args([])
+
+    for key, value in LISTENER_DEFAULTS.items():
+        assert getattr(args, f"{key}_chance") == value
+
+
+def test_choose() -> None:
+    chances = (("a", 0.2), ("b", 0.3))
+
+    assert _choose(0.1, chances, "c") == "a"
+    assert _choose(0.3, chances, "c") == "b"
+    assert _choose(0.6, chances, "c") == "c"
 
 
 def test_options_override_the_settings() -> None:
@@ -152,8 +170,10 @@ def test_format_report(db: SqliteDatabase) -> None:
         "Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, "
         "doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, "
         "wake-engagement 5.0, awake-min 2\n"
-        "Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.1, "
-        "disagree-chance 0.3\n"
+        "Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, "
+        "servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, "
+        "forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, "
+        "personal-chance 0.0\n"
         "Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1\n"
         "\n"
         "Agent      Intensity  Messages\n"
@@ -334,7 +354,20 @@ async def test_the_stand_in_model_passes_every_message() -> None:
         ["Sally Fisher"],
         random.Random(0),
         SpeakerOptions(hand_chance=0.0, mention_chance=0.0, mention_names=1),
-        ListenerOptions(levels=(5,), noise=0, challenge_chance=0.0, disagree_chance=0.0),
+        ListenerOptions(
+            levels=(5,),
+            noise=0,
+            challenge_chance=0.0,
+            servile_chance=0.0,
+            disagree_chance=0.0,
+            neither_chance=0.0,
+            moved_chance=0.0,
+            forks_chance=0.0,
+            repeats_chance=0.0,
+            ignores_chance=0.0,
+            sharp_chance=0.0,
+            personal_chance=0.0,
+        ),
     )
     guard = ChatRequest(
         model="m",
@@ -348,3 +381,51 @@ async def test_the_stand_in_model_passes_every_message() -> None:
     assert result.text == '{"verdict": "pass"}'
     assert (result.prompt_tokens, result.completion_tokens) == (0, 0)
     assert model.calls == 0
+
+
+def listener_client(servile_chance: float) -> SimulatedModelClient:
+    """A stand-in whose only chance to challenge is the servile one."""
+    return SimulatedModelClient(
+        ["Sally Fisher"],
+        random.Random(0),
+        SpeakerOptions(hand_chance=0.0, mention_chance=0.0, mention_names=1),
+        ListenerOptions(
+            levels=(5,),
+            noise=0,
+            challenge_chance=1.0,
+            servile_chance=servile_chance,
+            disagree_chance=0.0,
+            neither_chance=0.0,
+            moved_chance=0.0,
+            forks_chance=0.0,
+            repeats_chance=0.0,
+            ignores_chance=0.0,
+            sharp_chance=0.0,
+            personal_chance=0.0,
+        ),
+    )
+
+
+async def test_an_agreeing_report_is_challenged_only_by_the_servile_chance() -> None:
+    request = ChatRequest(
+        model="m",
+        messages=(
+            ChatMessage("system", "Name: Sally Fisher"),
+            ChatMessage("user", "The salon."),
+            ChatMessage("user", "You are listening, Sally Fisher. New: #1, #2."),
+        ),
+        temperature=0.0,
+        max_tokens=100,
+    )
+
+    plain = json.loads((await listener_client(0.0).chat(request)).text)
+    servile = json.loads((await listener_client(1.0).chat(request)).text)
+
+    assert [(report["stance"], report["challenged"]) for report in plain["reports"]] == [
+        ("agree", False),
+        ("agree", False),
+    ]
+    assert [(report["stance"], report["challenged"]) for report in servile["reports"]] == [
+        ("agree", True),
+        ("agree", True),
+    ]

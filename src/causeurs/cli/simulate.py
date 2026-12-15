@@ -34,6 +34,18 @@ DEFAULT_RELEVANCE = 5
 RELEVANCE_MIN = 0
 RELEVANCE_MAX = 10
 OUTBURST_TEXT = "Outburst "
+LISTENER_DEFAULTS: dict[str, float] = {
+    "challenge": 0.8,
+    "servile": 0.0,
+    "disagree": 0.65,
+    "neither": 0.25,
+    "moved": 0.0,
+    "forks": 0.25,
+    "repeats": 0.0,
+    "ignores": 0.0,
+    "sharp": 0.1,
+    "personal": 0.0,
+}
 SIMULATED_MODES = (Mode.BABYLON, Mode.FREE_FLOOR, Mode.TOWN_HALL, Mode.MONTAIGNE)
 MODE_NAMES = {
     Mode.BABYLON: "Babylon",
@@ -50,7 +62,24 @@ class ListenerOptions:
     levels: tuple[int, ...]
     noise: int
     challenge_chance: float
+    servile_chance: float
     disagree_chance: float
+    neither_chance: float
+    moved_chance: float
+    forks_chance: float
+    repeats_chance: float
+    ignores_chance: float
+    sharp_chance: float
+    personal_chance: float
+
+
+def _choose(draw: float, chances: Sequence[tuple[str, float]], rest: str) -> str:
+    """The first name whose chance covers the draw, taken in order; the rest if none does."""
+    for name, chance in chances:
+        if draw < chance:
+            return name
+        draw -= chance
+    return rest
 
 
 @dataclass(frozen=True)
@@ -111,17 +140,38 @@ class SimulatedModelClient:
                 RELEVANCE_MAX,
                 max(RELEVANCE_MIN, level + self._rng.randint(-listeners.noise, listeners.noise)),
             )
-            challenged = self._rng.random() < listeners.challenge_chance
-            stance = "disagree" if self._rng.random() < listeners.disagree_chance else "agree"
+            stance = _choose(
+                self._rng.random(),
+                (("disagree", listeners.disagree_chance), ("neither", listeners.neither_chance)),
+                "agree",
+            )
+            challenge = (
+                listeners.servile_chance if stance == "agree" else listeners.challenge_chance
+            )
+            challenged = self._rng.random() < challenge
+            thread = _choose(
+                self._rng.random(),
+                (
+                    ("forks", listeners.forks_chance),
+                    ("repeats", listeners.repeats_chance),
+                    ("ignores", listeners.ignores_chance),
+                ),
+                "answers",
+            )
+            tone = _choose(
+                self._rng.random(),
+                (("sharp", listeners.sharp_chance), ("personal", listeners.personal_chance)),
+                "calm",
+            )
             reports.append(
                 {
                     "message": seq,
                     "relevance": relevance,
                     "challenged": challenged,
                     "stance": stance,
-                    "thread": "answers",
-                    "moved": False,
-                    "tone": "calm",
+                    "thread": thread,
+                    "moved": self._rng.random() < listeners.moved_chance,
+                    "tone": tone,
                 }
             )
         return ChatResult(json.dumps({"reports": reports}), 0, 0)
@@ -228,8 +278,8 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="one level per agent, 0-10; a single value applies to every agent",
     )
     parser.add_argument("--relevance-noise", type=int, default=3)
-    parser.add_argument("--challenge-chance", type=float, default=0.1, help="per report, 0-1")
-    parser.add_argument("--disagree-chance", type=float, default=0.3, help="per report, 0-1")
+    for key, chance in LISTENER_DEFAULTS.items():
+        parser.add_argument(f"--{key}-chance", type=float, default=chance, help="per report, 0-1")
     for field in fields(DirectorSettings):
         default = getattr(preset, field.name)
         assert isinstance(default, int | float)
@@ -267,11 +317,20 @@ def relevance_levels(args: argparse.Namespace) -> tuple[int, ...]:
 
 
 def listener_options(args: argparse.Namespace) -> ListenerOptions:
+    """The stand-in listeners' options, filled from the arguments."""
     return ListenerOptions(
         relevance_levels(args),
         args.relevance_noise,
         args.challenge_chance,
+        args.servile_chance,
         args.disagree_chance,
+        args.neither_chance,
+        args.moved_chance,
+        args.forks_chance,
+        args.repeats_chance,
+        args.ignores_chance,
+        args.sharp_chance,
+        args.personal_chance,
     )
 
 
@@ -364,10 +423,12 @@ def format_report(args: argparse.Namespace, result: SimulationResult) -> str:
         for field in fields(EngagementSettings)
     )
     lines.append(f"Engagement: {tuned}")
+    chances = ", ".join(
+        f"{key}-chance {getattr(args, f'{key}_chance')}" for key in LISTENER_DEFAULTS
+    )
     lines.append(
         f"Listeners: relevances {','.join(str(level) for level in listeners.levels)}, "
-        f"relevance-noise {listeners.noise}, challenge-chance {listeners.challenge_chance}, "
-        f"disagree-chance {listeners.disagree_chance}"
+        f"relevance-noise {listeners.noise}, {chances}"
     )
     politeness = ",".join(str(value) for value in agent_values(args, args.politeness))
     contrarianism = ",".join(str(value) for value in agent_values(args, args.contrarianism))

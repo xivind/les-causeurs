@@ -1078,3 +1078,12 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Check: `./causeurs.sh check` exit=0 (499 passed); the golden test unchanged.
 - Deviation: `FakeClock` gains `advance(seconds)` so the client moves it without recording a sleep; the plan's "its `_now`" would reach into the clock's private state from another class.
 - Deviation: `test_format_update` keeps the old tokens line with `seconds=0.0` and adds a second tokens assertion with `seconds=3.42`, since the plan asks for both `, 0.0 s` and `, 3.4 s`.
+
+### Task 2: The stand-in listeners report like real ones
+
+- Done: `LISTENER_DEFAULTS` (ten chances, in the plan's order); `ListenerOptions`' ten chance fields after `noise`; `_choose`; one `--<key>-chance` option per key with its default; the stand-in's report drawn in the spike's order (relevance, stance, challenge, thread, tone, then moved last); the `Listeners:` line lists every key from the arguments.
+- Tests: new `test_choose`, `test_an_agreeing_report_is_challenged_only_by_the_servile_chance`, `test_every_listener_chance_is_an_option_with_its_default`; the named changes to `test_the_stand_in_model_passes_every_message` and `test_format_report`.
+- Golden test: the five cases' `Listeners:` lines and figures are the plan's spike output exactly, character for character; the other lines unchanged.
+- Commit: `Let the stand-in listeners report like the real ones`.
+- Check: `./causeurs.sh check` exit=0 (502 passed).
+- Deviation: none.
