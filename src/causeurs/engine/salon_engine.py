@@ -172,10 +172,11 @@ class SalonEngine:
                     await self.deps.clock.sleep(self.options.rest_seconds)
             if self._running():
                 await self._wait_for_listeners()
+            if self._running():
+                self._measure()
         finally:
             if self._listeners:
                 await asyncio.gather(*list(self._listeners.values()), return_exceptions=True)
-            self._measure()
 
     async def run_beat(self) -> list[int]:
         """One beat. Returns the ids of the agents who were given the floor."""

@@ -1159,3 +1159,15 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Show the salon's phases and problems in the demo`.
 - Check: `./causeurs.sh check` exit=0 (558 passed); the golden test unchanged.
 - Needs the owner: `./causeurs.sh demo --model <model> --cap 60000 --beats 8` in Free floor, `--mode babylon` and `--mode montaigne`. Look at: the phase lines (Opening, then most likely Debate); any problem lines and the Rapporteur's remarks, and how the agents take them; each call's seconds, the guard's among them; any `gave no report` line and what it was reported on instead.
+
+### Review fixes
+
+*From the reviewer's work order of 2026-12-15. One commit per fix; each new test proved by breaking the code it guards.*
+
+#### Fix 1: don't measure a salon that stopped with messages unheard
+
+- Done: `run()` no longer calls `_measure()` in its `finally`; after the last beat it waits for the listeners, then measures only if the salon is still running. A message that lands after a pause is measured on the next run, after its listeners.
+- Test: `test_messages_unheard_at_a_pause_are_measured_after_resume` in `tests/test_arc_in_the_engine.py` (the Task 6 setup, Free floor, `PausingSpeakingClient` copied from `tests/test_listening.py`, pausing on Tom); red run: `states` held `[1, 2]`, the unheard #2 measured at stage 0.
+- Mutation: putting `_measure()` back in the `finally` failed the test again (`[1, 2]`); restored.
+- Commit: `Don't measure a salon that stopped with messages unheard`.
+- Check: `./causeurs.sh check` exit=0 (561 passed).

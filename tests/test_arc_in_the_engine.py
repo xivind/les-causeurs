@@ -9,18 +9,22 @@ from fakes import (
     FakeModelClient,
     RecordingHub,
     ScriptedDirector,
+    agent_name,
+    is_listen_request,
     is_outburst_request,
 )
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.facts.enums import AuthorKind, Mode, Phase, Problem, StreamKind
+from causeurs.engine.orders import Pause
+from causeurs.facts.chat import ChatRequest, ChatResult
+from causeurs.facts.enums import AuthorKind, Mode, Phase, Problem, SalonState, StreamKind
 from causeurs.facts.records import START_ENGAGEMENT, MessageFacts
 from causeurs.hub import StatusUpdate
 from causeurs.modes import PRESETS
 from causeurs.rules.arc import ArcSettings, Heard, measure
 from causeurs.store.agents import Agent
-from causeurs.store.salon import cast, floor_facts, messages, reports, states
+from causeurs.store.salon import cast, floor_facts, get_salon, messages, reports, set_state, states
 from causeurs.store.streams import add_entry, entries_of_kind
 from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
 from causeurs.texts.prompt import CEILING_LINES
@@ -70,6 +74,19 @@ def a_director(sally: Agent, tom: Agent, ida: Agent) -> ScriptedDirector:
     return ScriptedDirector([[sally.id], [tom.id], [ida.id], [sally.id], [tom.id], [ida.id]])
 
 
+class PausingSpeakingClient(FakeModelClient):
+    """Pauses the salon through the engine before one named agent's speaking reply returns."""
+
+    engine: SalonEngine | None = None
+    pause_on: str = ""
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if not is_listen_request(request) and agent_name(request) == self.pause_on:
+            assert self.engine is not None
+            self.engine.apply(Pause())
+        return await super().chat(request)
+
+
 async def test_each_message_gets_its_state(db: SqliteDatabase) -> None:
     salon_id, sally, tom, ida = a_salon()
     client = FakeModelClient(report_for=lambda seq: report(seq, stance="disagree"))
@@ -109,6 +126,28 @@ async def test_the_last_messages_are_measured_when_the_salon_stops(
     await engine.run(max_beats=1)
 
     assert [state.message_seq for state in states(salon_id)] == [1]
+
+
+async def test_messages_unheard_at_a_pause_are_measured_after_resume(
+    db: SqliteDatabase,
+) -> None:
+    salon_id, sally, tom, ida = a_salon()
+    client = PausingSpeakingClient(report_for=report)
+    client.pause_on = "Tom Berg"
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+    client.engine = engine
+
+    await engine.run(max_beats=3)
+
+    assert get_salon(salon_id).state == SalonState.PAUSED
+    assert [state.message_seq for state in states(salon_id)] == [1]
+
+    set_state(salon_id, SalonState.RUNNING)
+    await engine.run(max_beats=1)
+
+    measured = states(salon_id)
+    assert [state.message_seq for state in measured] == [1, 2, 3]
+    assert next(state for state in measured if state.message_seq == 2).stage == 1
 
 
 async def test_a_problem_beginning_and_ending_is_noted(db: SqliteDatabase) -> None:
