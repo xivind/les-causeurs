@@ -10,6 +10,8 @@ from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
     GuardCategory,
+    Phase,
+    Problem,
     ReasoningEffort,
     Stance,
     StreamKind,
@@ -36,6 +38,18 @@ def test_new_enum_values() -> None:
     assert StreamKind.NO_REPORT.value == "no_report"
     assert StreamKind.WITHHELD.value == "withheld"
     assert UsageKind.GUARD.value == "guard"
+    assert AuthorKind.RAPPORTEUR.value == "rapporteur"
+    assert [kind.value for kind in StreamKind][-3:] == ["phase", "problem", "remark"]
+
+
+def test_the_phase_and_problem_values() -> None:
+    assert [phase.value for phase in Phase] == ["opening", "exploring", "debate", "converging"]
+    assert [problem.value for problem in Problem] == [
+        "early_agreement",
+        "circling",
+        "scattering",
+        "over_ceiling",
+    ]
 
 
 def test_the_guard_categories() -> None:

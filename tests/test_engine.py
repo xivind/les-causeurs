@@ -2,13 +2,14 @@
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
+from causeurs.catalog.records import Tuning
 from causeurs.catalog.values import tuning_from
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import GiveFloor
@@ -18,6 +19,7 @@ from causeurs.facts.records import CastMember
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.settings import GuardSettings
+from causeurs.rules.arc import ArcSettings
 from causeurs.rules.floor import candidates
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
@@ -430,6 +432,26 @@ async def test_cached_tokens_are_recorded_and_published(db: SqliteDatabase) -> N
     assert tokens[0].payload["cached_tokens"] == 70
 
 
+async def test_each_call_reports_its_seconds(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient(
+        call_seconds=2.5, guard_script=[ChatResult('{"verdict": "pass"}', 30, 2)]
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    client.clock = r.clock
+
+    await r.engine.run_beat()
+
+    tokens = [
+        item for item in r.hub.published if isinstance(item, StatusUpdate) and item.kind == "tokens"
+    ]
+    assert [(item.payload["kind"], item.payload["seconds"]) for item in tokens] == [
+        ("speaking", 2.5),
+        ("guard", 2.5),
+    ]
+
+
 async def test_no_call_starts_once_the_salon_is_paused(db: SqliteDatabase) -> None:
     sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
     salon = make_salon(sally, tom, ida)
@@ -542,6 +564,10 @@ async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
 
 def test_the_options_carry_the_guard() -> None:
     assert EngineOptions.from_tuning(tuning_from({"guard.model": "m"})).guard.model == "m"
+
+
+def test_the_options_carry_the_arc() -> None:
+    assert EngineOptions.from_tuning(replace(Tuning(), arc=ArcSettings(window=8))).arc.window == 8
 
 
 def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:

@@ -19,10 +19,13 @@ from peewee import (
 
 from causeurs.catalog.records import SALON_MAX_AGENTS, SALON_TOKEN_CAP, SalonSettings
 from causeurs.facts.enums import (
+    AgentKind,
     AgentState,
     AuthorKind,
     EventKind,
     Mode,
+    Phase,
+    Problem,
     SalonChange,
     SalonState,
     Stance,
@@ -34,12 +37,14 @@ from causeurs.facts.records import (
     START_ENGAGEMENT,
     AgentFacts,
     CastMember,
+    EpisodeFacts,
     FloorFacts,
     MentionFacts,
     MessageFacts,
     ReportFacts,
     SalonEventFacts,
     SalonFacts,
+    SalonStateFacts,
     Stretch,
 )
 from causeurs.store.agents import Agent, agent_facts
@@ -144,6 +149,27 @@ class Report(BaseModel):
 
     class Meta:
         indexes = ((("salon", "message_seq", "agent"), True),)
+
+
+class ArcState(BaseModel):
+    salon = ForeignKeyField(Salon, on_delete="CASCADE")
+    message_seq = IntegerField()
+    phase = CharField()
+    taking_sides = FloatField()
+    disagreement = FloatField()
+    heat = FloatField()
+    stage = IntegerField()
+    moved_since_debate = BooleanField()
+    answers = FloatField()
+    forks = FloatField()
+    repeats = FloatField()
+    ignores = FloatField()
+    servile = IntegerField()
+    episodes = TextField()
+    created_at = UtcDateTimeField()
+
+    class Meta:
+        indexes = ((("salon", "message_seq"), True),)
 
 
 @dataclass(frozen=True)
@@ -351,7 +377,11 @@ def floor_facts(salon_id: int, beat: int) -> FloorFacts:
     seq_rows = type_cast(
         Iterable[tuple[int]],
         Message.select(Message.seq)
-        .where((Message.salon == salon_id) & (Message.beat == beat))
+        .where(
+            (Message.salon == salon_id)
+            & (Message.beat == beat)
+            & (Message.author_kind != AuthorKind.RAPPORTEUR.value)
+        )
         .tuples(),
     )
     return FloorFacts(
@@ -362,6 +392,16 @@ def floor_facts(salon_id: int, beat: int) -> FloorFacts:
             for agent_id, seq, author, message_id in mention_rows
         ),
         reports=tuple(reports(salon_id, [seq for (seq,) in seq_rows])),
+        remark_seqs=frozenset(remark_seqs(salon_id)),
+        early_agreement=_early_agreement(salon_id),
+    )
+
+
+def _early_agreement(salon_id: int) -> bool:
+    """Whether the salon's last state holds an early-agreement episode."""
+    state = last_state(salon_id)
+    return state is not None and any(
+        episode.problem is Problem.EARLY_AGREEMENT for episode in state.episodes
     )
 
 
@@ -425,7 +465,12 @@ def add_message(salon_id: int, new: NewMessage) -> tuple[MessageFacts, SalonEven
         )
         last = Message.select(fn.MAX(Message.seq)).where(Message.salon == salon_id).scalar()
         seq = (type_cast(int, last) if last is not None else 0) + 1
-        kind = AuthorKind.AGENT if new.author is not None else AuthorKind.CHAIR
+        if new.author is None:
+            kind = AuthorKind.CHAIR
+        elif new.author.kind is AgentKind.RAPPORTEUR:
+            kind = AuthorKind.RAPPORTEUR
+        else:
+            kind = AuthorKind.AGENT
         author_id = new.author.id if new.author is not None else None
         name = new.author.name if new.author is not None else CHAIR_NAME
         message = Message.create(
@@ -572,6 +617,91 @@ def reports(salon_id: int, message_seqs: Collection[int]) -> list[ReportFacts]:
         )
         for row in rows
     ]
+
+
+def add_state(salon_id: int, state: SalonStateFacts, now: datetime) -> None:
+    """Store the salon's state after a message."""
+    ArcState.create(
+        salon=salon_id,
+        message_seq=state.message_seq,
+        phase=state.phase.value,
+        taking_sides=state.taking_sides,
+        disagreement=state.disagreement,
+        heat=state.heat,
+        stage=state.stage,
+        moved_since_debate=state.moved_since_debate,
+        answers=state.answers,
+        forks=state.forks,
+        repeats=state.repeats,
+        ignores=state.ignores,
+        servile=state.servile,
+        episodes=json.dumps(
+            [[episode.problem.value, episode.start_seq, episode.held] for episode in state.episodes]
+        ),
+        created_at=now,
+    )
+
+
+def state_facts(row: ArcState) -> SalonStateFacts:
+    """The stored state as facts."""
+    episodes = type_cast(list[tuple[str, int, int]], json.loads(row.episodes))
+    return SalonStateFacts(
+        message_seq=row.message_seq,
+        phase=Phase(row.phase),
+        taking_sides=row.taking_sides,
+        disagreement=row.disagreement,
+        heat=row.heat,
+        stage=row.stage,
+        moved_since_debate=row.moved_since_debate,
+        answers=row.answers,
+        forks=row.forks,
+        repeats=row.repeats,
+        ignores=row.ignores,
+        servile=row.servile,
+        episodes=tuple(
+            EpisodeFacts(Problem(problem), start, held) for problem, start, held in episodes
+        ),
+    )
+
+
+def last_state(salon_id: int) -> SalonStateFacts | None:
+    """The state after the highest measured message, or None when there is none."""
+    row = (
+        ArcState.select()
+        .where(ArcState.salon == salon_id)
+        .order_by(ArcState.message_seq.desc())
+        .first()
+    )
+    return None if row is None else state_facts(row)
+
+
+def states(salon_id: int) -> list[SalonStateFacts]:
+    """Every stored state, by message seq."""
+    rows = ArcState.select().where(ArcState.salon == salon_id).order_by(ArcState.message_seq)
+    return [state_facts(row) for row in rows]
+
+
+def measured_authors(salon_id: int) -> list[tuple[int, int | None]]:
+    """(seq, author id) of every message the arc measures: the Rapporteur's left out."""
+    rows = type_cast(
+        Iterable[tuple[int, int | None]],
+        Message.select(Message.seq, Message.author)
+        .where((Message.salon == salon_id) & (Message.author_kind != AuthorKind.RAPPORTEUR.value))
+        .order_by(Message.seq)
+        .tuples(),
+    )
+    return [(seq, author) for seq, author in rows]
+
+
+def remark_seqs(salon_id: int) -> set[int]:
+    """The seqs of the Rapporteur's messages."""
+    rows = type_cast(
+        Iterable[tuple[int]],
+        Message.select(Message.seq)
+        .where((Message.salon == salon_id) & (Message.author_kind == AuthorKind.RAPPORTEUR.value))
+        .tuples(),
+    )
+    return {seq for (seq,) in rows}
 
 
 def record_usage(salon_id: int, usage: NewUsage) -> None:

@@ -69,6 +69,21 @@ def test_format_update() -> None:
     )
     assert format_update(status("hand", agent_name="Tom Berg", raised=False)) is None
     assert format_update(status("salon_state", state="paused")) == "Salon paused."
+    assert format_update(status("phase", phase="debate", message_seq=3)) == (
+        "The salon moved to Debate."
+    )
+    assert (
+        format_update(status("problem", problem="early_agreement", began=True, message_seq=4))
+        == "The salon is agreeing too early."
+    )
+    assert (
+        format_update(status("problem", problem="early_agreement", began=False, message_seq=4))
+        == "The salon is no longer agreeing too early."
+    )
+    assert (
+        format_update(status("problem", problem="over_ceiling", began=True, message_seq=5))
+        == "The salon is over its Glasl ceiling."
+    )
     assert (
         format_update(
             status(
@@ -136,13 +151,50 @@ def test_format_update() -> None:
                 cached_tokens=60,
                 completion_tokens=20,
                 reasoning_tokens=5,
+                seconds=0.0,
             )
         )
-        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning)"
+        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning), 0.0 s"
     )
     assert (
-        format_update(status("no_report", agent_id=2, agent_name="Tom Berg", message_seqs=[1, 2]))
+        format_update(
+            status(
+                "tokens",
+                agent_id=1,
+                agent_name="Ida Holm",
+                kind="speaking",
+                prompt_tokens=100,
+                cached_tokens=60,
+                completion_tokens=20,
+                reasoning_tokens=5,
+                seconds=3.42,
+            )
+        )
+        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning), 3.4 s"
+    )
+    assert (
+        format_update(
+            status(
+                "no_report",
+                agent_id=2,
+                agent_name="Tom Berg",
+                message_seqs=[1, 2],
+                reported_on=[],
+            )
+        )
         == "    Tom Berg gave no report on #1, #2"
+    )
+    assert (
+        format_update(
+            status(
+                "no_report",
+                agent_id=2,
+                agent_name="Tom Berg",
+                message_seqs=[7],
+                reported_on=[6],
+            )
+        )
+        == "    Tom Berg gave no report on #7 (reported on #6)"
     )
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."

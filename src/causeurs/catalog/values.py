@@ -2,13 +2,16 @@
 
 import math
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import Any
 
 from causeurs.catalog.records import Tuning
 from causeurs.catalog.specs import SettingKind, SettingSpec, SettingValue, setting_label, spec_for
 from causeurs.facts.enums import Mode, ReasoningEffort
+from causeurs.modes.preset import ModeArc
 from causeurs.texts import toasts
+
+_ARC_FIELDS = frozenset(f.name for f in fields(ModeArc))
 
 
 class SettingRefused(Exception):
@@ -120,7 +123,10 @@ def _apply(tuning: Tuning, key: str, value: SettingValue) -> Tuning:
         mode = Mode(mode_text)
         preset = tuning.presets[mode]
         mode_changes: dict[str, Any] = {mode_field: value}
-        preset = replace(preset, director=replace(preset.director, **mode_changes))
+        if mode_field in _ARC_FIELDS:
+            preset = replace(preset, arc=replace(preset.arc, **mode_changes))
+        else:
+            preset = replace(preset, director=replace(preset.director, **mode_changes))
         presets = dict(tuning.presets)
         presets[mode] = preset
         tuning = replace(tuning, presets=presets)

@@ -145,6 +145,66 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Guard length",
         "The most tokens the guard's verdict may write, on top of the reasoning allowance.",
     ),
+    "arc.window": SettingText(
+        "Window", "How many of the latest messages the salon's state is measured over."
+    ),
+    "arc.sides_min": SettingText(
+        "Taking sides",
+        "The share of reports that agree or disagree, at or above which the salon can be in "
+        "Debate or Converging.",
+    ),
+    "arc.disagreement_high": SettingText(
+        "Debate from",
+        "The share of disagreement among those taking sides at which the salon is in Debate.",
+    ),
+    "arc.agreement_high": SettingText(
+        "Converging from",
+        "The share of agreement among those taking sides at which the salon is Converging.",
+    ),
+    "arc.opening_max": SettingText(
+        "Opening length",
+        "The most messages the Opening lasts, if not everyone has spoken by then.",
+    ),
+    "arc.heat_decay": SettingText(
+        "Heat decay",
+        "How much of the heat each message keeps from the one before: 0.8 keeps four fifths.",
+    ),
+    "arc.heat_sharp": SettingText(
+        "Heat: sharp",
+        "What a message adds to the heat when every report on it calls it sharp.",
+    ),
+    "arc.heat_personal": SettingText(
+        "Heat: personal",
+        "What a message adds to the heat when every report on it calls it personal.",
+    ),
+    "arc.heat_humiliating": SettingText(
+        "Heat: humiliating",
+        "What a message adds to the heat when every report on it calls it humiliating.",
+    ),
+    "arc.heat_threatening": SettingText(
+        "Heat: threatening",
+        "What a message adds to the heat when every report on it calls it threatening.",
+    ),
+    "arc.servile_min": SettingText(
+        "Servile reports",
+        "How many reports in the window that agree while challenged, without being moved, make "
+        "agreement too early.",
+    ),
+    "arc.repeats_high": SettingText(
+        "Circling from",
+        "The share of reports saying a message repeats a point at which the salon is circling, "
+        "if no one in the window was moved.",
+    ),
+    "arc.scatter_high": SettingText(
+        "Scattering from",
+        "The share of reports saying a message forks or ignores the thread at which the salon is "
+        "scattering.",
+    ),
+    "arc.remark_cooldown": SettingText(
+        "Remark cooldown",
+        "The fewest messages between two of the Rapporteur's remarks; a message over the "
+        "ceiling is remarked on at once.",
+    ),
     "mode.floor_rule": SettingText(
         "Floor rule", "How the floor is given: by score, by the queue of hands, or by the Chair."
     ),
@@ -211,5 +271,40 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "mode.outburst_cooldown": SettingText(
         "Outburst cooldown",
         "How many messages must pass before the same agent bursts out again.",
+    ),
+    "mode.early_agreement_factor": SettingText(
+        "Early agreement factor",
+        "What the minority bonus is multiplied by while the salon agrees too early.",
+    ),
+    "mode.glasl_ceiling": SettingText(
+        "Glasl ceiling",
+        "How far the tone may go: 1 calm, 2 sharp, 4 personal, 5 humiliating, 6 threatening. "
+        "The Rapporteur remarks at once on a message past it.",
+    ),
+    "mode.patience": SettingText(
+        "Patience",
+        "For how many messages a problem must last before the Rapporteur remarks on it.",
+    ),
+    "mode.heat_challenge": SettingText(
+        "Heat: challenged",
+        "What a message adds to the heat when every report on it says it challenged the listener.",
+    ),
+    "mode.acts_on_early_agreement": SettingText(
+        "Remarks on early agreement",
+        "Whether the Rapporteur remarks when the salon agrees too early.",
+    ),
+    "mode.acts_on_circling": SettingText(
+        "Remarks on circling", "Whether the Rapporteur remarks when the salon goes in circles."
+    ),
+    "mode.acts_on_scattering": SettingText(
+        "Remarks on scattering", "Whether the Rapporteur remarks when the salon scatters."
+    ),
+    "mode.acts_on_ceiling": SettingText(
+        "Remarks on the ceiling",
+        "Whether the Rapporteur remarks when a message goes past the Glasl ceiling.",
+    ),
+    "mode.midpoint_remark": SettingText(
+        "Midpoint remark",
+        "Whether the Rapporteur asks what has been learned when half the salon's tokens are spent.",
     ),
 }

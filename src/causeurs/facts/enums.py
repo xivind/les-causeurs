@@ -49,6 +49,7 @@ class AgentKind(StrEnum):
 class AuthorKind(StrEnum):
     AGENT = "agent"
     CHAIR = "chair"
+    RAPPORTEUR = "rapporteur"
 
 
 class ReasoningEffort(StrEnum):
@@ -88,6 +89,9 @@ class StreamKind(StrEnum):
     BURST_OUT = "burst_out"
     NO_REPORT = "no_report"
     WITHHELD = "withheld"
+    PHASE = "phase"
+    PROBLEM = "problem"
+    REMARK = "remark"
 
 
 class Stance(StrEnum):
@@ -109,3 +113,17 @@ class Tone(StrEnum):
     PERSONAL = "personal"
     HUMILIATING = "humiliating"
     THREATENING = "threatening"
+
+
+class Phase(StrEnum):
+    OPENING = "opening"
+    EXPLORING = "exploring"
+    DEBATE = "debate"
+    CONVERGING = "converging"
+
+
+class Problem(StrEnum):
+    EARLY_AGREEMENT = "early_agreement"
+    CIRCLING = "circling"
+    SCATTERING = "scattering"
+    OVER_CEILING = "over_ceiling"

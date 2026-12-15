@@ -15,8 +15,9 @@ from causeurs.catalog.values import (
 )
 from causeurs.facts.enums import GuardCategory, Mode, ReasoningEffort
 from causeurs.modes import PRESETS
-from causeurs.modes.preset import DirectorSettings
+from causeurs.modes.preset import DirectorSettings, ModeArc
 from causeurs.prompts.settings import GuardSettings, PromptSettings
+from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.texts.settings import SETTING_TEXTS, SettingText
 
@@ -47,12 +48,14 @@ def test_the_catalogue_follows_the_records() -> None:
     expected += [f"agent.{field.name}" for field in fields(AgentTech)]
     expected += [f"salon.{field.name}" for field in fields(SalonSettings)]
     expected += [f"guard.{field.name}" for field in fields(GuardSettings)]
+    expected += [f"arc.{field.name}" for field in fields(ArcSettings)]
     for mode in Mode:
         expected += [f"mode.{mode.value}.floor_rule", f"mode.{mode.value}.mention_raises_hand"]
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(DirectorSettings)]
+        expected += [f"mode.{mode.value}.{field.name}" for field in fields(ModeArc)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 134
+    assert len(CATALOG) == 193
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -96,6 +99,41 @@ def test_kinds_and_defaults() -> None:
     assert guard_hate.kind == SettingKind.SWITCH
     assert guard_hate.default is True
     assert spec_for("nonsense") is None
+
+
+def test_the_arc_settings_are_in_the_catalogue() -> None:
+    window = spec_for("arc.window")
+    assert window is not None
+    assert (window.kind, window.default, window.minimum, window.maximum) == (
+        SettingKind.INT,
+        6,
+        1,
+        50,
+    )
+    assert window.editable is False
+    ceiling = spec_for("mode.babylon.glasl_ceiling")
+    assert ceiling is not None
+    assert (ceiling.kind, ceiling.default, ceiling.minimum, ceiling.maximum) == (
+        SettingKind.INT,
+        5,
+        1,
+        6,
+    )
+    assert ceiling.editable is True
+    scattering = spec_for("mode.free_floor.acts_on_scattering")
+    assert scattering is not None
+    assert scattering.kind == SettingKind.SWITCH
+    assert scattering.default is False
+    assert scattering.editable is False
+    assert setting_label("mode.montaigne.patience") == "Montaigne: Patience"
+
+
+def test_an_arc_override_reaches_the_preset() -> None:
+    tuning = tuning_from({"mode.montaigne.glasl_ceiling": 3, "arc.window": 8})
+
+    assert tuning.presets[Mode.MONTAIGNE].arc.glasl_ceiling == 3
+    assert tuning.presets[Mode.MONTAIGNE].director == PRESETS[Mode.MONTAIGNE].director
+    assert tuning.arc.window == 6
 
 
 def test_limits() -> None:
@@ -155,6 +193,8 @@ def test_what_is_editable() -> None:
         "mode.outburst_relevance_min",
         "mode.outburst_intensity_min",
         "mode.outburst_cooldown",
+        "mode.glasl_ceiling",
+        "mode.patience",
     }
     minority = spec_for("mode.babylon.minority_bonus")
     assert minority is not None

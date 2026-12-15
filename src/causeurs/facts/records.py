@@ -11,6 +11,8 @@ from causeurs.facts.enums import (
     AuthorKind,
     EventKind,
     Mode,
+    Phase,
+    Problem,
     ReasoningEffort,
     SalonState,
     Stance,
@@ -132,6 +134,8 @@ class FloorFacts:
     last_seq: Mapping[int, int]
     mentions: tuple[MentionFacts, ...]
     reports: tuple[ReportFacts, ...] = ()
+    remark_seqs: frozenset[int] = frozenset()
+    early_agreement: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,3 +144,31 @@ class StreamEntryFacts:
     kind: StreamKind
     data: Mapping[str, Any]
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class EpisodeFacts:
+    """A problem that holds; the message it began at; for how many messages it has held."""
+
+    problem: Problem
+    start_seq: int
+    held: int
+
+
+@dataclass(frozen=True)
+class SalonStateFacts:
+    """The salon's state after one message."""
+
+    message_seq: int
+    phase: Phase
+    taking_sides: float
+    disagreement: float
+    heat: float
+    stage: int
+    moved_since_debate: bool
+    answers: float
+    forks: float
+    repeats: float
+    ignores: float
+    servile: int
+    episodes: tuple[EpisodeFacts, ...]

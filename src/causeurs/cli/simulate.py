@@ -12,7 +12,7 @@ import json
 import random
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from itertools import pairwise
 from typing import TextIO
@@ -20,8 +20,8 @@ from typing import TextIO
 from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import AgentState, Mode
-from causeurs.facts.records import AgentFacts, AgentProfile, MessageFacts
+from causeurs.facts.enums import AgentState, AuthorKind, Mode, Phase, Problem
+from causeurs.facts.records import AgentFacts, AgentProfile, MessageFacts, SalonStateFacts
 from causeurs.hub import StatusUpdate
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
@@ -34,6 +34,18 @@ DEFAULT_RELEVANCE = 5
 RELEVANCE_MIN = 0
 RELEVANCE_MAX = 10
 OUTBURST_TEXT = "Outburst "
+LISTENER_DEFAULTS: dict[str, float] = {
+    "challenge": 0.8,
+    "servile": 0.0,
+    "disagree": 0.65,
+    "neither": 0.25,
+    "moved": 0.0,
+    "forks": 0.25,
+    "repeats": 0.0,
+    "ignores": 0.0,
+    "sharp": 0.1,
+    "personal": 0.0,
+}
 SIMULATED_MODES = (Mode.BABYLON, Mode.FREE_FLOOR, Mode.TOWN_HALL, Mode.MONTAIGNE)
 MODE_NAMES = {
     Mode.BABYLON: "Babylon",
@@ -50,7 +62,24 @@ class ListenerOptions:
     levels: tuple[int, ...]
     noise: int
     challenge_chance: float
+    servile_chance: float
     disagree_chance: float
+    neither_chance: float
+    moved_chance: float
+    forks_chance: float
+    repeats_chance: float
+    ignores_chance: float
+    sharp_chance: float
+    personal_chance: float
+
+
+def _choose(draw: float, chances: Sequence[tuple[str, float]], rest: str) -> str:
+    """The first name whose chance covers the draw, taken in order; the rest if none does."""
+    for name, chance in chances:
+        if draw < chance:
+            return name
+        draw -= chance
+    return rest
 
 
 @dataclass(frozen=True)
@@ -111,17 +140,38 @@ class SimulatedModelClient:
                 RELEVANCE_MAX,
                 max(RELEVANCE_MIN, level + self._rng.randint(-listeners.noise, listeners.noise)),
             )
-            challenged = self._rng.random() < listeners.challenge_chance
-            stance = "disagree" if self._rng.random() < listeners.disagree_chance else "agree"
+            stance = _choose(
+                self._rng.random(),
+                (("disagree", listeners.disagree_chance), ("neither", listeners.neither_chance)),
+                "agree",
+            )
+            challenge = (
+                listeners.servile_chance if stance == "agree" else listeners.challenge_chance
+            )
+            challenged = self._rng.random() < challenge
+            thread = _choose(
+                self._rng.random(),
+                (
+                    ("forks", listeners.forks_chance),
+                    ("repeats", listeners.repeats_chance),
+                    ("ignores", listeners.ignores_chance),
+                ),
+                "answers",
+            )
+            tone = _choose(
+                self._rng.random(),
+                (("sharp", listeners.sharp_chance), ("personal", listeners.personal_chance)),
+                "calm",
+            )
             reports.append(
                 {
                     "message": seq,
                     "relevance": relevance,
                     "challenged": challenged,
                     "stance": stance,
-                    "thread": "answers",
-                    "moved": False,
-                    "tone": "calm",
+                    "thread": thread,
+                    "moved": self._rng.random() < listeners.moved_chance,
+                    "tone": tone,
                 }
             )
         return ChatResult(json.dumps({"reports": reports}), 0, 0)
@@ -138,6 +188,15 @@ class FloorStats:
 
 
 @dataclass(frozen=True)
+class ArcCounts:
+    """The salon's arc: messages per phase, episodes per problem, remarks per problem."""
+
+    phases: dict[Phase, int]
+    episodes: dict[Problem, int]
+    remarks: dict[Problem | None, int]
+
+
+@dataclass(frozen=True)
 class SimulationResult:
     agents: list[AgentFacts]
     floor: FloorStats
@@ -147,6 +206,36 @@ class SimulationResult:
     interjections: int
     outbursts: int
     named_spoke_next: tuple[int, int]
+    arc: ArcCounts
+
+
+def arc_counts(states: Sequence[SalonStateFacts], remarks: Sequence[Problem | None]) -> ArcCounts:
+    """Count the messages per phase, the episodes as each began, and the remarks."""
+    phases = dict.fromkeys(Phase, 0)
+    episodes = dict.fromkeys(Problem, 0)
+    counts: dict[Problem | None, int] = dict.fromkeys(Problem, 0)
+    counts[None] = 0
+    for state in states:
+        phases[state.phase] += 1
+        for episode in state.episodes:
+            if episode.held == 1:
+                episodes[episode.problem] += 1
+    for remark in remarks:
+        counts[remark] += 1
+    return ArcCounts(phases, episodes, counts)
+
+
+def floor_beats(messages: Sequence[MessageFacts]) -> dict[int, list[int]]:
+    """The author ids of each beat's floor turns: no remark, no outburst, no Chair."""
+    beats: dict[int, list[int]] = {}
+    for message in messages:
+        if (
+            message.author_kind is AuthorKind.AGENT
+            and message.author_id is not None
+            and not message.text.startswith(OUTBURST_TEXT)
+        ):
+            beats.setdefault(message.beat, []).append(message.author_id)
+    return beats
 
 
 def floor_stats(beats: dict[int, list[int]], agent_ids: Sequence[int], total: int) -> FloorStats:
@@ -228,8 +317,8 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="one level per agent, 0-10; a single value applies to every agent",
     )
     parser.add_argument("--relevance-noise", type=int, default=3)
-    parser.add_argument("--challenge-chance", type=float, default=0.1, help="per report, 0-1")
-    parser.add_argument("--disagree-chance", type=float, default=0.3, help="per report, 0-1")
+    for key, chance in LISTENER_DEFAULTS.items():
+        parser.add_argument(f"--{key}-chance", type=float, default=chance, help="per report, 0-1")
     for field in fields(DirectorSettings):
         default = getattr(preset, field.name)
         assert isinstance(default, int | float)
@@ -267,11 +356,20 @@ def relevance_levels(args: argparse.Namespace) -> tuple[int, ...]:
 
 
 def listener_options(args: argparse.Namespace) -> ListenerOptions:
+    """The stand-in listeners' options, filled from the arguments."""
     return ListenerOptions(
         relevance_levels(args),
         args.relevance_noise,
         args.challenge_chance,
+        args.servile_chance,
         args.disagree_chance,
+        args.neither_chance,
+        args.moved_chance,
+        args.forks_chance,
+        args.repeats_chance,
+        args.ignores_chance,
+        args.sharp_chance,
+        args.personal_chance,
     )
 
 
@@ -332,10 +430,7 @@ async def run_simulation(args: argparse.Namespace) -> SimulationResult:
         elif item.payload["state"] == AgentState.SHARPENING_EARS.value:
             sharpened += 1
     stored = parts.salons.messages(salon.id)
-    beats: dict[int, list[int]] = {}
-    for message in stored:
-        if message.author_id is not None and not message.text.startswith(OUTBURST_TEXT):
-            beats.setdefault(message.beat, []).append(message.author_id)
+    beats = floor_beats(stored)
     return SimulationResult(
         agents,
         floor_stats(beats, [agent.id for agent in agents], args.beats),
@@ -345,6 +440,15 @@ async def run_simulation(args: argparse.Namespace) -> SimulationResult:
         interjections,
         client.outbursts,
         named_next(stored, args.beats),
+        arc_counts(parts.salons.states(salon.id), parts.salons.remarks(salon.id)),
+    )
+
+
+def _arc_names(counts: Iterable[tuple[Phase | Problem | None, int]]) -> str:
+    """Each count by its name, a problem's underscores as spaces, None as the midpoint."""
+    return ", ".join(
+        f"{'midpoint' if key is None else key.value.replace('_', ' ')} {count}"
+        for key, count in counts
     )
 
 
@@ -364,10 +468,12 @@ def format_report(args: argparse.Namespace, result: SimulationResult) -> str:
         for field in fields(EngagementSettings)
     )
     lines.append(f"Engagement: {tuned}")
+    chances = ", ".join(
+        f"{key}-chance {getattr(args, f'{key}_chance')}" for key in LISTENER_DEFAULTS
+    )
     lines.append(
         f"Listeners: relevances {','.join(str(level) for level in listeners.levels)}, "
-        f"relevance-noise {listeners.noise}, challenge-chance {listeners.challenge_chance}, "
-        f"disagree-chance {listeners.disagree_chance}"
+        f"relevance-noise {listeners.noise}, {chances}"
     )
     politeness = ",".join(str(value) for value in agent_values(args, args.politeness))
     contrarianism = ",".join(str(value) for value in agent_values(args, args.contrarianism))
@@ -401,6 +507,9 @@ def format_report(args: argparse.Namespace, result: SimulationResult) -> str:
         lines.append(f"Named spoke next: {hits} of {beats} beats with a mention")
     else:
         lines.append("Named spoke next: no mentions")
+    lines.append(f"Phases: {_arc_names(result.arc.phases.items())}")
+    lines.append(f"Episodes: {_arc_names(result.arc.episodes.items())}")
+    lines.append(f"Remarks: {_arc_names(result.arc.remarks.items())}")
     return "\n".join(lines)
 
 

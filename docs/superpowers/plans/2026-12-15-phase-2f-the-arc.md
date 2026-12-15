@@ -1067,3 +1067,132 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 ---
 
 ## Progress log
+
+*The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The reported-on numbers and each call's seconds
+
+- Done: `Recorder.no_report` takes `reported_on` and puts it after `message_seqs` in the stream entry and the status payload; the engine fills it from the reply's reports on messages the agent did not hear, each once, ascending. `Recorder.record_usage` takes `seconds` and puts it after `reasoning_tokens` in the tokens payload; the engine times each awaited model call (speaking, outburst, listening, guard) with the injected clock and passes the total seconds, the repair attempt included. `FakeModelClient(call_seconds=…)` and a public `clock`, which every call advances without a recorded sleep (`FakeClock.advance`). The demo prints `, 0.0 s` after the reasoning count and `(reported on #…)` on a missing report.
+- Tests: new `test_a_missing_report_names_what_was_reported_on`, `test_each_call_reports_its_seconds`, and the `test_format_update` additions (0.0 s, 3.4 s, the reported-on suffix); the named changes to `test_a_missing_report_is_noted`, `test_no_report_is_noted`, `test_usage_adds_up_per_agent_and_per_salon` and every direct `record_usage(` call.
+- Commit: `Note what a listener reported on instead, and time each call`.
+- Check: `./causeurs.sh check` exit=0 (499 passed); the golden test unchanged.
+- Deviation: `FakeClock` gains `advance(seconds)` so the client moves it without recording a sleep; the plan's "its `_now`" would reach into the clock's private state from another class.
+- Deviation: `test_format_update` keeps the old tokens line with `seconds=0.0` and adds a second tokens assertion with `seconds=3.42`, since the plan asks for both `, 0.0 s` and `, 3.4 s`.
+
+### Task 2: The stand-in listeners report like real ones
+
+- Done: `LISTENER_DEFAULTS` (ten chances, in the plan's order); `ListenerOptions`' ten chance fields after `noise`; `_choose`; one `--<key>-chance` option per key with its default; the stand-in's report drawn in the spike's order (relevance, stance, challenge, thread, tone, then moved last); the `Listeners:` line lists every key from the arguments.
+- Tests: new `test_choose`, `test_an_agreeing_report_is_challenged_only_by_the_servile_chance`, `test_every_listener_chance_is_an_option_with_its_default`; the named changes to `test_the_stand_in_model_passes_every_message` and `test_format_report`.
+- Golden test: the five cases' `Listeners:` lines and figures are the plan's spike output exactly, character for character; the other lines unchanged.
+- Commit: `Let the stand-in listeners report like the real ones`.
+- Check: `./causeurs.sh check` exit=0 (502 passed).
+- Deviation: none.
+
+### Task 3: The arc's settings
+
+- Done: `rules/arc.py` with `ArcSettings`; `DirectorSettings.early_agreement_factor` (2.0, last); `ModeArc` and `ModePreset.arc` (last, default `ModeArc()`); the five modes' arcs and Babylon's factor; `Tuning.arc` and `EngineOptions.arc` (last, `from_tuning` passes it); the catalogue's 23 keys (`_LIMITS`, the `arc` group after `guard`, the `ModeArc` specs after each mode's Director fields); `_apply` sends a `ModeArc` field to `preset.arc`; the 23 texts.
+- Tests: new `test_the_arc_settings`, `test_the_modes_arcs`, `test_the_arc_settings_are_in_the_catalogue`, `test_an_arc_override_reaches_the_preset`, `test_the_ceiling_can_be_changed`, `test_the_options_carry_the_arc`; the named changes to `test_default_settings`, `test_babylon_and_montaigne_presets`, `test_the_catalogue_follows_the_records` (193), `test_what_is_editable`, `test_format_report` and the golden `Director:` lines.
+- Commit: `Add the arc's settings and each mode's arc`.
+- Check: `./causeurs.sh check` exit=0 (508 passed); in the golden test only the five `Director:` lines changed.
+- Deviation: none.
+
+### Task 4: The arc's rules
+
+- Done: `Phase` and `Problem`; `EpisodeFacts` and `SalonStateFacts`; `TONE_STAGES`, `Heard`, `RemarkCheck`, `Remark`, `ArcChange`, `opening_over`, `stage`, `measure`, `acts_on`, `due_remark`, `change` (the spike's code, unchanged in behaviour).
+- Tests: `test_stage_is_the_milder_middle`, `test_opening_is_over_when_everyone_spoke_or_at_its_most`, `test_the_phases`, `test_opening_lasts_until_it_is_over_and_never_returns`, `test_the_measures`, `test_heat`, `test_agreement_after_a_debate_with_someone_moved_is_not_early`, `test_agreement_with_no_one_moved_is_early`, `test_servile_reports_make_agreement_early`, `test_circling_needs_no_one_moved`, `test_scattering`, `test_over_the_ceiling_follows_the_mode`, `test_a_crossing_is_remarked_at_once`, `test_a_problem_is_remarked_after_patience_once_per_episode`, `test_the_oldest_episode_first_then_the_midpoint`, `test_change`; `test_the_phase_and_problem_values`.
+- RF 1: fails with `entered_debate = phase is Phase.DEBATE` (test_agreement_after_a_debate_with_someone_moved_is_not_early), restored.
+- RF 2: fails with the crossing branch removed (test_a_crossing_is_remarked_at_once), restored.
+- RF 3: fails with the cooldown check removed (test_a_problem_is_remarked_after_patience_once_per_episode), restored.
+- Commit: `Add the arc's rules: the state, its phase and problems, the remark due`.
+- Check: `./causeurs.sh check` exit=0 (525 passed); the golden test unchanged.
+- Deviation: the `report` test helper takes `**changes` (7 named parameters tripped PLR0913); the tests and the code were written in one pass, so Step 2's red run was not observed separately — the RF mutations are the failing runs.
+
+### Task 5: Storing the states; the Rapporteur's messages
+
+- Done: `AuthorKind.RAPPORTEUR`; `StreamKind.PHASE`, `PROBLEM`, `REMARK`; `add_message` marks the Rapporteur's messages; `floor_facts` leaves their reports out of the beat's reports; the `ArcState` table (last in `ALL_TABLES`), `add_state`, `last_state`, `states`, `measured_authors`, `remark_seqs`; migration step 4 with the frozen SQL, schema version 4.
+- Tests: new `test_a_state_is_stored_and_read_back`, `test_the_rapporteurs_message`, `test_the_floor_facts_leave_reports_on_remarks_out`, `test_step_4_adds_the_arcstate_table`; the named changes to `test_a_newer_database_is_refused` (5, 4) and `test_step_3_adds_settings_max_agents_and_the_built_in_agents` (4); the new author and stream kinds in `test_new_enum_values`.
+- Commit: `Store the salon's state after each message; mark the Rapporteur's messages`.
+- Check: `./causeurs.sh check` exit=0 (529 passed); the golden test unchanged.
+- Deviation: none.
+
+### Task 6: The engine measures the salon
+
+- Done: `Recorder.add_state` stores the state, then notes a new phase and each problem that began or ended (a salon entry and a status update each); `SalonEngine._measure` stores the state after every measured message and returns the first new over-the-ceiling crossing; it runs at the start of a beat, after the listeners, and in `run()`'s `finally` after they are gathered.
+- Tests: `test_a_state_and_its_changes_are_noted`; `tests/test_arc_in_the_engine.py` with `test_each_message_gets_its_state`, `test_a_phase_change_is_noted`, `test_the_last_messages_are_measured_when_the_salon_stops`, `test_a_problem_beginning_and_ending_is_noted`. Red run: 5 failed (no `add_state`, no state stored).
+- Hook: the fake gained `report_for`, a callable building the report for a heard seq; the engine tests use it instead of per-agent listen scripts.
+- Commit: `Measure the salon at each beat and note its phases and problems`.
+- Check: `./causeurs.sh check` exit=0 (534 passed); the golden test unchanged.
+- Deviation: none.
+
+### Task 7: The Rapporteur's remarks and the early-agreement factor
+
+- Done: `texts/arc.py` (`REMARKS`, `MIDPOINT_REMARK`); `Recorder.remark`; `SalonEngine._take_stock` (measure, then the remark due) with `run_beat` waiting for the listeners and checking the stop after it; remarks left out of `_engage`'s relevances and the outburst reports; `FloorFacts.remark_seqs`/`early_agreement`, `Candidate.early_agreement`, the wait minus remarks, the minority factor; `cli/simulate.floor_beats`.
+- Tests: 14 new (recorder 1, engine 8, floor 3, simulate 1, store 1); red run: 5 failed and 2 import errors.
+- RF 4/5/6/7: each mutation failed its named test (about 1.5 s, no hang) and was restored.
+- Commit: `Let the Rapporteur remark on the salon's problems`.
+- Check: `./causeurs.sh check` exit=0 (548 passed); the golden test unchanged.
+- Deviation: `test_a_remark_counts_in_no_measure` asserts that `#5` is left out of `floor_facts`'s reports and is in `remark_seqs`, not out of `total_messages`: Task 5 pins `total_messages` as the count of all messages (its test asserts 3 with a remark in it).
+
+### Task 8: The ceiling in every speaking prompt; the Rapporteur in the house rules
+
+- Done: `MODE_TEXTS` lose their sentences on jabs (Montaigne unchanged); `CEILING_LINES` (3 shares 2's line); the Rapporteur paragraph in `GROUND_RULES`; `PromptInput.glasl_ceiling`; `ending` and `build_outburst_request` place the ceiling's line before the turn (the listen ending unchanged); the engine passes the current mode's `arc.glasl_ceiling` when it builds each request.
+- Tests: 4 new (prompt 3, engine 1); red run: 3 import errors (`CEILING_LINES` absent); the code was then written in one pass, so the assertion failures were not observed separately.
+- RF 8: passing `ModeArc().glasl_ceiling` failed `test_speakers_are_told_the_ceiling_in_force` (1.0 s, no hang); restored.
+- Commit: `Tell every speaker the mode's ceiling; introduce the Rapporteur`.
+- Check: `./causeurs.sh check` exit=0 (552 passed); the golden test unchanged.
+- Named changes: `prompt_for` passes `glasl_ceiling=2`; the four ending tests gain `CEILING_LINES[2]`; the three interruption tests gain `CEILING_LINES[4]`.
+
+### Task 9: `simulate` prints the arc
+
+- Done: `SalonService.states`/`remarks`; `ArcCounts`, `arc_counts`, `SimulationResult.arc`, and the three lines after `Named spoke next` in `cli/simulate.py`.
+- Tests: 6 new (simulate 1, services 1, golden 4); red run: `arc_counts` could not be imported (a collection error, which also stopped the golden run before its assertions; no separate failing-assertion run).
+- Named changes: the two `format_report` tests pass an all-zero `ArcCounts`; the module test asserts `"Phases: "`; the five existing golden cases end with their three exact lines.
+- Golden: the four new cases match the plan's spike output character for character; nothing differed.
+- Commit: `Print the salon's phases, problems and remarks in simulate`.
+- Check: `./causeurs.sh check` exit=0 (558 passed).
+- Correction: Task 8's entry above first said its red run showed the assertion failures; only the import errors were observed. Fixed here.
+
+### Task 10: The demo prints the arc
+
+- Done: `texts/arc.py` gains `PHASE_NAMES`, `PHASE_LINE`, `PROBLEM_STATES`, `PROBLEM_BEGAN`, `PROBLEM_ENDED`; `_format_status` prints a phase's line and a problem's began or ended line (no indent, like `Salon paused.`); a remark prints as every message does, the Rapporteur's.
+- Tests: the named additions to `test_format_update` (four assertions); red run: the first failed with `None == 'The salon moved to Debate.'` (no `phase` branch).
+- Commit: `Show the salon's phases and problems in the demo`.
+- Check: `./causeurs.sh check` exit=0 (558 passed); the golden test unchanged.
+- Needs the owner: `./causeurs.sh demo --model <model> --cap 60000 --beats 8` in Free floor, `--mode babylon` and `--mode montaigne`. Look at: the phase lines (Opening, then most likely Debate); any problem lines and the Rapporteur's remarks, and how the agents take them; each call's seconds, the guard's among them; any `gave no report` line and what it was reported on instead.
+
+### Review fixes
+
+*From the reviewer's work order of 2026-12-15. One commit per fix; each new test proved by breaking the code it guards.*
+
+#### Fix 1: don't measure a salon that stopped with messages unheard
+
+- Done: `run()` no longer calls `_measure()` in its `finally`; after the last beat it waits for the listeners, then measures only if the salon is still running. A message that lands after a pause is measured on the next run, after its listeners.
+- Test: `test_messages_unheard_at_a_pause_are_measured_after_resume` in `tests/test_arc_in_the_engine.py` (the Task 6 setup, Free floor, `PausingSpeakingClient` copied from `tests/test_listening.py`, pausing on Tom); red run: `states` held `[1, 2]`, the unheard #2 measured at stage 0.
+- Mutation: putting `_measure()` back in the `finally` failed the test again (`[1, 2]`); restored.
+- Commit: `Don't measure a salon that stopped with messages unheard`.
+- Check: `./causeurs.sh check` exit=0 (561 passed).
+
+#### Fix 2: prove the midpoint remark is made only once
+
+- Done: no code change; the `not any(entry.data["problem"] is None for entry in remarks)` guard in `_take_stock` keeps a second midpoint remark from being made once one exists. The new test pins it.
+- Test: `test_the_midpoint_remark_is_made_once` in `tests/test_arc_in_the_engine.py` (the Town hall run of `test_the_midpoint_remark`, with a `REMARK {"problem": None, "episode_start": None, "message_seq": 0}` entry added before the run); passes with the guard.
+- Mutation: dropping the guard failed the test (a second midpoint remark at #5); restored.
+- Commit: `Prove the midpoint remark is made only once`.
+- Check: `./causeurs.sh check` exit=0 (561 passed).
+
+#### Fix 3: prove `reported_on` leaves out the heard messages
+
+- Done: no code change; the `if item.message not in seqs` filter in `_heard` keeps a heard message out of `reported_on`, so it names only what was reported on instead. The new test pins it.
+- Test: `test_reported_on_leaves_out_the_heard_messages` in `tests/test_listening.py`; two Chair messages stored before the run so Tom's first listen hears #1 and #2, and Tom reports on #1 and #7; the first `NO_REPORT` entry is `{"message_seqs": [2], "reported_on": [7]}`. Passes with the filter.
+- Mutation: dropping the filter failed the test (`reported_on` became `[1, 7]`); restored.
+- Commit: `Prove reported_on leaves out the heard messages`.
+- Check: `./causeurs.sh check` exit=0 (561 passed).
+
+#### Fix 4: number messages in the conversation by their own number
+
+- Done: `render_entry` labels a message with its own number (`data['seq']`), not the event's `seq`, which also counts reactions and salon changes; `jump_start` keeps event numbers.
+- Test: `test_a_message_keeps_its_own_number_after_a_reaction` in `tests/test_prompt.py`: Sally's #1, Tom's reaction to #1, then Ida's #2 (event 3); Ida's line starts `#2 Ida Holm:` and no line starts `#3 `.
+- Named changes: `"seq"` in `a_message` (`tests/test_conversation.py`), the `quoted` event in `test_render_entry_formats`, and the helper at `tests/test_prompt.py`; no expected line changed.
+- Mutation: putting `event.seq` back failed the new test (`#3 Ida Holm`); restored.
+- Commit: `Number messages in the conversation by their own number`.
+- Check: `./causeurs.sh check` exit=0 (562 passed); the golden test unchanged.

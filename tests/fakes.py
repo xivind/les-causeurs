@@ -4,8 +4,9 @@ import asyncio
 import json
 import re
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
@@ -22,6 +23,10 @@ class FakeClock:
 
     def now(self) -> datetime:
         return self._now
+
+    def advance(self, seconds: float) -> None:
+        """Move the clock on without recording a sleep, as a model call's time would."""
+        self._now += timedelta(seconds=seconds)
 
     async def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
@@ -45,17 +50,22 @@ class FakeModelClient:
         cached_tokens: int = 0,
         listen_scripts: Mapping[str, Iterable[str | ChatResult | Exception]] | None = None,
         relevances: Mapping[str, int] | None = None,
+        report_for: Callable[[int], dict[str, Any]] | None = None,
         guard_script: Iterable[str | ChatResult | Exception] = (),
+        call_seconds: float = 0.0,
     ) -> None:
         self._script: deque[str | ChatResult | Exception] = deque(script)
         self._listen_scripts = {
             name: deque(items) for name, items in (listen_scripts or {}).items()
         }
         self._relevances = dict(relevances or {})
+        self._report_for = report_for
         self._guard_script: deque[str | ChatResult | Exception] = deque(guard_script)
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
         self._cached_tokens = cached_tokens
+        self._call_seconds = call_seconds
+        self.clock: FakeClock | None = None
         self.requests: list[ChatRequest] = []
         self.listen_requests: list[ChatRequest] = []
         self.guard_requests: list[ChatRequest] = []
@@ -63,10 +73,17 @@ class FakeModelClient:
         self.in_flight = 0
         self.max_in_flight = 0
 
+    def _advance(self) -> None:
+        """Move the client's clock on by a call's seconds, without recording a sleep."""
+        if self.clock is not None:
+            self.clock.advance(self._call_seconds)
+
     async def chat(self, request: ChatRequest) -> ChatResult:
         if is_guard_request(request):
             self.guard_requests.append(request)
-            return self._next_guard()
+            result = self._next_guard()
+            self._advance()
+            return result
         self.all_requests.append(request)
         listen = is_listen_request(request)
         if listen:
@@ -88,10 +105,13 @@ class FakeModelClient:
             if isinstance(item, Exception):
                 raise item
             if isinstance(item, ChatResult):
+                self._advance()
                 return item
-            return ChatResult(
+            result = ChatResult(
                 item, self._prompt_tokens, self._completion_tokens, self._cached_tokens
             )
+            self._advance()
+            return result
         finally:
             self.in_flight -= 1
 
@@ -115,19 +135,22 @@ class FakeModelClient:
     def _default_listen_reply(self, request: ChatRequest, name: str) -> ChatResult:
         found = re.search(r"New: ([^.]*)\.", request.messages[2].content)
         seqs = [int(seq) for seq in re.findall(r"#(\d+)", found.group(1) if found else "")]
-        relevance = self._relevances.get(name, 5)
-        reports = [
-            {
-                "message": seq,
-                "relevance": relevance,
-                "challenged": False,
-                "stance": "neither",
-                "thread": "answers",
-                "moved": False,
-                "tone": "calm",
-            }
-            for seq in seqs
-        ]
+        if self._report_for is not None:
+            reports = [self._report_for(seq) for seq in seqs]
+        else:
+            relevance = self._relevances.get(name, 5)
+            reports = [
+                {
+                    "message": seq,
+                    "relevance": relevance,
+                    "challenged": False,
+                    "stance": "neither",
+                    "thread": "answers",
+                    "moved": False,
+                    "tone": "calm",
+                }
+                for seq in seqs
+            ]
         return ChatResult(
             json.dumps({"reports": reports}),
             self._prompt_tokens,

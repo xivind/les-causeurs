@@ -12,12 +12,30 @@ from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
+from causeurs.facts.enums import (
+    EventKind,
+    Mode,
+    Phase,
+    Problem,
+    SalonChange,
+    SalonState,
+    StreamKind,
+    UsageKind,
+)
+from causeurs.facts.records import SalonStateFacts
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
 from causeurs.services.salons import SalonRefused, SalonService
 from causeurs.services.settings import SettingsService
-from causeurs.store.salon import Message, Salon, add_salon_change, events_from, get_salon
+from causeurs.store.salon import (
+    Message,
+    Salon,
+    add_salon_change,
+    add_state,
+    events_from,
+    get_salon,
+)
+from causeurs.store.streams import add_entry
 
 
 def service(
@@ -336,3 +354,41 @@ async def test_start_while_the_last_calls_land_says_so(db: SqliteDatabase) -> No
     assert (await salons.start(second.id)).ok
     salons.send(second.id, Pause())
     await salons.wait()
+
+
+def test_states_and_remarks(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent("Sally Fisher"))
+    salons, _, _ = service()
+    state = SalonStateFacts(
+        message_seq=1,
+        phase=Phase.OPENING,
+        taking_sides=0.0,
+        disagreement=0.0,
+        heat=0.0,
+        stage=1,
+        moved_since_debate=False,
+        answers=1.0,
+        forks=0.0,
+        repeats=0.0,
+        ignores=0.0,
+        servile=0,
+        episodes=(),
+    )
+    add_state(salon.id, state, T0)
+    add_entry(
+        salon.id,
+        None,
+        StreamKind.REMARK,
+        {"problem": "circling", "episode_start": 1, "message_seq": 2},
+        T0,
+    )
+    add_entry(
+        salon.id,
+        None,
+        StreamKind.REMARK,
+        {"problem": None, "episode_start": None, "message_seq": 3},
+        T0,
+    )
+
+    assert salons.states(salon.id) == [state]
+    assert salons.remarks(salon.id) == [Problem.CIRCLING, None]

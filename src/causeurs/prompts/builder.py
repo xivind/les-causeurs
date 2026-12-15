@@ -25,6 +25,7 @@ from causeurs.texts.guard import (
 from causeurs.texts.prompt import (
     ALONE,
     ASSUMPTIONS_HEADER,
+    CEILING_LINES,
     CHAIR_LEFT,
     CHAIR_PRESENT,
     GOAL_LINE,
@@ -62,6 +63,7 @@ class PromptInput:
     others: tuple[AgentFacts, ...]
     events: tuple[SalonEventFacts, ...]
     hand_raised: bool
+    glasl_ceiling: int
     guardrails: tuple[GuardCategory, ...] = ()
     withheld: GuardCategory | None = None
 
@@ -212,6 +214,7 @@ def ending(prompt: PromptInput, turn: str = YOUR_TURN, cut_in_on: Sequence[int] 
         lines.append(NOBODY_YET)
     if prompt.hand_raised:
         lines.append(HAND_UP)
+    lines.append(CEILING_LINES[prompt.glasl_ceiling])
     lines.append(turn.format(name=prompt.agent.name, seqs=seqs_text(cut_in_on)))
     return "\n\n".join(lines)
 
@@ -320,6 +323,7 @@ def build_outburst_request(
     lines = [note] if note is not None else []
     if prompt.hand_raised:
         lines.append(HAND_UP)
+    lines.append(CEILING_LINES[prompt.glasl_ceiling])
     lines.append(
         OUTBURST_TURN.format(
             seq=provoked_seq, name=agent.name, max_tokens=settings.outburst_max_tokens

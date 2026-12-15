@@ -8,8 +8,9 @@ from typing import Any
 from causeurs.catalog.records import AgentTech, RunSettings, SalonSettings
 from causeurs.facts.enums import Mode, ReasoningEffort
 from causeurs.modes import PRESETS
-from causeurs.modes.preset import DirectorSettings, ModePreset
+from causeurs.modes.preset import DirectorSettings, ModeArc, ModePreset
 from causeurs.prompts.settings import GuardSettings, PromptSettings
+from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.settings import SETTING_TEXTS
@@ -66,6 +67,20 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "guard.private_persons": (None, None, True),
     "guard.dangerous": (None, None, True),
     "guard.max_tokens": (10, 500, False),
+    "arc.window": (1, 50, False),
+    "arc.sides_min": (0.0, 1.0, False),
+    "arc.disagreement_high": (0.0, 1.0, False),
+    "arc.agreement_high": (0.0, 1.0, False),
+    "arc.opening_max": (1, 50, False),
+    "arc.heat_decay": (0.0, 1.0, False),
+    "arc.heat_sharp": (0.0, 1.0, False),
+    "arc.heat_personal": (0.0, 1.0, False),
+    "arc.heat_humiliating": (0.0, 1.0, False),
+    "arc.heat_threatening": (0.0, 1.0, False),
+    "arc.servile_min": (1, 50, False),
+    "arc.repeats_high": (0.0, 1.0, False),
+    "arc.scatter_high": (0.0, 1.0, False),
+    "arc.remark_cooldown": (0, 50, False),
     "mode.floor_rule": (None, None, False),
     "mode.mention_raises_hand": (None, None, False),
     "mode.wait_weight": (0.0, 10.0, True),
@@ -86,6 +101,15 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "mode.outburst_relevance_min": (0, 10, True),
     "mode.outburst_intensity_min": (0, 10, True),
     "mode.outburst_cooldown": (0, 50, True),
+    "mode.early_agreement_factor": (1.0, 10.0, False),
+    "mode.glasl_ceiling": (1, 6, True),
+    "mode.patience": (1, 50, True),
+    "mode.heat_challenge": (0.0, 1.0, False),
+    "mode.acts_on_early_agreement": (None, None, False),
+    "mode.acts_on_circling": (None, None, False),
+    "mode.acts_on_scattering": (None, None, False),
+    "mode.acts_on_ceiling": (None, None, False),
+    "mode.midpoint_remark": (None, None, False),
 }
 
 _CHOICES: Mapping[str, tuple[str, ...]] = {
@@ -173,6 +197,7 @@ def _mode_specs(mode: Mode, preset: ModePreset) -> list[SettingSpec]:
         _spec(f"{prefix}.{f.name}", getattr(preset.director, f.name))
         for f in fields(DirectorSettings)
     ]
+    specs += [_spec(f"{prefix}.{f.name}", getattr(preset.arc, f.name)) for f in fields(ModeArc)]
     return specs
 
 
@@ -183,6 +208,7 @@ CATALOG: tuple[SettingSpec, ...] = (
     *_record_specs("agent", AgentTech()),
     *_record_specs("salon", SalonSettings()),
     *_record_specs("guard", GuardSettings()),
+    *_record_specs("arc", ArcSettings()),
     *(spec for mode in Mode for spec in _mode_specs(mode, PRESETS[mode])),
 )
 

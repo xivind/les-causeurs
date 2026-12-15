@@ -15,10 +15,17 @@ from collections.abc import Sequence
 from typing import Any, TextIO
 
 from causeurs.catalog.records import SalonSettings
-from causeurs.facts.enums import AgentState, Mode, UsageKind
+from causeurs.facts.enums import AgentState, Mode, Phase, Problem, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.names import generate_name
+from causeurs.texts.arc import (
+    PHASE_LINE,
+    PHASE_NAMES,
+    PROBLEM_BEGAN,
+    PROBLEM_ENDED,
+    PROBLEM_STATES,
+)
 from causeurs.texts.toasts import seqs_text
 from causeurs.wiring import Parts, WiringError, build
 
@@ -135,14 +142,23 @@ def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one br
         return f"    {payload['agent_name']} is provoked by #{payload['message_seq']}"
     if item.kind == "salon_state":
         return f"Salon {payload['state']}."
+    if item.kind == "phase":
+        return PHASE_LINE.format(phase=PHASE_NAMES[Phase(payload["phase"])])
+    if item.kind == "problem":
+        line = PROBLEM_BEGAN if payload["began"] else PROBLEM_ENDED
+        return line.format(problem=PROBLEM_STATES[Problem(payload["problem"])])
     if item.kind == "tokens":
         return (
             f"    tokens: {payload['agent_name']} {payload['kind']}: "
             f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
             f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
+            f", {payload['seconds']:.1f} s"
         )
     if item.kind == "no_report":
-        return f"    {payload['agent_name']} gave no report on {seqs_text(payload['message_seqs'])}"
+        line = f"    {payload['agent_name']} gave no report on {seqs_text(payload['message_seqs'])}"
+        if payload["reported_on"]:
+            line += f" (reported on {seqs_text(payload['reported_on'])})"
+        return line
     if item.kind == "report":
         return _format_report(payload)
     if item.kind == "agent_state":

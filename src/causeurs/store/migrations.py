@@ -217,7 +217,31 @@ def _step_3(db: SqliteDatabase) -> None:
         )
 
 
-STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1, _step_2, _step_3)
+STEP_4_SQL: tuple[str, ...] = (
+    (
+        'CREATE TABLE "arcstate" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"salon_id" INTEGER NOT NULL, "message_seq" INTEGER NOT NULL, '
+        '"phase" VARCHAR(255) NOT NULL, "taking_sides" REAL NOT NULL, '
+        '"disagreement" REAL NOT NULL, "heat" REAL NOT NULL, "stage" INTEGER NOT NULL, '
+        '"moved_since_debate" INTEGER NOT NULL, "answers" REAL NOT NULL, '
+        '"forks" REAL NOT NULL, "repeats" REAL NOT NULL, "ignores" REAL NOT NULL, '
+        '"servile" INTEGER NOT NULL, "episodes" TEXT NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE CASCADE)'
+    ),
+    ('CREATE INDEX "arcstate_salon_id" ON "arcstate" ("salon_id")'),
+    (
+        'CREATE UNIQUE INDEX "arcstate_salon_id_message_seq" ON "arcstate" '
+        '("salon_id", "message_seq")'
+    ),
+)
+
+
+def _step_4(db: SqliteDatabase) -> None:
+    for statement in STEP_4_SQL:
+        _execute(db, statement)
+
+
+STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1, _step_2, _step_3, _step_4)
 SCHEMA_VERSION = len(STEPS)
 
 

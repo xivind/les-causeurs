@@ -4,6 +4,7 @@ from peewee import Model
 
 from causeurs.store.agents import Agent
 from causeurs.store.salon import (
+    ArcState,
     Invitation,
     Mention,
     Message,
@@ -28,4 +29,5 @@ ALL_TABLES: list[type[Model]] = [
     StreamEntry,
     Report,
     Setting,
+    ArcState,
 ]

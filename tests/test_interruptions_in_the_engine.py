@@ -32,6 +32,7 @@ from causeurs.rules.floor import FloorView
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Report, TokenUsage, cast, messages
 from causeurs.store.streams import entries, entries_of_kind
+from causeurs.texts.prompt import CEILING_LINES
 
 
 @dataclass
@@ -117,9 +118,10 @@ async def test_a_provoked_blunt_contrarian_cuts_in(db: SqliteDatabase) -> None:
     assert first == [sally.id]
     assert second == [ida.id, tom.id]
     assert requests_of(client, "Ida Holm") == [
-        "You have the floor, Ida Holm. Reply with the JSON object."
+        f"{CEILING_LINES[4]}\n\nYou have the floor, Ida Holm. Reply with the JSON object."
     ]
     assert requests_of(client, "Tom Berg") == [
+        f"{CEILING_LINES[4]}\n\n"
         "You cut in on #2, Tom Berg, before anyone else has the floor. Reply with the JSON object."
     ]
     lines = {message.author_id: message.text for message in messages(salon.id) if message.beat == 2}
@@ -162,6 +164,7 @@ async def test_an_agent_who_cuts_in_sees_what_it_cuts_into(db: SqliteDatabase) -
     assert first == [sally.id]
     assert second == [ida.id, tom.id]
     assert requests_of(client, "Tom Berg") == [
+        f"{CEILING_LINES[4]}\n\n"
         "You cut in on #2, Tom Berg, before anyone else has the floor. Reply with the JSON object."
     ]
     ida_message = next(message for message in messages(salon.id) if message.author_id == ida.id)
@@ -256,7 +259,11 @@ async def test_a_provoked_listener_bursts_out(db: SqliteDatabase) -> None:
 
     outbursts = [request for request in client.requests if is_outburst_request(request)]
     assert len(outbursts) == 1
-    assert outbursts[0].messages[2].content.startswith("#1 provoked you, Tom Berg.")
+    assert (
+        outbursts[0]
+        .messages[2]
+        .content.startswith(f"{CEILING_LINES[4]}\n\n#1 provoked you, Tom Berg.")
+    )
     assert outbursts[0].max_tokens == 2060
     assert outbursts[0].reasoning_effort == "low"
     lines = messages(salon.id)

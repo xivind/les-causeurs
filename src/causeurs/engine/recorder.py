@@ -1,6 +1,7 @@
 """Every write the engine makes: stored first, then published; salon events and status apart."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal
 
 from causeurs.clock import Clock
@@ -8,13 +9,15 @@ from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
     GuardCategory,
+    Problem,
     SalonChange,
     SalonState,
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts
+from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
+from causeurs.rules.arc import ArcChange, Remark
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.texts.toasts import REASONING_REFUSED
@@ -89,7 +92,9 @@ class Recorder:
             )
         )
 
-    def record_usage(self, agent: AgentFacts, kind: UsageKind, result: UsageNumbers) -> None:
+    def record_usage(
+        self, agent: AgentFacts, kind: UsageKind, result: UsageNumbers, seconds: float
+    ) -> None:
         salon_store.record_usage(
             self.salon_id,
             salon_store.NewUsage(
@@ -114,6 +119,7 @@ class Recorder:
                     "cached_tokens": result.cached_tokens,
                     "completion_tokens": result.completion_tokens,
                     "reasoning_tokens": result.reasoning_tokens,
+                    "seconds": seconds,
                     "agent_tokens": salon_store.agent_tokens(self.salon_id, agent.id),
                     "salon_tokens": salon_store.salon_tokens(self.salon_id),
                 },
@@ -173,6 +179,41 @@ class Recorder:
             REASONING_REFUSED.format(name=agent.name, model=agent.model),
         )
 
+    def add_state(self, state: SalonStateFacts, change: ArcChange) -> None:
+        """Store the state after a message, then note its new phase and problems."""
+        now = self.clock.now()
+        salon_store.add_state(self.salon_id, state, now)
+        if change.phase is not None:
+            data = {"phase": change.phase.value, "message_seq": state.message_seq}
+            streams.add_entry(self.salon_id, None, StreamKind.PHASE, data, now)
+            self.hub.publish(StatusUpdate(self.salon_id, "phase", data))
+        for problem in change.began:
+            self._note_problem(problem, True, state.message_seq, now)
+        for problem in change.ended:
+            self._note_problem(problem, False, state.message_seq, now)
+
+    def remark(self, rapporteur: AgentFacts, remark: Remark, text: str, beat: int) -> MessageFacts:
+        """Post the Rapporteur's remark, then note it in the salon's stream."""
+        message = self.post_message(rapporteur, text, None, (), beat)
+        streams.add_entry(
+            self.salon_id,
+            None,
+            StreamKind.REMARK,
+            {
+                "problem": remark.problem.value if remark.problem is not None else None,
+                "episode_start": remark.episode_start,
+                "message_seq": message.seq,
+            },
+            self.clock.now(),
+        )
+        return message
+
+    def _note_problem(self, problem: Problem, began: bool, message_seq: int, now: datetime) -> None:
+        """Note that a problem began or ended, for the screen."""
+        data = {"problem": problem.value, "began": began, "message_seq": message_seq}
+        streams.add_entry(self.salon_id, None, StreamKind.PROBLEM, data, now)
+        self.hub.publish(StatusUpdate(self.salon_id, "problem", data))
+
     def set_salon_state(self, state: SalonState) -> None:
         now = self.clock.now()
         salon_store.set_state(self.salon_id, state)
@@ -218,13 +259,15 @@ class Recorder:
             self.clock.now(),
         )
 
-    def no_report(self, agent: AgentFacts, message_seqs: Sequence[int]) -> None:
+    def no_report(
+        self, agent: AgentFacts, message_seqs: Sequence[int], reported_on: Sequence[int]
+    ) -> None:
         """Note the heard messages the agent reported nothing on, in its own stream."""
         streams.add_entry(
             self.salon_id,
             agent.id,
             StreamKind.NO_REPORT,
-            {"message_seqs": list(message_seqs)},
+            {"message_seqs": list(message_seqs), "reported_on": list(reported_on)},
             self.clock.now(),
         )
         self.hub.publish(
@@ -235,6 +278,7 @@ class Recorder:
                     "agent_id": agent.id,
                     "agent_name": agent.name,
                     "message_seqs": list(message_seqs),
+                    "reported_on": list(reported_on),
                 },
             )
         )

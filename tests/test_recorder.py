@@ -11,8 +11,12 @@ from peewee import SqliteDatabase
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
+    AgentKind,
     AgentState,
+    AuthorKind,
     GuardCategory,
+    Phase,
+    Problem,
     SalonChange,
     SalonState,
     Stance,
@@ -21,9 +25,10 @@ from causeurs.facts.enums import (
     Tone,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, CastMember, ReportFacts
+from causeurs.facts.records import AgentFacts, CastMember, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, HubItem, SalonUpdate, StatusUpdate
-from causeurs.store.agents import Agent, get_agent
+from causeurs.rules.arc import ArcChange, Remark
+from causeurs.store.agents import Agent, built_in, get_agent
 from causeurs.store.salon import (
     Message,
     Salon,
@@ -31,6 +36,7 @@ from causeurs.store.salon import (
     agent_tokens,
     cast,
     get_salon,
+    last_state,
     salon_tokens,
     start_beat,
 )
@@ -176,9 +182,9 @@ def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom)
     recorder, _, hub = recorder_for(salon)
 
-    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20))
-    recorder.record_usage(facts(tom), UsageKind.SPEAKING, UsageNumbers(50, 0, 5))
-    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2))
+    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20), 0.0)
+    recorder.record_usage(facts(tom), UsageKind.SPEAKING, UsageNumbers(50, 0, 5), 0.0)
+    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2), 0.0)
 
     assert agent_tokens(salon.id, sally.id) == 132
     assert agent_tokens(salon.id, tom.id) == 55
@@ -193,6 +199,7 @@ def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
         "cached_tokens": 0,
         "completion_tokens": 2,
         "reasoning_tokens": 0,
+        "seconds": 0.0,
         "agent_tokens": 132,
         "salon_tokens": 187,
     }
@@ -204,7 +211,7 @@ def test_tokens_are_counted_per_salon(db: SqliteDatabase) -> None:
     salon_b = make_salon(sally)
     recorder_a, _, _ = recorder_for(salon_a)
 
-    recorder_a.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20))
+    recorder_a.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20), 0.0)
 
     assert agent_tokens(salon_b.id, sally.id) == 0
     assert salon_tokens(salon_b.id) == 0
@@ -263,7 +270,7 @@ def test_salon_events_hold_only_what_agents_see(db: SqliteDatabase) -> None:
     recorder.add_reaction(1, facts(tom), "👍")
     recorder.set_hand(facts(sally), raised=True)
     recorder.set_agent_state(facts(sally), AgentState.COMPOSING)
-    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2))
+    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2), 0.0)
     recorder.set_salon_state(SalonState.PAUSED)
     recorder.set_floor(sally.id)
 
@@ -315,13 +322,18 @@ def test_no_report_is_noted(db: SqliteDatabase) -> None:
     salon = make_salon(sally)
     recorder, _, hub = recorder_for(salon)
 
-    recorder.no_report(facts(sally), [1, 2])
+    recorder.no_report(facts(sally), [1, 2], [3])
 
     assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id, sally.id)] == [
-        (StreamKind.NO_REPORT, {"message_seqs": [1, 2]})
+        (StreamKind.NO_REPORT, {"message_seqs": [1, 2], "reported_on": [3]})
     ]
     assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
-        {"agent_id": sally.id, "agent_name": "Sally Fisher", "message_seqs": [1, 2]}
+        {
+            "agent_id": sally.id,
+            "agent_name": "Sally Fisher",
+            "message_seqs": [1, 2],
+            "reported_on": [3],
+        }
     ]
     assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
 
@@ -403,3 +415,74 @@ def test_withheld_is_noted_in_the_stream(db: SqliteDatabase) -> None:
         (StreamKind.WITHHELD, {"text": "A bad line.", "category": "hate", "after_seq": 3})
     ]
     assert [item for item in hub.published if isinstance(item, (SalonUpdate, StatusUpdate))] == []
+
+
+def test_a_state_and_its_changes_are_noted(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+    state = SalonStateFacts(
+        message_seq=4,
+        phase=Phase.DEBATE,
+        taking_sides=0.75,
+        disagreement=0.5,
+        heat=0.4,
+        stage=2,
+        moved_since_debate=True,
+        answers=0.5,
+        forks=0.25,
+        repeats=0.25,
+        ignores=0.0,
+        servile=1,
+        episodes=(),
+    )
+
+    recorder.add_state(state, ArcChange(Phase.DEBATE, (Problem.CIRCLING,), (Problem.SCATTERING,)))
+
+    assert last_state(salon.id) == state
+    assert [dict(entry.data) for entry in entries(salon.id) if entry.agent_id is None] == [
+        {"phase": "debate", "message_seq": 4},
+        {"problem": "circling", "began": True, "message_seq": 4},
+        {"problem": "scattering", "began": False, "message_seq": 4},
+    ]
+    assert [u.kind for u in hub.published if isinstance(u, StatusUpdate)] == [
+        "phase",
+        "problem",
+        "problem",
+    ]
+    assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
+        {"phase": "debate", "message_seq": 4},
+        {"problem": "circling", "began": True, "message_seq": 4},
+        {"problem": "scattering", "began": False, "message_seq": 4},
+    ]
+    assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
+
+
+def test_a_remark_is_a_message_and_an_entry(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+
+    message = recorder.remark(rapporteur, Remark(Problem.CIRCLING, 4), "A remark.", 3)
+
+    assert (message.seq, message.author_kind, message.author_id, message.beat) == (
+        1,
+        AuthorKind.RAPPORTEUR,
+        rapporteur.id,
+        3,
+    )
+    assert [(u.seq, u.kind) for u in hub.published if isinstance(u, SalonUpdate)] == [
+        (1, "message")
+    ]
+    assert [(entry.agent_id, entry.kind, dict(entry.data)) for entry in entries(salon.id)] == [
+        (None, StreamKind.REMARK, {"problem": "circling", "episode_start": 4, "message_seq": 1})
+    ]
+
+    recorder.remark(rapporteur, Remark(None, None), "Half our time is gone.", 3)
+
+    assert dict(entries(salon.id)[-1].data) == {
+        "problem": None,
+        "episode_start": None,
+        "message_seq": 2,
+    }
