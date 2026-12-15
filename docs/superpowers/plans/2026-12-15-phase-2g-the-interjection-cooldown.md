@@ -256,3 +256,14 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 - RF 3: the `"message_seq" in entry.data` filter dropped -> `test_an_agent_cools_down_from_its_own_cut_in_only` fails (`KeyError: 'message_seq'`); the history keyed by every cast member instead of the entry's agent -> the same test fails.
 - RF 4: `interjection_cooldown: int = 0` -> the tenth golden case fails (Director line `0`, Agent 2 at 53 messages, 2.79, 52 interjections; the reviewer's figures confirmed).
 - Deviation: the `interjectors` docstring's exact sentence is wrapped over two lines (ruff's 100-character limit; the wording is unchanged).
+
+### Task 3: The repair call reserved
+
+- Done: `RepairBudget(reserve, release)`; `get_reply` and `get_verdict` take it and pass it to `_attempt`, which reserves `reservation(repair)` before the repair call, returns the first attempt untouched when it does not fit, and releases in a `finally`; `SalonEngine` builds it from `_may_start` and a new `_release`, and passes it to all four calls; the two log lines lose `after one repair attempt`.
+- Tests: new `test_a_repair_reserves_its_tokens_and_releases_them`, `test_a_repair_that_does_not_fit_is_not_made`, `test_a_failed_repair_call_releases_its_tokens`, `test_a_reply_that_parses_reserves_nothing`, `test_a_repair_that_would_pass_the_cap_is_not_made`, `test_repair_reservations_are_released`; the named changes to every `get_reply`/`get_verdict` call (`NO_CAP`) and to the log assertion in `test_an_invalid_reply_after_repair_skips_the_turn`.
+- Commit: `Reserve the repair call under the salon's cap`.
+- Check: `./causeurs.sh check` exit=0 (577 passed); the golden test unchanged.
+- RF 5: the `budget.reserve` check turned into a bare call -> `test_a_repair_that_does_not_fit_is_not_made` and `test_a_repair_that_would_pass_the_cap_is_not_made` fail (two requests).
+- RF 6: `budget.release` moved out of the `finally` -> `test_a_failed_repair_call_releases_its_tokens` fails; `budget.release` removed -> that test, `test_a_repair_reserves_its_tokens_and_releases_them` and `test_repair_reservations_are_released` fail.
+- Needs the owner: `./causeurs.sh demo --model <model> --cap 60000 --beats 8` in Free floor, with the blunt architect in the cast as always. Look at: how often the architect cuts in (`cuts in on #N`; after a cut-in on #N, the next on #N+6 at the earliest), and its share of the messages against the others'.
+- Deviation: none.

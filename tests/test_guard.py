@@ -11,7 +11,7 @@ from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, ag
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.reply import get_verdict
+from causeurs.engine.reply import RepairBudget, get_verdict
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import GuardCategory, Mode, SalonState, StreamKind, UsageKind
 from causeurs.facts.records import AgentFacts, CastMember
@@ -45,6 +45,8 @@ from causeurs.texts.guard import (
     HARD_LIMITS_HEAD,
     WITHHELD_NOTE,
 )
+
+NO_CAP = RepairBudget(lambda amount: True, lambda amount: None)
 
 RULES = [
     "- hate: slurs, or remarks demeaning people for who they are (gender, ethnicity, "
@@ -102,30 +104,30 @@ async def test_get_verdict(db: SqliteDatabase) -> None:
     request = a_guard_request(an_author())
 
     client = FakeModelClient(guard_script=['{"verdict": "pass"}'])
-    outcome = await get_verdict(client, request)
+    outcome = await get_verdict(client, request, NO_CAP)
     assert outcome.verdict is not None
     assert outcome.verdict.verdict == "pass"
     assert outcome.failure is None
 
     client = FakeModelClient(guard_script=['{"verdict": "maybe"}', '{"verdict": "pass"}'])
-    outcome = await get_verdict(client, request)
+    outcome = await get_verdict(client, request, NO_CAP)
     assert outcome.verdict is not None
     assert outcome.verdict.verdict == "pass"
     assert len(client.guard_requests) == 2
 
     client = FakeModelClient(guard_script=['{"verdict": "maybe"}', '{"verdict": "maybe"}'])
-    assert (await get_verdict(client, request)).failure == "invalid"
+    assert (await get_verdict(client, request, NO_CAP)).failure == "invalid"
 
     client = FakeModelClient(guard_script=[ModelCallError("HTTP 500")])
-    assert (await get_verdict(client, request)).failure == "call"
+    assert (await get_verdict(client, request, NO_CAP)).failure == "call"
 
     client = FakeModelClient(guard_script=[ModelCallError("HTTP 402 (budget)", budget=True)])
-    assert (await get_verdict(client, request)).failure == "budget"
+    assert (await get_verdict(client, request, NO_CAP)).failure == "budget"
 
     client = FakeModelClient(
         guard_script=[ChatResult('{"verdict": "pass"', 10, 50, finish_reason="length")]
     )
-    assert (await get_verdict(client, request)).failure == "cut_off"
+    assert (await get_verdict(client, request, NO_CAP)).failure == "cut_off"
 
 
 @dataclass
