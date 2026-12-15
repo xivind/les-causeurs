@@ -19,6 +19,7 @@ from causeurs.cli.simulate import (
     SimulationResult,
     SpeakerOptions,
     _choose,
+    arc_counts,
     engagement_from_args,
     floor_beats,
     floor_stats,
@@ -30,8 +31,8 @@ from causeurs.cli.simulate import (
     settings_from_args,
 )
 from causeurs.facts.chat import ChatMessage, ChatRequest
-from causeurs.facts.enums import AuthorKind, Mode
-from causeurs.facts.records import MessageFacts
+from causeurs.facts.enums import AuthorKind, Mode, Phase, Problem
+from causeurs.facts.records import EpisodeFacts, MessageFacts, SalonStateFacts
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.engagement import EngagementSettings
@@ -157,6 +158,7 @@ def test_format_report(db: SqliteDatabase) -> None:
         interjections=0,
         outbursts=0,
         named_spoke_next=(0, 0),
+        arc=arc_counts([], []),
     )
 
     report = format_report(parse_args(["--beats", "10", "--seed", "7"]), result)
@@ -191,7 +193,10 @@ def test_format_report(db: SqliteDatabase) -> None:
         "Sharpened ears: 0 times\n"
         "Interjections: 0\n"
         "Outbursts: 0\n"
-        "Named spoke next: no mentions"
+        "Named spoke next: no mentions\n"
+        "Phases: opening 0, exploring 0, debate 0, converging 0\n"
+        "Episodes: early agreement 0, circling 0, scattering 0, over ceiling 0\n"
+        "Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0"
     )
 
 
@@ -207,6 +212,7 @@ def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
         interjections=0,
         outbursts=0,
         named_spoke_next=(0, 0),
+        arc=arc_counts([], []),
     )
 
     assert format_report(parse_args(["--beats", "5"]), result).endswith(
@@ -214,7 +220,10 @@ def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
         "Sharpened ears: 0 times\n"
         "Interjections: 0\n"
         "Outbursts: 0\n"
-        "Named spoke next: no mentions"
+        "Named spoke next: no mentions\n"
+        "Phases: opening 0, exploring 0, debate 0, converging 0\n"
+        "Episodes: early agreement 0, circling 0, scattering 0, over ceiling 0\n"
+        "Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0"
     )
 
 
@@ -323,6 +332,7 @@ def test_the_module_runs_as_a_command() -> None:
 
     assert result.returncode == 0
     assert result.stdout.splitlines()[0] == "Simulated 3 beats, free floor, seed 0"
+    assert "Phases: " in result.stdout
 
 
 def test_simulate_runs_montaigne_as_a_command() -> None:
@@ -466,3 +476,52 @@ def test_floor_beats_leave_remarks_and_outbursts_out() -> None:
     ]
 
     assert floor_beats(lines) == {1: [1]}
+
+
+def a_state(seq: int, phase: Phase, episodes: tuple[EpisodeFacts, ...] = ()) -> SalonStateFacts:
+    """The salon's state after that message, with the given phase and episodes."""
+    return SalonStateFacts(
+        message_seq=seq,
+        phase=phase,
+        taking_sides=0.0,
+        disagreement=0.0,
+        heat=0.0,
+        stage=1,
+        moved_since_debate=False,
+        answers=1.0,
+        forks=0.0,
+        repeats=0.0,
+        ignores=0.0,
+        servile=0,
+        episodes=episodes,
+    )
+
+
+def test_arc_counts() -> None:
+    states = [
+        a_state(1, Phase.OPENING, (EpisodeFacts(Problem.CIRCLING, 1, 1),)),
+        a_state(2, Phase.DEBATE, (EpisodeFacts(Problem.CIRCLING, 1, 2),)),
+        a_state(3, Phase.DEBATE),
+    ]
+
+    counts = arc_counts(states, [Problem.CIRCLING, None])
+
+    assert counts.phases == {
+        Phase.OPENING: 1,
+        Phase.EXPLORING: 0,
+        Phase.DEBATE: 2,
+        Phase.CONVERGING: 0,
+    }
+    assert counts.episodes == {
+        Problem.EARLY_AGREEMENT: 0,
+        Problem.CIRCLING: 1,
+        Problem.SCATTERING: 0,
+        Problem.OVER_CEILING: 0,
+    }
+    assert counts.remarks == {
+        Problem.EARLY_AGREEMENT: 0,
+        Problem.CIRCLING: 1,
+        Problem.SCATTERING: 0,
+        Problem.OVER_CEILING: 0,
+        None: 1,
+    }

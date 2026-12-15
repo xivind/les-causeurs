@@ -10,13 +10,22 @@ from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import EventKind, Mode, SalonChange, SalonState, UsageKind
-from causeurs.facts.records import MessageFacts, SalonFacts
+from causeurs.facts.enums import (
+    EventKind,
+    Mode,
+    Problem,
+    SalonChange,
+    SalonState,
+    StreamKind,
+    UsageKind,
+)
+from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
 from causeurs.services.tuning import current_tuning
 from causeurs.store import salon as salon_store
+from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
 
 logger = logging.getLogger(__name__)
@@ -155,6 +164,16 @@ class SalonService:
 
     def messages(self, salon_id: int) -> list[MessageFacts]:
         return salon_store.messages(salon_id)
+
+    def states(self, salon_id: int) -> list[SalonStateFacts]:
+        return salon_store.states(salon_id)
+
+    def remarks(self, salon_id: int) -> list[Problem | None]:
+        """What each remark was about, in order; None for the midpoint."""
+        return [
+            Problem(entry.data["problem"]) if entry.data["problem"] is not None else None
+            for entry in entries_of_kind(salon_id, StreamKind.REMARK)
+        ]
 
     def salon_tokens(self, salon_id: int) -> int:
         return salon_store.salon_tokens(salon_id)

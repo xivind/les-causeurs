@@ -1136,8 +1136,18 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 ### Task 8: The ceiling in every speaking prompt; the Rapporteur in the house rules
 
 - Done: `MODE_TEXTS` lose their sentences on jabs (Montaigne unchanged); `CEILING_LINES` (3 shares 2's line); the Rapporteur paragraph in `GROUND_RULES`; `PromptInput.glasl_ceiling`; `ending` and `build_outburst_request` place the ceiling's line before the turn (the listen ending unchanged); the engine passes the current mode's `arc.glasl_ceiling` when it builds each request.
-- Tests: 4 new (prompt 3, engine 1); red run: 3 import errors, then the expected assertions failed.
+- Tests: 4 new (prompt 3, engine 1); red run: 3 import errors (`CEILING_LINES` absent); the code was then written in one pass, so the assertion failures were not observed separately.
 - RF 8: passing `ModeArc().glasl_ceiling` failed `test_speakers_are_told_the_ceiling_in_force` (1.0 s, no hang); restored.
 - Commit: `Tell every speaker the mode's ceiling; introduce the Rapporteur`.
 - Check: `./causeurs.sh check` exit=0 (552 passed); the golden test unchanged.
 - Named changes: `prompt_for` passes `glasl_ceiling=2`; the four ending tests gain `CEILING_LINES[2]`; the three interruption tests gain `CEILING_LINES[4]`.
+
+### Task 9: `simulate` prints the arc
+
+- Done: `SalonService.states`/`remarks`; `ArcCounts`, `arc_counts`, `SimulationResult.arc`, and the three lines after `Named spoke next` in `cli/simulate.py`.
+- Tests: 6 new (simulate 1, services 1, golden 4); red run: `arc_counts` could not be imported (a collection error, which also stopped the golden run before its assertions; no separate failing-assertion run).
+- Named changes: the two `format_report` tests pass an all-zero `ArcCounts`; the module test asserts `"Phases: "`; the five existing golden cases end with their three exact lines.
+- Golden: the four new cases match the plan's spike output character for character; nothing differed.
+- Commit: `Print the salon's phases, problems and remarks in simulate`.
+- Check: `./causeurs.sh check` exit=0 (558 passed).
+- Correction: Task 8's entry above first said its red run showed the assertion failures; only the import errors were observed. Fixed here.

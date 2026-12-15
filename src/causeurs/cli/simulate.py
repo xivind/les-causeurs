@@ -12,7 +12,7 @@ import json
 import random
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, fields, replace
 from itertools import pairwise
 from typing import TextIO
@@ -20,8 +20,8 @@ from typing import TextIO
 from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import AgentState, AuthorKind, Mode
-from causeurs.facts.records import AgentFacts, AgentProfile, MessageFacts
+from causeurs.facts.enums import AgentState, AuthorKind, Mode, Phase, Problem
+from causeurs.facts.records import AgentFacts, AgentProfile, MessageFacts, SalonStateFacts
 from causeurs.hub import StatusUpdate
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
@@ -188,6 +188,15 @@ class FloorStats:
 
 
 @dataclass(frozen=True)
+class ArcCounts:
+    """The salon's arc: messages per phase, episodes per problem, remarks per problem."""
+
+    phases: dict[Phase, int]
+    episodes: dict[Problem, int]
+    remarks: dict[Problem | None, int]
+
+
+@dataclass(frozen=True)
 class SimulationResult:
     agents: list[AgentFacts]
     floor: FloorStats
@@ -197,6 +206,23 @@ class SimulationResult:
     interjections: int
     outbursts: int
     named_spoke_next: tuple[int, int]
+    arc: ArcCounts
+
+
+def arc_counts(states: Sequence[SalonStateFacts], remarks: Sequence[Problem | None]) -> ArcCounts:
+    """Count the messages per phase, the episodes as each began, and the remarks."""
+    phases = dict.fromkeys(Phase, 0)
+    episodes = dict.fromkeys(Problem, 0)
+    counts: dict[Problem | None, int] = dict.fromkeys(Problem, 0)
+    counts[None] = 0
+    for state in states:
+        phases[state.phase] += 1
+        for episode in state.episodes:
+            if episode.held == 1:
+                episodes[episode.problem] += 1
+    for remark in remarks:
+        counts[remark] += 1
+    return ArcCounts(phases, episodes, counts)
 
 
 def floor_beats(messages: Sequence[MessageFacts]) -> dict[int, list[int]]:
@@ -414,6 +440,15 @@ async def run_simulation(args: argparse.Namespace) -> SimulationResult:
         interjections,
         client.outbursts,
         named_next(stored, args.beats),
+        arc_counts(parts.salons.states(salon.id), parts.salons.remarks(salon.id)),
+    )
+
+
+def _arc_names(counts: Iterable[tuple[Phase | Problem | None, int]]) -> str:
+    """Each count by its name, a problem's underscores as spaces, None as the midpoint."""
+    return ", ".join(
+        f"{'midpoint' if key is None else key.value.replace('_', ' ')} {count}"
+        for key, count in counts
     )
 
 
@@ -472,6 +507,9 @@ def format_report(args: argparse.Namespace, result: SimulationResult) -> str:
         lines.append(f"Named spoke next: {hits} of {beats} beats with a mention")
     else:
         lines.append("Named spoke next: no mentions")
+    lines.append(f"Phases: {_arc_names(result.arc.phases.items())}")
+    lines.append(f"Episodes: {_arc_names(result.arc.episodes.items())}")
+    lines.append(f"Remarks: {_arc_names(result.arc.remarks.items())}")
     return "\n".join(lines)
 
 

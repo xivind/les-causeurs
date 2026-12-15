@@ -32,6 +32,9 @@ Sharpened ears: 0 times
 Interjections: 0
 Outbursts: 32
 Named spoke next: no mentions
+Phases: opening 3, exploring 0, debate 254, converging 0
+Episodes: early agreement 0, circling 0, scattering 2, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
     (
@@ -70,6 +73,9 @@ Sharpened ears: 0 times
 Interjections: 0
 Outbursts: 20
 Named spoke next: 30 of 30 beats with a mention
+Phases: opening 5, exploring 0, debate 215, converging 0
+Episodes: early agreement 0, circling 0, scattering 0, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
     (
@@ -108,6 +114,9 @@ Sharpened ears: 0 times
 Interjections: 0
 Outbursts: 15
 Named spoke next: 18 of 21 beats with a mention
+Phases: opening 3, exploring 0, debate 140, converging 0
+Episodes: early agreement 0, circling 0, scattering 1, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
     (
@@ -155,6 +164,9 @@ Sharpened ears: 0 times
 Interjections: 99
 Outbursts: 13
 Named spoke next: 33 of 43 beats with a mention
+Phases: opening 4, exploring 0, debate 191, converging 0
+Episodes: early agreement 0, circling 0, scattering 1, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
     (
@@ -195,6 +207,167 @@ Sharpened ears: 0 times
 Interjections: 0
 Outbursts: 3
 Named spoke next: 19 of 22 beats with a mention
+Phases: opening 3, exploring 0, debate 60, converging 0
+Episodes: early agreement 0, circling 0, scattering 1, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
+""",  # noqa: E501  # the exact report text
+    ),
+    (
+        [
+            "--beats",
+            "40",
+            "--seed",
+            "0",
+            "--disagree-chance",
+            "0.1",
+            "--neither-chance",
+            "0.2",
+        ],
+        """\
+Simulated 40 beats, free floor, seed 0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
+Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.1, neither-chance 0.2, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
+Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
+
+Agent      Intensity  Messages
+Agent 1            1         8
+Agent 2            4        13
+Agent 3            7        12
+Agent 4           10        12
+
+Bursts: 5 of 40 beats (12%)
+Longest silence: 6 beats (Agent 1)
+Spoke in two beats running: 0 times
+Busiest to quietest: 1.62
+Listen calls: 133
+Dozed off: 0 times
+Sharpened ears: 0 times
+Interjections: 0
+Outbursts: 0
+Named spoke next: no mentions
+Phases: opening 3, exploring 6, debate 0, converging 36
+Episodes: early agreement 2, circling 0, scattering 0, over ceiling 0
+Remarks: early agreement 2, circling 0, scattering 0, over ceiling 0, midpoint 0
+""",  # noqa: E501  # the exact report text
+    ),
+    (
+        [
+            "--beats",
+            "40",
+            "--seed",
+            "0",
+            "--mode",
+            "montaigne",
+            "--repeats-chance",
+            "0.6",
+            "--forks-chance",
+            "0",
+        ],
+        """\
+Simulated 40 beats, Montaigne, seed 0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
+Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.0, repeats-chance 0.6, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
+Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
+
+Agent      Intensity  Messages
+Agent 1            1         9
+Agent 2            4        10
+Agent 3            7         8
+Agent 4           10        13
+
+Bursts: 0 of 40 beats (0%)
+Longest silence: 5 beats (Agent 3)
+Spoke in two beats running: 0 times
+Busiest to quietest: 1.62
+Listen calls: 138
+Dozed off: 0 times
+Sharpened ears: 0 times
+Interjections: 0
+Outbursts: 4
+Named spoke next: no mentions
+Phases: opening 3, exploring 0, debate 41, converging 0
+Episodes: early agreement 0, circling 2, scattering 0, over ceiling 0
+Remarks: early agreement 0, circling 2, scattering 0, over ceiling 0, midpoint 0
+""",  # noqa: E501  # the exact report text
+    ),
+    (
+        [
+            "--beats",
+            "40",
+            "--seed",
+            "0",
+            "--mode",
+            "montaigne",
+            "--forks-chance",
+            "0.6",
+        ],
+        """\
+Simulated 40 beats, Montaigne, seed 0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
+Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.6, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
+Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
+
+Agent      Intensity  Messages
+Agent 1            1         9
+Agent 2            4        10
+Agent 3            7         8
+Agent 4           10        13
+
+Bursts: 0 of 40 beats (0%)
+Longest silence: 5 beats (Agent 3)
+Spoke in two beats running: 0 times
+Busiest to quietest: 1.62
+Listen calls: 138
+Dozed off: 0 times
+Sharpened ears: 0 times
+Interjections: 0
+Outbursts: 4
+Named spoke next: no mentions
+Phases: opening 3, exploring 0, debate 41, converging 0
+Episodes: early agreement 0, circling 0, scattering 4, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 2, over ceiling 0, midpoint 0
+""",  # noqa: E501  # the exact report text
+    ),
+    (
+        [
+            "--beats",
+            "40",
+            "--seed",
+            "0",
+            "--mode",
+            "montaigne",
+            "--personal-chance",
+            "0.3",
+        ],
+        """\
+Simulated 40 beats, Montaigne, seed 0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
+Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.3
+Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
+
+Agent      Intensity  Messages
+Agent 1            1         9
+Agent 2            4        10
+Agent 3            7        10
+Agent 4           10        11
+
+Bursts: 0 of 40 beats (0%)
+Longest silence: 5 beats (Agent 1)
+Spoke in two beats running: 0 times
+Busiest to quietest: 1.22
+Listen calls: 149
+Dozed off: 0 times
+Sharpened ears: 0 times
+Interjections: 0
+Outbursts: 3
+Named spoke next: no mentions
+Phases: opening 3, exploring 0, debate 40, converging 0
+Episodes: early agreement 0, circling 0, scattering 1, over ceiling 5
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 5, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
 ]
