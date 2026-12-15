@@ -291,6 +291,22 @@ async def test_the_midpoint_remark(db: SqliteDatabase) -> None:
     assert rapporteur_messages(free_id) == []
 
 
+async def test_the_midpoint_remark_is_made_once(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.TOWN_HALL, token_cap=20_000)
+    engine, _ = a_rig(salon_id, FakeModelClient(prompt_tokens=1000), a_director(sally, tom, ida))
+    add_entry(
+        salon_id,
+        None,
+        StreamKind.REMARK,
+        {"problem": None, "episode_start": None, "message_seq": 0},
+        T0,
+    )
+
+    await engine.run(max_beats=12)
+
+    assert rapporteur_messages(salon_id) == []
+
+
 async def test_babylon_remarks_only_on_the_ceiling(db: SqliteDatabase) -> None:
     salon_id, sally, tom, ida = a_salon(Mode.BABYLON)
     client = FakeModelClient(report_for=lambda seq: report(seq, stance="agree"))

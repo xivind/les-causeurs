@@ -1171,3 +1171,11 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Mutation: putting `_measure()` back in the `finally` failed the test again (`[1, 2]`); restored.
 - Commit: `Don't measure a salon that stopped with messages unheard`.
 - Check: `./causeurs.sh check` exit=0 (561 passed).
+
+#### Fix 2: prove the midpoint remark is made only once
+
+- Done: no code change; the `not any(entry.data["problem"] is None for entry in remarks)` guard in `_take_stock` keeps a second midpoint remark from being made once one exists. The new test pins it.
+- Test: `test_the_midpoint_remark_is_made_once` in `tests/test_arc_in_the_engine.py` (the Town hall run of `test_the_midpoint_remark`, with a `REMARK {"problem": None, "episode_start": None, "message_seq": 0}` entry added before the run); passes with the guard.
+- Mutation: dropping the guard failed the test (a second midpoint remark at #5); restored.
+- Commit: `Prove the midpoint remark is made only once`.
+- Check: `./causeurs.sh check` exit=0 (561 passed).
