@@ -1095,3 +1095,14 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Add the arc's settings and each mode's arc`.
 - Check: `./causeurs.sh check` exit=0 (508 passed); in the golden test only the five `Director:` lines changed.
 - Deviation: none.
+
+### Task 4: The arc's rules
+
+- Done: `Phase` and `Problem`; `EpisodeFacts` and `SalonStateFacts`; `TONE_STAGES`, `Heard`, `RemarkCheck`, `Remark`, `ArcChange`, `opening_over`, `stage`, `measure`, `acts_on`, `due_remark`, `change` (the spike's code, unchanged in behaviour).
+- Tests: `test_stage_is_the_milder_middle`, `test_opening_is_over_when_everyone_spoke_or_at_its_most`, `test_the_phases`, `test_opening_lasts_until_it_is_over_and_never_returns`, `test_the_measures`, `test_heat`, `test_agreement_after_a_debate_with_someone_moved_is_not_early`, `test_agreement_with_no_one_moved_is_early`, `test_servile_reports_make_agreement_early`, `test_circling_needs_no_one_moved`, `test_scattering`, `test_over_the_ceiling_follows_the_mode`, `test_a_crossing_is_remarked_at_once`, `test_a_problem_is_remarked_after_patience_once_per_episode`, `test_the_oldest_episode_first_then_the_midpoint`, `test_change`; `test_the_phase_and_problem_values`.
+- RF 1: fails with `entered_debate = phase is Phase.DEBATE` (test_agreement_after_a_debate_with_someone_moved_is_not_early), restored.
+- RF 2: fails with the crossing branch removed (test_a_crossing_is_remarked_at_once), restored.
+- RF 3: fails with the cooldown check removed (test_a_problem_is_remarked_after_patience_once_per_episode), restored.
+- Commit: `Add the arc's rules: the state, its phase and problems, the remark due`.
+- Check: `./causeurs.sh check` exit=0 (525 passed); the golden test unchanged.
+- Deviation: the `report` test helper takes `**changes` (7 named parameters tripped PLR0913); the tests and the code were written in one pass, so Step 2's red run was not observed separately — the RF mutations are the failing runs.
