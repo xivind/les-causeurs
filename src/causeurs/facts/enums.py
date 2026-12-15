@@ -49,6 +49,7 @@ class AgentKind(StrEnum):
 class AuthorKind(StrEnum):
     AGENT = "agent"
     CHAIR = "chair"
+    RAPPORTEUR = "rapporteur"
 
 
 class ReasoningEffort(StrEnum):
@@ -88,6 +89,9 @@ class StreamKind(StrEnum):
     BURST_OUT = "burst_out"
     NO_REPORT = "no_report"
     WITHHELD = "withheld"
+    PHASE = "phase"
+    PROBLEM = "problem"
+    REMARK = "remark"
 
 
 class Stance(StrEnum):

@@ -92,13 +92,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (4)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (5)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db)
 
     assert str(info.value) == (
-        "The database is at schema version 4, newer than this app (3). "
+        "The database is at schema version 5, newer than this app (4). "
         "Use a newer version of the app."
     )
 
@@ -212,7 +212,7 @@ def _a_version_2_database() -> SqliteDatabase:
 def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     db = _a_version_2_database()
 
-    assert migrate(db) == 3
+    assert migrate(db) == 4
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
@@ -287,3 +287,25 @@ def test_open_database_refuses_and_deletes_nothing(tmp_path: Path) -> None:
     assert str(info.value).startswith(str(path))
     assert path.exists()
     assert path.stat().st_size == size
+
+
+def _a_version_3_database() -> SqliteDatabase:
+    """A database at schema version 3 holding one salon and one member."""
+    db = _a_version_2_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:3])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 3)
+        assert migrate(db) == 3
+    return db
+
+
+def test_step_4_adds_the_arcstate_table() -> None:
+    db = _a_version_3_database()
+
+    assert migrate(db) == 4
+
+    names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert "arcstate" in names
+    assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM invitation") == [(1,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM agent WHERE kind = 'member'") == [(1,)]

@@ -1106,3 +1106,11 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Add the arc's rules: the state, its phase and problems, the remark due`.
 - Check: `./causeurs.sh check` exit=0 (525 passed); the golden test unchanged.
 - Deviation: the `report` test helper takes `**changes` (7 named parameters tripped PLR0913); the tests and the code were written in one pass, so Step 2's red run was not observed separately — the RF mutations are the failing runs.
+
+### Task 5: Storing the states; the Rapporteur's messages
+
+- Done: `AuthorKind.RAPPORTEUR`; `StreamKind.PHASE`, `PROBLEM`, `REMARK`; `add_message` marks the Rapporteur's messages; `floor_facts` leaves their reports out of the beat's reports; the `ArcState` table (last in `ALL_TABLES`), `add_state`, `last_state`, `states`, `measured_authors`, `remark_seqs`; migration step 4 with the frozen SQL, schema version 4.
+- Tests: new `test_a_state_is_stored_and_read_back`, `test_the_rapporteurs_message`, `test_the_floor_facts_leave_reports_on_remarks_out`, `test_step_4_adds_the_arcstate_table`; the named changes to `test_a_newer_database_is_refused` (5, 4) and `test_step_3_adds_settings_max_agents_and_the_built_in_agents` (4); the new author and stream kinds in `test_new_enum_values`.
+- Commit: `Store the salon's state after each message; mark the Rapporteur's messages`.
+- Check: `./causeurs.sh check` exit=0 (529 passed); the golden test unchanged.
+- Deviation: none.

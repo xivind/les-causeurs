@@ -14,6 +14,8 @@ from causeurs.facts.enums import (
     AuthorKind,
     EventKind,
     Mode,
+    Phase,
+    Problem,
     ReasoningEffort,
     SalonChange,
     SalonState,
@@ -26,9 +28,11 @@ from causeurs.facts.enums import (
 from causeurs.facts.records import (
     START_ENGAGEMENT,
     AgentProfile,
+    EpisodeFacts,
     MentionFacts,
     MessageFacts,
     ReportFacts,
+    SalonStateFacts,
     Stretch,
 )
 from causeurs.store import open_database
@@ -46,6 +50,7 @@ from causeurs.store.salon import (
     add_reaction,
     add_report,
     add_salon_change,
+    add_state,
     agent_tokens,
     agent_tokens_by_kind,
     cast,
@@ -56,9 +61,12 @@ from causeurs.store.salon import (
     get_salon,
     invite,
     last_seq,
+    last_state,
+    measured_authors,
     messages,
     messages_after,
     record_usage,
+    remark_seqs,
     reports,
     salon_ids_in_states,
     salon_tokens,
@@ -74,6 +82,7 @@ from causeurs.store.salon import (
     set_stretch,
     set_topic,
     start_beat,
+    states,
 )
 from causeurs.store.settings import delete_override, overrides, set_override
 from causeurs.store.streams import add_entry, entries, entries_of_kind
@@ -643,3 +652,75 @@ def test_tokens_by_kind(db: SqliteDatabase) -> None:
         UsageKind.LISTENING: 0,
         UsageKind.GUARD: 0,
     }
+
+
+def test_a_state_is_stored_and_read_back(db: SqliteDatabase) -> None:
+    salon_id = a_salon()
+    assert last_state(salon_id) is None
+    state = SalonStateFacts(
+        message_seq=3,
+        phase=Phase.DEBATE,
+        taking_sides=0.75,
+        disagreement=0.5,
+        heat=0.4,
+        stage=2,
+        moved_since_debate=True,
+        answers=0.5,
+        forks=0.25,
+        repeats=0.25,
+        ignores=0.0,
+        servile=1,
+        episodes=(
+            EpisodeFacts(Problem.CIRCLING, 2, 2),
+            EpisodeFacts(Problem.SCATTERING, 3, 1),
+        ),
+    )
+    later = SalonStateFacts(4, Phase.CONVERGING, 1.0, 0.0, 0.5, 1, False, 1.0, 0.0, 0.0, 0.0, 0, ())
+
+    add_state(salon_id, state, T0)
+    add_state(salon_id, later, T0)
+
+    assert states(salon_id) == [state, later]
+    assert last_state(salon_id) == later
+
+
+def test_the_rapporteurs_message(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+
+    add_message(salon_id, NewMessage(None, "The salon opens.", None, (), 1, T0))
+    remark, _ = add_message(salon_id, NewMessage(rapporteur, "A remark.", None, (), 1, T0))
+    add_message(salon_id, NewMessage(sally, "Words are labels.", None, (), 1, T0))
+
+    assert remark.author_kind is AuthorKind.RAPPORTEUR
+    assert remark.author_id == rapporteur.id
+    assert measured_authors(salon_id) == [(1, None), (3, sally.id)]
+    assert remark_seqs(salon_id) == {2}
+
+
+def test_the_floor_facts_leave_reports_on_remarks_out(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    invite(salon_id, tom.id)
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+
+    def report(message_seq: int, agent_id: int) -> ReportFacts:
+        return ReportFacts(
+            message_seq, agent_id, 5, False, Stance.NEITHER, Thread.ANSWERS, False, Tone.CALM
+        )
+
+    add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
+    add_message(salon_id, NewMessage(tom, "Two", None, (), 1, T0))
+    add_message(salon_id, NewMessage(rapporteur, "A remark.", None, (), 1, T0))
+    add_report(salon_id, report(1, tom.id), T0)
+    add_report(salon_id, report(2, sally.id), T0)
+    add_report(salon_id, report(3, sally.id), T0)
+
+    facts = floor_facts(salon_id, beat=1)
+
+    assert facts.total_messages == 3
+    assert facts.reports == (report(1, tom.id), report(2, sally.id))
