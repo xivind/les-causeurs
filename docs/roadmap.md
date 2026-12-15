@@ -18,7 +18,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-13):** phase 2d, built by the builder, reviewed (two fixes: the migration test now checks that the old rows survive, and a branch for settings that cannot be saved is gone), its demo run by the owner in Free floor and Babylon with the blunt architect, the container started on the real database (migration step 3), and merged (bf3ab44). The demo showed outbursts and interjections on a real model, and four things for 2e (see *Phase 2d*).
 - **Done (2026-12-14):** phase 2e split in two: 2e is the phase 2d demo's four fixes and the guard, and 2f is the arc, so the arc's thresholds are tuned on listen reports whose fix has been seen on a real model. The plan for phase 2e (`docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`), nine tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: an agent who cuts in waits for the speaker's message; a length slack of 1.5; listeners told who wrote each message and whether it names them, a missing report noted, never repaired; the cap held by reserving each call's tokens before it starts; the guard on each agent's own model unless `guard.model` is set, failing closed, its tokens a third kind on the author's counters, a private note to the author after a withheld message.
 - **Done (2026-12-14):** phase 2e, built by the builder, reviewed (two fixes: a test that the guard's share of a reservation is released when no guard call follows, and the withheld note reading only withheld entries), its demo run by the owner in Free floor and Babylon, the container started on the real database, and merged (9a660b4). The demo showed all four fixes on a real model, the guard at 5 to 7% of the tokens, and notes for 2f (see *Phase 2e*).
-- **Next, in order:** (1) the plan for phase 2f; (2) the builder builds it; (3) the reviewer reviews it. Meanwhile, the design track.
+- **Done (2026-12-15):** the plan for phase 2f (`docs/superpowers/plans/2026-12-15-phase-2f-the-arc.md`), ten tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the 2e demo's notes 1 and 4 go in (the reported-on numbers, each call's seconds), note 3 stays as it is, note 2 (the blunt contrarian dominating Free floor) becomes phase 2g; simulate's stand-in listeners report at the shares of the owner's real runs; the Rapporteur's remarks take turns between their variants, with the owner's own texts; the Glasl ceiling per mode, its line at the end of every speaking prompt.
+- **Next, in order:** (1) the builder builds phase 2f; (2) the reviewer reviews it; (3) phase 2g. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -139,12 +140,23 @@ Notes for 2f:
 
 ### Phase 2f — The arc
 
+Plan: `docs/superpowers/plans/2026-12-15-phase-2f-the-arc.md`.
+
 - The salon's state per message, phases, problems and episodes, as pure rules (the dynamics spec), stored.
-- The Rapporteur's remarks, from our own texts with the injected random source; the midpoint remark; `early_agreement_factor` on the minority bonus.
-- The Glasl ceiling per mode.
-- `simulate` and the demo print phases and problems.
+- The Rapporteur's remarks, from our own texts, their variants taking turns; the midpoint remark; `early_agreement_factor` on the minority bonus.
+- The Glasl ceiling per mode, and its line in every speaking prompt.
+- `simulate` and the demo print phases and problems; `simulate`'s stand-in listeners report like the real ones.
+- From the phase 2e demo: a missing report notes what was reported on instead; each call's seconds.
 
 **Done when:** a simulation shows each problem leading to its remark; the owner has run a demo with real models and looked at the phases and at the remarks they lead to.
+
+### Phase 2g — The interjection cooldown
+
+Found while tuning the arc (2026-12-15). A blunt contrarian (politeness 3 or less, contrarianism 7 or more) may cut in whenever it disagrees or is challenged, and nothing limits how often. Real listeners disagree in 65% of their reports (43 reports from three demo runs), so such an agent qualifies at almost every beat. In `simulate` with the real report shares, an agent with politeness 2 and contrarianism 9 wrote 166 of 369 messages in 200 beats (the others 66 to 70), with 158 cut-ins. The arc does not change it: the early-agreement factor at 2.0 or 1.0 moves that agent by a few messages either way.
+
+- An `interjection_cooldown`, like `outburst_cooldown`: no cut-in by an agent within that many messages of its last one.
+
+**Done when:** `simulate` with the real report shares shows the blunt contrarian at no more than about twice the quietest agent's messages; the owner has run a demo with the blunt architect.
 
 ### Design track — in parallel with phases 1 and 2a–2f
 
