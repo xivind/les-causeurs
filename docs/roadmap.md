@@ -19,7 +19,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-14):** phase 2e split in two: 2e is the phase 2d demo's four fixes and the guard, and 2f is the arc, so the arc's thresholds are tuned on listen reports whose fix has been seen on a real model. The plan for phase 2e (`docs/superpowers/plans/2026-12-14-phase-2e-demo-fixes-and-the-guard.md`), nine tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: an agent who cuts in waits for the speaker's message; a length slack of 1.5; listeners told who wrote each message and whether it names them, a missing report noted, never repaired; the cap held by reserving each call's tokens before it starts; the guard on each agent's own model unless `guard.model` is set, failing closed, its tokens a third kind on the author's counters, a private note to the author after a withheld message.
 - **Done (2026-12-14):** phase 2e, built by the builder, reviewed (two fixes: a test that the guard's share of a reservation is released when no guard call follows, and the withheld note reading only withheld entries), its demo run by the owner in Free floor and Babylon, the container started on the real database, and merged (9a660b4). The demo showed all four fixes on a real model, the guard at 5 to 7% of the tokens, and notes for 2f (see *Phase 2e*).
 - **Done (2026-12-15):** the plan for phase 2f (`docs/superpowers/plans/2026-12-15-phase-2f-the-arc.md`), ten tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the 2e demo's notes 1 and 4 go in (the reported-on numbers, each call's seconds), note 3 stays as it is, note 2 (the blunt contrarian dominating Free floor) becomes phase 2g; simulate's stand-in listeners report at the shares of the owner's real runs; the Rapporteur's remarks take turns between their variants, with the owner's own texts; the Glasl ceiling per mode, its line at the end of every speaking prompt.
-- **Next, in order:** (1) the builder builds phase 2f; (2) the reviewer reviews it; (3) phase 2g. Meanwhile, the design track.
+- **Done (2026-12-15):** phase 2f, built by the builder, reviewed, its demo run by the owner in Free floor, Montaigne and Babylon, the container started on the real database (migration step 4), and merged (6d578e5). Four fixes: the salon no longer measured when it stops with messages unheard, two guards proven by tests (the midpoint remark made once, the reported-on numbers leaving out what was heard), and a bug from phase 2a found by the demo: the conversation numbered messages by their event number, so listeners reported on numbers no message had (see *Phase 2f*).
+- **Next, in order:** (1) the plan for phase 2g; (2) the builder builds it; (3) the reviewer reviews it. Meanwhile, the design track.
 
 ## How a phase runs
 
@@ -52,9 +53,9 @@ The salon's heart, proven by simulation.
 
 **Done when:** the check is green, the simulations pass, and the owner has watched the demo conversation.
 
-### Phase 2 — split into 2a to 2f
+### Phase 2 — split into 2a to 2g
 
-Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as six phases, each with its own plan, each ending with the app working and the check green. (First split into 2a, 2b and 2c; 2b split again on 2026-12-12, so the old 2c is now 2e; 2e split on 2026-12-14 into 2e, the guard, and 2f, the arc.)
+Phase 2 grew with the conversation dynamics spec and the architecture session (2026-12-12), so it is built as seven phases, each with its own plan, each ending with the app working and the check green. (First split into 2a, 2b and 2c; 2b split again on 2026-12-12, so the old 2c is now 2e; 2e split on 2026-12-14 into 2e, the guard, and 2f, the arc; 2g, the interjection cooldown, added on 2026-12-15.)
 
 ### Phase 2a — The new structure — done
 
@@ -138,7 +139,7 @@ Notes for 2f:
 3. **The cap stops early.** A turn reserves about 6,500 tokens (prompt, length, the 2,000 reasoning allowance, the guard's share) while real reasoning was 5 to 620 tokens, so Free floor stopped 7,000 under its 30,000 cap. Small against a real cap of 500,000; revisit only if it matters.
 4. **The demo could print each call's time**, so the guard's seconds a message can be read.
 
-### Phase 2f — The arc
+### Phase 2f — The arc — done
 
 Plan: `docs/superpowers/plans/2026-12-15-phase-2f-the-arc.md`.
 
@@ -150,6 +151,19 @@ Plan: `docs/superpowers/plans/2026-12-15-phase-2f-the-arc.md`.
 
 **Done when:** a simulation shows each problem leading to its remark; the owner has run a demo with real models and looked at the phases and at the remarks they lead to.
 
+From the phase 2f demo (gpt-oss-120b, 60,000 tokens and 8 beats: Free floor, Montaigne and Babylon, then Montaigne again after the numbering fix, 2026-12-15):
+
+- **The arc works on a real model.** Every run reached Debate; one Montaigne run passed through Exploring first. Scattering began in three of the four runs, but no remark followed: Free floor and Babylon do not remark on it, and in Montaigne the midpoint remark came first and the cooldown held back the next. No listener reported being moved, again.
+- **The midpoint remark works.** In both Montaigne runs the Rapporteur asked at #6 what had been learned, and the next speaker answered it point by point: what was learned, what is still open, where they agree and disagree.
+- **Every missing report had one cause.** The conversation labelled each message with its event number, which also counts reactions and salon changes, while the listen turn, reactions and quotes used the message's own number. After a few reactions, message #6 showed as "#14", and listeners reported on #14. The reported-on numbers made it visible: seven missing reports in the first three runs, all on numbers no message had, and none after the fix. The bug dates from phase 2a; it also explains why every missing report in 2e came after an outburst, which follows a burst of reactions.
+- **Each call's time.** Speaking 2 to 12.5 s (the long ones reason for 250 to 615 tokens), listening 2 to 9 s, the guard 0.7 to 2.5 s a message: about a tenth of a turn.
+- **A remark costs one listen call per agent.** The midpoint remark cost about 7,500 tokens with three agents, late in the salon (about 2,350 in and 150 to 200 out each), more than the plan's estimate of 5,000.
+
+Notes for later:
+
+1. **A repair call is not reserved.** When a reply does not parse, the engine asks once more, and that second call is not in the reservation. One Montaigne run ended at 60,364 of its 60,000 tokens. Small and rare; reserve the repair, or stop it when it does not fit.
+2. **Listeners report "forks" often**, perhaps because agents ask two people a question at once. Scattering then begins easily (`scatter_high` 0.5). Count the shares again from more runs before tuning it.
+
 ### Phase 2g — The interjection cooldown
 
 Found while tuning the arc (2026-12-15). A blunt contrarian (politeness 3 or less, contrarianism 7 or more) may cut in whenever it disagrees or is challenged, and nothing limits how often. Real listeners disagree in 65% of their reports (43 reports from three demo runs), so such an agent qualifies at almost every beat. In `simulate` with the real report shares, an agent with politeness 2 and contrarianism 9 wrote 166 of 369 messages in 200 beats (the others 66 to 70), with 158 cut-ins. The arc does not change it: the early-agreement factor at 2.0 or 1.0 moves that agent by a few messages either way.
@@ -158,7 +172,7 @@ Found while tuning the arc (2026-12-15). A blunt contrarian (politeness 3 or les
 
 **Done when:** `simulate` with the real report shares shows the blunt contrarian at no more than about twice the quietest agent's messages; the owner has run a demo with the blunt architect.
 
-### Design track — in parallel with phases 1 and 2a–2f
+### Design track — in parallel with phases 1 and 2a–2g
 
 - The design profile in Claude Design, as a Design System: starting from the owner's existing profile, with more colour and movement.
 - Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts.
