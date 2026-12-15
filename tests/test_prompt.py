@@ -3,7 +3,7 @@
 from dataclasses import replace
 from typing import Any
 
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.actions import SPECS
@@ -28,10 +28,11 @@ from causeurs.prompts.builder import (
     position_lines,
     trait_text,
 )
+from causeurs.prompts.conversation import render_conversation
 from causeurs.prompts.settings import PromptSettings
 from causeurs.prompts.tokens import reservation
 from causeurs.store.agents import Agent, get_agent
-from causeurs.store.salon import get_salon
+from causeurs.store.salon import NewMessage, add_message, add_reaction, events_from, get_salon
 from causeurs.texts.guard import GUARD_RULES, HARD_LIMITS_HEAD, HARD_LIMITS_TAIL, WITHHELD_NOTE
 from causeurs.texts.prompt import (
     ALONE,
@@ -104,7 +105,7 @@ def prompt_for(
 
 def a_message(seq: int = 1, author: str = "Tom Berg", text: str = "Line 1") -> SalonEventFacts:
     return SalonEventFacts(
-        seq, EventKind.MESSAGE, {"author_name": author, "text": text, "quote_seq": None}
+        seq, EventKind.MESSAGE, {"seq": seq, "author_name": author, "text": text, "quote_seq": None}
     )
 
 
@@ -594,3 +595,20 @@ def test_the_ground_rules_introduce_the_rapporteur() -> None:
 
 def test_no_mode_text_speaks_of_jabs() -> None:
     assert not [text for text in MODE_TEXTS.values() if "jabs" in text]
+
+
+def test_a_message_keeps_its_own_number_after_a_reaction(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    first, _ = add_message(
+        salon.id, NewMessage(as_facts(sally), "Words point at thoughts.", None, (), 1, T0)
+    )
+    add_reaction(salon.id, first.seq, as_facts(tom), "👍", T0)
+    add_message(salon.id, NewMessage(as_facts(ida), "Not always.", None, (), 2, T0))
+
+    lines = render_conversation(events_from(salon.id, 1), False, SETTINGS).splitlines()
+
+    assert any(line.startswith("#2 Ida Holm:") for line in lines)
+    assert not any(line.startswith("#3 ") for line in lines)

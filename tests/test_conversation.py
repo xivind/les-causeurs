@@ -13,7 +13,7 @@ def a_message(
     seq: int, text: str = "Words point at thoughts.", author: str = "Tom Berg"
 ) -> SalonEventFacts:
     return SalonEventFacts(
-        seq, EventKind.MESSAGE, {"author_name": author, "text": text, "quote_seq": None}
+        seq, EventKind.MESSAGE, {"seq": seq, "author_name": author, "text": text, "quote_seq": None}
     )
 
 
@@ -28,6 +28,7 @@ def test_render_entry_formats() -> None:
         2,
         EventKind.MESSAGE,
         {
+            "seq": 2,
             "author_name": "Ida Holm",
             "text": "Not always.",
             "quote_seq": 1,

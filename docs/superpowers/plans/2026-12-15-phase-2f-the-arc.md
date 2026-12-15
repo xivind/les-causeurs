@@ -1187,3 +1187,12 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Mutation: dropping the filter failed the test (`reported_on` became `[1, 7]`); restored.
 - Commit: `Prove reported_on leaves out the heard messages`.
 - Check: `./causeurs.sh check` exit=0 (561 passed).
+
+#### Fix 4: number messages in the conversation by their own number
+
+- Done: `render_entry` labels a message with its own number (`data['seq']`), not the event's `seq`, which also counts reactions and salon changes; `jump_start` keeps event numbers.
+- Test: `test_a_message_keeps_its_own_number_after_a_reaction` in `tests/test_prompt.py`: Sally's #1, Tom's reaction to #1, then Ida's #2 (event 3); Ida's line starts `#2 Ida Holm:` and no line starts `#3 `.
+- Named changes: `"seq"` in `a_message` (`tests/test_conversation.py`), the `quoted` event in `test_render_entry_formats`, and the helper at `tests/test_prompt.py`; no expected line changed.
+- Mutation: putting `event.seq` back failed the new test (`#3 Ida Holm`); restored.
+- Commit: `Number messages in the conversation by their own number`.
+- Check: `./causeurs.sh check` exit=0 (562 passed); the golden test unchanged.

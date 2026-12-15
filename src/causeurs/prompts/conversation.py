@@ -27,7 +27,7 @@ def render_entry(event: SalonEventFacts, settings: PromptSettings) -> str:
     """One event as one line of the conversation."""
     data = event.data
     if event.kind == EventKind.MESSAGE:
-        head = f"#{event.seq} {data['author_name']}"
+        head = f"#{data['seq']} {data['author_name']}"
         if data["quote_seq"] is not None:
             quote = excerpt(str(data["quote_text"]), settings.quote_max_chars)
             head += f' (quoting #{data["quote_seq"]} {data["quote_author"]}: "{quote}")'
