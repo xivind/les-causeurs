@@ -1179,3 +1179,11 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Mutation: dropping the guard failed the test (a second midpoint remark at #5); restored.
 - Commit: `Prove the midpoint remark is made only once`.
 - Check: `./causeurs.sh check` exit=0 (561 passed).
+
+#### Fix 3: prove `reported_on` leaves out the heard messages
+
+- Done: no code change; the `if item.message not in seqs` filter in `_heard` keeps a heard message out of `reported_on`, so it names only what was reported on instead. The new test pins it.
+- Test: `test_reported_on_leaves_out_the_heard_messages` in `tests/test_listening.py`; two Chair messages stored before the run so Tom's first listen hears #1 and #2, and Tom reports on #1 and #7; the first `NO_REPORT` entry is `{"message_seqs": [2], "reported_on": [7]}`. Passes with the filter.
+- Mutation: dropping the filter failed the test (`reported_on` became `[1, 7]`); restored.
+- Commit: `Prove reported_on leaves out the heard messages`.
+- Check: `./causeurs.sh check` exit=0 (561 passed).
