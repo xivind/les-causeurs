@@ -291,15 +291,15 @@ def test_interjections_and_outbursts_go_to_the_stream_and_the_hub_not_the_salon(
     salon = make_salon(sally)
     recorder, _, hub = recorder_for(salon)
 
-    recorder.interjected(facts(sally), beat=2)
+    recorder.interjected(facts(sally), message_seq=3, beat=2)
     recorder.burst_out(facts(sally), message_seq=4, beat=2)
 
     assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id)] == [
-        (StreamKind.INTERJECTED, {"beat": 2}),
+        (StreamKind.INTERJECTED, {"beat": 2, "message_seq": 3}),
         (StreamKind.BURST_OUT, {"message_seq": 4, "beat": 2}),
     ]
     assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
-        {"agent_id": sally.id, "agent_name": "Sally Fisher", "beat": 2},
+        {"agent_id": sally.id, "agent_name": "Sally Fisher", "beat": 2, "message_seq": 3},
         {"agent_id": sally.id, "agent_name": "Sally Fisher", "message_seq": 4},
     ]
     assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []

@@ -244,3 +244,15 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 - Commit: `Add the interjection cooldown setting`.
 - Check: `./causeurs.sh check` exit=0 (564 passed); in the golden test only the nine `Director:` lines changed.
 - Deviation: none.
+
+### Task 2: The cooldown at the pick
+
+- Done: `CutInHistory(last_seqs, latest_seq)`; `interjectors` takes it and skips an agent whose last cut-in is younger than the cooldown; `Recorder.interjected(agent, message_seq, beat)` stores and publishes `message_seq`; `SalonEngine._cut_ins` reads `entries_of_kind(INTERJECTED)`, skips entries without `message_seq`, later entries replacing earlier ones, and `latest_seq` is `salon_store.last_seq`; the cut-in is stored with `max(landed)`; the demo prints `cuts in on #N`.
+- Tests: new `test_an_agent_cuts_in_again_only_after_the_cooldown`, `test_a_cooldown_of_zero_holds_no_one_back`, `test_the_cooldown_is_each_agents_own`, `test_the_cooldown_counts_from_the_message_cut_in_on`, `test_an_agent_cools_down_from_its_own_cut_in_only`, `test_a_cut_in_on_a_burst_counts_from_its_newest_message`, and the tenth golden case (blunt contrarian, exact output); the named changes to the existing `interjectors` calls (`NO_CUT_INS`), `test_a_provoked_blunt_contrarian_cuts_in`, `test_interjections_and_outbursts_go_to_the_stream_and_the_hub_not_the_salon`, `test_format_update`.
+- Commit: `Let an agent cut in again only after the cooldown`.
+- Check: `./causeurs.sh check` exit=0 (571 passed); the nine existing golden cases unchanged, `test_simulations` unchanged and passing.
+- RF 1: cooldown condition removed from `interjectors` -> `test_an_agent_cuts_in_again_only_after_the_cooldown` and `test_the_cooldown_is_each_agents_own` fail.
+- RF 2: `_cut_ins` returns an empty `last_seqs` -> `test_the_cooldown_counts_from_the_message_cut_in_on` fails; `min(landed)` for `max(landed)` -> `test_a_cut_in_on_a_burst_counts_from_its_newest_message` fails.
+- RF 3: the `"message_seq" in entry.data` filter dropped -> `test_an_agent_cools_down_from_its_own_cut_in_only` fails (`KeyError: 'message_seq'`); the history keyed by every cast member instead of the entry's agent -> the same test fails.
+- RF 4: `interjection_cooldown: int = 0` -> the tenth golden case fails (Director line `0`, Agent 2 at 53 messages, 2.79, 52 interjections; the reviewer's figures confirmed).
+- Deviation: the `interjectors` docstring's exact sentence is wrapped over two lines (ruff's 100-character limit; the wording is unchanged).

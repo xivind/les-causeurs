@@ -133,8 +133,10 @@ def test_format_update() -> None:
         is None
     )
     assert (
-        format_update(status("interjected", agent_id=2, agent_name="Tom Berg", beat=2))
-        == "    Tom Berg cuts in"
+        format_update(
+            status("interjected", agent_id=2, agent_name="Tom Berg", beat=2, message_seq=2)
+        )
+        == "    Tom Berg cuts in on #2"
     )
     assert (
         format_update(status("burst_out", agent_id=2, agent_name="Tom Berg", message_seq=5))

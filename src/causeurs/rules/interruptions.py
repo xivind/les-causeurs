@@ -1,11 +1,19 @@
 """The interruption rules: who cuts in at the pick, and who bursts out from a listen reply."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from causeurs.facts.records import ReportFacts
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.floor import FloorView, base_score
+
+
+@dataclass(frozen=True)
+class CutInHistory:
+    """The newest message each agent last cut in on, and the newest message in the salon."""
+
+    last_seqs: Mapping[int, int]
+    latest_seq: int
 
 
 @dataclass(frozen=True)
@@ -16,8 +24,9 @@ class OutburstHistory:
     this_beat: int
 
 
-def interjectors(view: FloorView, picked: Sequence[int]) -> list[int]:
-    """The agents who cut in on the pick: provoked, blunt, contrary, best score first."""
+def interjectors(view: FloorView, picked: Sequence[int], history: CutInHistory) -> list[int]:
+    """The agents who cut in on the pick: provoked, blunt, contrary, cooled down,
+    best score first."""
     settings = view.preset.director
     if view.floor_agent_id is not None or not picked or settings.interjection_max == 0:
         return []
@@ -28,6 +37,11 @@ def interjectors(view: FloorView, picked: Sequence[int]) -> list[int]:
         and (candidate.challenged or candidate.disagreed)
         and candidate.politeness <= settings.interject_politeness_max
         and candidate.contrarianism >= settings.interject_contrarianism_min
+        and (
+            candidate.agent_id not in history.last_seqs
+            or history.latest_seq - history.last_seqs[candidate.agent_id]
+            >= settings.interjection_cooldown
+        )
     ]
     ranked = sorted(
         qualifying, key=lambda candidate: (-base_score(candidate, settings), candidate.agent_id)

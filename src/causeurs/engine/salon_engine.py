@@ -64,7 +64,12 @@ from causeurs.rules.engagement import (
     wakes,
 )
 from causeurs.rules.floor import Director, FloorView, candidates
-from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst_target
+from causeurs.rules.interruptions import (
+    CutInHistory,
+    OutburstHistory,
+    interjectors,
+    outburst_target,
+)
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in, get_agent
 from causeurs.store.salon import get_salon
@@ -217,7 +222,7 @@ class SalonEngine:
             salon.floor_agent_id,
         )
         picked = self.deps.director.pick(view)
-        cutting_in = interjectors(view, picked)
+        cutting_in = interjectors(view, picked, self._cut_ins())
         beat = salon_store.start_beat(self.salon_id)
         before = salon_store.last_seq(self.salon_id)
         for agent_id in picked + cutting_in:
@@ -239,9 +244,17 @@ class SalonEngine:
             return picked
         for agent in interjecting:
             self.recorder.mark_picked(agent, beat)
-            self.recorder.interjected(agent, beat)
+            self.recorder.interjected(agent, max(landed), beat)
         await asyncio.gather(*(self._speak(agent, beat, preset, landed) for agent in interjecting))
         return picked + cutting_in
+
+    def _cut_ins(self) -> CutInHistory:
+        """The newest message each agent last cut in on, and the salon's newest message."""
+        last_seqs: dict[int, int] = {}
+        for entry in entries_of_kind(self.salon_id, StreamKind.INTERJECTED):
+            if entry.agent_id is not None and "message_seq" in entry.data:
+                last_seqs[entry.agent_id] = int(entry.data["message_seq"])
+        return CutInHistory(last_seqs, salon_store.last_seq(self.salon_id))
 
     def _measure(self) -> int | None:
         """Store the state after each measured message that has none; the first new crossing."""
