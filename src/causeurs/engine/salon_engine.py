@@ -287,9 +287,11 @@ class SalonEngine:
                 if not self._may_start(speaking + guard):
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
+                started = self.deps.clock.now()
                 outcome = await get_reply(self.deps.client, request)
+                seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
-                self._after_call(agent, UsageKind.SPEAKING, outcome)
+                self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
                 withheld = await self._check(agent, outcome, agent.max_tokens, guard)
             self._land(ctx, outcome, agent.max_tokens, TURN_TEXTS, withheld)
         finally:
@@ -317,11 +319,13 @@ class SalonEngine:
             self._reserved -= reserved
             return None
         request = build_guard_request(text, agent, self.options.guard, self.options.prompt)
+        started = self.deps.clock.now()
         verdict = await get_verdict(self.deps.client, request)
+        seconds = (self.deps.clock.now() - started).total_seconds()
         self._reserved -= reserved
         usage = verdict.usage
         if usage.prompt_tokens or usage.completion_tokens or usage.reasoning_tokens:
-            self.recorder.record_usage(agent, UsageKind.GUARD, usage)
+            self.recorder.record_usage(agent, UsageKind.GUARD, usage, seconds)
         if verdict.failure == "budget":
             self._pause_on_budget(verdict.detail or "")
         if verdict.verdict is not None:
@@ -474,18 +478,22 @@ class SalonEngine:
                     reserved = reservation(request)
                     if not self._may_start(reserved):
                         return
+                    started = self.deps.clock.now()
                     outcome = await get_reply(self.deps.client, request)
+                    seconds = (self.deps.clock.now() - started).total_seconds()
                     self._reserved -= reserved
-                target = self._heard(agent, seqs, outcome)
+                target = self._heard(agent, seqs, outcome, seconds)
                 if target is not None:
                     await self._burst_out(agent, target)
         finally:
             self._busy.discard(agent.id)
             self._listeners.pop(agent.id, None)
 
-    def _heard(self, agent: AgentFacts, seqs: Sequence[int], outcome: ReplyOutcome) -> int | None:
+    def _heard(
+        self, agent: AgentFacts, seqs: Sequence[int], outcome: ReplyOutcome, seconds: float
+    ) -> int | None:
         """Record what the listen call cost and said; return the message to burst out at, if any."""
-        self._after_call(agent, UsageKind.LISTENING, outcome)
+        self._after_call(agent, UsageKind.LISTENING, outcome, seconds)
         if outcome.reply is not None:
             salon = get_salon(self.salon_id)
             members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
@@ -507,7 +515,10 @@ class SalonEngine:
             missing = [seq for seq in seqs if seq not in reported]
             if missing:
                 logger.info("No report from %s on %s", agent.name, seqs_text(missing))
-                self.recorder.no_report(agent, missing)
+                reported_on = sorted(
+                    {item.message for item in outcome.reply.reports if item.message not in seqs}
+                )
+                self.recorder.no_report(agent, missing, reported_on)
         elif outcome.failure == "call":
             logger.warning("Listen call failed for %s: %s", agent.name, outcome.detail)
             self.recorder.toast(
@@ -586,9 +597,11 @@ class SalonEngine:
                 if not self._may_start(speaking + guard):
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
+                started = self.deps.clock.now()
                 outcome = await get_reply(self.deps.client, request)
+                seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
-                self._after_call(agent, UsageKind.SPEAKING, outcome)
+                self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
                 withheld = await self._check(
                     agent, outcome, self.options.prompt.outburst_max_tokens, guard
                 )
@@ -721,11 +734,13 @@ class SalonEngine:
                 return
             await asyncio.gather(*list(self._listeners.values()))
 
-    def _after_call(self, agent: AgentFacts, kind: UsageKind, outcome: ReplyOutcome) -> None:
+    def _after_call(
+        self, agent: AgentFacts, kind: UsageKind, outcome: ReplyOutcome, seconds: float
+    ) -> None:
         """Record what a call cost and said, then pause the salon if the budget is spent."""
         usage = outcome.usage
         if usage.prompt_tokens or usage.completion_tokens or usage.reasoning_tokens:
-            self.recorder.record_usage(agent, kind, usage)
+            self.recorder.record_usage(agent, kind, usage, seconds)
         if outcome.reasoning_text:
             self.recorder.reasoning(agent, outcome.reasoning_text)
         if outcome.reasoning_dropped:

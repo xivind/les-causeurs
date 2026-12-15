@@ -115,16 +115,48 @@ async def test_a_missing_report_is_noted(
         (entry.kind, dict(entry.data))
         for entry in entries(salon.id, tom.id)
         if entry.kind == StreamKind.NO_REPORT
-    ] == [(StreamKind.NO_REPORT, {"message_seqs": [1]})]
+    ] == [(StreamKind.NO_REPORT, {"message_seqs": [1], "reported_on": []})]
     assert (
         StatusUpdate(
             salon.id,
             "no_report",
-            {"agent_id": tom.id, "agent_name": "Tom Berg", "message_seqs": [1]},
+            {
+                "agent_id": tom.id,
+                "agent_name": "Tom Berg",
+                "message_seqs": [1],
+                "reported_on": [],
+            },
         )
         in r.hub.published
     )
     assert "No report from Tom Berg on #1" in caplog.text
+
+
+async def test_a_missing_report_names_what_was_reported_on(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    elsewhere = {
+        "message": 7,
+        "relevance": 5,
+        "challenged": False,
+        "stance": "neither",
+        "thread": "answers",
+        "moved": False,
+        "tone": "calm",
+    }
+    client = FakeModelClient(
+        ['{"message": "Hello, salon."}'],
+        listen_scripts={"Tom Berg": [json.dumps({"reports": [elsewhere, elsewhere]})]},
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run(max_beats=1)
+
+    assert [
+        (entry.kind, dict(entry.data))
+        for entry in entries(salon.id, tom.id)
+        if entry.kind == StreamKind.NO_REPORT
+    ] == [(StreamKind.NO_REPORT, {"message_seqs": [1], "reported_on": [7]})]
 
 
 async def test_a_failed_listen_call_notes_no_missing_report(db: SqliteDatabase) -> None:

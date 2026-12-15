@@ -89,7 +89,9 @@ class Recorder:
             )
         )
 
-    def record_usage(self, agent: AgentFacts, kind: UsageKind, result: UsageNumbers) -> None:
+    def record_usage(
+        self, agent: AgentFacts, kind: UsageKind, result: UsageNumbers, seconds: float
+    ) -> None:
         salon_store.record_usage(
             self.salon_id,
             salon_store.NewUsage(
@@ -114,6 +116,7 @@ class Recorder:
                     "cached_tokens": result.cached_tokens,
                     "completion_tokens": result.completion_tokens,
                     "reasoning_tokens": result.reasoning_tokens,
+                    "seconds": seconds,
                     "agent_tokens": salon_store.agent_tokens(self.salon_id, agent.id),
                     "salon_tokens": salon_store.salon_tokens(self.salon_id),
                 },
@@ -218,13 +221,15 @@ class Recorder:
             self.clock.now(),
         )
 
-    def no_report(self, agent: AgentFacts, message_seqs: Sequence[int]) -> None:
+    def no_report(
+        self, agent: AgentFacts, message_seqs: Sequence[int], reported_on: Sequence[int]
+    ) -> None:
         """Note the heard messages the agent reported nothing on, in its own stream."""
         streams.add_entry(
             self.salon_id,
             agent.id,
             StreamKind.NO_REPORT,
-            {"message_seqs": list(message_seqs)},
+            {"message_seqs": list(message_seqs), "reported_on": list(reported_on)},
             self.clock.now(),
         )
         self.hub.publish(
@@ -235,6 +240,7 @@ class Recorder:
                     "agent_id": agent.id,
                     "agent_name": agent.name,
                     "message_seqs": list(message_seqs),
+                    "reported_on": list(reported_on),
                 },
             )
         )

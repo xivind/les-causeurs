@@ -176,9 +176,9 @@ def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom)
     recorder, _, hub = recorder_for(salon)
 
-    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20))
-    recorder.record_usage(facts(tom), UsageKind.SPEAKING, UsageNumbers(50, 0, 5))
-    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2))
+    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20), 0.0)
+    recorder.record_usage(facts(tom), UsageKind.SPEAKING, UsageNumbers(50, 0, 5), 0.0)
+    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2), 0.0)
 
     assert agent_tokens(salon.id, sally.id) == 132
     assert agent_tokens(salon.id, tom.id) == 55
@@ -193,6 +193,7 @@ def test_usage_adds_up_per_agent_and_per_salon(db: SqliteDatabase) -> None:
         "cached_tokens": 0,
         "completion_tokens": 2,
         "reasoning_tokens": 0,
+        "seconds": 0.0,
         "agent_tokens": 132,
         "salon_tokens": 187,
     }
@@ -204,7 +205,7 @@ def test_tokens_are_counted_per_salon(db: SqliteDatabase) -> None:
     salon_b = make_salon(sally)
     recorder_a, _, _ = recorder_for(salon_a)
 
-    recorder_a.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20))
+    recorder_a.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(100, 0, 20), 0.0)
 
     assert agent_tokens(salon_b.id, sally.id) == 0
     assert salon_tokens(salon_b.id) == 0
@@ -263,7 +264,7 @@ def test_salon_events_hold_only_what_agents_see(db: SqliteDatabase) -> None:
     recorder.add_reaction(1, facts(tom), "👍")
     recorder.set_hand(facts(sally), raised=True)
     recorder.set_agent_state(facts(sally), AgentState.COMPOSING)
-    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2))
+    recorder.record_usage(facts(sally), UsageKind.SPEAKING, UsageNumbers(10, 0, 2), 0.0)
     recorder.set_salon_state(SalonState.PAUSED)
     recorder.set_floor(sally.id)
 
@@ -315,13 +316,18 @@ def test_no_report_is_noted(db: SqliteDatabase) -> None:
     salon = make_salon(sally)
     recorder, _, hub = recorder_for(salon)
 
-    recorder.no_report(facts(sally), [1, 2])
+    recorder.no_report(facts(sally), [1, 2], [3])
 
     assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id, sally.id)] == [
-        (StreamKind.NO_REPORT, {"message_seqs": [1, 2]})
+        (StreamKind.NO_REPORT, {"message_seqs": [1, 2], "reported_on": [3]})
     ]
     assert [u.payload for u in hub.published if isinstance(u, StatusUpdate)] == [
-        {"agent_id": sally.id, "agent_name": "Sally Fisher", "message_seqs": [1, 2]}
+        {
+            "agent_id": sally.id,
+            "agent_name": "Sally Fisher",
+            "message_seqs": [1, 2],
+            "reported_on": [3],
+        }
     ]
     assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
 

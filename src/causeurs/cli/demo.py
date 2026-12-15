@@ -140,9 +140,13 @@ def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one br
             f"    tokens: {payload['agent_name']} {payload['kind']}: "
             f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
             f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
+            f", {payload['seconds']:.1f} s"
         )
     if item.kind == "no_report":
-        return f"    {payload['agent_name']} gave no report on {seqs_text(payload['message_seqs'])}"
+        line = f"    {payload['agent_name']} gave no report on {seqs_text(payload['message_seqs'])}"
+        if payload["reported_on"]:
+            line += f" (reported on {seqs_text(payload['reported_on'])})"
+        return line
     if item.kind == "report":
         return _format_report(payload)
     if item.kind == "agent_state":

@@ -136,13 +136,50 @@ def test_format_update() -> None:
                 cached_tokens=60,
                 completion_tokens=20,
                 reasoning_tokens=5,
+                seconds=0.0,
             )
         )
-        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning)"
+        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning), 0.0 s"
     )
     assert (
-        format_update(status("no_report", agent_id=2, agent_name="Tom Berg", message_seqs=[1, 2]))
+        format_update(
+            status(
+                "tokens",
+                agent_id=1,
+                agent_name="Ida Holm",
+                kind="speaking",
+                prompt_tokens=100,
+                cached_tokens=60,
+                completion_tokens=20,
+                reasoning_tokens=5,
+                seconds=3.42,
+            )
+        )
+        == "    tokens: Ida Holm speaking: 100 in (60 cached), 20 out (5 reasoning), 3.4 s"
+    )
+    assert (
+        format_update(
+            status(
+                "no_report",
+                agent_id=2,
+                agent_name="Tom Berg",
+                message_seqs=[1, 2],
+                reported_on=[],
+            )
+        )
         == "    Tom Berg gave no report on #1, #2"
+    )
+    assert (
+        format_update(
+            status(
+                "no_report",
+                agent_id=2,
+                agent_name="Tom Berg",
+                message_seqs=[7],
+                reported_on=[6],
+            )
+        )
+        == "    Tom Berg gave no report on #7 (reported on #6)"
     )
     assert format_update(Toast("error", "Ida Holm skipped a turn: the model call failed.")) == (
         "[error] Ida Holm skipped a turn: the model call failed."

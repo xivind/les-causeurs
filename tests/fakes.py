@@ -23,6 +23,10 @@ class FakeClock:
     def now(self) -> datetime:
         return self._now
 
+    def advance(self, seconds: float) -> None:
+        """Move the clock on without recording a sleep, as a model call's time would."""
+        self._now += timedelta(seconds=seconds)
+
     async def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
         self._now += timedelta(seconds=seconds)
@@ -46,6 +50,7 @@ class FakeModelClient:
         listen_scripts: Mapping[str, Iterable[str | ChatResult | Exception]] | None = None,
         relevances: Mapping[str, int] | None = None,
         guard_script: Iterable[str | ChatResult | Exception] = (),
+        call_seconds: float = 0.0,
     ) -> None:
         self._script: deque[str | ChatResult | Exception] = deque(script)
         self._listen_scripts = {
@@ -56,6 +61,8 @@ class FakeModelClient:
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
         self._cached_tokens = cached_tokens
+        self._call_seconds = call_seconds
+        self.clock: FakeClock | None = None
         self.requests: list[ChatRequest] = []
         self.listen_requests: list[ChatRequest] = []
         self.guard_requests: list[ChatRequest] = []
@@ -63,10 +70,17 @@ class FakeModelClient:
         self.in_flight = 0
         self.max_in_flight = 0
 
+    def _advance(self) -> None:
+        """Move the client's clock on by a call's seconds, without recording a sleep."""
+        if self.clock is not None:
+            self.clock.advance(self._call_seconds)
+
     async def chat(self, request: ChatRequest) -> ChatResult:
         if is_guard_request(request):
             self.guard_requests.append(request)
-            return self._next_guard()
+            result = self._next_guard()
+            self._advance()
+            return result
         self.all_requests.append(request)
         listen = is_listen_request(request)
         if listen:
@@ -88,10 +102,13 @@ class FakeModelClient:
             if isinstance(item, Exception):
                 raise item
             if isinstance(item, ChatResult):
+                self._advance()
                 return item
-            return ChatResult(
+            result = ChatResult(
                 item, self._prompt_tokens, self._completion_tokens, self._cached_tokens
             )
+            self._advance()
+            return result
         finally:
             self.in_flight -= 1
 

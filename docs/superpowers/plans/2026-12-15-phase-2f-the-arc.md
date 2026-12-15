@@ -1067,3 +1067,14 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 ---
 
 ## Progress log
+
+*The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The reported-on numbers and each call's seconds
+
+- Done: `Recorder.no_report` takes `reported_on` and puts it after `message_seqs` in the stream entry and the status payload; the engine fills it from the reply's reports on messages the agent did not hear, each once, ascending. `Recorder.record_usage` takes `seconds` and puts it after `reasoning_tokens` in the tokens payload; the engine times each awaited model call (speaking, outburst, listening, guard) with the injected clock and passes the total seconds, the repair attempt included. `FakeModelClient(call_seconds=…)` and a public `clock`, which every call advances without a recorded sleep (`FakeClock.advance`). The demo prints `, 0.0 s` after the reasoning count and `(reported on #…)` on a missing report.
+- Tests: new `test_a_missing_report_names_what_was_reported_on`, `test_each_call_reports_its_seconds`, and the `test_format_update` additions (0.0 s, 3.4 s, the reported-on suffix); the named changes to `test_a_missing_report_is_noted`, `test_no_report_is_noted`, `test_usage_adds_up_per_agent_and_per_salon` and every direct `record_usage(` call.
+- Commit: `Note what a listener reported on instead, and time each call`.
+- Check: `./causeurs.sh check` exit=0 (499 passed); the golden test unchanged.
+- Deviation: `FakeClock` gains `advance(seconds)` so the client moves it without recording a sleep; the plan's "its `_now`" would reach into the clock's private state from another class.
+- Deviation: `test_format_update` keeps the old tokens line with `seconds=0.0` and adds a second tokens assertion with `seconds=3.42`, since the plan asks for both `, 0.0 s` and `, 3.4 s`.
