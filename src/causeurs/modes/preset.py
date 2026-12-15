@@ -1,6 +1,6 @@
 """A mode is a preset: how the floor is shared, and what the Director weighs."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from causeurs.facts.enums import Mode
@@ -35,6 +35,21 @@ class DirectorSettings:
     outburst_relevance_min: int = 8
     outburst_intensity_min: int = 5
     outburst_cooldown: int = 5
+    early_agreement_factor: float = 2.0
+
+
+@dataclass(frozen=True)
+class ModeArc:
+    """What a mode does with the arc: its Glasl ceiling, its patience, and what it acts on."""
+
+    glasl_ceiling: int = 2
+    patience: int = 3
+    heat_challenge: float = 0.05
+    acts_on_early_agreement: bool = True
+    acts_on_circling: bool = True
+    acts_on_scattering: bool = True
+    acts_on_ceiling: bool = True
+    midpoint_remark: bool = True
 
 
 @dataclass(frozen=True)
@@ -43,3 +58,4 @@ class ModePreset:
     floor_rule: FloorRule
     mention_raises_hand: bool
     director: DirectorSettings
+    arc: ModeArc = field(default_factory=ModeArc)

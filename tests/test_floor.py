@@ -28,7 +28,7 @@ from causeurs.facts.records import (
     ReportFacts,
 )
 from causeurs.modes import PRESETS
-from causeurs.modes.preset import DirectorSettings, ModePreset
+from causeurs.modes.preset import DirectorSettings, ModeArc, ModePreset
 from causeurs.rules.floor import Candidate, FloorView, RulesDirector, base_score, candidates
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
@@ -116,18 +116,39 @@ def test_default_settings() -> None:
         engagement_weight=2.0, challenge_bonus=3.0, minority_bonus=2.0,
         interjection_max=0, interject_politeness_max=3, interject_contrarianism_min=7,
         outburst_max=0, outburst_relevance_min=8, outburst_intensity_min=5,
-        outburst_cooldown=5,
+        outburst_cooldown=5, early_agreement_factor=2.0,
     )  # fmt: skip
     assert PRESETS[Mode.FREE_FLOOR] == ModePreset(
         Mode.FREE_FLOOR,
         "score",
         False,
         DirectorSettings(mention_bonus=6.0, interjection_max=1, outburst_max=1),
+        ModeArc(glasl_ceiling=4, acts_on_scattering=False, midpoint_remark=False),
     )
     assert PRESETS[Mode.TOWN_HALL] == ModePreset(
-        Mode.TOWN_HALL, "queue", False, DirectorSettings(outburst_max=1)
+        Mode.TOWN_HALL, "queue", False, DirectorSettings(outburst_max=1), ModeArc()
     )
-    assert PRESETS[Mode.CHAIR_LED] == ModePreset(Mode.CHAIR_LED, "chair", True, DirectorSettings())
+    assert PRESETS[Mode.CHAIR_LED] == ModePreset(
+        Mode.CHAIR_LED, "chair", True, DirectorSettings(), ModeArc(heat_challenge=0.02)
+    )
+
+
+def test_the_modes_arcs() -> None:
+    assert PRESETS[Mode.BABYLON].arc == ModeArc(
+        glasl_ceiling=5,
+        heat_challenge=0.1,
+        acts_on_early_agreement=False,
+        acts_on_circling=False,
+        acts_on_scattering=False,
+        midpoint_remark=False,
+    )
+    assert PRESETS[Mode.FREE_FLOOR].arc == ModeArc(
+        glasl_ceiling=4, acts_on_scattering=False, midpoint_remark=False
+    )
+    assert PRESETS[Mode.TOWN_HALL].arc == ModeArc()
+    assert PRESETS[Mode.MONTAIGNE].arc == ModeArc(heat_challenge=0.02)
+    assert PRESETS[Mode.CHAIR_LED].arc == ModeArc(heat_challenge=0.02)
+    assert ModeArc() == ModeArc(2, 3, 0.05, True, True, True, True, True)
 
 
 def test_the_presets_switch_interruptions_on() -> None:
@@ -157,7 +178,15 @@ def test_babylon_and_montaigne_presets() -> None:
         DirectorSettings(
             hand_bonus=0.3, mention_bonus=1.0, just_spoke_penalty=1.0,
             burst_margin=2.0, burst_max=4, challenge_bonus=0.0,
-            interjection_max=3, outburst_max=3,
+            interjection_max=3, outburst_max=3, early_agreement_factor=1.0,
+        ),
+        ModeArc(
+            glasl_ceiling=5,
+            heat_challenge=0.1,
+            acts_on_early_agreement=False,
+            acts_on_circling=False,
+            acts_on_scattering=False,
+            midpoint_remark=False,
         ),
     )  # fmt: skip
     assert PRESETS[Mode.MONTAIGNE] == ModePreset(
@@ -168,6 +197,7 @@ def test_babylon_and_montaigne_presets() -> None:
             hand_bonus=0.5, mention_bonus=4.0, burst_max=1, challenge_bonus=6.0,
             outburst_max=1,
         ),
+        ModeArc(heat_challenge=0.02),
     )  # fmt: skip
 
 

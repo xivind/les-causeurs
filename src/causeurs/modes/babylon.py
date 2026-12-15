@@ -5,7 +5,7 @@ Babylon lets an agent speak two beats running.
 """
 
 from causeurs.facts.enums import Mode
-from causeurs.modes.preset import DirectorSettings, ModePreset
+from causeurs.modes.preset import DirectorSettings, ModeArc, ModePreset
 
 BABYLON = ModePreset(
     Mode.BABYLON,
@@ -20,5 +20,14 @@ BABYLON = ModePreset(
         challenge_bonus=0.0,
         interjection_max=3,
         outburst_max=3,
+        early_agreement_factor=1.0,
+    ),
+    ModeArc(
+        glasl_ceiling=5,
+        heat_challenge=0.1,
+        acts_on_early_agreement=False,
+        acts_on_circling=False,
+        acts_on_scattering=False,
+        midpoint_remark=False,
     ),
 )

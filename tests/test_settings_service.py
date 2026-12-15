@@ -37,6 +37,17 @@ def test_a_refused_value_stores_nothing() -> None:
     assert overrides() == {}
 
 
+def test_the_ceiling_can_be_changed() -> None:
+    parts = the_parts()
+
+    assert parts.settings.save("mode.free_floor.glasl_ceiling", "5") == OrderResult(
+        True, "Free floor: Glasl ceiling is now 5."
+    )
+    assert parts.settings.save("mode.free_floor.glasl_ceiling", "7") == OrderResult(
+        False, "Free floor: Glasl ceiling must be from 1 to 6."
+    )
+
+
 def test_read_only_is_refused() -> None:
     parts = the_parts()
 

@@ -1087,3 +1087,11 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Let the stand-in listeners report like the real ones`.
 - Check: `./causeurs.sh check` exit=0 (502 passed).
 - Deviation: none.
+
+### Task 3: The arc's settings
+
+- Done: `rules/arc.py` with `ArcSettings`; `DirectorSettings.early_agreement_factor` (2.0, last); `ModeArc` and `ModePreset.arc` (last, default `ModeArc()`); the five modes' arcs and Babylon's factor; `Tuning.arc` and `EngineOptions.arc` (last, `from_tuning` passes it); the catalogue's 23 keys (`_LIMITS`, the `arc` group after `guard`, the `ModeArc` specs after each mode's Director fields); `_apply` sends a `ModeArc` field to `preset.arc`; the 23 texts.
+- Tests: new `test_the_arc_settings`, `test_the_modes_arcs`, `test_the_arc_settings_are_in_the_catalogue`, `test_an_arc_override_reaches_the_preset`, `test_the_ceiling_can_be_changed`, `test_the_options_carry_the_arc`; the named changes to `test_default_settings`, `test_babylon_and_montaigne_presets`, `test_the_catalogue_follows_the_records` (193), `test_what_is_editable`, `test_format_report` and the golden `Director:` lines.
+- Commit: `Add the arc's settings and each mode's arc`.
+- Check: `./causeurs.sh check` exit=0 (508 passed); in the golden test only the five `Director:` lines changed.
+- Deviation: none.

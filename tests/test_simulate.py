@@ -166,7 +166,7 @@ def test_format_report(db: SqliteDatabase) -> None:
         "engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, "
         "interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, "
         "outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, "
-        "outburst-cooldown 5\n"
+        "outburst-cooldown 5, early-agreement-factor 2.0\n"
         "Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, "
         "doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, "
         "wake-engagement 5.0, awake-min 2\n"

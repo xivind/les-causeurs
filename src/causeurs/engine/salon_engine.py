@@ -36,6 +36,7 @@ from causeurs.prompts.conversation import jump_start
 from causeurs.prompts.guard import build_guard_request, guard_reservation
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens, reservation
+from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import (
     Engagement,
     EngagementSettings,
@@ -102,6 +103,7 @@ class EngineOptions:
     prompt: PromptSettings = field(default_factory=PromptSettings)
     engagement: EngagementSettings = field(default_factory=EngagementSettings)
     guard: GuardSettings = field(default_factory=GuardSettings)
+    arc: ArcSettings = field(default_factory=ArcSettings)
 
     @classmethod
     def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
@@ -113,6 +115,7 @@ class EngineOptions:
             prompt=tuning.prompt,
             engagement=tuning.engagement,
             guard=tuning.guard,
+            arc=tuning.arc,
         )
 
 

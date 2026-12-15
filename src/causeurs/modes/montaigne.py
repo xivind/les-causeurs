@@ -1,7 +1,7 @@
 """Montaigne: one voice at a time, and a challenge carries a heavy right of reply."""
 
 from causeurs.facts.enums import Mode
-from causeurs.modes.preset import DirectorSettings, ModePreset
+from causeurs.modes.preset import DirectorSettings, ModeArc, ModePreset
 
 MONTAIGNE = ModePreset(
     Mode.MONTAIGNE,
@@ -14,4 +14,5 @@ MONTAIGNE = ModePreset(
         challenge_bonus=6.0,
         outburst_max=1,
     ),
+    ModeArc(heat_challenge=0.02),
 )
