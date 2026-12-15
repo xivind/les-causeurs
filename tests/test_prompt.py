@@ -35,6 +35,7 @@ from causeurs.store.salon import get_salon
 from causeurs.texts.guard import GUARD_RULES, HARD_LIMITS_HEAD, HARD_LIMITS_TAIL, WITHHELD_NOTE
 from causeurs.texts.prompt import (
     ALONE,
+    CEILING_LINES,
     CHAIR_LEFT,
     GROUND_RULES,
     HAND_UP,
@@ -55,6 +56,7 @@ from causeurs.texts.prompt import (
 )
 
 SETTINGS = PromptSettings()
+CEILING = 2
 
 
 def full_agent() -> Agent:
@@ -97,7 +99,7 @@ def prompt_for(
     hand_raised: bool = False,
     others: tuple[AgentFacts, ...] = (),
 ) -> PromptInput:
-    return PromptInput(agent, salon, others, events, hand_raised)
+    return PromptInput(agent, salon, others, events, hand_raised, glasl_ceiling=CEILING)
 
 
 def a_message(seq: int = 1, author: str = "Tom Berg", text: str = "Line 1") -> SalonEventFacts:
@@ -272,9 +274,10 @@ def test_the_ending(db: SqliteDatabase) -> None:
     )
 
     turn = YOUR_TURN.format(name="Sally Fisher")
-    assert before == f"{NOBODY_YET}\n\n{turn}"
-    assert raised == f"{NOBODY_YET}\n\n{HAND_UP}\n\n{turn}"
-    assert after == turn
+    ceiling = CEILING_LINES[CEILING]
+    assert before == f"{NOBODY_YET}\n\n{ceiling}\n\n{turn}"
+    assert raised == f"{NOBODY_YET}\n\n{HAND_UP}\n\n{ceiling}\n\n{turn}"
+    assert after == f"{ceiling}\n\n{turn}"
 
 
 def test_the_interjection_ending(db: SqliteDatabase) -> None:
@@ -286,6 +289,7 @@ def test_the_interjection_ending(db: SqliteDatabase) -> None:
 
     assert cutting_in.messages[:2] == plain.messages[:2]
     assert cutting_in.messages[2].content == (
+        f"{CEILING_LINES[CEILING]}\n\n"
         "You cut in on #2, Sally Fisher, before anyone else has the floor. "
         "Reply with the JSON object."
     )
@@ -300,6 +304,7 @@ def test_the_outburst_request(db: SqliteDatabase) -> None:
 
     assert request.messages[:2] == plain.messages[:2]
     assert request.messages[2].content == (
+        f"{CEILING_LINES[CEILING]}\n\n"
         "#4 provoked you, Sally Fisher. You may burst out of turn with one short line, at most "
         "60 tokens, or stay silent with an empty object. Reply with the JSON object."
     )
@@ -310,7 +315,8 @@ def test_the_outburst_request(db: SqliteDatabase) -> None:
         prompt_for(agent, salon, events=(a_message(4),), hand_raised=True), 4, SPECS, SETTINGS
     )
     assert raised.messages[2].content == (
-        f"{HAND_UP}\n\n{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=60)}"
+        f"{HAND_UP}\n\n{CEILING_LINES[CEILING]}\n\n"
+        f"{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=60)}"
     )
 
     off = make_agent(reasoning_effort="off")
@@ -550,13 +556,41 @@ def test_the_withheld_note(db: SqliteDatabase) -> None:
     )
     note = WITHHELD_NOTE.format(rule="private persons")
 
-    assert ending(prompt) == f"{note}\n\n{HAND_UP}\n\n{YOUR_TURN.format(name=agent.name)}"
+    assert ending(prompt) == (
+        f"{note}\n\n{HAND_UP}\n\n{CEILING_LINES[CEILING]}\n\n{YOUR_TURN.format(name=agent.name)}"
+    )
 
     outburst = build_outburst_request(prompt, 1, SPECS, SETTINGS)
     assert outburst.messages[2].content == (
-        f"{note}\n\n{HAND_UP}\n\n"
+        f"{note}\n\n{HAND_UP}\n\n{CEILING_LINES[CEILING]}\n\n"
         + OUTBURST_TURN.format(seq=1, name=agent.name, max_tokens=SETTINGS.outburst_max_tokens)
     )
 
     listen = build_listen_request(prompt, (heard_message(1),), SPECS, SETTINGS)
     assert note not in listen.messages[2].content
+
+
+def test_the_ceiling_line_ends_every_speaking_prompt(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = prompt_for(agent, salon, events=(a_message(),))
+
+    for ceiling in (1, 2, 4, 5, 6):
+        speaking = replace(prompt, glasl_ceiling=ceiling)
+        line = CEILING_LINES[ceiling]
+
+        assert ending(speaking).split("\n\n")[-2] == line
+        outburst = build_outburst_request(speaking, 1, SPECS, SETTINGS)
+        assert outburst.messages[2].content.split("\n\n")[-2] == line
+        listen = build_listen_request(speaking, (heard_message(1),), SPECS, SETTINGS)
+        assert line not in listen.messages[2].content
+
+
+def test_the_ground_rules_introduce_the_rapporteur() -> None:
+    assert (
+        "The Rapporteur speaks about the conversation, not the subject. "
+        "Take its remarks into account; you need not answer them." in GROUND_RULES
+    )
+
+
+def test_no_mode_text_speaks_of_jabs() -> None:
+    assert not [text for text in MODE_TEXTS.values() if "jabs" in text]

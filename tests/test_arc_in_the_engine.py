@@ -1,5 +1,6 @@
 """The arc in the engine: the salon is measured after each message, and its changes noted."""
 
+from dataclasses import replace
 from typing import Any
 
 from factories import T0, make_agent, make_salon
@@ -22,6 +23,7 @@ from causeurs.store.agents import Agent
 from causeurs.store.salon import cast, floor_facts, messages, reports, states
 from causeurs.store.streams import add_entry, entries_of_kind
 from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
+from causeurs.texts.prompt import CEILING_LINES
 
 
 def report(seq: int, **changes: Any) -> dict[str, Any]:
@@ -284,3 +286,19 @@ async def test_reports_on_a_remark_move_no_one(db: SqliteDatabase) -> None:
         tom.id: START_ENGAGEMENT,
         ida.id: START_ENGAGEMENT,
     }
+
+
+async def test_speakers_are_told_the_ceiling_in_force(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+    client = FakeModelClient()
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run_beat()
+    assert CEILING_LINES[2] in client.requests[0].messages[2].content
+
+    montaigne = PRESETS[Mode.MONTAIGNE]
+    raised = replace(montaigne, arc=replace(montaigne.arc, glasl_ceiling=4))
+    engine.use_options(EngineOptions(presets={**PRESETS, Mode.MONTAIGNE: raised}))
+
+    await engine.run_beat()
+    assert CEILING_LINES[4] in client.requests[1].messages[2].content

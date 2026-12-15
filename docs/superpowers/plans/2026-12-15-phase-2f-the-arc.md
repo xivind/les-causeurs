@@ -1132,3 +1132,12 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Let the Rapporteur remark on the salon's problems`.
 - Check: `./causeurs.sh check` exit=0 (548 passed); the golden test unchanged.
 - Deviation: `test_a_remark_counts_in_no_measure` asserts that `#5` is left out of `floor_facts`'s reports and is in `remark_seqs`, not out of `total_messages`: Task 5 pins `total_messages` as the count of all messages (its test asserts 3 with a remark in it).
+
+### Task 8: The ceiling in every speaking prompt; the Rapporteur in the house rules
+
+- Done: `MODE_TEXTS` lose their sentences on jabs (Montaigne unchanged); `CEILING_LINES` (3 shares 2's line); the Rapporteur paragraph in `GROUND_RULES`; `PromptInput.glasl_ceiling`; `ending` and `build_outburst_request` place the ceiling's line before the turn (the listen ending unchanged); the engine passes the current mode's `arc.glasl_ceiling` when it builds each request.
+- Tests: 4 new (prompt 3, engine 1); red run: 3 import errors, then the expected assertions failed.
+- RF 8: passing `ModeArc().glasl_ceiling` failed `test_speakers_are_told_the_ceiling_in_force` (1.0 s, no hang); restored.
+- Commit: `Tell every speaker the mode's ceiling; introduce the Rapporteur`.
+- Check: `./causeurs.sh check` exit=0 (552 passed); the golden test unchanged.
+- Named changes: `prompt_for` passes `glasl_ceiling=2`; the four ending tests gain `CEILING_LINES[2]`; the three interruption tests gain `CEILING_LINES[4]`.

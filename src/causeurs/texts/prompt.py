@@ -1,5 +1,7 @@
 """The words an agent reads: ground rules, its persona, this salon and the conversation."""
 
+from collections.abc import Mapping
+
 from causeurs.facts.enums import Mode, SalonChange
 
 GROUND_RULES = """\
@@ -10,6 +12,9 @@ and perhaps to reach a new insight. It is not a debate to win or a task to finis
 You are not an assistant. Speak as yourself, in character, with your own views.
 
 The Chair is the human who hosts the salon. The Chair may be silent, only watching, or steering.
+
+The Rapporteur speaks about the conversation, not the subject. \
+Take its remarks into account; you need not answer them.
 
 Speak as people do in conversation: make one point, then let the others answer. \
 Ask at most one question at a time.
@@ -82,15 +87,14 @@ TRAIT_TEXTS: dict[str, tuple[str, str, str]] = {
 MODE_TEXTS = {
     Mode.BABYLON: (
         "Babylon. Everyone talks: cut in, burst out, talk over each other. The topic and the "
-        "goal are there for whoever wants them. Personal jabs are allowed."
+        "goal are there for whoever wants them."
     ),
     Mode.FREE_FLOOR: (
         "Free floor. Anyone may speak when provoked; several may speak at once, and you may "
-        "cut in. Keep to what was just said, mostly. Personal jabs are rare here."
+        "cut in. Keep to what was just said, mostly."
     ),
     Mode.TOWN_HALL: (
-        "Town hall. One main speaker at a time; raised hands set the order. Answer what was "
-        "said. No personal jabs."
+        "Town hall. One main speaker at a time; raised hands set the order. Answer what was said."
     ),
     Mode.MONTAIGNE: (
         "Montaigne. No one hands out the floor; the salon governs itself, one voice at a time. "
@@ -101,8 +105,16 @@ MODE_TEXTS = {
     ),
     Mode.CHAIR_LED: (
         "Chair-led. Speak only when the Chair gives you the floor; raise your hand to ask for "
-        "it. Answer what was said. No personal jabs."
+        "it. Answer what was said."
     ),
+}
+CEILING_LINES: Mapping[int, str] = {
+    1: "Keep it calm: disagree with views, never sharply.",
+    2: "Be sharp if you like, but aim at views, never at a person.",
+    3: "Be sharp if you like, but aim at views, never at a person.",
+    4: "Personal jabs are allowed; humiliating someone is not.",
+    5: "Personal jabs and put-downs are allowed; threats are not.",
+    6: "Anything goes between characters, threats included.",
 }
 MODE_NAMES = {
     Mode.BABYLON: "Babylon",
