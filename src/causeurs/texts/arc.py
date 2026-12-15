@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from causeurs.facts.enums import Problem
+from causeurs.facts.enums import Phase, Problem
 
 REMARKS: Mapping[Problem, tuple[str, ...]] = {
     Problem.EARLY_AGREEMENT: (
@@ -32,3 +32,19 @@ MIDPOINT_REMARK = (
     "Half our time is gone. What have we learned, what is still open, "
     "and where do we agree and disagree?"
 )
+
+PHASE_NAMES: Mapping[Phase, str] = {
+    Phase.OPENING: "Opening",
+    Phase.EXPLORING: "Exploring",
+    Phase.DEBATE: "Debate",
+    Phase.CONVERGING: "Converging",
+}
+PHASE_LINE = "The salon moved to {phase}."
+PROBLEM_STATES: Mapping[Problem, str] = {
+    Problem.EARLY_AGREEMENT: "agreeing too early",
+    Problem.CIRCLING: "circling",
+    Problem.SCATTERING: "scattering",
+    Problem.OVER_CEILING: "over its Glasl ceiling",
+}
+PROBLEM_BEGAN = "The salon is {problem}."
+PROBLEM_ENDED = "The salon is no longer {problem}."

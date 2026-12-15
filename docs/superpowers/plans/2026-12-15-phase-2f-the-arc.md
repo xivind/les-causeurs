@@ -1151,3 +1151,11 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Print the salon's phases, problems and remarks in simulate`.
 - Check: `./causeurs.sh check` exit=0 (558 passed).
 - Correction: Task 8's entry above first said its red run showed the assertion failures; only the import errors were observed. Fixed here.
+
+### Task 10: The demo prints the arc
+
+- Done: `texts/arc.py` gains `PHASE_NAMES`, `PHASE_LINE`, `PROBLEM_STATES`, `PROBLEM_BEGAN`, `PROBLEM_ENDED`; `_format_status` prints a phase's line and a problem's began or ended line (no indent, like `Salon paused.`); a remark prints as every message does, the Rapporteur's.
+- Tests: the named additions to `test_format_update` (four assertions); red run: the first failed with `None == 'The salon moved to Debate.'` (no `phase` branch).
+- Commit: `Show the salon's phases and problems in the demo`.
+- Check: `./causeurs.sh check` exit=0 (558 passed); the golden test unchanged.
+- Needs the owner: `./causeurs.sh demo --model <model> --cap 60000 --beats 8` in Free floor, `--mode babylon` and `--mode montaigne`. Look at: the phase lines (Opening, then most likely Debate); any problem lines and the Rapporteur's remarks, and how the agents take them; each call's seconds, the guard's among them; any `gave no report` line and what it was reported on instead.

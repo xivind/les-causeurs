@@ -69,6 +69,21 @@ def test_format_update() -> None:
     )
     assert format_update(status("hand", agent_name="Tom Berg", raised=False)) is None
     assert format_update(status("salon_state", state="paused")) == "Salon paused."
+    assert format_update(status("phase", phase="debate", message_seq=3)) == (
+        "The salon moved to Debate."
+    )
+    assert (
+        format_update(status("problem", problem="early_agreement", began=True, message_seq=4))
+        == "The salon is agreeing too early."
+    )
+    assert (
+        format_update(status("problem", problem="early_agreement", began=False, message_seq=4))
+        == "The salon is no longer agreeing too early."
+    )
+    assert (
+        format_update(status("problem", problem="over_ceiling", began=True, message_seq=5))
+        == "The salon is over its Glasl ceiling."
+    )
     assert (
         format_update(
             status(
