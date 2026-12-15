@@ -724,3 +724,39 @@ def test_the_floor_facts_leave_reports_on_remarks_out(db: SqliteDatabase) -> Non
 
     assert facts.total_messages == 3
     assert facts.reports == (report(1, tom.id), report(2, sally.id))
+
+
+def test_the_floor_facts_carry_remarks_and_early_agreement(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    salon_id = a_salon()
+    invite(salon_id, sally.id)
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+    add_message(salon_id, NewMessage(sally, "One", None, (), 1, T0))
+    remark, _ = add_message(salon_id, NewMessage(rapporteur, "A remark.", None, (), 1, T0))
+
+    assert floor_facts(salon_id, beat=1).early_agreement is False
+
+    add_state(
+        salon_id,
+        SalonStateFacts(
+            message_seq=1,
+            phase=Phase.CONVERGING,
+            taking_sides=1.0,
+            disagreement=0.0,
+            heat=0.0,
+            stage=1,
+            moved_since_debate=False,
+            answers=1.0,
+            forks=0.0,
+            repeats=0.0,
+            ignores=0.0,
+            servile=0,
+            episodes=(EpisodeFacts(Problem.EARLY_AGREEMENT, 1, 3),),
+        ),
+        T0,
+    )
+
+    facts = floor_facts(salon_id, beat=1)
+
+    assert facts.remark_seqs == frozenset({remark.seq})
+    assert facts.early_agreement is True

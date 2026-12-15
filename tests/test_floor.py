@@ -537,3 +537,34 @@ def test_no_code_branches_on_the_mode() -> None:
             if MODE_BRANCH.search(line):
                 offenders.append(f"{path.relative_to(SRC)}:{number}: {line.strip()}")
     assert offenders == []
+
+
+def test_the_factor_raises_the_minority_bonus_in_early_agreement() -> None:
+    in_minority = candidate(1, minority=True)
+    outside = candidate(2)
+
+    raised = replace(in_minority, early_agreement=True)
+
+    assert base_score(raised, EXACT) - base_score(in_minority, EXACT) == pytest.approx(
+        EXACT.minority_bonus * (EXACT.early_agreement_factor - 1)
+    )
+    assert base_score(replace(outside, early_agreement=True), EXACT) == base_score(outside, EXACT)
+
+
+def test_a_remark_counts_in_no_wait() -> None:
+    facts = FloorFacts(
+        total_messages=3,
+        last_seq={1: 1, 2: 3},
+        mentions=(),
+        remark_seqs=frozenset({2}),
+    )
+
+    by_id = {c.agent_id: c for c in candidates((member(1), member(2), member(3)), facts, beat=0)}
+
+    assert (by_id[1].waited, by_id[2].waited, by_id[3].waited) == (1, 0, 3)
+
+
+def test_candidates_carry_early_agreement() -> None:
+    facts = FloorFacts(total_messages=0, last_seq={}, mentions=(), early_agreement=True)
+
+    assert all(c.early_agreement for c in candidates((member(1), member(2)), facts, beat=0))

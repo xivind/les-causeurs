@@ -15,6 +15,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import ReplyOutcome, get_reply, get_verdict
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import (
+    AgentKind,
     AgentState,
     GuardCategory,
     Mode,
@@ -44,7 +45,15 @@ from causeurs.prompts.conversation import jump_start
 from causeurs.prompts.guard import build_guard_request, guard_reservation
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens, reservation
-from causeurs.rules.arc import ArcSettings, Heard, change, measure, opening_over
+from causeurs.rules.arc import (
+    ArcSettings,
+    Heard,
+    RemarkCheck,
+    change,
+    due_remark,
+    measure,
+    opening_over,
+)
 from causeurs.rules.engagement import (
     Engagement,
     EngagementSettings,
@@ -57,9 +66,10 @@ from causeurs.rules.engagement import (
 from causeurs.rules.floor import Director, FloorView, candidates
 from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst_target
 from causeurs.store import salon as salon_store
-from causeurs.store.agents import get_agent
+from causeurs.store.agents import built_in, get_agent
 from causeurs.store.salon import get_salon
 from causeurs.store.streams import entries_of_kind
+from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
 from causeurs.texts.guard import GUARD_RULE_NAMES
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
@@ -175,7 +185,10 @@ class SalonEngine:
         await self._wait_for_listeners()
         if self._should_stop():
             return []
-        self._measure()
+        if self._take_stock():
+            await self._wait_for_listeners()
+            if self._should_stop():
+                return []
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         jump = jump_start(events, self.options.prompt)
@@ -257,6 +270,44 @@ class SalonEngine:
                 crossed = state.message_seq
             previous = state
         return crossed
+
+    def _take_stock(self) -> bool:
+        """Measure the new messages, then make the remark that is due; True if one was made."""
+        crossed = self._measure()
+        state = salon_store.last_state(self.salon_id)
+        if state is None:
+            return False
+        salon = get_salon(self.salon_id)
+        mode_arc = self.options.presets[salon.mode].arc
+        remarks = entries_of_kind(self.salon_id, StreamKind.REMARK)
+        remarked = frozenset(
+            (Problem(entry.data["problem"]), int(entry.data["episode_start"]))
+            for entry in remarks
+            if entry.data["problem"] is not None
+        )
+        since = None
+        if remarks:
+            last = int(remarks[-1].data["message_seq"])
+            since = sum(1 for seq, _ in salon_store.measured_authors(self.salon_id) if seq > last)
+        spent = salon_store.salon_tokens(self.salon_id)
+        midpoint_due = 2 * spent >= salon.token_cap and not any(
+            entry.data["problem"] is None for entry in remarks
+        )
+        remark = due_remark(
+            RemarkCheck(state, crossed, remarked, since, midpoint_due),
+            self.options.arc,
+            mode_arc,
+        )
+        if remark is None:
+            return False
+        if remark.problem is None:
+            text = MIDPOINT_REMARK
+        else:
+            variants = REMARKS[remark.problem]
+            made = sum(1 for entry in remarks if entry.data["problem"] == remark.problem.value)
+            text = variants[made % len(variants)]
+        self.recorder.remark(built_in(AgentKind.RAPPORTEUR), remark, text, salon.beat)
+        return True
 
     async def _speak(
         self, agent: AgentFacts, beat: int, preset: ModePreset, cut_in_on: Sequence[int]
@@ -615,10 +666,11 @@ class SalonEngine:
         own = [entry for entry in burst_outs if entry.agent_id == member.agent.id]
         last_seq = int(own[-1].data["message_seq"]) if own else None
         this_beat = sum(1 for entry in burst_outs if entry.data["beat"] == salon.beat)
+        remarks = salon_store.remark_seqs(self.salon_id)
         reports = [
             report
             for report in salon_store.reports(self.salon_id, seqs)
-            if report.agent_id == member.agent.id
+            if report.agent_id == member.agent.id and report.message_seq not in remarks
         ]
         return outburst_target(
             reports,
@@ -692,10 +744,11 @@ class SalonEngine:
         """Move the member's engagement by what it heard, then doze or sharpen its ears."""
         agent = member.agent
         settings = self.options.engagement
+        remarks = salon_store.remark_seqs(self.salon_id)
         relevances = [
             report.relevance
             for report in salon_store.reports(self.salon_id, seqs)
-            if report.agent_id == agent.id
+            if report.agent_id == agent.id and report.message_seq not in remarks
         ]
         state = after_hearing(
             Engagement(member.engagement, member.low_streak), relevances, settings

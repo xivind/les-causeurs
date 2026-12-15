@@ -11,7 +11,9 @@ from peewee import SqliteDatabase
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
+    AgentKind,
     AgentState,
+    AuthorKind,
     GuardCategory,
     Phase,
     Problem,
@@ -25,8 +27,8 @@ from causeurs.facts.enums import (
 )
 from causeurs.facts.records import AgentFacts, CastMember, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, HubItem, SalonUpdate, StatusUpdate
-from causeurs.rules.arc import ArcChange
-from causeurs.store.agents import Agent, get_agent
+from causeurs.rules.arc import ArcChange, Remark
+from causeurs.store.agents import Agent, built_in, get_agent
 from causeurs.store.salon import (
     Message,
     Salon,
@@ -454,3 +456,33 @@ def test_a_state_and_its_changes_are_noted(db: SqliteDatabase) -> None:
         {"problem": "scattering", "began": False, "message_seq": 4},
     ]
     assert [u for u in hub.published if isinstance(u, SalonUpdate)] == []
+
+
+def test_a_remark_is_a_message_and_an_entry(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+
+    message = recorder.remark(rapporteur, Remark(Problem.CIRCLING, 4), "A remark.", 3)
+
+    assert (message.seq, message.author_kind, message.author_id, message.beat) == (
+        1,
+        AuthorKind.RAPPORTEUR,
+        rapporteur.id,
+        3,
+    )
+    assert [(u.seq, u.kind) for u in hub.published if isinstance(u, SalonUpdate)] == [
+        (1, "message")
+    ]
+    assert [(entry.agent_id, entry.kind, dict(entry.data)) for entry in entries(salon.id)] == [
+        (None, StreamKind.REMARK, {"problem": "circling", "episode_start": 4, "message_seq": 1})
+    ]
+
+    recorder.remark(rapporteur, Remark(None, None), "Half our time is gone.", 3)
+
+    assert dict(entries(salon.id)[-1].data) == {
+        "problem": None,
+        "episode_start": None,
+        "message_seq": 2,
+    }

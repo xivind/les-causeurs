@@ -134,6 +134,8 @@ class FloorFacts:
     last_seq: Mapping[int, int]
     mentions: tuple[MentionFacts, ...]
     reports: tuple[ReportFacts, ...] = ()
+    remark_seqs: frozenset[int] = frozenset()
+    early_agreement: bool = False
 
 
 @dataclass(frozen=True)

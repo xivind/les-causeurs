@@ -2,16 +2,26 @@
 
 from typing import Any
 
-from factories import make_agent, make_salon
-from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
+from factories import T0, make_agent, make_salon
+from fakes import (
+    FakeClock,
+    FakeModelClient,
+    RecordingHub,
+    ScriptedDirector,
+    is_outburst_request,
+)
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.facts.enums import Phase, StreamKind
+from causeurs.facts.enums import AuthorKind, Mode, Phase, Problem, StreamKind
+from causeurs.facts.records import START_ENGAGEMENT, MessageFacts
 from causeurs.hub import StatusUpdate
+from causeurs.modes import PRESETS
+from causeurs.rules.arc import ArcSettings, Heard, measure
 from causeurs.store.agents import Agent
-from causeurs.store.salon import states
-from causeurs.store.streams import entries_of_kind
+from causeurs.store.salon import cast, floor_facts, messages, reports, states
+from causeurs.store.streams import add_entry, entries_of_kind
+from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
 
 
 def report(seq: int, **changes: Any) -> dict[str, Any]:
@@ -29,12 +39,12 @@ def report(seq: int, **changes: Any) -> dict[str, Any]:
     return values
 
 
-def a_salon() -> tuple[int, Agent, Agent, Agent]:
-    """A Free floor salon of Sally, Tom and Ida, with the factory's traits."""
+def a_salon(mode: Mode = Mode.FREE_FLOOR, **fields: Any) -> tuple[int, Agent, Agent, Agent]:
+    """A salon of Sally, Tom and Ida in that mode, with the factory's traits."""
     sally = make_agent("Sally Fisher")
     tom = make_agent("Tom Berg")
     ida = make_agent("Ida Rhodes")
-    salon = make_salon(sally, tom, ida)
+    salon = make_salon(sally, tom, ida, mode=mode.value, **fields)
     return salon.id, sally, tom, ida
 
 
@@ -44,6 +54,13 @@ def a_rig(
     hub = RecordingHub()
     deps = EngineDeps(hub=hub, clock=FakeClock(), client=client, director=director)
     return SalonEngine(salon_id, deps, EngineOptions()), hub
+
+
+def rapporteur_messages(salon_id: int) -> list[MessageFacts]:
+    """The Rapporteur's messages in the salon."""
+    return [
+        message for message in messages(salon_id) if message.author_kind is AuthorKind.RAPPORTEUR
+    ]
 
 
 def a_director(sally: Agent, tom: Agent, ida: Agent) -> ScriptedDirector:
@@ -105,3 +122,165 @@ async def test_a_problem_beginning_and_ending_is_noted(db: SqliteDatabase) -> No
         {"problem": "scattering", "began": True, "message_seq": 4},
         {"problem": "scattering", "began": False, "message_seq": 5},
     ]
+
+
+async def test_a_problem_leads_to_its_remark(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+    client = FakeModelClient(
+        report_for=lambda seq: report(seq, thread="repeats" if seq >= 3 else "answers")
+    )
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run(max_beats=7)
+
+    posted = rapporteur_messages(salon_id)
+    assert [(message.seq, message.text) for message in posted] == [
+        (7, REMARKS[Problem.CIRCLING][0])
+    ]
+    assert [dict(entry.data) for entry in entries_of_kind(salon_id, StreamKind.REMARK)] == [
+        {"problem": "circling", "episode_start": 4, "message_seq": 7}
+    ]
+
+
+async def test_the_variants_take_turns(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+    client = FakeModelClient(
+        report_for=lambda seq: report(seq, thread="repeats" if seq >= 3 else "answers")
+    )
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+    add_entry(
+        salon_id,
+        None,
+        StreamKind.REMARK,
+        {"problem": "circling", "episode_start": 1, "message_seq": 1},
+        T0,
+    )
+
+    await engine.run(max_beats=7)
+
+    posted = rapporteur_messages(salon_id)
+    assert [(message.seq, message.text) for message in posted] == [
+        (7, REMARKS[Problem.CIRCLING][1])
+    ]
+
+
+async def test_two_crossings_in_a_row_get_one_remark(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+    client = FakeModelClient(
+        report_for=lambda seq: report(seq, tone="personal" if seq in (4, 6) else "calm")
+    )
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run(max_beats=6)
+
+    posted = rapporteur_messages(salon_id)
+    assert [(message.seq, message.text) for message in posted] == [
+        (5, REMARKS[Problem.OVER_CEILING][0])
+    ]
+    assert [dict(entry.data) for entry in entries_of_kind(salon_id, StreamKind.REMARK)] == [
+        {"problem": "over_ceiling", "episode_start": 4, "message_seq": 5}
+    ]
+
+
+async def test_a_remark_counts_in_no_measure(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+    client = FakeModelClient(
+        report_for=lambda seq: report(seq, tone="personal" if seq in (4, 6) else "calm")
+    )
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run(max_beats=6)
+
+    measured = states(salon_id)
+    seqs = [state.message_seq for state in measured]
+    assert 5 not in seqs
+    assert seqs[:5] == [1, 2, 3, 4, 6]
+    window = reports(salon_id, [1, 2, 3, 4, 6])
+    own = tuple(report for report in window if report.message_seq == 6)
+    expected = measure(
+        measured[3], Heard(6, own, tuple(window), True), ArcSettings(), PRESETS[Mode.MONTAIGNE].arc
+    )
+    assert measured[4] == expected
+
+    facts = floor_facts(salon_id, beat=4)
+    assert 5 not in {report.message_seq for report in facts.reports}
+    assert facts.remark_seqs == frozenset({5})
+
+
+async def test_the_pick_waits_for_the_remark_to_be_heard(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+    client = FakeModelClient(
+        report_for=lambda seq: report(seq, tone="personal" if seq in (4, 6) else "calm")
+    )
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run(max_beats=6)
+
+    speaking_for_six = client.requests[4]
+    remark_listens = [
+        request for request in client.listen_requests if "#5" in request.messages[2].content
+    ]
+    assert remark_listens
+    assert max(client.all_requests.index(request) for request in remark_listens) < (
+        client.all_requests.index(speaking_for_six)
+    )
+
+
+async def test_the_midpoint_remark(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.TOWN_HALL, token_cap=20_000)
+    engine, _ = a_rig(salon_id, FakeModelClient(prompt_tokens=1000), a_director(sally, tom, ida))
+
+    await engine.run(max_beats=12)
+
+    posted = rapporteur_messages(salon_id)
+    assert [(message.seq, message.text) for message in posted] == [(5, MIDPOINT_REMARK)]
+    assert [dict(entry.data) for entry in entries_of_kind(salon_id, StreamKind.REMARK)] == [
+        {"problem": None, "episode_start": None, "message_seq": 5}
+    ]
+
+    free_id, free_sally, free_tom, free_ida = a_salon(Mode.FREE_FLOOR, token_cap=20_000)
+    free_engine, _ = a_rig(
+        free_id,
+        FakeModelClient(prompt_tokens=1000),
+        a_director(free_sally, free_tom, free_ida),
+    )
+
+    await free_engine.run(max_beats=12)
+
+    assert rapporteur_messages(free_id) == []
+
+
+async def test_babylon_remarks_only_on_the_ceiling(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.BABYLON)
+    client = FakeModelClient(report_for=lambda seq: report(seq, stance="agree"))
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run(max_beats=8)
+
+    assert any(
+        episode.problem is Problem.EARLY_AGREEMENT
+        for state in states(salon_id)
+        for episode in state.episodes
+    )
+    assert rapporteur_messages(salon_id) == []
+
+
+async def test_reports_on_a_remark_move_no_one(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = a_salon(Mode.MONTAIGNE)
+
+    def a_report(seq: int) -> dict[str, Any]:
+        if seq == 5:
+            return report(seq, relevance=10, challenged=True)
+        return report(seq, tone="personal" if seq in (4, 6) else "calm")
+
+    client = FakeModelClient(report_for=a_report)
+    engine, _ = a_rig(salon_id, client, a_director(sally, tom, ida))
+
+    await engine.run(max_beats=6)
+
+    assert not [request for request in client.all_requests if is_outburst_request(request)]
+    assert {member.agent.id: member.engagement for member in cast(salon_id)} == {
+        sally.id: START_ENGAGEMENT,
+        tom.id: START_ENGAGEMENT,
+        ida.id: START_ENGAGEMENT,
+    }

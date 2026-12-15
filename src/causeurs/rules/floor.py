@@ -31,6 +31,7 @@ class Candidate:
     contrarianism: int = 5
     politeness: int = 5
     disagreed: bool = False
+    early_agreement: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,8 @@ def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tupl
             continue
         agent = member.agent
         last = facts.last_seq.get(agent.id)
-        waited = facts.total_messages + 1 if last is None else facts.total_messages - last
+        since = facts.total_messages + 1 if last is None else facts.total_messages - last
+        waited = since - sum(1 for seq in facts.remark_seqs if last is None or seq > last)
         own_last = last or 0
         mention_share = sum(
             1 / mention.named
@@ -85,6 +87,7 @@ def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tupl
                 contrarianism=agent.profile.contrarianism,
                 politeness=agent.profile.politeness,
                 disagreed=any(report.stance is Stance.DISAGREE for report in own_reports),
+                early_agreement=facts.early_agreement,
             )
         )
     return tuple(found)
@@ -112,7 +115,8 @@ def base_score(candidate: Candidate, settings: DirectorSettings) -> float:
     if candidate.challenged:
         score += settings.challenge_bonus * (CHALLENGE_BASE + candidate.contrarianism / TRAIT_SCALE)
     if candidate.minority:
-        score += settings.minority_bonus
+        factor = settings.early_agreement_factor if candidate.early_agreement else 1.0
+        score += settings.minority_bonus * factor
     return score
 
 

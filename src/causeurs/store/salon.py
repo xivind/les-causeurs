@@ -392,6 +392,16 @@ def floor_facts(salon_id: int, beat: int) -> FloorFacts:
             for agent_id, seq, author, message_id in mention_rows
         ),
         reports=tuple(reports(salon_id, [seq for (seq,) in seq_rows])),
+        remark_seqs=frozenset(remark_seqs(salon_id)),
+        early_agreement=_early_agreement(salon_id),
+    )
+
+
+def _early_agreement(salon_id: int) -> bool:
+    """Whether the salon's last state holds an early-agreement episode."""
+    state = last_state(salon_id)
+    return state is not None and any(
+        episode.problem is Problem.EARLY_AGREEMENT for episode in state.episodes
     )
 
 

@@ -12,6 +12,7 @@ from peewee import SqliteDatabase
 
 from causeurs.cli.simulate import (
     LISTENER_DEFAULTS,
+    OUTBURST_TEXT,
     FloorStats,
     ListenerOptions,
     SimulatedModelClient,
@@ -19,6 +20,7 @@ from causeurs.cli.simulate import (
     SpeakerOptions,
     _choose,
     engagement_from_args,
+    floor_beats,
     floor_stats,
     format_report,
     main,
@@ -429,3 +431,38 @@ async def test_an_agreeing_report_is_challenged_only_by_the_servile_chance() -> 
         ("agree", True),
         ("agree", True),
     ]
+
+
+def test_floor_beats_leave_remarks_and_outbursts_out() -> None:
+    lines = [
+        message(1, 1, 1),
+        MessageFacts(
+            seq=2,
+            author_kind=AuthorKind.AGENT,
+            author_id=2,
+            author_name="Agent 2",
+            text=f"{OUTBURST_TEXT}from Agent 2",
+            quote_seq=None,
+            beat=1,
+        ),
+        MessageFacts(
+            seq=3,
+            author_kind=AuthorKind.RAPPORTEUR,
+            author_id=3,
+            author_name="Rapporteur",
+            text="A remark.",
+            quote_seq=None,
+            beat=1,
+        ),
+        MessageFacts(
+            seq=4,
+            author_kind=AuthorKind.CHAIR,
+            author_id=None,
+            author_name="The Chair",
+            text="A word.",
+            quote_seq=None,
+            beat=2,
+        ),
+    ]
+
+    assert floor_beats(lines) == {1: [1]}

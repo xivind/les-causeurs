@@ -17,7 +17,7 @@ from causeurs.facts.enums import (
 )
 from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
-from causeurs.rules.arc import ArcChange
+from causeurs.rules.arc import ArcChange, Remark
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.texts.toasts import REASONING_REFUSED
@@ -191,6 +191,22 @@ class Recorder:
             self._note_problem(problem, True, state.message_seq, now)
         for problem in change.ended:
             self._note_problem(problem, False, state.message_seq, now)
+
+    def remark(self, rapporteur: AgentFacts, remark: Remark, text: str, beat: int) -> MessageFacts:
+        """Post the Rapporteur's remark, then note it in the salon's stream."""
+        message = self.post_message(rapporteur, text, None, (), beat)
+        streams.add_entry(
+            self.salon_id,
+            None,
+            StreamKind.REMARK,
+            {
+                "problem": remark.problem.value if remark.problem is not None else None,
+                "episode_start": remark.episode_start,
+                "message_seq": message.seq,
+            },
+            self.clock.now(),
+        )
+        return message
 
     def _note_problem(self, problem: Problem, began: bool, message_seq: int, now: datetime) -> None:
         """Note that a problem began or ended, for the screen."""

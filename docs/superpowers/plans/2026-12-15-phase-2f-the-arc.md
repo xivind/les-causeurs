@@ -1123,3 +1123,12 @@ PROBLEM_ENDED = "The salon is no longer {problem}."
 - Commit: `Measure the salon at each beat and note its phases and problems`.
 - Check: `./causeurs.sh check` exit=0 (534 passed); the golden test unchanged.
 - Deviation: none.
+
+### Task 7: The Rapporteur's remarks and the early-agreement factor
+
+- Done: `texts/arc.py` (`REMARKS`, `MIDPOINT_REMARK`); `Recorder.remark`; `SalonEngine._take_stock` (measure, then the remark due) with `run_beat` waiting for the listeners and checking the stop after it; remarks left out of `_engage`'s relevances and the outburst reports; `FloorFacts.remark_seqs`/`early_agreement`, `Candidate.early_agreement`, the wait minus remarks, the minority factor; `cli/simulate.floor_beats`.
+- Tests: 14 new (recorder 1, engine 8, floor 3, simulate 1, store 1); red run: 5 failed and 2 import errors.
+- RF 4/5/6/7: each mutation failed its named test (about 1.5 s, no hang) and was restored.
+- Commit: `Let the Rapporteur remark on the salon's problems`.
+- Check: `./causeurs.sh check` exit=0 (548 passed); the golden test unchanged.
+- Deviation: `test_a_remark_counts_in_no_measure` asserts that `#5` is left out of `floor_facts`'s reports and is in `remark_seqs`, not out of `total_messages`: Task 5 pins `total_messages` as the count of all messages (its test asserts 3 with a remark in it).

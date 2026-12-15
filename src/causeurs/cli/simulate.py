@@ -20,7 +20,7 @@ from typing import TextIO
 from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import AgentState, Mode
+from causeurs.facts.enums import AgentState, AuthorKind, Mode
 from causeurs.facts.records import AgentFacts, AgentProfile, MessageFacts
 from causeurs.hub import StatusUpdate
 from causeurs.modes import PRESETS
@@ -197,6 +197,19 @@ class SimulationResult:
     interjections: int
     outbursts: int
     named_spoke_next: tuple[int, int]
+
+
+def floor_beats(messages: Sequence[MessageFacts]) -> dict[int, list[int]]:
+    """The author ids of each beat's floor turns: no remark, no outburst, no Chair."""
+    beats: dict[int, list[int]] = {}
+    for message in messages:
+        if (
+            message.author_kind is AuthorKind.AGENT
+            and message.author_id is not None
+            and not message.text.startswith(OUTBURST_TEXT)
+        ):
+            beats.setdefault(message.beat, []).append(message.author_id)
+    return beats
 
 
 def floor_stats(beats: dict[int, list[int]], agent_ids: Sequence[int], total: int) -> FloorStats:
@@ -391,10 +404,7 @@ async def run_simulation(args: argparse.Namespace) -> SimulationResult:
         elif item.payload["state"] == AgentState.SHARPENING_EARS.value:
             sharpened += 1
     stored = parts.salons.messages(salon.id)
-    beats: dict[int, list[int]] = {}
-    for message in stored:
-        if message.author_id is not None and not message.text.startswith(OUTBURST_TEXT):
-            beats.setdefault(message.beat, []).append(message.author_id)
+    beats = floor_beats(stored)
     return SimulationResult(
         agents,
         floor_stats(beats, [agent.id for agent in agents], args.beats),
