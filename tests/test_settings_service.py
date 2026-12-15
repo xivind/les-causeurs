@@ -37,6 +37,17 @@ def test_a_refused_value_stores_nothing() -> None:
     assert overrides() == {}
 
 
+def test_the_interjection_cooldown_can_be_changed() -> None:
+    parts = the_parts()
+
+    assert parts.settings.save("mode.free_floor.interjection_cooldown", "3") == OrderResult(
+        True, "Free floor: Interjection cooldown is now 3."
+    )
+    assert parts.settings.save("mode.free_floor.interjection_cooldown", "51") == OrderResult(
+        False, "Free floor: Interjection cooldown must be from 0 to 50."
+    )
+
+
 def test_the_ceiling_can_be_changed() -> None:
     parts = the_parts()
 

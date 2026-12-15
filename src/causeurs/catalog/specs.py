@@ -97,6 +97,7 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "mode.interjection_max": (0, 5, True),
     "mode.interject_politeness_max": (0, 10, True),
     "mode.interject_contrarianism_min": (0, 10, True),
+    "mode.interjection_cooldown": (0, 50, True),
     "mode.outburst_max": (0, 10, True),
     "mode.outburst_relevance_min": (0, 10, True),
     "mode.outburst_intensity_min": (0, 10, True),

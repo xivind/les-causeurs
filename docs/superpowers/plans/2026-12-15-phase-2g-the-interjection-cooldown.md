@@ -236,3 +236,11 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The interjection cooldown setting
+
+- Done: `DirectorSettings.interjection_cooldown: int = 5`, after `interject_contrarianism_min`; Babylon's `interjection_cooldown=0` after `interjection_max=3`; `_LIMITS` `(0, 50, True)`; the text `Interjection cooldown`. `simulate` prints it without a change to `simulate.py`.
+- Tests: new `test_the_interjection_cooldown_is_in_the_catalogue`, `test_the_interjection_cooldown_can_be_changed`; the named changes to `test_default_settings`, `test_babylon_and_montaigne_presets`, `test_the_catalogue_follows_the_records` (198), `test_what_is_editable`, `test_format_report` and the nine golden `Director:` lines (Babylon's `0`).
+- Commit: `Add the interjection cooldown setting`.
+- Check: `./causeurs.sh check` exit=0 (564 passed); in the golden test only the nine `Director:` lines changed.
+- Deviation: none.

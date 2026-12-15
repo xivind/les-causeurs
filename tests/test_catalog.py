@@ -55,7 +55,7 @@ def test_the_catalogue_follows_the_records() -> None:
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(ModeArc)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 193
+    assert len(CATALOG) == 198
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -128,6 +128,29 @@ def test_the_arc_settings_are_in_the_catalogue() -> None:
     assert setting_label("mode.montaigne.patience") == "Montaigne: Patience"
 
 
+def test_the_interjection_cooldown_is_in_the_catalogue() -> None:
+    free_floor = spec_for("mode.free_floor.interjection_cooldown")
+    assert free_floor is not None
+    assert (free_floor.kind, free_floor.default, free_floor.minimum, free_floor.maximum) == (
+        SettingKind.INT,
+        5,
+        0,
+        50,
+    )
+    assert free_floor.editable is True
+    babylon = spec_for("mode.babylon.interjection_cooldown")
+    assert babylon is not None
+    assert babylon.default == 0
+    assert setting_label("mode.free_floor.interjection_cooldown") == (
+        "Free floor: Interjection cooldown"
+    )
+    assert SETTING_TEXTS["mode.interjection_cooldown"] == SettingText(
+        "Interjection cooldown",
+        "How many messages must pass after the one an agent cut in on before it cuts in again; "
+        "its own cut-in is one of them.",
+    )
+
+
 def test_an_arc_override_reaches_the_preset() -> None:
     tuning = tuning_from({"mode.montaigne.glasl_ceiling": 3, "arc.window": 8})
 
@@ -189,6 +212,7 @@ def test_what_is_editable() -> None:
         "mode.interjection_max",
         "mode.interject_politeness_max",
         "mode.interject_contrarianism_min",
+        "mode.interjection_cooldown",
         "mode.outburst_max",
         "mode.outburst_relevance_min",
         "mode.outburst_intensity_min",

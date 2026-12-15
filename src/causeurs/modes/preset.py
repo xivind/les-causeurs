@@ -31,6 +31,7 @@ class DirectorSettings:
     interjection_max: int = 0
     interject_politeness_max: int = 3
     interject_contrarianism_min: int = 7
+    interjection_cooldown: int = 5
     outburst_max: int = 0
     outburst_relevance_min: int = 8
     outburst_intensity_min: int = 5

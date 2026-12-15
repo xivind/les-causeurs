@@ -115,8 +115,8 @@ def test_default_settings() -> None:
         just_spoke_penalty=10.0, jitter=1.0, burst_margin=0.25, burst_max=3,
         engagement_weight=2.0, challenge_bonus=3.0, minority_bonus=2.0,
         interjection_max=0, interject_politeness_max=3, interject_contrarianism_min=7,
-        outburst_max=0, outburst_relevance_min=8, outburst_intensity_min=5,
-        outburst_cooldown=5, early_agreement_factor=2.0,
+        interjection_cooldown=5, outburst_max=0, outburst_relevance_min=8,
+        outburst_intensity_min=5, outburst_cooldown=5, early_agreement_factor=2.0,
     )  # fmt: skip
     assert PRESETS[Mode.FREE_FLOOR] == ModePreset(
         Mode.FREE_FLOOR,
@@ -178,7 +178,8 @@ def test_babylon_and_montaigne_presets() -> None:
         DirectorSettings(
             hand_bonus=0.3, mention_bonus=1.0, just_spoke_penalty=1.0,
             burst_margin=2.0, burst_max=4, challenge_bonus=0.0,
-            interjection_max=3, outburst_max=3, early_agreement_factor=1.0,
+            interjection_max=3, interjection_cooldown=0, outburst_max=3,
+            early_agreement_factor=1.0,
         ),
         ModeArc(
             glasl_ceiling=5,

@@ -258,6 +258,11 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "mode.interject_contrarianism_min": SettingText(
         "Cuts in from contrarianism", "Only an agent this contrary or more cuts in."
     ),
+    "mode.interjection_cooldown": SettingText(
+        "Interjection cooldown",
+        "How many messages must pass after the one an agent cut in on before it cuts in "
+        "again; its own cut-in is one of them.",
+    ),
     "mode.outburst_max": SettingText(
         "Most outbursts", "How many outbursts a beat may have; 0 means none."
     ),
