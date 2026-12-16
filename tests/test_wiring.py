@@ -30,11 +30,19 @@ def test_build_pauses_salons_left_running(tmp_path: Path) -> None:
             "CAUSEURS_DATA_DIR": str(tmp_path),
             "CAUSEURS_MODEL_BASE_URL": "http://model.test/v1",
             "CAUSEURS_MODEL_API_KEY": "key",
+            "CAUSEURS_PASSWORD": "open sesame",
+            "CAUSEURS_SESSION_SECRET": "s" * 32,
         }
     )
 
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert parts.salons.running_salon_id() is None
+
+
+def test_the_parts_hold_the_gate() -> None:
+    parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
+
+    assert parts.gate.admits("password") is True
 
 
 def test_the_parts_hold_the_settings() -> None:

@@ -513,3 +513,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: the password, the session secret and the gate
+
+- Built `Settings.password`/`session_secret` (with `SESSION_SECRET_MIN_CHARS = 32`), `services/gate.py`, `Parts.gate`, `build`/`build_in_memory` with `IN_MEMORY_SECRET`.
+- Tests: `tests/test_gate.py` (6 new); `tests/test_settings.py` +2 and its env/parametrize changed as named; `tests/test_wiring.py` env changed and `test_the_parts_hold_the_gate` added; `tests/test_health.py` env changed. No other test changed.
+- Commit: `Add the gate: the password and the session token`.
+- `./causeurs.sh check; echo "exit=$?"` → exit=0, 607 passed (577 before the phase; the rest are the 6 gate tests, 2 settings, 1 wiring).
+- RF 1: fails with the signature comparison replaced by `if False:` (tampered and foreign-secret tests) and with the expiry comparison `>` → `>=` (thirty-days test).
+- RF 2: fails with `admits` returning `True`.
+- Deviations: none. Open questions: none.

@@ -23,6 +23,8 @@ def test_start_up_opens_and_migrates_the_database(tmp_path: Path) -> None:
         "CAUSEURS_DATA_DIR": str(tmp_path),
         "CAUSEURS_MODEL_BASE_URL": "http://model.test/v1",
         "CAUSEURS_MODEL_API_KEY": "key",
+        "CAUSEURS_PASSWORD": "open sesame",
+        "CAUSEURS_SESSION_SECRET": "s" * 32,
     }
 
     with TestClient(create_app(env)) as client:

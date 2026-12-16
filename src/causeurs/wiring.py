@@ -11,6 +11,7 @@ from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
+from causeurs.services.gate import Gate
 from causeurs.services.salons import SalonService
 from causeurs.services.settings import SettingsService
 from causeurs.settings import SettingsError, data_dir_from, load_settings
@@ -19,15 +20,18 @@ from causeurs.store.migrations import MigrationError
 
 __all__ = ["Parts", "SystemClock", "WiringError", "build", "build_in_memory", "data_dir"]
 
+IN_MEMORY_SECRET = "in-memory-session-secret"
+
 
 @dataclass(frozen=True)
 class Parts:
-    """What the app is handed at start-up: the hub and the three services."""
+    """What the app is handed at start-up: the hub, the three services and the gate."""
 
     hub: Hub
     agents: AgentService
     salons: SalonService
     settings: SettingsService
+    gate: Gate
 
 
 class WiringError(Exception):
@@ -55,7 +59,8 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
     agents = AgentService(clock)
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
     salons.pause_running_salons()
-    return Parts(hub, agents, salons, SettingsService(clock, salons))
+    gate = Gate(settings.password, settings.session_secret, clock)
+    return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
 
 
 def build_in_memory(
@@ -63,10 +68,12 @@ def build_in_memory(
     clock: Clock,
     rng: random.Random,
     options: EngineOptions | None = None,
+    password: str = "password",
 ) -> Parts:
     """Build the parts over an in-memory database, with no settings and the given fakes."""
     init_db(":memory:")
     hub = Hub()
     agents = AgentService(clock)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)
-    return Parts(hub, agents, salons, SettingsService(clock, salons))
+    gate = Gate(password, IN_MEMORY_SECRET, clock)
+    return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
