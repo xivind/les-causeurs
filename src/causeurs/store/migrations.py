@@ -6,11 +6,12 @@ already has. This is the one place the app writes SQL by hand: Peewee can expres
 not a frozen copy of it.
 """
 
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from peewee import FloatField, IntegerField, Model, SqliteDatabase, TextField, fn
+from peewee import CharField, FloatField, IntegerField, Model, SqliteDatabase, TextField, fn
 from playhouse.migrate import SqliteMigrator  # type: ignore[import-untyped]  # no stubs
 from playhouse.migrate import migrate as run_operations
 
@@ -241,7 +242,63 @@ def _step_4(db: SqliteDatabase) -> None:
         _execute(db, statement)
 
 
-STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (_step_1, _step_2, _step_3, _step_4)
+STEP_5_HUES = ("rose", "ember", "ochre", "moss", "teal", "ocean", "iris", "plum")
+
+STEP_5_SQL: tuple[str, ...] = (
+    (
+        'CREATE TABLE "agentchange" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"agent_id" INTEGER NOT NULL, "kind" VARCHAR(255) NOT NULL, '
+        '"field" VARCHAR(255) NOT NULL, "before" TEXT, "after" TEXT, '
+        '"snapshot" TEXT NOT NULL, "author" VARCHAR(255) NOT NULL, "salon_id" INTEGER, '
+        '"reason" TEXT NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("agent_id") REFERENCES "agent" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("salon_id") REFERENCES "salon" ("id") ON DELETE SET NULL)'
+    ),
+    ('CREATE INDEX "agentchange_agent_id" ON "agentchange" ("agent_id")'),
+    ('CREATE INDEX "agentchange_salon_id" ON "agentchange" ("salon_id")'),
+)
+STEP_5_MEMBER_IDS_SQL = "SELECT id FROM agent WHERE kind = 'member' ORDER BY id"
+STEP_5_HUE_SQL = "UPDATE agent SET hue = ? WHERE id = ?"
+STEP_5_MEMBERS_SQL = (
+    "SELECT id, name, hue, role, company, politeness, intensity, verbosity, curiosity, "
+    "contrarianism, knowledge, positions, motivation, assumptions, model, temperature, "
+    "max_tokens, reasoning_effort, token_cap, created_at FROM agent "
+    "WHERE kind = 'member' ORDER BY id"
+)
+STEP_5_FIELDS = (
+    "name", "hue", "role", "company", "politeness", "intensity", "verbosity", "curiosity",
+    "contrarianism", "knowledge", "positions", "motivation", "assumptions", "model",
+    "temperature", "max_tokens", "reasoning_effort", "token_cap",
+)  # fmt: skip
+STEP_5_CHANGE_SQL = (
+    "INSERT INTO agentchange (agent_id, kind, field, before, after, snapshot, author, "
+    "salon_id, reason, created_at) VALUES (?, 'created', '', NULL, NULL, ?, 'you', NULL, '', ?)"
+)
+
+
+def _step_5(db: SqliteDatabase) -> None:
+    migrator = SqliteMigrator(db)
+    run_operations(migrator.add_column("agent", "hue", CharField(default=STEP_5_HUES[0])))
+    for statement in STEP_5_SQL:
+        _execute(db, statement)
+    member_ids = [cast(int, row[0]) for row in _fetchall(db, STEP_5_MEMBER_IDS_SQL)]
+    for index, agent_id in enumerate(member_ids):
+        hue = STEP_5_HUES[index % len(STEP_5_HUES)]
+        db.execute_sql(STEP_5_HUE_SQL, (hue, agent_id))  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+    for row in _fetchall(db, STEP_5_MEMBERS_SQL):
+        snapshot = dict(zip(STEP_5_FIELDS, row[1:-1], strict=True))
+        db.execute_sql(  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+            STEP_5_CHANGE_SQL, (row[0], json.dumps(snapshot, ensure_ascii=False), row[-1])
+        )
+
+
+STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
+    _step_1,
+    _step_2,
+    _step_3,
+    _step_4,
+    _step_5,
+)
 SCHEMA_VERSION = len(STEPS)
 
 

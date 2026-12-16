@@ -1,5 +1,6 @@
 """The migrations: a fresh database gets the tables, an old or newer one is refused."""
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Any, cast
@@ -7,6 +8,7 @@ from typing import Any, cast
 import pytest
 from peewee import SqliteDatabase
 
+from causeurs.catalog.blueprint import BLUEPRINT_FIELDS
 from causeurs.store import open_database
 from causeurs.store.migrations import (
     SCHEMA_VERSION,
@@ -92,13 +94,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (5)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (6)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db)
 
     assert str(info.value) == (
-        "The database is at schema version 5, newer than this app (4). "
+        "The database is at schema version 6, newer than this app (5). "
         "Use a newer version of the app."
     )
 
@@ -212,7 +214,7 @@ def _a_version_2_database() -> SqliteDatabase:
 def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     db = _a_version_2_database()
 
-    assert migrate(db) == 4
+    assert migrate(db) == 5
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
@@ -302,10 +304,76 @@ def _a_version_3_database() -> SqliteDatabase:
 def test_step_4_adds_the_arcstate_table() -> None:
     db = _a_version_3_database()
 
-    assert migrate(db) == 4
+    assert migrate(db) == 5
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert "arcstate" in names
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
     assert _fetch(db, "SELECT COUNT(*) FROM invitation") == [(1,)]
     assert _fetch(db, "SELECT COUNT(*) FROM agent WHERE kind = 'member'") == [(1,)]
+
+
+def _a_version_4_database() -> SqliteDatabase:
+    """A database at schema version 4: Sally in a salon with tokens spent, Tom in none."""
+    db = _a_version_3_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:4])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 4)
+        assert migrate(db) == 4
+    later = "2026-12-06T00:00:00.000000+00:00"
+    _run(
+        db,
+        "INSERT INTO agent (id, name, role, company, politeness, intensity, verbosity, "
+        "curiosity, contrarianism, knowledge, positions, model, temperature, max_tokens, "
+        "reasoning_effort, token_cap, kind, created_at, motivation, assumptions) VALUES "
+        f"(9, 'Tom Berg', 'économiste', 'Brix', 2, 7, 4, 9, 8, 'k', 'p', 'm2', 1.1, 500, "
+        f"'low', 50000, 'member', '{later}', 'mo', 'as')",
+    )
+    _run(
+        db,
+        "INSERT INTO tokenusage (salon_id, agent_id, kind, prompt_tokens, cached_tokens, "
+        "completion_tokens, created_at, reasoning_tokens) "
+        f"VALUES (1, 1, 'speaking', 100, 0, 20, '{later}', 0)",
+    )
+    return db
+
+
+def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
+    db = _a_version_4_database()
+    db.pragma("foreign_keys", 1)
+
+    assert migrate(db) == 5
+
+    assert _fetch(db, "SELECT id, hue FROM agent ORDER BY id") == [
+        (1, "rose"), (2, "rose"), (3, "rose"), (9, "ember"),
+    ]  # fmt: skip
+    rows = _fetch(
+        db,
+        "SELECT agent_id, kind, field, before, after, snapshot, author, salon_id, reason, "
+        "created_at FROM agentchange ORDER BY id",
+    )
+    assert [row[:5] + row[6:] for row in rows] == [
+        (1, "created", "", None, None, "you", None, "", "2026-12-05T00:00:00.000000+00:00"),
+        (9, "created", "", None, None, "you", None, "", "2026-12-06T00:00:00.000000+00:00"),
+    ]
+    assert json.loads(rows[1][5]) == {
+        "name": "Tom Berg", "hue": "ember", "role": "économiste", "company": "Brix",
+        "politeness": 2, "intensity": 7, "verbosity": 4, "curiosity": 9, "contrarianism": 8,
+        "knowledge": "k", "positions": "p", "motivation": "mo", "assumptions": "as",
+        "model": "m2", "temperature": 1.1, "max_tokens": 500, "reasoning_effort": "low",
+        "token_cap": 50000,
+    }  # fmt: skip
+    assert list(json.loads(rows[1][5])) == list(json.loads(rows[0][5]))
+    assert "économiste" in rows[1][5]
+    assert _fetch(db, "SELECT COUNT(*) FROM invitation") == [(1,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM tokenusage") == [(1,)]
+    assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
+
+
+def test_step_5_matches_the_blueprint() -> None:
+    db = _a_version_4_database()
+
+    assert migrate(db) == 5
+
+    rows = _fetch(db, "SELECT snapshot FROM agentchange ORDER BY id")
+    assert list(json.loads(rows[0][0])) == list(BLUEPRINT_FIELDS)

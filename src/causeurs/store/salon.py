@@ -280,6 +280,17 @@ def invite(salon_id: int, agent_id: int) -> None:
     Invitation.create(salon=salon_id, agent=agent_id, heard_seq=heard_seq)
 
 
+def invitation_counts() -> dict[int, int]:
+    """Agent id to its number of invitations; agents with none are left out."""
+    rows = type_cast(
+        Iterable[tuple[int, int]],
+        Invitation.select(Invitation.agent, fn.COUNT(Invitation.id))
+        .group_by(Invitation.agent)
+        .tuples(),
+    )
+    return dict(rows)
+
+
 def get_salon(salon_id: int) -> SalonFacts:
     return salon_facts(Salon.get_by_id(salon_id))
 

@@ -552,3 +552,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 4: fails with `blueprint_changes`'s comparison replaced by `if True:` (`test_the_changes_are_the_fields_that_differ`).
 - `# noqa` lines, each with its reason: `E501` on `apply_fields`'s exact docstring and on the exact refusal text in the test.
 - Deviations: none. Open questions: none.
+
+### Task 5: the colour and the evolution log in the store
+
+- Built `Agent.hue` last, `agent_facts`, `members`, `member_hue_counts`, `find_member`, `delete_agent`; `invitation_counts`; `store/evolution.py` (`AgentChange`, `add_agent`, `update_agent`, `reset_agent`, `changes`, `first_blueprint`); `AgentChange` last in `ALL_TABLES`; step 5 verbatim, `SCHEMA_VERSION` 5.
+- Tests: new `tests/test_evolution.py` (the 8 the plan lists); `tests/test_migrations.py` +2 (`_a_version_4_database`, the step 5 test, the blueprint-keys test) and the 3 named changes (newer db at 6, the two `migrate == 5`).
+- Commit: `Store each agent's colour and its evolution log`.
+- Check: `./causeurs.sh check` exit=0 (637 passed); the golden test unchanged.
+- RF 3: hue update removed → `test_step_5_gives_members_a_hue_and_a_first_record` fails; record insert removed → it and `test_step_5_matches_the_blueprint` fail.
+- `# noqa`/`# type: ignore` lines, each with its reason: `E501` on the plan's exact module docstring; the plan's two `type: ignore[no-untyped-call]`; the two Peewee FK id accessors.
+- Deviations: `_record` is private and takes `change`/`snapshot` instead of 7 parameters (PLR0913); no interface changed. Open questions: none.

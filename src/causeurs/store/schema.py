@@ -3,6 +3,7 @@
 from peewee import Model
 
 from causeurs.store.agents import Agent
+from causeurs.store.evolution import AgentChange
 from causeurs.store.salon import (
     ArcState,
     Invitation,
@@ -30,4 +31,5 @@ ALL_TABLES: list[type[Model]] = [
     Report,
     Setting,
     ArcState,
+    AgentChange,
 ]

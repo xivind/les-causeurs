@@ -1,8 +1,10 @@
 """The Agent table, and the functions that read and write it."""
 
+from collections.abc import Iterable
 from datetime import datetime
+from typing import cast
 
-from peewee import CharField, FloatField, IntegerField, TextField
+from peewee import CharField, FloatField, IntegerField, TextField, fn
 
 from causeurs.catalog.records import (
     AGENT_MAX_TOKENS,
@@ -10,7 +12,7 @@ from causeurs.catalog.records import (
     AGENT_TOKEN_CAP,
     AgentTech,
 )
-from causeurs.facts.enums import AgentKind, ReasoningEffort
+from causeurs.facts.enums import AgentKind, Hue, ReasoningEffort
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.store.db import BaseModel, UtcDateTimeField
 
@@ -35,6 +37,7 @@ class Agent(BaseModel):
     created_at = UtcDateTimeField()
     motivation = TextField(default="")
     assumptions = TextField(default="")
+    hue = CharField(default=Hue.ROSE.value)
 
 
 def agent_facts(agent: Agent) -> AgentFacts:
@@ -61,6 +64,7 @@ def agent_facts(agent: Agent) -> AgentFacts:
         reasoning_effort=ReasoningEffort(agent.reasoning_effort),
         token_cap=agent.token_cap,
         kind=AgentKind(agent.kind),
+        hue=Hue(agent.hue),
     )
 
 
@@ -111,3 +115,35 @@ def set_model(agent_id: int, model: str) -> AgentFacts:
     """Store the agent's model."""
     Agent.update(model=model).where(Agent.id == agent_id).execute()
     return get_agent(agent_id)
+
+
+def members() -> list[AgentFacts]:
+    """Every member, by name without regard to case, then id."""
+    rows = (
+        Agent.select()
+        .where(Agent.kind == AgentKind.MEMBER.value)
+        .order_by(fn.LOWER(Agent.name), Agent.id)
+    )
+    return [agent_facts(row) for row in rows]
+
+
+def member_hue_counts() -> dict[Hue, int]:
+    """How many members have each hue; hues no member has are left out."""
+    rows = cast(
+        Iterable[tuple[str, int]],
+        Agent.select(Agent.hue, fn.COUNT(Agent.id))
+        .where(Agent.kind == AgentKind.MEMBER.value)
+        .group_by(Agent.hue)
+        .tuples(),
+    )
+    return {Hue(hue): count for hue, count in rows}
+
+
+def find_member(agent_id: int) -> AgentFacts | None:
+    """The agent if it is a member, else None (no agent, or a built-in)."""
+    row = Agent.get_or_none((Agent.id == agent_id) & (Agent.kind == AgentKind.MEMBER.value))
+    return None if row is None else agent_facts(row)
+
+
+def delete_agent(agent_id: int) -> None:
+    Agent.delete().where(Agent.id == agent_id).execute()
