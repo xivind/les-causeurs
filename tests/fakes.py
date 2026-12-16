@@ -4,12 +4,13 @@ import asyncio
 import json
 import re
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.hub import Hub, HubItem
+from causeurs.llm.client import ModelCallError
 from causeurs.rules.floor import FloorView
 from causeurs.texts.guard import GUARD_HEAD
 
@@ -53,6 +54,7 @@ class FakeModelClient:
         report_for: Callable[[int], dict[str, Any]] | None = None,
         guard_script: Iterable[str | ChatResult | Exception] = (),
         call_seconds: float = 0.0,
+        model_list: Sequence[str] | ModelCallError = ("test-model",),
     ) -> None:
         self._script: deque[str | ChatResult | Exception] = deque(script)
         self._listen_scripts = {
@@ -65,6 +67,7 @@ class FakeModelClient:
         self._completion_tokens = completion_tokens
         self._cached_tokens = cached_tokens
         self._call_seconds = call_seconds
+        self._model_list = model_list
         self.clock: FakeClock | None = None
         self.requests: list[ChatRequest] = []
         self.listen_requests: list[ChatRequest] = []
@@ -77,6 +80,12 @@ class FakeModelClient:
         """Move the client's clock on by a call's seconds, without recording a sleep."""
         if self.clock is not None:
             self.clock.advance(self._call_seconds)
+
+    async def models(self) -> list[str]:
+        """The model list the test gave, or the error it gave."""
+        if isinstance(self._model_list, ModelCallError):
+            raise self._model_list
+        return list(self._model_list)
 
     async def chat(self, request: ChatRequest) -> ChatResult:
         if is_guard_request(request):

@@ -111,6 +111,10 @@ class SimulatedModelClient:
         self.listen_calls = 0
         self.outbursts = 0
 
+    async def models(self) -> list[str]:
+        """No endpoint to ask: the simulation offers no models."""
+        return []
+
     async def chat(self, request: ChatRequest) -> ChatResult:
         if request.messages[0].content.startswith(GUARD_HEAD):
             return ChatResult('{"verdict": "pass"}', 0, 0)

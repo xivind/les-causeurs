@@ -53,6 +53,8 @@ def _innermost(error: BaseException) -> BaseException:
 class ModelClient(Protocol):
     async def chat(self, request: ChatRequest) -> ChatResult: ...
 
+    async def models(self) -> list[str]: ...
+
 
 def _to_param(message: ChatMessage) -> ChatCompletionMessageParam:
     if message.role == "system":
@@ -119,6 +121,20 @@ class OpenAIModelClient:
             )
             result = await self._call_with_retry(replace(request, reasoning_effort=None))
             return replace(result, reasoning_dropped=True)
+
+    async def models(self) -> list[str]:
+        """The ids the endpoint's /v1/models returns for the key, sorted without regard to case."""
+        try:
+            response = await self._client.models.list()
+        except openai.APITimeoutError as error:
+            raise ModelCallError("timed out") from error
+        except openai.APIStatusError as error:
+            raise ModelCallError(f"HTTP {error.status_code}") from error
+        except openai.APIConnectionError as error:
+            cause = _innermost(error)
+            reason = str(cause) or type(cause).__name__
+            raise ModelCallError(f"connection failed ({reason})") from error
+        return sorted((model.id for model in response.data), key=str.casefold)
 
     async def _call_with_retry(self, request: ChatRequest) -> ChatResult:
         try:

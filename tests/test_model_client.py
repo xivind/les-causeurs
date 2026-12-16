@@ -62,9 +62,12 @@ class Gateway:
     def __init__(self, *responses: httpx2.Response | Exception) -> None:
         self.responses = list(responses)
         self.bodies: list[dict[str, Any]] = []
+        self.requests: list[tuple[str, str]] = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
-        self.bodies.append(json.loads(request.content))
+        self.requests.append((request.method, str(request.url)))
+        if request.content:
+            self.bodies.append(json.loads(request.content))
         item = self.responses.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -471,3 +474,41 @@ async def test_fake_client_answers_guard_requests() -> None:
     assert fake.requests == [REQUEST]
     assert fake.all_requests == [REQUEST]
     assert json.loads(speaking.text) == {"message": "Line 1"}
+
+
+MODEL_LIST = {
+    "object": "list",
+    "data": [
+        {"id": "vmodel-b", "object": "model", "created": 0, "owned_by": "x"},
+        {"id": "Vmodel-a", "object": "model", "created": 0, "owned_by": "x"},
+        {"id": "vmodel-c", "object": "model", "created": 0, "owned_by": "x"},
+    ],
+}
+
+
+async def test_lists_the_models_sorted() -> None:
+    gateway = Gateway(httpx2.Response(200, json=MODEL_LIST))
+
+    models = await gateway.client().models()
+
+    assert models == ["Vmodel-a", "vmodel-b", "vmodel-c"]
+    assert gateway.requests == [("GET", "http://gateway/v1/models")]
+
+
+async def test_a_refused_model_list_is_a_model_call_error() -> None:
+    gateway = Gateway(status(401))
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().models()
+
+    assert str(info.value) == "HTTP 401"
+    assert len(gateway.requests) == 1
+
+
+async def test_an_unreachable_model_list_is_a_model_call_error() -> None:
+    gateway = Gateway(httpx2.ConnectError("refused"))
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().models()
+
+    assert str(info.value).startswith("connection failed (")

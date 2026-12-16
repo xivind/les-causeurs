@@ -523,3 +523,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 1: fails with the signature comparison replaced by `if False:` (tampered and foreign-secret tests) and with the expiry comparison `>` → `>=` (thirty-days test).
 - RF 2: fails with `admits` returning `True`.
 - Deviations: none. Open questions: none.
+
+### Task 2: the model list
+
+- Built `ModelClient.models()`; `OpenAIModelClient.models()` with the three `ModelCallError` reasons and no retry, sorted by `str.casefold`; `SimulatedModelClient.models()` returning `[]`; `FakeModelClient`'s `model_list` keyword and `models()`.
+- Tests: new `test_lists_the_models_sorted`, `test_a_refused_model_list_is_a_model_call_error`, `test_an_unreachable_model_list_is_a_model_call_error`; the named `Gateway` change (`requests` tuples, `bodies` only when the body is not empty). No other test changed.
+- Commit: `List the endpoint's models`.
+- Check: `./causeurs.sh check` exit=0 (610 passed); the golden test unchanged.
+- RF: none in this task.
+- Deviations: none. Open questions: none.
