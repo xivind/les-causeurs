@@ -10,6 +10,7 @@ update this table (version and SHA-256).
 | `htmx-ext-sse.min.js` | htmx SSE extension | 2.2.4 | none stated (see below) | `https://cdn.jsdelivr.net/npm/htmx-ext-sse@<version>/dist/sse.min.js` |
 | `bootstrap.min.css` | Bootstrap | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/css/bootstrap.min.css` |
 | `bootstrap.bundle.min.js` | Bootstrap (with Popper) | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/js/bootstrap.bundle.min.js` |
+| `lucide/<name>.svg` | Lucide icons (`lucide-static`) | 0.460.0 | ISC (`lucide/LICENSE`) | `https://cdn.jsdelivr.net/npm/lucide-static@<version>/icons/<name>.svg` |
 
 SHA-256:
 
@@ -22,4 +23,4 @@ d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717  htmx.min.js
 
 **Kept by decision (owner, 2026-12-05):** the SSE extension states no licence (npm, its repository and the file itself, checked 2026-12-05), while htmx itself is 0BSD. It is the htmx team's official, maintained extension, published for this use; the risk was judged negligible.
 
-Lucide icons are added with the design profile: only the icons used, as SVG files.
+**Lucide icons:** only the icons the design uses, one SVG file each, with the licence beside them. Their SHA-256 sums are in `lucide/SHA256SUMS`; a test checks them. To add an icon, download it from the same version, then run `sha256sum *.svg > SHA256SUMS` in `lucide/`.

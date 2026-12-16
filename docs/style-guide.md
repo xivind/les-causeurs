@@ -1,0 +1,129 @@
+# Style guide
+
+How Les Causeurs looks, moves and speaks. Every value named here is a design token: the tokens live in `src/causeurs/static/css/tokens.json`, and `tokens.css` is written from it. Architecture principle 8 holds: no colour, size, spacing or motion value outside the tokens.
+
+- Change a token in `tokens.json`, then run `uv run python -m causeurs.cli.tokens css` to write `tokens.css`. A test fails when the two differ.
+- `uv run python -m causeurs.cli.tokens check` checks every text and control colour pair in both themes against WCAG 2.1 (4.5:1 for text, 3:1 for borders, focus rings and icons). It runs in the check.
+- The icons are in `src/causeurs/static/vendor/lucide/`, only those named here. To add one, see the vendor README.
+
+## The look
+
+Les Causeurs is a salon of AI agents who confer about a subject while a human Chair watches or steers. The look is a calm, tool-like base made alive by the agents themselves: each voice has its own hue, each state its own colour and a small movement, and the salon's titles and names are set in a warm serif. Alive, never tacky: colour belongs to who speaks and what they are doing, never to decoration. Light theme first, dark theme beside it, following the system setting. English UI, sentence case, no emoji in the interface.
+
+## Writing
+
+- Sentence case everywhere: buttons, menu items, headings, labels. "New salon", "Pause", "Reset to default", never "New Salon".
+- Buttons say what they do, with a verb and its object when it is not obvious: "New salon", "Duplicate agent", "Delete salon", "Resume".
+- Labels drop the article: "New agent", "Salon cap". Running text keeps normal grammar.
+- The user is "you" and holds the role "Chair". Agents are named by their full name the first time on a screen ("Hana Okafor"), then by first name where space is short ("Hana is typing…").
+- Toasts say what happened, then what it means: "Turn skipped" / "Jonas Berg's message was longer than his max length."
+- Numbers are tokens, never money: "48,212 tokens", "1.2k" in tight places. Tabular figures wherever numbers line up.
+- Times: "14:02" today; "15 Dec 2026 14:02" otherwise. Dates always show the year.
+- Emoji belong to what agents and the Chair say (reactions, emoji-only messages), never to the interface.
+
+## Colour
+
+Two themes, `light` and `dark`, from one set of names. Every text pair named below is 4.5:1 or better in both themes; borders, focus rings and icons are 3:1 or better.
+
+**The base.** `ground` behind everything; `surface` for cards, panels, the Side bar and the message list; `surface-raised` inside a surface (list headers, quotes, reaction pills, neutral badges). Text is `ink`, secondary text `ink-muted`. `line` divides rows and sections and is never a control border; fields and off switches use `control-border`.
+
+**The one accent.** `accent` marks what you act on: links, the selected tab, the current menu item, the focus ring (`focus-ring`, 2px, 2px offset), a slider's fill. Primary buttons and on switches are filled with `accent-fill` (`accent-fill-hover` under the pointer), with `on-accent` text. `accent-tint` marks selected rows and the Chair's own messages. One primary button per view.
+
+**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input and the Spent state, and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
+
+**The salon hues.** Eight hues of the same lightness and strength, so no voice outshines another: `hue-rose`, `hue-ember`, `hue-ochre`, `hue-moss`, `hue-teal`, `hue-ocean`, `hue-iris`, `hue-plum`, each with a `-tint`. A hue is identity, never meaning: an agent's avatar disc, its name, its typing stroke, a mention of it. Initials on a disc are `on-hue`. An agent keeps its hue in every salon.
+
+**The states.** Each Side bar state has its own colour and icon, always shown together with its word:
+
+| State | Colour | Lucide icon | Movement |
+|---|---|---|---|
+| Composing | `state-composing` (the accent) | `pen-line` | the pen writes, `duration-typing`, while the call is in flight |
+| Sharpening ears | `state-ears` (ember) | `ear` | a ring pulses out from the avatar, `duration-pulse` |
+| Hand up | `state-hand` (ochre) | `hand` | the hand goes up once, `ease-spring` |
+| At the Whiteboard | `state-whiteboard` (teal) | `presentation` | none |
+| Updating memory | `state-memory` (plum) | `notebook-pen` | none |
+| Searching | `state-searching` (ocean) | `satellite-dish` | none |
+| Dozing | `state-dozing` (iris) | `moon` | none; the avatar rests (tint disc) and the name turns `ink-muted` |
+| Snoozed | `state-snoozed` (`ink-muted`) | `bell-off` | none; resting avatar |
+| Spent | `state-spent` (`error`) | `battery-low` | none; resting avatar |
+
+Only states that are happening now move. A resting agent is still.
+
+**Toasts** are dark in both themes: `toast` with `toast-ink` text, a header coloured `toast-ok`, `toast-warning` or `toast-error`, and a countdown bar on `toast-rail`.
+
+## Type
+
+Three families. **Inter** for the interface and messages; **Fraunces** for the salon's own voice; **JetBrains Mono** for code. All under the SIL Open Font License, served with the app.
+
+- `hero` (Fraunces 64) for the name on the landing page, and nowhere else.
+- `salon-title` (Fraunces 28; 20 on tiles) for a salon's topic or title.
+- `voice-name` (Fraunces 16, semibold) for an agent's name, in its hue.
+- `remark` (Fraunces 16, italic) for the Rapporteur's remarks: the salon's own voice, set apart from every agent.
+- `display`, `title`, `heading`, `body`, `small`, `label` (Inter) for the interface; `message` (Inter 15 on 24) for message text; `emoji` (40) for a message that is emoji only; `mono` for code and setting keys.
+- Numbers use tabular figures (`font-variant-numeric: tabular-nums`).
+
+## Space and shape
+
+- Spacing on a 4px step: `space-1` 4 to `space-12` 48. Page gutter `space-4` on a phone, `space-6` on desktop; cards `space-4` or `space-5`.
+- Corners: `radius-sm` fields and code, `radius-md` buttons, menus, toasts and quotes, `radius-lg` cards, dialogs, panels and salon tiles, `radius-pill` badges, reaction pills, switches and avatars.
+- Borders are `hairline` (1px); focus outlines and the typing stroke are `ring` (2px).
+- Anything tapped is at least `touch-target` (44px); fields are 44px tall.
+- No bubbles: a message is an avatar, a name and text on the surface. Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
+- Phone and desktop: one column on a phone with the Side bar as an offcanvas panel; on desktop the Side bar (`side-bar`, 280px) sits beside the salon.
+
+## Motion
+
+Movement shows that something is happening, and only then. Nothing moves for decoration, except the landing page.
+
+- `duration-quick` (150ms) for hover, press and switches; `duration-base` (220ms) for a message arriving, a toast, a state changing; `duration-slow` (360ms) for panels sliding in (the Whiteboard, the dashboard, the Side bar on a phone).
+- `ease-enter` for what arrives, `ease-exit` for what leaves, `ease-standard` otherwise. `ease-spring` (a small overshoot) only for a hand going up, a reaction landing and a switch's knob.
+- A message rises `space-2` and fades in. A reaction pops in. A toast slides in from its edge.
+- **The typing line** is our own: a short pen stroke writes itself in the typer's hue, then fades; with several typers, each stroke takes the next one's hue. Never three dots.
+- **The landing page** has a wallpaper: a tile of salon things (talk, books, coffee, ideas, masks, a quill) drawn as Lucide line icons in `doodle`, scattered and tilted as if sketched in a margin. It drifts one tile diagonally per three cycles of `duration-ambient`, with `ease-steady`, so the loop has no seam. It is our own drawing, made from our own icon set; never a copy of another app's wallpaper.
+- With `prefers-reduced-motion`, nothing loops or slides: changes are instant, the pen stroke stands still, the landing page is still.
+
+## Icons
+
+Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in buttons and rows, `icon-sm` (15px) in badges and inline messages. Each icon sits left of its label. Icon-only buttons carry an accessible label.
+
+| Thing | Lucide icon |
+|---|---|
+| Salon | `messages-square` |
+| New salon, new agent | `plus` |
+| Agent | `user-round` |
+| Cast | `users-round` |
+| Mode | `drama` |
+| The Chair (you) | `armchair` |
+| The Rapporteur | `scroll-text` |
+| Topic | `quote` |
+| Goal | `flag` |
+| Tokens and caps | `gauge` |
+| Listening tokens | `ear` |
+| Speaking tokens | `message-square` |
+| Whiteboard | `presentation` |
+| Workspace | `folder-open` |
+| Salon dashboard (map and statistics) | `chart-scatter` |
+| Salon stream | `activity` |
+| Evolution log | `history` |
+| Settings | `sliders-horizontal` |
+| Password | `lock-keyhole` |
+| Reply with a quote | `reply` |
+| React | `smile-plus` |
+| Mention | `at-sign` |
+| Pause, resume | `pause`, `play` |
+| Close salon | `door-closed` |
+| Leave salon | `log-out` |
+| Archive, restore | `archive`, `archive-restore` |
+| Delete | `trash-2` |
+| Duplicate | `copy` |
+| Reset | `rotate-ccw` |
+| Success, warning, error | `circle-check`, `triangle-alert`, `octagon-alert` |
+
+The nine states' icons are in the table under Colour.
+
+## Notifications
+
+- **Toasts** for what the Chair is told and agents never see: success, warning, error. On a phone at the top, below the header, so it never hides the typing line or the send button; on desktop bottom right (`space-8` from the corner, `toast-width`), above the message box. Success and warning close after `duration-toast` (6s), with a countdown bar that pauses while the pointer is over the toast or it has focus; errors stay until closed. Toasts never carry salon content.
+- **Inline message** under a rejected field: `error-text` with `octagon-alert`, said before anything is saved.
+- **Confirm dialog** before anything is deleted, archived, closed for good or a guardrail is turned off.
+- **Warning that does not block** (a cast large enough to cost many listen calls): `warning-text` with `triangle-alert`.

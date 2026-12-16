@@ -22,7 +22,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-15):** phase 2f, built by the builder, reviewed, its demo run by the owner in Free floor, Montaigne and Babylon, the container started on the real database (migration step 4), and merged (6d578e5). Four fixes: the salon no longer measured when it stops with messages unheard, two guards proven by tests (the midpoint remark made once, the reported-on numbers leaving out what was heard), and a bug from phase 2a found by the demo: the conversation numbered messages by their event number, so listeners reported on numbers no message had (see *Phase 2f*).
 - **Done (2026-12-15):** the plan for phase 2g (`docs/superpowers/plans/2026-12-15-phase-2g-the-interjection-cooldown.md`), three tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the cooldown counted from the message an agent cut in on, as the outburst cooldown counts from the message that provoked it; 5 by default, 0 in Babylon; the repair call reserved under the salon's cap (2f's first note for later); *forks* waits for more runs.
 - **Done (2026-12-16):** phase 2g, built by the builder, reviewed (no fixes; the reviewer corrected three docstrings that still said a repair is always made), its demo run by the owner in Free floor with the blunt architect, and merged (6fbf3fb). Phase 2 is done.
-- **Next:** the design track, which phase 3 needs.
+- **Done (2026-12-16):** the design track, on branch `design-track`, waiting for the owner's merge: the design profile and the sketches (phone and desktop, the screens listed under *Design track*), made with the owner in Claude Design and approved; in the repo the tokens (`src/causeurs/static/css/tokens.json`, and `tokens.css` written from it), the contrast check over both themes, the style guide (`docs/style-guide.md`) and the 100 Lucide icons it names. Settled with the owner: light and dark themes, light first; Inter with Fraunces for the salon's own voice; the landing page's wallpaper of our own line icons; the archive as a bar that opens.
+- **Next:** the plan for phase 3.
 
 ## How a phase runs
 
@@ -184,7 +185,7 @@ From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt archite
 - **The architect wrote 3 of 8 messages** (4 of 8 in the 2e demo; a fair share is 2.7): one ordinary turn, one outburst and one cut-in, on #5. Its next cut-in could come on #11 at the earliest, past the end of the run, so the cooldown itself shows only in `simulate` (the golden case: 10 cut-ins in 60 beats, 52 without it).
 - **The cap held:** 56,531 of 60,000 tokens. No reply needed a repair, so the repair's reservation is not yet seen on a real model.
 
-### Design track — in parallel with phases 1 and 2a–2g
+### Design track — in parallel with phases 1 and 2a–2g — done
 
 - The design profile in Claude Design, as a Design System: starting from the owner's existing profile, with more colour and movement.
 - Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts; added at review: a new salon, the archive, the Workspace, the salon dashboard with the salon stream, the evolution log.
