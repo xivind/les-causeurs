@@ -532,3 +532,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (610 passed); the golden test unchanged.
 - RF: none in this task.
 - Deviations: none. Open questions: none.
+
+### Task 3: the breakpoint tokens and the design scan
+
+- Built the `breakpoint` family in `tokens.json` (`breakpoint-md` 768px, `breakpoint-lg` 992px), regenerated `tokens.css`, `render_css` writes it after `easing`; the style guide's new last *Space and shape* bullet; `cli/design.py` (`scan`, `_files`, the CSS/JS/SVG/template rules, the 148 named colours) and `tokens.py`'s `scan` command, with `design` imported inside `main`.
+- Tests: `test_the_breakpoints_are_tokens`; new `tests/test_design_scan.py` (the spike CSS's exact 11 offences; tokens.css and vendor skipped; a template's style block and style attribute; JS strings; SVG colours against token values; the repository clean; the command's exit 0 and 1).
+- Commit: `Add the breakpoint tokens and the design scan`.
+- Check: `./causeurs.sh check` exit=0 (618 passed); the golden test unchanged.
+- RF 8: each mutation fails a test — colour rules off: 3; size off: 4; time off: 2; easing off: 1; breakpoint off: 1; tokens.css exclusion off: 3; vendor exclusion off: 3.
+- `# noqa` lines, each with its reason: `E501` on the plan's module docstring and on the spike CSS, `PLC0415` on the late import the plan requires.
+- Deviations: none. Open questions: none.

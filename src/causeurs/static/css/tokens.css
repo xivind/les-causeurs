@@ -230,6 +230,8 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-steady: linear;
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 992px;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;

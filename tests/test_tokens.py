@@ -86,6 +86,12 @@ def test_sizes_motion_and_type_are_in_the_css() -> None:
     assert ".hero { font-family: var(--font-serif); font-size: 64px;" in css
 
 
+def test_the_breakpoints_are_tokens() -> None:
+    css = TOKENS_CSS.read_text(encoding="utf-8")
+    assert "  --breakpoint-md: 768px;" in css
+    assert "  --breakpoint-lg: 992px;" in css
+
+
 def test_the_css_command_writes_the_file_it_is_given(tmp_path: Path) -> None:
     out = tmp_path / "tokens.css"
     result = run("css", str(out))
