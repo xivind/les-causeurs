@@ -187,7 +187,7 @@ From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt archite
 ### Design track — in parallel with phases 1 and 2a–2g
 
 - The design profile in Claude Design, as a Design System: starting from the owner's existing profile, with more colour and movement.
-- Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts.
+- Sketches on Design canvases, phone and desktop side by side: the landing page, the salon overview, the agent builder, settings, the live salon (Side bar, typing line, Whiteboard sliding in), toasts; added at review: a new salon, the archive, the Workspace, the salon dashboard with the salon stream, the evolution log.
 - Reviewed together, approved by the owner. Then into the repo: the tokens (`tokens.json`, `tokens.css`), the style guide, the chosen Lucide icons, the contrast checker and its tests.
 
 **Done when:** the owner has approved the profile and the sketches, and they are in the repo.
@@ -197,9 +197,10 @@ From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt archite
 Everything before the live salon. Needs the design track.
 
 - The landing page and the password gate; the session.
+- A favicon, drawn in the profile's own style.
 - The salon overview with tiles; creating a salon (cast, mode; topic and goal optional); closing, archiving and restoring, deleting.
 - The agents' evolution logs; reset, soft or hard; duplicate from the blueprint.
-- The agent builder: four sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (chat models only).
+- The agent builder: five sections, sliders, greyed-out capabilities, action switches, the model dropdown from `/v1/models` (chat models only).
 - Global settings and the Rapporteur's configuration; salon settings with a global default, overridable per salon; every salon capped.
 - The modes in global settings: each preset with every value's limits, default and one-line explanation; the floor settings editable with a reset to defaults, the arc settings shown read-only except the Glasl ceiling (above 5 with a confirmation) and patience. The guardrails' switches and the guard model.
 - Toasts (architecture decision 4).

@@ -104,7 +104,7 @@ Agents are autonomous (principle 1): they develop over time, and that developmen
 
 ### The agent builder
 
-Four sections. Everything in them feeds the agent's prompt or its model call.
+Five sections. Everything in them feeds the agent's prompt or its model call.
 
 - **Basics** — name, role, company (optional).
 - **Personality** — five traits, each a slider: Politeness, Intensity, Verbosity, Curiosity, Contrarianism. All five feed the engine (see *Who speaks*).
