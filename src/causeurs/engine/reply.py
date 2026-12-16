@@ -132,7 +132,7 @@ async def _attempt(
     parse: Callable[[str], Parsed],
     budget: RepairBudget,
 ) -> _Attempt[Parsed]:
-    """Call the model; if the reply does not parse, ask once more with the reason."""
+    """Call the model; if the reply does not parse, ask once more if the repair fits the cap."""
     try:
         result = await client.chat(request)
     except ModelCallError as error:
@@ -166,7 +166,7 @@ async def _attempt(
 async def get_reply(
     client: ModelClient, request: ChatRequest, budget: RepairBudget
 ) -> ReplyOutcome:
-    """Call the model; if the reply does not validate, ask once more with the reason."""
+    """Call the model; if the reply does not validate, ask once more if the repair fits the cap."""
     attempt = await _attempt(client, request, parse_reply, budget)
     return ReplyOutcome(
         attempt.value,
@@ -181,7 +181,7 @@ async def get_reply(
 async def get_verdict(
     client: ModelClient, request: ChatRequest, budget: RepairBudget
 ) -> VerdictOutcome:
-    """Ask the guard about one message; an invalid verdict gets one repair, as a reply does."""
+    """Ask the guard about one message; an invalid verdict is repaired as a reply is."""
     attempt = await _attempt(client, request, parse_verdict, budget)
     return VerdictOutcome(
         attempt.value,
