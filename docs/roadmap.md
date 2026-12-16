@@ -23,7 +23,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-15):** the plan for phase 2g (`docs/superpowers/plans/2026-12-15-phase-2g-the-interjection-cooldown.md`), three tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the cooldown counted from the message an agent cut in on, as the outburst cooldown counts from the message that provoked it; 5 by default, 0 in Babylon; the repair call reserved under the salon's cap (2f's first note for later); *forks* waits for more runs.
 - **Done (2026-12-16):** phase 2g, built by the builder, reviewed (no fixes; the reviewer corrected three docstrings that still said a repair is always made), its demo run by the owner in Free floor with the blunt architect, and merged (6fbf3fb). Phase 2 is done.
 - **Done (2026-12-16):** the design track, on branch `design-track`, waiting for the owner's merge: the design profile and the sketches (phone and desktop, the screens listed under *Design track*), made with the owner in Claude Design and approved; in the repo the tokens (`src/causeurs/static/css/tokens.json`, and `tokens.css` written from it), the contrast check over both themes, the style guide (`docs/style-guide.md`) and the 100 Lucide icons it names. Settled with the owner: light and dark themes, light first; Inter with Fraunces for the salon's own voice; the landing page's wallpaper of our own line icons; the archive as a bar that opens.
-- **Next:** the plan for phase 3.
+- **Done (2026-12-16):** phase 3 split in three (3a the shell and the agents, 3b the salons, 3c the settings), and the plan for phase 3a (`docs/superpowers/plans/2026-12-16-phase-3a-the-shell-and-the-agents.md`), six builder tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: five traits stay (*openness* a later candidate); an agent is deleted only when it was never in a salon; the model dropdown shows every model the key is given; the session (a signed cookie for 30 days, the secrets from the environment); the favicon; the design test and its breakpoint tokens.
+- **Next:** the builder builds phase 3a's services; the reviewer reviews them, then builds the screens.
 
 ## How a phase runs
 
@@ -195,7 +196,13 @@ From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt archite
 
 ### Phase 3 — The web shell
 
-Everything before the live salon. Needs the design track.
+Everything before the live salon. Needs the design track. Split in three (owner, 2026-12-16), agents first, since the host's database holds no member yet:
+
+- **3a, the shell and the agents:** the landing page, the gate and the session, the favicon, the fonts, the layout, toasts, the design test; the agents list, the agent builder, the model dropdown, the evolution log, reset, duplicate, delete. Plan: `docs/superpowers/plans/2026-12-16-phase-3a-the-shell-and-the-agents.md`.
+- **3b, the salons:** the overview with the archive bar, a new salon, closing, archiving, restoring, deleting, and a plain salon page until phase 4.
+- **3c, the settings:** global settings, the Rapporteur's configuration, the modes, the guardrails.
+
+The whole phase:
 
 - The landing page and the password gate; the session.
 - A favicon, drawn in the profile's own style.
@@ -216,6 +223,7 @@ Everything before the live salon. Needs the design track.
 - The salon dashboard: map and statistics (the opinion map), and the Salon stream.
 - The typing line and its animation.
 - The Chair's moves: post, react, @-mention, set the topic and the goal, choose the mode, call on someone; leave, pause, close; the one-running-salon rule.
+- Editing an agent whose salon is running: refused, or taken up at the agent's next call (settled here; phase 3a left it, since no salon runs from the browser before this phase).
 
 ### Phase 5 — The Rapporteur, memory and endings
 
@@ -261,7 +269,7 @@ Everything before the live salon. Needs the design track.
 | Question | Before |
 |---|---|
 | What goes in memory and what in knowledge | Phase 5 |
-| More personality traits than the five? | Phase 3 (the builder's sliders) |
+| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. | After the live salon (phase 4) |
 | An unattended salon that falls silent: who confirms the close? | Phase 5 |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 
