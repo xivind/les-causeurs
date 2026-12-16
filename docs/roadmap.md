@@ -33,6 +33,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 Each phase ends with the app working and the check green. Nothing is half-built across a phase boundary.
 
+The whole method, step by step and with what we learned: `docs/working-method.md`.
+
 ## The first version
 
 ### Phase 1 — The engine core (no UI) — done

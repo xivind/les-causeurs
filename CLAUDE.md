@@ -28,6 +28,7 @@ Stack: Python 3.11, FastAPI, Jinja2, htmx with server-sent events, Bootstrap 5, 
 | `config/` | Runtime configuration shipped with the app (the log config). |
 | `scripts/lib.sh` | Shared shell functions for `causeurs.sh`. |
 | `docs/roadmap.md` | The build phases and where the work stands. |
+| `docs/working-method.md` | How the owner, the reviewer and the builder work together, and what we learned. |
 | `docs/superpowers/specs/` | The design and the architecture. |
 | `docs/superpowers/plans/` | Implementation plans, one per phase, each with a progress log. |
 
