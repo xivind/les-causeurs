@@ -9,7 +9,10 @@ from causeurs.facts.enums import (
     AgentKind,
     AgentState,
     AuthorKind,
+    ChangeAuthor,
+    ChangeKind,
     EventKind,
+    Hue,
     Mode,
     Phase,
     Problem,
@@ -22,6 +25,7 @@ from causeurs.facts.enums import (
 )
 
 START_ENGAGEMENT = 5.0
+FieldValue = str | int | float
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,55 @@ class AgentFacts:
     reasoning_effort: ReasoningEffort
     token_cap: int
     kind: AgentKind
+    hue: Hue = Hue.ROSE
+
+
+@dataclass(frozen=True)
+class Blueprint:
+    """What the user defines of an agent: every field but its id and its kind."""
+
+    name: str
+    hue: Hue
+    profile: AgentProfile
+    model: str
+    temperature: float
+    max_tokens: int
+    reasoning_effort: ReasoningEffort
+    token_cap: int
+
+
+@dataclass(frozen=True)
+class FieldChange:
+    """One field of a blueprint, before and after a change."""
+
+    field: str
+    before: FieldValue
+    after: FieldValue
+
+
+@dataclass(frozen=True)
+class ChangeFacts:
+    """One record of an agent's evolution log."""
+
+    id: int
+    agent_id: int
+    kind: ChangeKind
+    field: str
+    before: FieldValue | None
+    after: FieldValue | None
+    snapshot: Mapping[str, FieldValue]
+    author: ChangeAuthor
+    salon_id: int | None
+    reason: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class AgentSummary:
+    """A member as the agents list shows it: the agent, and in how many salons it is."""
+
+    agent: AgentFacts
+    salons: int
 
 
 @dataclass(frozen=True)

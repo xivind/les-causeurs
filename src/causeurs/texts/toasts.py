@@ -72,6 +72,8 @@ SETTING_RESET = "{label} is back to its default, {value}."
 CAST_TOO_LARGE = "A salon takes at most {max_agents} agents; this cast has {count}."
 MODEL_MISSING = "Pick a model first."
 BUILT_IN_MODEL_SET = "{name} now uses {model}."
+NAME_MISSING = "Give the agent a name."
+NAME_TOO_LONG = "A name has at most {limit} characters."
 
 
 @dataclass(frozen=True)

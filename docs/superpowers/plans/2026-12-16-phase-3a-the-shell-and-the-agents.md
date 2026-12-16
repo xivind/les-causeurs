@@ -542,3 +542,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 8: each mutation fails a test — colour rules off: 3; size off: 4; time off: 2; easing off: 1; breakpoint off: 1; tokens.css exclusion off: 3; vendor exclusion off: 3.
 - `# noqa` lines, each with its reason: `E501` on the plan's module docstring and on the spike CSS, `PLC0415` on the late import the plan requires.
 - Deviations: none. Open questions: none.
+
+### Task 4: the blueprint
+
+- Built `Hue`, `ChangeKind`, `ChangeAuthor`; `FieldValue`, `AgentFacts.hue`, `Blueprint`, `FieldChange`, `ChangeFacts`, `AgentSummary`; `catalog/blueprint.py` (`BLUEPRINT_FIELDS`, `TRAITS`, `blueprint_of`, `blueprint_values`, `blueprint_from`, `apply_fields`, `blueprint_changes`, `least_used_hue`); `texts/agents.py`; `NAME_MISSING`/`NAME_TOO_LONG` in `toasts.py`.
+- Tests: new `tests/test_blueprint.py` (the 9 the plan lists). No other test changed.
+- Commit: `Add the agent's blueprint and its checks`.
+- Check: `./causeurs.sh check` exit=0 (627 passed); the golden test unchanged.
+- RF 4: fails with `blueprint_changes`'s comparison replaced by `if True:` (`test_the_changes_are_the_fields_that_differ`).
+- `# noqa` lines, each with its reason: `E501` on `apply_fields`'s exact docstring and on the exact refusal text in the test.
+- Deviations: none. Open questions: none.

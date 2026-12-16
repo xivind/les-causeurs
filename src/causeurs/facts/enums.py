@@ -46,10 +46,32 @@ class AgentKind(StrEnum):
     CHAIR = "chair"
 
 
+class Hue(StrEnum):
+    ROSE = "rose"
+    EMBER = "ember"
+    OCHRE = "ochre"
+    MOSS = "moss"
+    TEAL = "teal"
+    OCEAN = "ocean"
+    IRIS = "iris"
+    PLUM = "plum"
+
+
 class AuthorKind(StrEnum):
     AGENT = "agent"
     CHAIR = "chair"
     RAPPORTEUR = "rapporteur"
+
+
+class ChangeKind(StrEnum):
+    CREATED = "created"
+    CHANGED = "changed"
+    RESET = "reset"
+
+
+class ChangeAuthor(StrEnum):
+    YOU = "you"
+    AGENT = "agent"
 
 
 class ReasoningEffort(StrEnum):
