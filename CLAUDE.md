@@ -16,18 +16,21 @@ Stack: Python 3.11, FastAPI, Jinja2, htmx with server-sent events, Bootstrap 5, 
 2. `docs/superpowers/specs/2026-12-04-les-causeurs-design.md`: what the product does and why.
 3. `docs/superpowers/specs/2026-12-05-les-causeurs-architecture.md`: how it is built. Every decision there is binding.
 4. `docs/roadmap.md`: the phases, and where the work stands.
-5. The plan you are implementing (`docs/superpowers/plans/`) and its progress log.
+5. `docs/style-guide.md`, when your work shows anything in the browser: how the app looks, moves and speaks, in the tokens' names.
+6. The plan you are implementing (`docs/superpowers/plans/`) and its progress log.
 
 ## Where things live
 
 | Path | Contents |
 |---|---|
 | `src/causeurs/` | The application package, in layers (architecture decision 15): `web/` and `cli/`; `services/`, `engine/`, `actions/`; `facts/`, `rules/`, `modes/`, `texts/`, `prompts/`; `store/`, `llm/`. `wiring.py` builds the parts; `web/app.py` holds `create_app()`. |
+| `src/causeurs/static/css/` | The design tokens: `tokens.json` is the source; `tokens.css` is written from it by `python -m causeurs.cli.tokens css`. Never edit `tokens.css` by hand. |
 | `src/causeurs/static/vendor/` | Vendored front-end libraries. Never edit them; see its `README.md`. |
 | `tests/` | All tests. |
 | `config/` | Runtime configuration shipped with the app (the log config). |
 | `scripts/lib.sh` | Shared shell functions for `causeurs.sh`. |
 | `docs/roadmap.md` | The build phases and where the work stands. |
+| `docs/style-guide.md` | The design profile: colour, type, space, motion, icons, writing. |
 | `docs/working-method.md` | How the owner, the reviewer and the builder work together, and what we learned. |
 | `docs/superpowers/specs/` | The design and the architecture. |
 | `docs/superpowers/plans/` | Implementation plans, one per phase, each with a progress log. |
