@@ -1,22 +1,62 @@
-"""Creating agents, with the time the service is given, and the built-in agents' models."""
+"""The agents' service: the list, the builder, the log and the built-in agents."""
 
-from dataclasses import replace
+import logging
+import random
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 
+from causeurs.catalog.blueprint import (
+    apply_fields,
+    blueprint_changes,
+    blueprint_of,
+    least_used_hue,
+)
 from causeurs.catalog.records import AgentTech
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
 from causeurs.facts.enums import AgentKind
-from causeurs.facts.records import AgentFacts, AgentProfile
+from causeurs.facts.records import AgentFacts, AgentProfile, AgentSummary, Blueprint, ChangeFacts
+from causeurs.llm.client import ModelCallError, ModelClient
+from causeurs.names import generate_name
 from causeurs.services.tuning import current_tuning
-from causeurs.store.agents import built_in, create_agent, set_model
+from causeurs.store import agents as agent_store
+from causeurs.store import evolution as evolution_store
+from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
+
+logger = logging.getLogger(__name__)
+
+
+class AgentNotFound(Exception):
+    """No member has that id."""
+
+
+@dataclass(frozen=True)
+class AgentResult:
+    """What saving an agent did: whether it was saved, the toast, the agent, and a refusal per
+    field."""
+
+    ok: bool
+    message: str
+    agent: AgentFacts | None = None
+    errors: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ModelChoices:
+    """The models the endpoint offers, or why there are none."""
+
+    models: tuple[str, ...]
+    problem: str
 
 
 class AgentService:
-    """The agents' service: one way to create an agent, and the built-in agents."""
+    """The agents' service: the list, the builder, the log and the built-in agents."""
 
-    def __init__(self, clock: Clock) -> None:
+    def __init__(self, clock: Clock, client: ModelClient, rng: random.Random) -> None:
         self._clock = clock
+        self._client = client
+        self._rng = rng
 
     def create(
         self,
@@ -25,27 +65,137 @@ class AgentService:
         profile: AgentProfile | None = None,
         token_cap: int | None = None,
     ) -> AgentFacts:
-        """Store a new agent with the given profile, the stored defaults and cap."""
+        """Store a new member with the given profile, the stored defaults and cap."""
         tech: AgentTech = current_tuning().agent
         if token_cap is not None:
             tech = replace(tech, token_cap=token_cap)
-        return create_agent(
-            name,
-            model,
-            profile if profile is not None else AgentProfile(),
-            tech,
-            self._clock.now(),
+        blueprint = Blueprint(
+            name=name,
+            hue=least_used_hue(agent_store.member_hue_counts()),
+            profile=profile if profile is not None else AgentProfile(),
+            model=model,
+            temperature=tech.temperature,
+            max_tokens=tech.max_tokens,
+            reasoning_effort=tech.reasoning_effort,
+            token_cap=tech.token_cap,
         )
+        return evolution_store.add_agent(blueprint, self._clock.now())
+
+    def members(self) -> list[AgentSummary]:
+        """Every member, with the number of salons it is in."""
+        counts = salon_store.invitation_counts()
+        return [
+            AgentSummary(agent=agent, salons=counts.get(agent.id, 0))
+            for agent in agent_store.members()
+        ]
+
+    def member(self, agent_id: int) -> AgentFacts | None:
+        """The member with that id, or None for no agent and for a built-in."""
+        return agent_store.find_member(agent_id)
+
+    def draft(self) -> Blueprint:
+        """A new agent's blueprint before the user changes it."""
+        tech: AgentTech = current_tuning().agent
+        return Blueprint(
+            name=generate_name(self._rng, avoid=[agent.name for agent in agent_store.members()]),
+            hue=least_used_hue(agent_store.member_hue_counts()),
+            profile=AgentProfile(),
+            model="",
+            temperature=tech.temperature,
+            max_tokens=tech.max_tokens,
+            reasoning_effort=tech.reasoning_effort,
+            token_cap=tech.token_cap,
+        )
+
+    def add(self, fields: Mapping[str, str]) -> AgentResult:
+        """Store a new member from the builder's fields, unless a field is refused."""
+        blueprint, errors = apply_fields(self.draft(), fields)
+        if errors:
+            return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
+        facts = evolution_store.add_agent(blueprint, self._clock.now())
+        logger.info("Agent created: %s", facts.name)
+        return AgentResult(True, toasts.AGENT_CREATED.format(name=facts.name), facts)
+
+    def save(self, agent_id: int, fields: Mapping[str, str]) -> AgentResult:
+        """Store the changed fields of a member, one record per field, unless one is refused."""
+        current = self._member(agent_id)
+        blueprint, errors = apply_fields(blueprint_of(current), fields)
+        if errors:
+            return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
+        changes = blueprint_changes(blueprint_of(current), blueprint)
+        if not changes:
+            return AgentResult(True, toasts.AGENT_UNCHANGED.format(name=current.name), current)
+        facts = evolution_store.update_agent(agent_id, blueprint, changes, self._clock.now())
+        logger.info("Agent saved: %s (%d changes)", facts.name, len(changes))
+        return AgentResult(True, toasts.AGENT_SAVED.format(name=facts.name), facts)
+
+    def reset(self, agent_id: int) -> OrderResult:
+        """Return the member to the blueprint of its first record."""
+        current = self._member(agent_id)
+        first = evolution_store.first_blueprint(agent_id)
+        if blueprint_of(current) == first:
+            return OrderResult(False, toasts.AGENT_ALREADY_FIRST.format(name=current.name))
+        facts = evolution_store.reset_agent(agent_id, first, self._clock.now())
+        logger.info("Agent reset: %s", facts.name)
+        return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
+
+    def duplicate(self, agent_id: int) -> AgentResult:
+        """Store a new member from the blueprint of the member's first record."""
+        current = self._member(agent_id)
+        blueprint = replace(
+            evolution_store.first_blueprint(agent_id),
+            name=generate_name(self._rng, avoid=[agent.name for agent in agent_store.members()]),
+            hue=least_used_hue(agent_store.member_hue_counts()),
+        )
+        facts = evolution_store.add_agent(blueprint, self._clock.now())
+        logger.info("Agent duplicated: %s from %s", facts.name, current.name)
+        return AgentResult(
+            True,
+            toasts.AGENT_DUPLICATED.format(new=facts.name, original=current.name),
+            facts,
+        )
+
+    def delete(self, agent_id: int) -> OrderResult:
+        """Delete the member, unless it is in a salon."""
+        current = self._member(agent_id)
+        count = salon_store.invitation_counts().get(agent_id, 0)
+        if count == 1:
+            return OrderResult(False, toasts.AGENT_IN_ONE_SALON.format(name=current.name))
+        if count > 1:
+            return OrderResult(False, toasts.AGENT_IN_SALONS.format(name=current.name, count=count))
+        agent_store.delete_agent(agent_id)
+        logger.info("Agent deleted: %s", current.name)
+        return OrderResult(True, toasts.AGENT_DELETED.format(name=current.name))
+
+    def evolution_log(self, agent_id: int) -> list[ChangeFacts]:
+        """The member's records, newest first."""
+        self._member(agent_id)
+        return evolution_store.changes(agent_id)
+
+    async def available_models(self) -> ModelChoices:
+        """The models the endpoint offers, or the reason there are none."""
+        try:
+            return ModelChoices(tuple(await self._client.models()), "")
+        except ModelCallError as error:
+            logger.warning("Model list failed: %s", error)
+            return ModelChoices((), toasts.MODELS_UNAVAILABLE.format(reason=str(error)))
 
     def built_ins(self) -> list[AgentFacts]:
         """The Rapporteur, then the auto Chair."""
-        return [built_in(AgentKind.RAPPORTEUR), built_in(AgentKind.CHAIR)]
+        return [agent_store.built_in(AgentKind.RAPPORTEUR), agent_store.built_in(AgentKind.CHAIR)]
 
     def set_built_in_model(self, kind: AgentKind, model: str) -> OrderResult:
         """Give the built-in agent of that kind the model, or say one is needed."""
-        agent = built_in(kind)
+        agent = agent_store.built_in(kind)
         stripped = model.strip()
         if not stripped:
             return OrderResult(False, toasts.MODEL_MISSING)
-        set_model(agent.id, stripped)
+        agent_store.set_model(agent.id, stripped)
         return OrderResult(True, toasts.BUILT_IN_MODEL_SET.format(name=agent.name, model=stripped))
+
+    def _member(self, agent_id: int) -> AgentFacts:
+        """The member with that id; AgentNotFound for no agent and for a built-in."""
+        facts = agent_store.find_member(agent_id)
+        if facts is None:
+            raise AgentNotFound(agent_id)
+        return facts

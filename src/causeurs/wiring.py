@@ -56,7 +56,7 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
     hub = Hub()
     clock = SystemClock()
     client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
-    agents = AgentService(clock)
+    agents = AgentService(clock, client, random.Random())
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
     salons.pause_running_salons()
     gate = Gate(settings.password, settings.session_secret, clock)
@@ -73,7 +73,7 @@ def build_in_memory(
     """Build the parts over an in-memory database, with no settings and the given fakes."""
     init_db(":memory:")
     hub = Hub()
-    agents = AgentService(clock)
+    agents = AgentService(clock, client, rng)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)
     gate = Gate(password, IN_MEMORY_SECRET, clock)
     return Parts(hub, agents, salons, SettingsService(clock, salons), gate)

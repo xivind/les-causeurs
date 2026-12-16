@@ -562,3 +562,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 3: hue update removed → `test_step_5_gives_members_a_hue_and_a_first_record` fails; record insert removed → it and `test_step_5_matches_the_blueprint` fail.
 - `# noqa`/`# type: ignore` lines, each with its reason: `E501` on the plan's exact module docstring; the plan's two `type: ignore[no-untyped-call]`; the two Peewee FK id accessors.
 - Deviations: `_record` is private and takes `change`/`snapshot` instead of 7 parameters (PLR0913); no interface changed. Open questions: none.
+
+### Task 6: the agents' service
+
+- Built `AgentService(clock, client, rng)` with `AgentNotFound`, `AgentResult`, `ModelChoices`, `create`, `members`, `member`, `draft`, `add`, `save`, `reset`, `duplicate`, `delete`, `evolution_log`, `available_models`; wiring passes the client and the rng; the 11 exact toasts.
+- Tests: `tests/test_agent_service.py` gains the 19 the plan lists; the existing 5 unchanged and passing.
+- Commit: `Add the agents' service: list, add, save, reset, duplicate, delete`.
+- Check: `./causeurs.sh check` exit=0 (656 passed); the golden test unchanged.
+- RF 4: `save` logs every field → 5 tests fail; RF 5: the errors check removed → `test_a_refused_save_stores_nothing` fails; RF 6: reset on the current blueprint → 2 fail, duplicate on the current → 1 fails; RF 7: count forced to 0 → `test_an_agent_in_a_salon_is_not_deleted` fails.
+- `# noqa` lines: none new. Deviations: none. Open questions: none.
