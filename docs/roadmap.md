@@ -21,7 +21,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-15):** the plan for phase 2f (`docs/superpowers/plans/2026-12-15-phase-2f-the-arc.md`), ten tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the 2e demo's notes 1 and 4 go in (the reported-on numbers, each call's seconds), note 3 stays as it is, note 2 (the blunt contrarian dominating Free floor) becomes phase 2g; simulate's stand-in listeners report at the shares of the owner's real runs; the Rapporteur's remarks take turns between their variants, with the owner's own texts; the Glasl ceiling per mode, its line at the end of every speaking prompt.
 - **Done (2026-12-15):** phase 2f, built by the builder, reviewed, its demo run by the owner in Free floor, Montaigne and Babylon, the container started on the real database (migration step 4), and merged (6d578e5). Four fixes: the salon no longer measured when it stops with messages unheard, two guards proven by tests (the midpoint remark made once, the reported-on numbers leaving out what was heard), and a bug from phase 2a found by the demo: the conversation numbered messages by their event number, so listeners reported on numbers no message had (see *Phase 2f*).
 - **Done (2026-12-15):** the plan for phase 2g (`docs/superpowers/plans/2026-12-15-phase-2g-the-interjection-cooldown.md`), three tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the cooldown counted from the message an agent cut in on, as the outburst cooldown counts from the message that provoked it; 5 by default, 0 in Babylon; the repair call reserved under the salon's cap (2f's first note for later); *forks* waits for more runs.
-- **Next, in order:** (1) the builder builds phase 2g; (2) the reviewer reviews it. Meanwhile, the design track.
+- **Done (2026-12-16):** phase 2g, built by the builder, reviewed (no fixes; the reviewer corrected three docstrings that still said a repair is always made), its demo run by the owner in Free floor with the blunt architect, and merged (6fbf3fb). Phase 2 is done.
+- **Next:** the design track, which phase 3 needs.
 
 ## How a phase runs
 
@@ -162,10 +163,10 @@ From the phase 2f demo (gpt-oss-120b, 60,000 tokens and 8 beats: Free floor, Mon
 
 Notes for later:
 
-1. **A repair call is not reserved.** When a reply does not parse, the engine asks once more, and that second call is not in the reservation. One Montaigne run ended at 60,364 of its 60,000 tokens. Small and rare; reserve the repair, or stop it when it does not fit.
+1. **A repair call is not reserved** (done in phase 2g). When a reply does not parse, the engine asks once more, and that second call is not in the reservation. One Montaigne run ended at 60,364 of its 60,000 tokens. Small and rare; reserve the repair, or stop it when it does not fit.
 2. **Listeners report "forks" often**, perhaps because agents ask two people a question at once. Scattering then begins easily (`scatter_high` 0.5). Count the shares again from more runs before tuning it.
 
-### Phase 2g — The interjection cooldown
+### Phase 2g — The interjection cooldown — done
 
 Found while tuning the arc (2026-12-15). A blunt contrarian (politeness 3 or less, contrarianism 7 or more) may cut in whenever it disagrees or is challenged, and nothing limits how often. Real listeners disagree in 65% of their reports (43 reports from three demo runs), so such an agent qualifies at almost every beat. In `simulate` with the real report shares, an agent with politeness 2 and contrarianism 9 wrote 166 of 369 messages in 200 beats (the others 66 to 70), with 158 cut-ins. The arc does not change it: the early-agreement factor at 2.0 or 1.0 moves that agent by a few messages either way.
 
@@ -175,6 +176,11 @@ Plan: `docs/superpowers/plans/2026-12-15-phase-2g-the-interjection-cooldown.md`.
 - From the phase 2f demo: the repair call reserved under the salon's cap (note 1 for later).
 
 **Done when:** `simulate` with the real report shares shows the blunt contrarian at no more than about twice the quietest agent's messages; the owner has run a demo with the blunt architect.
+
+From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt architect in the cast, 2026-12-16):
+
+- **The architect wrote 3 of 8 messages** (4 of 8 in the 2e demo; a fair share is 2.7): one ordinary turn, one outburst and one cut-in, on #5. Its next cut-in could come on #11 at the earliest, past the end of the run, so the cooldown itself shows only in `simulate` (the golden case: 10 cut-ins in 60 beats, 52 without it).
+- **The cap held:** 56,531 of 60,000 tokens. No reply needed a repair, so the repair's reservation is not yet seen on a real model.
 
 ### Design track — in parallel with phases 1 and 2a–2g
 
