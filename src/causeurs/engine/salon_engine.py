@@ -12,7 +12,7 @@ from causeurs.clock import Clock
 from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.engine.reply import ReplyOutcome, get_reply, get_verdict
+from causeurs.engine.reply import RepairBudget, ReplyOutcome, get_reply, get_verdict
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import (
     AgentKind,
@@ -64,7 +64,12 @@ from causeurs.rules.engagement import (
     wakes,
 )
 from causeurs.rules.floor import Director, FloorView, candidates
-from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst_target
+from causeurs.rules.interruptions import (
+    CutInHistory,
+    OutburstHistory,
+    interjectors,
+    outburst_target,
+)
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in, get_agent
 from causeurs.store.salon import get_salon
@@ -154,6 +159,7 @@ class SalonEngine:
         self._busy: set[int] = set()
         self._listeners: dict[int, asyncio.Task[None]] = {}
         self._reserved = 0
+        self._repair_budget = RepairBudget(self._may_start, self._release)
 
     def use_options(self, options: EngineOptions) -> None:
         """Use the new settings from the next beat, keeping this engine's ceiling."""
@@ -217,7 +223,7 @@ class SalonEngine:
             salon.floor_agent_id,
         )
         picked = self.deps.director.pick(view)
-        cutting_in = interjectors(view, picked)
+        cutting_in = interjectors(view, picked, self._cut_ins())
         beat = salon_store.start_beat(self.salon_id)
         before = salon_store.last_seq(self.salon_id)
         for agent_id in picked + cutting_in:
@@ -239,9 +245,17 @@ class SalonEngine:
             return picked
         for agent in interjecting:
             self.recorder.mark_picked(agent, beat)
-            self.recorder.interjected(agent, beat)
+            self.recorder.interjected(agent, max(landed), beat)
         await asyncio.gather(*(self._speak(agent, beat, preset, landed) for agent in interjecting))
         return picked + cutting_in
+
+    def _cut_ins(self) -> CutInHistory:
+        """The newest message each agent last cut in on, and the salon's newest message."""
+        last_seqs: dict[int, int] = {}
+        for entry in entries_of_kind(self.salon_id, StreamKind.INTERJECTED):
+            if entry.agent_id is not None and "message_seq" in entry.data:
+                last_seqs[entry.agent_id] = int(entry.data["message_seq"])
+        return CutInHistory(last_seqs, salon_store.last_seq(self.salon_id))
 
     def _measure(self) -> int | None:
         """Store the state after each measured message that has none; the first new crossing."""
@@ -383,7 +397,7 @@ class SalonEngine:
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
                 started = self.deps.clock.now()
-                outcome = await get_reply(self.deps.client, request)
+                outcome = await get_reply(self.deps.client, request, self._repair_budget)
                 seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
@@ -415,7 +429,7 @@ class SalonEngine:
             return None
         request = build_guard_request(text, agent, self.options.guard, self.options.prompt)
         started = self.deps.clock.now()
-        verdict = await get_verdict(self.deps.client, request)
+        verdict = await get_verdict(self.deps.client, request, self._repair_budget)
         seconds = (self.deps.clock.now() - started).total_seconds()
         self._reserved -= reserved
         usage = verdict.usage
@@ -494,7 +508,7 @@ class SalonEngine:
             self.recorder.toast("error", texts.call_failed.format(name=agent.name))
         elif outcome.failure == "invalid":
             logger.warning(
-                "Invalid reply from %s after one repair attempt: %s",
+                "Invalid reply from %s: %s",
                 agent.name,
                 outcome.detail,
             )
@@ -574,7 +588,7 @@ class SalonEngine:
                     if not self._may_start(reserved):
                         return
                     started = self.deps.clock.now()
-                    outcome = await get_reply(self.deps.client, request)
+                    outcome = await get_reply(self.deps.client, request, self._repair_budget)
                     seconds = (self.deps.clock.now() - started).total_seconds()
                     self._reserved -= reserved
                 target = self._heard(agent, seqs, outcome, seconds)
@@ -622,7 +636,7 @@ class SalonEngine:
             )
         elif outcome.failure == "invalid":
             logger.warning(
-                "Invalid listen reply from %s after one repair attempt: %s",
+                "Invalid listen reply from %s: %s",
                 agent.name,
                 outcome.detail,
             )
@@ -694,7 +708,7 @@ class SalonEngine:
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
                 started = self.deps.clock.now()
-                outcome = await get_reply(self.deps.client, request)
+                outcome = await get_reply(self.deps.client, request, self._repair_budget)
                 seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
@@ -866,6 +880,10 @@ class SalonEngine:
             self._pause_at_cap(salon)
             return True
         return False
+
+    def _release(self, amount: int) -> None:
+        """Give back a reservation once the call it paid for is over."""
+        self._reserved -= amount
 
     def _may_start(self, amount: int) -> bool:
         """Whether a call of that reservation fits under the cap with those in flight."""

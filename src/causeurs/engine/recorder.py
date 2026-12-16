@@ -283,16 +283,25 @@ class Recorder:
             )
         )
 
-    def interjected(self, agent: AgentFacts, beat: int) -> None:
-        """The agent cuts in: a note of its own, then the screen."""
+    def interjected(self, agent: AgentFacts, message_seq: int, beat: int) -> None:
+        """The agent cuts in on that message: a note of its own, then the screen."""
         streams.add_entry(
-            self.salon_id, agent.id, StreamKind.INTERJECTED, {"beat": beat}, self.clock.now()
+            self.salon_id,
+            agent.id,
+            StreamKind.INTERJECTED,
+            {"beat": beat, "message_seq": message_seq},
+            self.clock.now(),
         )
         self.hub.publish(
             StatusUpdate(
                 self.salon_id,
                 "interjected",
-                {"agent_id": agent.id, "agent_name": agent.name, "beat": beat},
+                {
+                    "agent_id": agent.id,
+                    "agent_name": agent.name,
+                    "beat": beat,
+                    "message_seq": message_seq,
+                },
             )
         )
 

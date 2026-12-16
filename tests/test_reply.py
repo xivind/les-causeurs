@@ -3,16 +3,38 @@
 import pytest
 from fakes import FakeModelClient
 
-from causeurs.engine.reply import UsageNumbers, get_reply
+from causeurs.engine.reply import RepairBudget, UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.facts.enums import Stance, Thread, Tone
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, parse_reply
+from causeurs.prompts.tokens import reservation
 
 REQUEST = ChatRequest(
     model="m", messages=(ChatMessage("system", "s"), ChatMessage("user", "u")),
     temperature=0.8, max_tokens=600,
 )  # fmt: skip
+
+NO_CAP = RepairBudget(lambda amount: True, lambda amount: None)
+
+
+class Ledger:
+    """A repair budget that records what it was asked to reserve and release."""
+
+    def __init__(self, fits: bool) -> None:
+        self.fits = fits
+        self.reserved: list[int] = []
+        self.released: list[int] = []
+
+    def reserve(self, amount: int) -> bool:
+        self.reserved.append(amount)
+        return self.fits
+
+    def release(self, amount: int) -> None:
+        self.released.append(amount)
+
+    def budget(self) -> RepairBudget:
+        return RepairBudget(self.reserve, self.release)
 
 
 def test_parses_every_field() -> None:
@@ -108,7 +130,7 @@ def test_a_wrong_field_is_a_reply_error_naming_the_field() -> None:
 async def test_a_valid_reply_needs_one_call() -> None:
     client = FakeModelClient(['{"message": "Hi"}'], cached_tokens=7)
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reply is not None
     assert outcome.reply.message == "Hi"
@@ -122,7 +144,7 @@ async def test_a_valid_reply_needs_one_call() -> None:
 async def test_an_invalid_reply_gets_one_repair_attempt() -> None:
     client = FakeModelClient(["not json", '{"message": "Fixed"}'])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reply is not None
     assert outcome.reply.message == "Fixed"
@@ -146,7 +168,7 @@ async def test_the_repairs_tokens_and_cached_tokens_add_up() -> None:
         ]
     )
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.usage == UsageNumbers(130, 8, 24)
 
@@ -159,7 +181,7 @@ async def test_the_reasoning_texts_of_both_calls_are_kept() -> None:
         ]
     )
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reasoning_text == "first thoughts\n\nsecond thoughts"
 
@@ -172,7 +194,7 @@ async def test_empty_reasoning_texts_are_left_out() -> None:
         ]
     )
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reasoning_text == "second thoughts"
 
@@ -180,7 +202,7 @@ async def test_empty_reasoning_texts_are_left_out() -> None:
 async def test_a_second_invalid_reply_fails_the_turn() -> None:
     client = FakeModelClient(["not json", "still not json"])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reply is None
     assert outcome.failure == "invalid"
@@ -193,7 +215,7 @@ async def test_a_second_invalid_reply_fails_the_turn() -> None:
 async def test_a_failed_call_fails_the_turn_without_tokens() -> None:
     client = FakeModelClient([ModelCallError("timed out")])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reply is None
     assert outcome.failure == "call"
@@ -204,7 +226,7 @@ async def test_a_failed_call_fails_the_turn_without_tokens() -> None:
 async def test_a_failed_repair_call_keeps_the_first_calls_tokens() -> None:
     client = FakeModelClient(["not json", ModelCallError("HTTP 500")])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.failure == "call"
     assert outcome.usage == UsageNumbers(100, 0, 20)
@@ -215,7 +237,7 @@ async def test_a_cut_off_reply_is_not_repaired() -> None:
         [ChatResult('{"message": "Half', 100, 400, reasoning_tokens=380, finish_reason="length")]
     )
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reply is None
     assert outcome.failure == "cut_off"
@@ -226,7 +248,7 @@ async def test_a_cut_off_reply_is_not_repaired() -> None:
 async def test_an_empty_reply_fails_the_call_with_its_tokens() -> None:
     client = FakeModelClient([ChatResult("", 100, 30, finish_reason="stop")])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.failure == "call"
     assert outcome.detail == "empty response (finish_reason: stop)"
@@ -236,7 +258,7 @@ async def test_an_empty_reply_fails_the_call_with_its_tokens() -> None:
 async def test_a_budget_error_is_its_own_failure() -> None:
     client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.failure == "budget"
     assert outcome.detail == "HTTP 402 (budget)"
@@ -250,7 +272,7 @@ async def test_a_cut_off_repair_is_cut_off() -> None:
         ]
     )
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.failure == "cut_off"
     assert outcome.usage == UsageNumbers(200, 0, 420)
@@ -259,6 +281,52 @@ async def test_a_cut_off_repair_is_cut_off() -> None:
 async def test_reasoning_dropped_is_passed_on() -> None:
     client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
 
-    outcome = await get_reply(client, REQUEST)
+    outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.reasoning_dropped is True
+
+
+async def test_a_repair_reserves_its_tokens_and_releases_them() -> None:
+    client = FakeModelClient(["not json", '{"message": "Fixed"}'])
+    ledger = Ledger(fits=True)
+
+    outcome = await get_reply(client, REQUEST, ledger.budget())
+
+    assert outcome.reply is not None
+    assert outcome.reply.message == "Fixed"
+    assert ledger.reserved == ledger.released == [reservation(client.requests[1])]
+
+
+async def test_a_repair_that_does_not_fit_is_not_made() -> None:
+    client = FakeModelClient(["not json", '{"message": "Fixed"}'])
+    ledger = Ledger(fits=False)
+
+    outcome = await get_reply(client, REQUEST, ledger.budget())
+
+    assert len(client.requests) == 1
+    assert outcome.reply is None
+    assert outcome.failure == "invalid"
+    assert outcome.detail is not None
+    assert outcome.detail.startswith("Invalid JSON")
+    assert outcome.usage == UsageNumbers(100, 0, 20)
+    assert ledger.released == []
+
+
+async def test_a_failed_repair_call_releases_its_tokens() -> None:
+    client = FakeModelClient(["not json", ModelCallError("timed out")])
+    ledger = Ledger(fits=True)
+
+    outcome = await get_reply(client, REQUEST, ledger.budget())
+
+    assert outcome.failure == "call"
+    assert ledger.released == ledger.reserved
+    assert len(ledger.reserved) == 1
+
+
+async def test_a_reply_that_parses_reserves_nothing() -> None:
+    client = FakeModelClient(['{"message": "Hi"}'])
+    ledger = Ledger(fits=True)
+
+    await get_reply(client, REQUEST, ledger.budget())
+
+    assert ledger.reserved == []

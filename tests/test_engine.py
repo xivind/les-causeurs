@@ -168,7 +168,7 @@ async def test_an_invalid_reply_after_repair_skips_the_turn(
 
     assert Message.select().count() == 0
     assert r.toasts() == [Toast("error", "Sally Fisher skipped a turn: the reply was not valid.")]
-    assert "Invalid reply from Sally Fisher after one repair attempt: Invalid JSON" in caplog.text
+    assert "Invalid reply from Sally Fisher: Invalid JSON" in caplog.text
     assert agent_tokens(salon.id, sally.id) == 240
 
 
@@ -494,6 +494,40 @@ async def test_reservations_are_released(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom, token_cap=12_000)
     r = rig(salon, FakeModelClient(), ScriptedDirector([[sally.id]] * 5))
+
+    await r.engine.run(max_beats=5)
+
+    assert Message.select().where(Message.author == sally).count() == 5
+    assert r.toasts() == []
+
+
+async def test_a_repair_that_would_pass_the_cap_is_not_made(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, token_cap=10_000)
+    client = FakeModelClient(["x" * 40_000, '{"message": "Fixed."}'])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]), EngineOptions(guard=NO_GUARD))
+
+    with caplog.at_level(logging.WARNING):
+        await r.engine.run_beat()
+
+    assert len(client.requests) == 1
+    assert Message.select().count() == 0
+    assert get_salon(salon.id).state == SalonState.PAUSED
+    assert r.toasts() == [
+        Toast("warning", "The triangle of meaning paused: the salon's token cap is reached."),
+        Toast("error", "Sally Fisher skipped a turn: the reply was not valid."),
+    ]
+    assert agent_tokens(salon.id, sally.id) == 120
+    assert "Invalid reply from Sally Fisher: Invalid JSON" in caplog.text
+
+
+async def test_repair_reservations_are_released(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, token_cap=12_000)
+    client = FakeModelClient(["nope", '{"message": "Fine."}'] * 5)
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5), EngineOptions(guard=NO_GUARD))
 
     await r.engine.run(max_beats=5)
 

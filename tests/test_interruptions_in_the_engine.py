@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from fakes import (
     FakeClock,
     FakeModelClient,
@@ -31,7 +31,7 @@ from causeurs.prompts.tokens import estimate_tokens
 from causeurs.rules.floor import FloorView
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Report, TokenUsage, cast, messages
-from causeurs.store.streams import entries, entries_of_kind
+from causeurs.store.streams import add_entry, entries, entries_of_kind
 from causeurs.texts.prompt import CEILING_LINES
 
 
@@ -132,15 +132,80 @@ async def test_a_provoked_blunt_contrarian_cuts_in(db: SqliteDatabase) -> None:
     assert member(salon.id, tom).last_picked_beat == 2
     assert [
         entry.data for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.INTERJECTED
-    ] == [{"beat": 2}]
+    ] == [{"beat": 2, "message_seq": 2}]
     assert (
         StatusUpdate(
             salon.id,
             "interjected",
-            {"agent_id": tom.id, "agent_name": "Tom Berg", "beat": 2},
+            {"agent_id": tom.id, "agent_name": "Tom Berg", "beat": 2, "message_seq": 2},
         )
         in r.hub.published
     )
+
+
+async def test_the_cooldown_counts_from_the_message_cut_in_on(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(report_for=lambda seq: provoked_report(seq, relevance=5))
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id], [ida.id], [sally.id], [ida.id], [sally.id]]),
+        with_director(interjection_max=1, interjection_cooldown=3),
+    )
+
+    beats = [await r.engine.run_beat() for _ in range(5)]
+
+    assert beats == [[sally.id], [ida.id, tom.id], [sally.id], [ida.id], [sally.id, tom.id]]
+    assert [
+        entry.data for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.INTERJECTED
+    ] == [{"beat": 2, "message_seq": 2}, {"beat": 5, "message_seq": 6}]
+
+
+async def test_an_agent_cools_down_from_its_own_cut_in_only(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    add_entry(salon.id, tom.id, StreamKind.INTERJECTED, {"beat": 1}, T0)
+    add_entry(salon.id, ida.id, StreamKind.INTERJECTED, {"beat": 1, "message_seq": 1}, T0)
+    client = FakeModelClient(report_for=lambda seq: provoked_report(seq, relevance=5))
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id], [ida.id]]),
+        with_director(interjection_max=1, interjection_cooldown=5),
+    )
+
+    first = await r.engine.run_beat()
+    second = await r.engine.run_beat()
+
+    assert first == [sally.id]
+    assert second == [ida.id, tom.id]
+
+
+async def test_a_cut_in_on_a_burst_counts_from_its_newest_message(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(report_for=lambda seq: provoked_report(seq, relevance=5))
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id], [ida.id, sally.id]]),
+        with_director(interjection_max=1),
+    )
+
+    await r.engine.run_beat()
+    second = await r.engine.run_beat()
+
+    assert second == [ida.id, sally.id, tom.id]
+    assert [
+        entry.data for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.INTERJECTED
+    ] == [{"beat": 2, "message_seq": 3}]
 
 
 async def test_an_agent_who_cuts_in_sees_what_it_cuts_into(db: SqliteDatabase) -> None:

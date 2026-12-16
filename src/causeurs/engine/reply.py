@@ -8,6 +8,7 @@ from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.prompts.guard import GuardVerdict, parse_verdict
 from causeurs.prompts.reply import REPAIR_TEXT, Reply, ReplyError, parse_reply
+from causeurs.prompts.tokens import reservation
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,14 @@ class VerdictOutcome:
     usage: UsageNumbers
     failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
     detail: str | None = None
+
+
+@dataclass(frozen=True)
+class RepairBudget:
+    """How a repair call is fitted under the salon's cap: reserve its tokens, then release them."""
+
+    reserve: Callable[[int], bool]
+    release: Callable[[int], None]
 
 
 Parsed = TypeVar("Parsed")
@@ -118,9 +127,12 @@ def _read(
 
 
 async def _attempt(
-    client: ModelClient, request: ChatRequest, parse: Callable[[str], Parsed]
+    client: ModelClient,
+    request: ChatRequest,
+    parse: Callable[[str], Parsed],
+    budget: RepairBudget,
 ) -> _Attempt[Parsed]:
-    """Call the model; if the reply does not parse, ask once more with the reason."""
+    """Call the model; if the reply does not parse, ask once more if the repair fits the cap."""
     try:
         result = await client.chat(request)
     except ModelCallError as error:
@@ -139,16 +151,23 @@ async def _attempt(
         max_tokens=request.max_tokens,
         reasoning_effort=request.reasoning_effort,
     )
+    amount = reservation(repair)
+    if not budget.reserve(amount):
+        return first
     try:
         second = await client.chat(repair)
     except ModelCallError as call_error:
         return _failed("budget" if call_error.budget else "call", str(call_error), result)
+    finally:
+        budget.release(amount)
     return _read(second, parse, result)
 
 
-async def get_reply(client: ModelClient, request: ChatRequest) -> ReplyOutcome:
-    """Call the model; if the reply does not validate, ask once more with the reason."""
-    attempt = await _attempt(client, request, parse_reply)
+async def get_reply(
+    client: ModelClient, request: ChatRequest, budget: RepairBudget
+) -> ReplyOutcome:
+    """Call the model; if the reply does not validate, ask once more if the repair fits the cap."""
+    attempt = await _attempt(client, request, parse_reply, budget)
     return ReplyOutcome(
         attempt.value,
         attempt.usage,
@@ -159,9 +178,11 @@ async def get_reply(client: ModelClient, request: ChatRequest) -> ReplyOutcome:
     )
 
 
-async def get_verdict(client: ModelClient, request: ChatRequest) -> VerdictOutcome:
-    """Ask the guard about one message; an invalid verdict gets one repair, as a reply does."""
-    attempt = await _attempt(client, request, parse_verdict)
+async def get_verdict(
+    client: ModelClient, request: ChatRequest, budget: RepairBudget
+) -> VerdictOutcome:
+    """Ask the guard about one message; an invalid verdict is repaired as a reply is."""
+    attempt = await _attempt(client, request, parse_verdict, budget)
     return VerdictOutcome(
         attempt.value,
         attempt.usage,

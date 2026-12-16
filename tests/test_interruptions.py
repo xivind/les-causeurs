@@ -8,9 +8,15 @@ from causeurs.facts.records import ReportFacts
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.floor import Candidate, FloorView
-from causeurs.rules.interruptions import OutburstHistory, interjectors, outburst_target
+from causeurs.rules.interruptions import (
+    CutInHistory,
+    OutburstHistory,
+    interjectors,
+    outburst_target,
+)
 
 SETTINGS = replace(DirectorSettings(), interjection_max=1, outburst_max=1)
+NO_CUT_INS = CutInHistory({}, 0)
 
 
 def candidate(agent_id: int, **fields: Any) -> Candidate:
@@ -54,37 +60,68 @@ def test_an_interjector_is_provoked_blunt_and_contrary() -> None:
     mild = candidate(3, challenged=True, politeness=2, contrarianism=6)
     cutting_in = candidate(4, challenged=True, politeness=2, contrarianism=8)
 
-    assert interjectors(view(quiet, polite, mild, cutting_in), [9]) == [4]
+    assert interjectors(view(quiet, polite, mild, cutting_in), [9], NO_CUT_INS) == [4]
 
 
 def test_disagreeing_provokes_like_a_challenge() -> None:
-    assert interjectors(view(candidate(1, disagreed=True, politeness=2, contrarianism=8)), [9]) == [
-        1
-    ]
+    assert interjectors(
+        view(candidate(1, disagreed=True, politeness=2, contrarianism=8)), [9], NO_CUT_INS
+    ) == [1]
 
 
 def test_interjectors_come_best_score_first_up_to_the_max() -> None:
     patient = candidate(1, waited=1, challenged=True, politeness=2, contrarianism=8)
     eager = candidate(2, waited=3, challenged=True, politeness=2, contrarianism=8)
 
-    assert interjectors(view(patient, eager, settings=SETTINGS), [9]) == [2]
+    assert interjectors(view(patient, eager, settings=SETTINGS), [9], NO_CUT_INS) == [2]
     assert interjectors(
-        view(patient, eager, settings=replace(SETTINGS, interjection_max=3)), [9]
+        view(patient, eager, settings=replace(SETTINGS, interjection_max=3)), [9], NO_CUT_INS
     ) == [2, 1]
 
 
 def test_no_one_cuts_in_when_the_floor_was_given_nobody_was_picked_or_the_mode_has_none() -> None:
     cutting_in = candidate(1, challenged=True, politeness=2, contrarianism=8)
 
-    assert interjectors(view(cutting_in, floor=1), [9]) == []
-    assert interjectors(view(cutting_in), []) == []
-    assert interjectors(view(cutting_in, settings=replace(SETTINGS, interjection_max=0)), [9]) == []
+    assert interjectors(view(cutting_in, floor=1), [9], NO_CUT_INS) == []
+    assert interjectors(view(cutting_in), [], NO_CUT_INS) == []
+    assert (
+        interjectors(
+            view(cutting_in, settings=replace(SETTINGS, interjection_max=0)), [9], NO_CUT_INS
+        )
+        == []
+    )
 
 
 def test_a_picked_agent_never_cuts_in() -> None:
     assert (
-        interjectors(view(candidate(1, challenged=True, politeness=2, contrarianism=8)), [1]) == []
+        interjectors(
+            view(candidate(1, challenged=True, politeness=2, contrarianism=8)), [1], NO_CUT_INS
+        )
+        == []
     )
+
+
+def test_an_agent_cuts_in_again_only_after_the_cooldown() -> None:
+    blunt = candidate(1, challenged=True, politeness=2, contrarianism=8)
+    settings = replace(SETTINGS, interjection_cooldown=5)
+
+    assert interjectors(view(blunt, settings=settings), [9], CutInHistory({1: 3}, 7)) == []
+    assert interjectors(view(blunt, settings=settings), [9], CutInHistory({1: 3}, 8)) == [1]
+
+
+def test_a_cooldown_of_zero_holds_no_one_back() -> None:
+    blunt = candidate(1, challenged=True, politeness=2, contrarianism=8)
+    settings = replace(SETTINGS, interjection_cooldown=0)
+
+    assert interjectors(view(blunt, settings=settings), [9], CutInHistory({1: 7}, 7)) == [1]
+
+
+def test_the_cooldown_is_each_agents_own() -> None:
+    blunt = candidate(1, challenged=True, politeness=2, contrarianism=8)
+    other = candidate(2, challenged=True, politeness=2, contrarianism=8)
+    settings = replace(SETTINGS, interjection_max=3, interjection_cooldown=5)
+
+    assert interjectors(view(blunt, other, settings=settings), [9], CutInHistory({1: 3}, 7)) == [2]
 
 
 def test_an_outburst_needs_a_challenge_relevance_and_intensity() -> None:

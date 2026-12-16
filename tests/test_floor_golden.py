@@ -11,7 +11,7 @@ CASES: list[tuple[list[str], str]] = [
         ["--beats", "200", "--seed", "0"],
         """\
 Simulated 200 beats, free floor, seed 0
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -52,7 +52,7 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 200 beats, town hall, seed 3
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 20.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -93,7 +93,7 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 120 beats, free floor, seed 7
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 0.5, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 0.5, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -142,7 +142,7 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 60 beats, Babylon, seed 1
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.3, mention-bonus 1.0, just-spoke-penalty 1.0, jitter 1.0, burst-margin 2.0, burst-max 4, engagement-weight 2.0, challenge-bonus 0.0, minority-bonus 2.0, interjection-max 3, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 3, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 1.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.3, mention-bonus 1.0, just-spoke-penalty 1.0, jitter 1.0, burst-margin 2.0, burst-max 4, engagement-weight 2.0, challenge-bonus 0.0, minority-bonus 2.0, interjection-max 3, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 0, outburst-max 3, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 1.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5,5, relevance-noise 3, challenge-chance 0.3, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 2,5,8,2,5, contrarianism 8,5,3,9,5, mention-names 1
@@ -186,7 +186,7 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 60 beats, Montaigne, seed 2
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.3, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -225,7 +225,7 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 40 beats, free floor, seed 0
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.1, neither-chance 0.2, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -266,7 +266,7 @@ Remarks: early agreement 2, circling 0, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 40 beats, Montaigne, seed 0
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.0, repeats-chance 0.6, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -305,7 +305,7 @@ Remarks: early agreement 0, circling 2, scattering 0, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 40 beats, Montaigne, seed 0
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.6, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -344,7 +344,7 @@ Remarks: early agreement 0, circling 0, scattering 2, over ceiling 0, midpoint 0
         ],
         """\
 Simulated 40 beats, Montaigne, seed 0
-Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 0.5, mention-bonus 4.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 1, engagement-weight 2.0, challenge-bonus 6.0, minority-bonus 2.0, interjection-max 0, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
 Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
 Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.3
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
@@ -368,6 +368,36 @@ Named spoke next: no mentions
 Phases: opening 3, exploring 0, debate 40, converging 0
 Episodes: early agreement 0, circling 0, scattering 1, over ceiling 5
 Remarks: early agreement 0, circling 0, scattering 0, over ceiling 5, midpoint 0
+""",  # noqa: E501  # the exact report text
+    ),
+    (
+        ["--beats", "60", "--seed", "0", "--politeness", "5,2,5,5", "--contrarianism", "5,9,5,5"],
+        """\
+Simulated 60 beats, free floor, seed 0
+Director: wait-weight 1.0, intensity-weight 2.0, hand-bonus 1.5, mention-bonus 6.0, just-spoke-penalty 10.0, jitter 1.0, burst-margin 0.25, burst-max 3, engagement-weight 2.0, challenge-bonus 3.0, minority-bonus 2.0, interjection-max 1, interject-politeness-max 3, interject-contrarianism-min 7, interjection-cooldown 5, outburst-max 1, outburst-relevance-min 8, outburst-intensity-min 5, outburst-cooldown 5, early-agreement-factor 2.0
+Engagement: smoothing 0.3, sharp-ears-from 7.5, doze-below 3.0, doze-after 4, doze-curiosity-messages 4, wake-words 2, wake-word-min-length 5, wake-curious-from 7, wake-engagement 5.0, awake-min 2
+Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-chance 0.0, disagree-chance 0.65, neither-chance 0.25, moved-chance 0.0, forks-chance 0.25, repeats-chance 0.0, ignores-chance 0.0, sharp-chance 0.1, personal-chance 0.0
+Agents: politeness 5,2,5,5, contrarianism 5,9,5,5, mention-names 1
+
+Agent      Intensity  Messages
+Agent 1            1        15
+Agent 2            4        24
+Agent 3            7        18
+Agent 4           10        20
+
+Bursts: 15 of 60 beats (25%)
+Longest silence: 6 beats (Agent 3)
+Spoke in two beats running: 5 times
+Busiest to quietest: 1.60
+Listen calls: 232
+Dozed off: 0 times
+Sharpened ears: 0 times
+Interjections: 10
+Outbursts: 7
+Named spoke next: no mentions
+Phases: opening 3, exploring 0, debate 81, converging 0
+Episodes: early agreement 0, circling 0, scattering 0, over ceiling 0
+Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
 ]

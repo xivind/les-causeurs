@@ -236,3 +236,34 @@ Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The interjection cooldown setting
+
+- Done: `DirectorSettings.interjection_cooldown: int = 5`, after `interject_contrarianism_min`; Babylon's `interjection_cooldown=0` after `interjection_max=3`; `_LIMITS` `(0, 50, True)`; the text `Interjection cooldown`. `simulate` prints it without a change to `simulate.py`.
+- Tests: new `test_the_interjection_cooldown_is_in_the_catalogue`, `test_the_interjection_cooldown_can_be_changed`; the named changes to `test_default_settings`, `test_babylon_and_montaigne_presets`, `test_the_catalogue_follows_the_records` (198), `test_what_is_editable`, `test_format_report` and the nine golden `Director:` lines (Babylon's `0`).
+- Commit: `Add the interjection cooldown setting`.
+- Check: `./causeurs.sh check` exit=0 (564 passed); in the golden test only the nine `Director:` lines changed.
+- Deviation: none.
+
+### Task 2: The cooldown at the pick
+
+- Done: `CutInHistory(last_seqs, latest_seq)`; `interjectors` takes it and skips an agent whose last cut-in is younger than the cooldown; `Recorder.interjected(agent, message_seq, beat)` stores and publishes `message_seq`; `SalonEngine._cut_ins` reads `entries_of_kind(INTERJECTED)`, skips entries without `message_seq`, later entries replacing earlier ones, and `latest_seq` is `salon_store.last_seq`; the cut-in is stored with `max(landed)`; the demo prints `cuts in on #N`.
+- Tests: new `test_an_agent_cuts_in_again_only_after_the_cooldown`, `test_a_cooldown_of_zero_holds_no_one_back`, `test_the_cooldown_is_each_agents_own`, `test_the_cooldown_counts_from_the_message_cut_in_on`, `test_an_agent_cools_down_from_its_own_cut_in_only`, `test_a_cut_in_on_a_burst_counts_from_its_newest_message`, and the tenth golden case (blunt contrarian, exact output); the named changes to the existing `interjectors` calls (`NO_CUT_INS`), `test_a_provoked_blunt_contrarian_cuts_in`, `test_interjections_and_outbursts_go_to_the_stream_and_the_hub_not_the_salon`, `test_format_update`.
+- Commit: `Let an agent cut in again only after the cooldown`.
+- Check: `./causeurs.sh check` exit=0 (571 passed); the nine existing golden cases unchanged, `test_simulations` unchanged and passing.
+- RF 1: cooldown condition removed from `interjectors` -> `test_an_agent_cuts_in_again_only_after_the_cooldown` and `test_the_cooldown_is_each_agents_own` fail.
+- RF 2: `_cut_ins` returns an empty `last_seqs` -> `test_the_cooldown_counts_from_the_message_cut_in_on` fails; `min(landed)` for `max(landed)` -> `test_a_cut_in_on_a_burst_counts_from_its_newest_message` fails.
+- RF 3: the `"message_seq" in entry.data` filter dropped -> `test_an_agent_cools_down_from_its_own_cut_in_only` fails (`KeyError: 'message_seq'`); the history keyed by every cast member instead of the entry's agent -> the same test fails.
+- RF 4: `interjection_cooldown: int = 0` -> the tenth golden case fails (Director line `0`, Agent 2 at 53 messages, 2.79, 52 interjections; the reviewer's figures confirmed).
+- Deviation: the `interjectors` docstring's exact sentence is wrapped over two lines (ruff's 100-character limit; the wording is unchanged).
+
+### Task 3: The repair call reserved
+
+- Done: `RepairBudget(reserve, release)`; `get_reply` and `get_verdict` take it and pass it to `_attempt`, which reserves `reservation(repair)` before the repair call, returns the first attempt untouched when it does not fit, and releases in a `finally`; `SalonEngine` builds it from `_may_start` and a new `_release`, and passes it to all four calls; the two log lines lose `after one repair attempt`.
+- Tests: new `test_a_repair_reserves_its_tokens_and_releases_them`, `test_a_repair_that_does_not_fit_is_not_made`, `test_a_failed_repair_call_releases_its_tokens`, `test_a_reply_that_parses_reserves_nothing`, `test_a_repair_that_would_pass_the_cap_is_not_made`, `test_repair_reservations_are_released`; the named changes to every `get_reply`/`get_verdict` call (`NO_CAP`) and to the log assertion in `test_an_invalid_reply_after_repair_skips_the_turn`.
+- Commit: `Reserve the repair call under the salon's cap`.
+- Check: `./causeurs.sh check` exit=0 (577 passed); the golden test unchanged.
+- RF 5: the `budget.reserve` check turned into a bare call -> `test_a_repair_that_does_not_fit_is_not_made` and `test_a_repair_that_would_pass_the_cap_is_not_made` fail (two requests).
+- RF 6: `budget.release` moved out of the `finally` -> `test_a_failed_repair_call_releases_its_tokens` fails; `budget.release` removed -> that test, `test_a_repair_reserves_its_tokens_and_releases_them` and `test_repair_reservations_are_released` fail.
+- Needs the owner: `./causeurs.sh demo --model <model> --cap 60000 --beats 8` in Free floor, with the blunt architect in the cast as always. Look at: how often the architect cuts in (`cuts in on #N`; after a cut-in on #N, the next on #N+6 at the earliest), and its share of the messages against the others'.
+- Deviation: none.
