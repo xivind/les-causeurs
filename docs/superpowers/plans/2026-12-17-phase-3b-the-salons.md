@@ -261,3 +261,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (698 passed); the golden test unchanged.
 - RF 1: fails with `delete_salon`'s delete removed (`find_salon(A)` still finds the salon); fails with `Salon.delete().execute()` on B's counts. Both restored.
 - Deviations: none. Open questions: none.
+
+### Task 2: the salons' summaries
+
+- Built `SalonSummary` in `facts/records.py`; `services/salons.py` gains `SalonNotFound`, `summary`, `overview`, `archived`, `_summary_of`, `_summaries`, `_closed_at`.
+- Tests: `test_the_overview_leaves_out_archived_salons`, `test_equal_times_put_the_newer_salon_first`, `test_a_summary`, `test_closed_at_is_when_it_was_closed`, `test_an_unknown_salon_is_not_found` in `tests/test_services.py`. No other test changed.
+- Commit: `Add the salons' summaries`.
+- Check: `./causeurs.sh check` exit=0 (703 passed); the golden test unchanged.
+- RF 7: fails with the filter removed from `overview`, then with the filter removed from `archived`. Both restored.
+- Deviations: none. Open questions: none.

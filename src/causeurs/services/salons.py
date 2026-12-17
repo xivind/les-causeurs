@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import datetime
 
 from causeurs.catalog.records import SalonSettings
 from causeurs.clock import Clock
@@ -19,7 +20,7 @@ from causeurs.facts.enums import (
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts
+from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts, SalonSummary
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
@@ -46,8 +47,20 @@ def _last_presence(salon: SalonFacts) -> bool:
     return salon.stretch.chair_present
 
 
+def _closed_at(salon_id: int) -> datetime | None:
+    """When the salon was last closed, or None when it never was."""
+    for entry in reversed(entries_of_kind(salon_id, StreamKind.SALON_STATE)):
+        if entry.data.get("state") == SalonState.CLOSED.value:
+            return entry.created_at
+    return None
+
+
 class SalonRefused(Exception):
     """A salon could not be created: its message is the text the user sees."""
+
+
+class SalonNotFound(Exception):
+    """No salon has that id."""
 
 
 class SalonService:
@@ -99,6 +112,40 @@ class SalonService:
             salon_store.set_goal(salon.id, goal)
             salon_store.set_stretch(salon.id, replace(salon.stretch, goal=goal))
         return salon_store.get_salon(salon.id)
+
+    def summary(self, salon_id: int) -> SalonSummary:
+        """The salon as the overview shows it; SalonNotFound when no salon has the id."""
+        salon = salon_store.find_salon(salon_id)
+        if salon is None:
+            raise SalonNotFound(salon_id)
+        return self._summary_of(salon)
+
+    def overview(self) -> list[SalonSummary]:
+        """The salons the overview shows, newest activity first."""
+        salons = [
+            salon for salon in salon_store.all_salons() if salon.state is not SalonState.ARCHIVED
+        ]
+        return self._summaries(salons)
+
+    def archived(self) -> list[SalonSummary]:
+        """The archived salons, newest activity first."""
+        salons = [salon for salon in salon_store.all_salons() if salon.state is SalonState.ARCHIVED]
+        return self._summaries(salons)
+
+    def _summary_of(self, salon: SalonFacts) -> SalonSummary:
+        return SalonSummary(
+            salon=salon,
+            cast=tuple(member.agent for member in salon_store.cast(salon.id)),
+            tokens=salon_store.salon_tokens(salon.id),
+            last_activity=salon_store.last_activity(salon.id),
+            closed_at=_closed_at(salon.id),
+        )
+
+    def _summaries(self, salons: Sequence[SalonFacts]) -> list[SalonSummary]:
+        summaries = [self._summary_of(salon) for salon in salons]
+        return sorted(
+            summaries, key=lambda summary: (summary.last_activity, summary.salon.id), reverse=True
+        )
 
     async def start(
         self, salon_id: int, attended: bool = True, max_beats: int | None = None

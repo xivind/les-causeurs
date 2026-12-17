@@ -129,6 +129,17 @@ class SalonFacts:
 
 
 @dataclass(frozen=True)
+class SalonSummary:
+    """A salon as the overview shows it: the salon, its cast, its tokens and its times."""
+
+    salon: SalonFacts
+    cast: tuple[AgentFacts, ...]
+    tokens: int
+    last_activity: datetime
+    closed_at: datetime | None
+
+
+@dataclass(frozen=True)
 class CastMember:
     agent: AgentFacts
     snoozed: bool

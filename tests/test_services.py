@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import timedelta
 
 import pytest
 from factories import T0, make_agent, make_salon
@@ -10,7 +11,7 @@ from peewee import SqliteDatabase
 
 from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
-from causeurs.engine.orders import OrderResult, Pause, SetTopic
+from causeurs.engine.orders import Close, OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
     EventKind,
@@ -25,15 +26,22 @@ from causeurs.facts.enums import (
 from causeurs.facts.records import SalonStateFacts
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
-from causeurs.services.salons import SalonRefused, SalonService
+from causeurs.services.salons import SalonNotFound, SalonRefused, SalonService
 from causeurs.services.settings import SettingsService
+from causeurs.store.agents import agent_facts
 from causeurs.store.salon import (
+    Invitation,
     Message,
+    NewMessage,
+    NewUsage,
     Salon,
+    add_message,
     add_salon_change,
     add_state,
     events_from,
     get_salon,
+    record_usage,
+    set_state,
 )
 from causeurs.store.streams import add_entry
 
@@ -392,3 +400,73 @@ def test_states_and_remarks(db: SqliteDatabase) -> None:
 
     assert salons.states(salon.id) == [state]
     assert salons.remarks(salon.id) == [Problem.CIRCLING, None]
+
+
+def test_the_overview_leaves_out_archived_salons(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    paused = make_salon(sally, state=SalonState.PAUSED.value, topic="P", created_at=T0)
+    closed = make_salon(
+        sally, state=SalonState.CLOSED.value, topic="C", created_at=T0 + timedelta(hours=1)
+    )
+    archived = make_salon(
+        sally, state=SalonState.ARCHIVED.value, topic="A", created_at=T0 + timedelta(hours=2)
+    )
+    add_message(
+        paused.id,
+        NewMessage(agent_facts(sally), "One", None, (), 1, T0 + timedelta(hours=3)),
+    )
+    salons, _, _ = service()
+
+    assert [summary.salon.id for summary in salons.overview()] == [paused.id, closed.id]
+    assert [summary.salon.id for summary in salons.archived()] == [archived.id]
+
+
+def test_equal_times_put_the_newer_salon_first(db: SqliteDatabase) -> None:
+    first = make_salon(make_agent(), state=SalonState.PAUSED.value, topic="First", created_at=T0)
+    second = make_salon(
+        make_agent("Tom Berg"), state=SalonState.PAUSED.value, topic="Second", created_at=T0
+    )
+    salons, _, _ = service()
+
+    assert [summary.salon.id for summary in salons.overview()] == [second.id, first.id]
+
+
+def test_a_summary(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, state=SalonState.PAUSED.value)
+    Invitation.update(snoozed=True).where(
+        (Invitation.salon == salon.id) & (Invitation.agent == tom)
+    ).execute()
+    record_usage(salon.id, NewUsage(sally.id, UsageKind.SPEAKING, 120, 0, 30, T0))
+    record_usage(salon.id, NewUsage(tom.id, UsageKind.SPEAKING, 50, 0, 0, T0))
+    salons, _, _ = service()
+
+    summary = salons.summary(salon.id)
+
+    assert tuple(member.name for member in summary.cast) == ("Sally Fisher", "Tom Berg")
+    assert summary.tokens == 200
+    assert summary.last_activity == T0
+    assert summary.closed_at is None
+
+
+def test_closed_at_is_when_it_was_closed(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), state=SalonState.PAUSED.value)
+    never = make_salon(
+        make_agent("Tom Berg"), state=SalonState.PAUSED.value, topic="Never", created_at=T0
+    )
+    salons, _, clock = service()
+    t1 = clock.now()
+
+    salons.send(salon.id, Close())
+    clock.advance(3600)
+    set_state(salon.id, SalonState.ARCHIVED)
+
+    assert salons.summary(salon.id).closed_at == t1
+    assert salons.summary(never.id).closed_at is None
+
+
+def test_an_unknown_salon_is_not_found(db: SqliteDatabase) -> None:
+    salons, _, _ = service()
+
+    with pytest.raises(SalonNotFound):
+        salons.summary(999)
