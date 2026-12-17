@@ -599,3 +599,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: exit=0 (661 passed).
 - Mutation: the `timeout=` argument removed → the waits test fails.
 - Deviations: none. Open questions: none.
+
+#### FIX 3: the design scan skips JavaScript comments
+
+- `_js_strings` skips `//` to the end of the line and `/* … */`, each outside a string; `//` inside a string stays string text.
+- Test: `test_javascript_comments_are_skipped` (failed first: the apostrophe opened a false string and `3px` in the comment was reported).
+- Commit: `Skip JavaScript comments in the design scan`.
+- Check: exit=0 (662 passed).
+- Mutation: both comment skips disabled → the test fails.
+- Deviations: none. Open questions: none.

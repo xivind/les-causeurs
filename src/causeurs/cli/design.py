@@ -391,6 +391,14 @@ def _js_strings(js: str) -> Iterator[tuple[int, str]]:
             yield (i + 1, js[i + 1 : end - 1 if closed else end])
             i = end
             continue
+        if js[i : i + 2] == "//":
+            end = js.find("\n", i + 2)
+            i = len(js) if end < 0 else end + 1
+            continue
+        if js[i : i + 2] == "/*":
+            end = js.find("*/", i + 2)
+            i = len(js) if end < 0 else end + 2
+            continue
         i += 1
 
 

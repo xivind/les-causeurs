@@ -107,6 +107,21 @@ def test_javascript_strings_are_scanned(root: Path) -> None:
     ]
 
 
+def test_javascript_comments_are_skipped(root: Path) -> None:
+    write(
+        root,
+        "static/js/app.js",
+        "// the user's choice\n"
+        "el.style.width = '12px';\n"
+        "/* it's \"3px\" */ const u = 'http://x/4px';\n",
+    )
+
+    assert scan(root) == [
+        "static/js/app.js:2: size 12px",
+        "static/js/app.js:3: size 4px",
+    ]
+
+
 def test_svg_colours_must_be_token_values(root: Path) -> None:
     write(
         root,
