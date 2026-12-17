@@ -201,7 +201,7 @@ class SalonService:
         return self._summaries(salons)
 
     def close(self, salon_id: int) -> OrderResult:
-        """Close the salon for good, as the Chair asks."""
+        """Close the salon, as the Chair asks."""
         salon = self._salon(salon_id)
         result = self.send(salon_id, Close())
         if result.ok:
@@ -291,7 +291,8 @@ class SalonService:
         return OrderResult(True, toasts.SALON_RUNNING.format(label=label))
 
     def send(self, salon_id: int, order: Order) -> OrderResult:
-        """Send the Chair's order to the engine if it runs that salon, else to the store."""
+        """Send the Chair's order to the engine if it runs that salon, else to the store; an
+        archived salon refuses every order."""
         salon = salon_store.find_salon(salon_id)
         if salon is not None and salon.state is SalonState.ARCHIVED:
             return OrderResult(False, toasts.READ_ONLY.format(label=toasts.salon_label(salon)))
