@@ -252,3 +252,61 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: the archived state and deleting a salon in the store
+
+- Built `SalonState.ARCHIVED`; `store/salon.py` gains `find_salon`, `all_salons`, `last_activity`, `delete_salon`.
+- Tests: `test_find_salon`, `test_all_salons_by_id`, `test_last_activity_is_the_newest_event_or_the_creation`, `test_an_archived_salon_keeps_its_state`, `test_deleting_a_salon_removes_everything_of_it` (with `rows_of` and `fill_salon`) in `tests/test_store.py`. No other test changed.
+- Commit: `Add the archived state and deleting a salon`.
+- Check: `./causeurs.sh check` exit=0 (698 passed); the golden test unchanged.
+- RF 1: fails with `delete_salon`'s delete removed (`find_salon(A)` still finds the salon); fails with `Salon.delete().execute()` on B's counts. Both restored.
+- Deviations: none. Open questions: none.
+
+### Task 2: the salons' summaries
+
+- Built `SalonSummary` in `facts/records.py`; `services/salons.py` gains `SalonNotFound`, `summary`, `overview`, `archived`, `_summary_of`, `_summaries`, `_closed_at`.
+- Tests: `test_the_overview_leaves_out_archived_salons`, `test_equal_times_put_the_newer_salon_first`, `test_a_summary`, `test_closed_at_is_when_it_was_closed`, `test_an_unknown_salon_is_not_found` in `tests/test_services.py`. No other test changed.
+- Commit: `Add the salons' summaries`.
+- Check: `./causeurs.sh check` exit=0 (703 passed); the golden test unchanged.
+- RF 7: fails with the filter removed from `overview`, then with the filter removed from `archived`. Both restored.
+- Deviations: none. Open questions: none.
+
+### Task 3: a new salon from the form
+
+- Built `SALON_MIN_AGENTS = 2`; the six new toasts; `SalonResult` and `SalonService.add` with `_check_cast`; `create_salon` unchanged.
+- Tests: `test_add_creates_a_paused_salon`, `test_an_untitled_salon_is_named_by_its_id`, `test_a_goal_is_stored`, `test_one_agent_is_too_few`, `test_a_cast_above_the_forms_most_agents_is_refused`, `test_an_agent_named_twice_counts_once`, `test_unknown_agents_are_refused`, `test_refused_fields_store_nothing`, `test_the_form_limits_are_the_settings_limits` in `tests/test_services.py`. No other test changed.
+- Commit: `Create a salon from the new-salon form`.
+- Check: `./causeurs.sh check` exit=0 (712 passed); the golden test unchanged.
+- RF 5: fails with `or errors` removed from `add`'s refusal check (the cast-only refusal stores a salon).
+- RF 6: fails with the too-small comparison removed (one agent is created); fails with the too-large comparison removed (`create_salon` raises `SalonRefused`). All restored.
+- Deviations: none. Open questions: none.
+
+### Task 4: close, archive, restore and delete
+
+- Built the seven toasts; `send` refuses an archived salon; `start` adds the archived refusal; `SalonNotFound` through `_salon`; `close`, `archive`, `restore`, `delete`.
+- Tests: `test_close_a_paused_salon`, `test_archive_and_restore`, `test_only_a_closed_salon_is_archived`, `test_an_archived_salon_takes_no_order`, `test_an_archived_salon_does_not_start`, `test_delete_a_paused_salon`, `test_closed_and_archived_salons_are_deleted`, `test_a_running_salon_is_not_deleted`, `test_a_salon_still_finishing_is_not_deleted`, `test_an_unknown_salon_is_not_found_by_any_move` in `tests/test_services.py`. No other test changed.
+- Commit: `Close, archive, restore and delete a salon`.
+- Check: `./causeurs.sh check` exit=0 (722 passed); the golden test unchanged.
+- RF 2: fails with the state check removed (the running test gets the finishing text); fails with the engine check removed (the finishing test deletes the salon, then an FK error). Both restored.
+- RF 3: fails with the check removed from `send`, then from `start`. Both restored.
+- RF 4: fails with `archive`'s archived check removed, with its closed check removed, and with `restore`'s check removed. All restored.
+- Deviations: none. Open questions: none.
+
+### Review fixes
+
+#### Fix 1: a salon still finishing is not archived
+
+- `SalonService.archive` refuses with `STILL_FINISHING` when `self._running == salon_id`, after the archived and closed state checks; nothing is written.
+- Test: `test_a_salon_still_finishing_is_not_archived` in `tests/test_services.py`: close a paused salon while a call is in flight, archive is refused and the state stays `CLOSED`; after the call lands, archive succeeds.
+- Commit: `Refuse to archive a salon still finishing its calls`.
+- Check: `./causeurs.sh check` exit=0 (734 passed); the golden test unchanged.
+- Mutation: the new check removed, the test fails (the archive succeeds while the call is in flight); restored.
+- Deviations: none. Open questions: none.
+
+#### Fix 2: `closed_at`'s two guards are tested
+
+- Extended `test_closed_at_is_when_it_was_closed` with a third salon whose `SALON_STATE` entries are `closed` at T0, `closed` at T0 + 1 hour, `paused` at T0 + 2 hours, written with `add_entry`; it asserts `closed_at == T0 + 1 hour`.
+- Commit: `Test that closed_at takes the newest closing`.
+- Check: `./causeurs.sh check` exit=0 (734 passed); the golden test unchanged.
+- Mutations: `reversed(...)` removed, the test fails (`closed_at` is T0); the `state == "closed"` filter removed (its condition forced true), it fails (`closed_at` is T0 + 2 hours). Both restored.
+- Deviations: none. Open questions: none.

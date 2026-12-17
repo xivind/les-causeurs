@@ -295,6 +295,35 @@ def get_salon(salon_id: int) -> SalonFacts:
     return salon_facts(Salon.get_by_id(salon_id))
 
 
+def find_salon(salon_id: int) -> SalonFacts | None:
+    """The salon, or None when no salon has that id."""
+    row = Salon.get_or_none(Salon.id == salon_id)
+    return None if row is None else salon_facts(row)
+
+
+def all_salons() -> list[SalonFacts]:
+    """Every salon, by id."""
+    return [salon_facts(row) for row in Salon.select().order_by(Salon.id)]
+
+
+def last_activity(salon_id: int) -> datetime:
+    """When the newest salon event was written, or the salon was created if it has none."""
+    newest = (
+        SalonEvent.select()
+        .where(SalonEvent.salon == salon_id)
+        .order_by(SalonEvent.created_at.desc())
+        .first()
+    )
+    if newest is not None:
+        return type_cast(datetime, newest.created_at)
+    return type_cast(datetime, Salon.get_by_id(salon_id).created_at)
+
+
+def delete_salon(salon_id: int) -> None:
+    """Delete the salon; its foreign keys delete everything tied to it."""
+    Salon.delete().where(Salon.id == salon_id).execute()
+
+
 def salon_ids_in_states(states: Collection[SalonState]) -> list[int]:
     rows = (
         Salon.select(Salon.id)

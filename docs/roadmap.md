@@ -201,7 +201,7 @@ From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt archite
 Everything before the live salon. Needs the design track. Split in three (owner, 2026-12-16), agents first, since the host's database holds no member yet:
 
 - **3a, the shell and the agents (done, 2026-12-17):** the landing page, the gate and the session, the favicon, the fonts, the layout, toasts, the design test; the agents list, the agent builder, the model dropdown, the evolution log, reset, duplicate, delete. Plan: `docs/superpowers/plans/2026-12-16-phase-3a-the-shell-and-the-agents.md`.
-- **3b, the salons:** the overview with the archive bar, a new salon, closing, archiving, restoring, deleting, and a plain salon page until phase 4.
+- **3b, the salons:** the overview with the archive bar, a new salon, closing, archiving, restoring, deleting, and a plain salon page until phase 4. Plan: `docs/superpowers/plans/2026-12-17-phase-3b-the-salons.md`. An untitled salon's tile shows "Salon 7"; titles from the utility model wait for phase 5.
 - **3c, the settings:** global settings, the Rapporteur's configuration, the modes, the guardrails.
 
 The whole phase:
@@ -230,6 +230,7 @@ The whole phase:
 ### Phase 5 — The Rapporteur, memory and endings
 
 - The running summary, and its place in prompts.
+- The utility model's small jobs: one-line summaries for salon tiles, and titles for untitled salons (phase 3b shows the topic, or "Salon 7").
 - The silence rule: asking, suggesting to conclude, the Chair confirming; an unattended salon falling silent.
 - Graceful wind-down as the salon cap nears.
 - Memory and knowledge notes: written mid-discussion and at the end; memory in the agent's configuration, split and editable.

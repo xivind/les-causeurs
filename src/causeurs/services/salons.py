@@ -2,13 +2,15 @@
 
 import asyncio
 import logging
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 
-from causeurs.catalog.records import SalonSettings
+from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
+from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Order, OrderResult, apply_order
+from causeurs.engine.orders import Close, Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     EventKind,
@@ -19,12 +21,13 @@ from causeurs.facts.enums import (
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts
+from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts, SalonSummary
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
 from causeurs.services.tuning import current_tuning
 from causeurs.store import salon as salon_store
+from causeurs.store.agents import find_member
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
 
@@ -46,8 +49,50 @@ def _last_presence(salon: SalonFacts) -> bool:
     return salon.stretch.chair_present
 
 
+def _closed_at(salon_id: int) -> datetime | None:
+    """When the salon was last closed, or None when it never was."""
+    for entry in reversed(entries_of_kind(salon_id, StreamKind.SALON_STATE)):
+        if entry.data.get("state") == SalonState.CLOSED.value:
+            return entry.created_at
+    return None
+
+
+def _check_cast(agent_ids: Sequence[str], max_agents: int | None) -> tuple[list[int], str | None]:
+    """The cast's member ids, counted once in their first order, or the refusal."""
+    ids: list[int] = []
+    for text in agent_ids:
+        try:
+            agent_id = int(text)
+        except ValueError:
+            return [], toasts.CAST_UNKNOWN
+        if find_member(agent_id) is None:
+            return [], toasts.CAST_UNKNOWN
+        if agent_id not in ids:
+            ids.append(agent_id)
+    if len(ids) < SALON_MIN_AGENTS:
+        return ids, toasts.CAST_TOO_SMALL.format(minimum=SALON_MIN_AGENTS)
+    if max_agents is not None and len(ids) > max_agents:
+        return ids, toasts.CAST_TOO_LARGE.format(max_agents=max_agents, count=len(ids))
+    return ids, None
+
+
 class SalonRefused(Exception):
     """A salon could not be created: its message is the text the user sees."""
+
+
+class SalonNotFound(Exception):
+    """No salon has that id."""
+
+
+@dataclass(frozen=True)
+class SalonResult:
+    """What creating a salon did: whether it was created, the toast, the salon, and a refusal
+    per field."""
+
+    ok: bool
+    message: str
+    salon: SalonFacts | None = None
+    errors: Mapping[str, str] = field(default_factory=dict)
 
 
 class SalonService:
@@ -78,6 +123,13 @@ class SalonService:
             else EngineOptions.from_tuning(current_tuning())
         )
 
+    def _salon(self, salon_id: int) -> SalonFacts:
+        """The salon, or SalonNotFound when no salon has that id."""
+        salon = salon_store.find_salon(salon_id)
+        if salon is None:
+            raise SalonNotFound(salon_id)
+        return salon
+
     def create_salon(
         self,
         topic: str,
@@ -100,6 +152,113 @@ class SalonService:
             salon_store.set_stretch(salon.id, replace(salon.stretch, goal=goal))
         return salon_store.get_salon(salon.id)
 
+    def add(self, fields: Mapping[str, str], agent_ids: Sequence[str]) -> SalonResult:
+        """Create a salon, paused, from the new-salon form; a refused field stores nothing."""
+        errors: dict[str, str] = {}
+        mode: Mode | None = None
+        try:
+            mode = Mode(fields.get("mode", ""))
+        except ValueError:
+            errors["mode"] = toasts.MODE_MISSING
+        checked: dict[str, int] = {}
+        for key, name in (("salon.max_agents", "max_agents"), ("salon.token_cap", "token_cap")):
+            try:
+                checked[name] = int(check_value(key, fields.get(name, "")))
+            except SettingRefused as refused:
+                errors[name] = str(refused)
+        max_agents = checked.get("max_agents")
+        token_cap = checked.get("token_cap")
+        ids, cast_error = _check_cast(agent_ids, max_agents)
+        if cast_error is not None:
+            errors["cast"] = cast_error
+        if mode is None or token_cap is None or max_agents is None or errors:
+            return SalonResult(False, toasts.SALON_NOT_CREATED, None, errors)
+        salon = self.create_salon(
+            fields.get("topic", "").strip(),
+            mode,
+            ids,
+            fields.get("goal", "").strip(),
+            SalonSettings(token_cap, max_agents),
+        )
+        label = toasts.salon_label(salon)
+        logger.info("Salon created: %s", label)
+        return SalonResult(True, toasts.SALON_CREATED.format(label=label), salon)
+
+    def summary(self, salon_id: int) -> SalonSummary:
+        """The salon as the overview shows it; SalonNotFound when no salon has the id."""
+        return self._summary_of(self._salon(salon_id))
+
+    def overview(self) -> list[SalonSummary]:
+        """The salons the overview shows, newest activity first."""
+        salons = [
+            salon for salon in salon_store.all_salons() if salon.state is not SalonState.ARCHIVED
+        ]
+        return self._summaries(salons)
+
+    def archived(self) -> list[SalonSummary]:
+        """The archived salons, newest activity first."""
+        salons = [salon for salon in salon_store.all_salons() if salon.state is SalonState.ARCHIVED]
+        return self._summaries(salons)
+
+    def close(self, salon_id: int) -> OrderResult:
+        """Close the salon, as the Chair asks."""
+        salon = self._salon(salon_id)
+        result = self.send(salon_id, Close())
+        if result.ok:
+            logger.info("Salon closed: %s", toasts.salon_label(salon))
+        return result
+
+    def archive(self, salon_id: int) -> OrderResult:
+        """File a closed salon away."""
+        salon = self._salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state is SalonState.ARCHIVED:
+            return OrderResult(False, toasts.ALREADY_ARCHIVED.format(label=label))
+        if salon.state is not SalonState.CLOSED:
+            return OrderResult(False, toasts.ARCHIVE_NOT_CLOSED.format(label=label))
+        if self._running == salon_id:
+            return OrderResult(False, toasts.STILL_FINISHING.format(label=label))
+        salon_store.set_state(salon_id, SalonState.ARCHIVED)
+        logger.info("Salon archived: %s", label)
+        return OrderResult(True, toasts.ARCHIVED.format(label=label))
+
+    def restore(self, salon_id: int) -> OrderResult:
+        """Make an archived salon closed again."""
+        salon = self._salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state is not SalonState.ARCHIVED:
+            return OrderResult(False, toasts.NOT_ARCHIVED.format(label=label))
+        salon_store.set_state(salon_id, SalonState.CLOSED)
+        logger.info("Salon restored: %s", label)
+        return OrderResult(True, toasts.RESTORED.format(label=label))
+
+    def delete(self, salon_id: int) -> OrderResult:
+        """Delete a salon that is not running and whose engine is not finishing."""
+        salon = self._salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state in RUNNING_STATES:
+            return OrderResult(False, toasts.ALREADY_RUNNING.format(other=label))
+        if self._running == salon_id:
+            return OrderResult(False, toasts.STILL_FINISHING.format(label=label))
+        salon_store.delete_salon(salon_id)
+        logger.info("Salon deleted: %s", label)
+        return OrderResult(True, toasts.SALON_DELETED.format(label=label))
+
+    def _summary_of(self, salon: SalonFacts) -> SalonSummary:
+        return SalonSummary(
+            salon=salon,
+            cast=tuple(member.agent for member in salon_store.cast(salon.id)),
+            tokens=salon_store.salon_tokens(salon.id),
+            last_activity=salon_store.last_activity(salon.id),
+            closed_at=_closed_at(salon.id),
+        )
+
+    def _summaries(self, salons: Sequence[SalonFacts]) -> list[SalonSummary]:
+        summaries = [self._summary_of(salon) for salon in salons]
+        return sorted(
+            summaries, key=lambda summary: (summary.last_activity, summary.salon.id), reverse=True
+        )
+
     async def start(
         self, salon_id: int, attended: bool = True, max_beats: int | None = None
     ) -> OrderResult:
@@ -116,6 +275,8 @@ class SalonService:
         label = toasts.salon_label(salon)
         if salon.state is SalonState.CLOSED:
             return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+        if salon.state is SalonState.ARCHIVED:
+            return OrderResult(False, toasts.READ_ONLY.format(label=label))
         state = SalonState.RUNNING if attended else SalonState.RUNNING_UNATTENDED
         recorder = Recorder(salon_id, self._hub, self._clock)
         recorder.set_salon_state(state)
@@ -130,7 +291,11 @@ class SalonService:
         return OrderResult(True, toasts.SALON_RUNNING.format(label=label))
 
     def send(self, salon_id: int, order: Order) -> OrderResult:
-        """Send the Chair's order to the engine if it runs that salon, else to the store."""
+        """Send the Chair's order to the engine if it runs that salon, else to the store; an
+        archived salon refuses every order."""
+        salon = salon_store.find_salon(salon_id)
+        if salon is not None and salon.state is SalonState.ARCHIVED:
+            return OrderResult(False, toasts.READ_ONLY.format(label=toasts.salon_label(salon)))
         if self._running == salon_id and self._engine is not None:
             return self._engine.apply(order)
         recorder = Recorder(salon_id, self._hub, self._clock)

@@ -88,7 +88,8 @@ def _member(service: AgentService, agent_id: int) -> AgentFacts:
 
 def not_found(request: Request, _: AgentNotFound) -> Response:
     """An agent that is not there: a page of its own, never a stack trace."""
-    return page(request, "not_found.html", {"message": NOT_FOUND, "nav": "agents"}, 404)
+    context = {"message": NOT_FOUND, "nav": "agents", "back": "/agents", "back_label": "All agents"}
+    return page(request, "not_found.html", context, 404)
 
 
 @router.get("/agents", response_class=HTMLResponse)
