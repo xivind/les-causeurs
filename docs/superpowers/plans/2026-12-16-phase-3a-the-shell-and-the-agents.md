@@ -608,3 +608,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: exit=0 (662 passed).
 - Mutation: both comment skips disabled → the test fails.
 - Deviations: none. Open questions: none.
+
+#### FIX 4: the design scan checks inline SVG in templates
+
+- `_html_offences` now also checks `SVG_COLOUR_ATTRIBUTES` outside style attributes as an SVG file does; `SVG_ALLOWED` removed as dead code.
+- Test: `test_template_svg_colours_are_scanned` (failed first: the template's `#123456` was not reported).
+- Commit: `Scan templates for SVG colours`.
+- Check: exit=0 (663 passed).
+- Mutation: the template SVG attribute check skipped → the test fails. Removing `SVG_ALLOWED` changes nothing, as it filtered nothing.
+- Deviations: none. Open questions: none.

@@ -24,7 +24,6 @@ EASING_WORDS = ("ease-in-out", "ease-in", "ease-out", "ease", "linear", "step-st
 LENGTH_UNITS = ("px", "rem", "em", "pt", "ch")
 TIME_UNITS = ("ms", "s")
 SVG_COLOUR_ATTRIBUTES = ("fill", "stroke", "stop-color", "color", "flood-color", "lighting-color")
-SVG_ALLOWED = frozenset({"none", "transparent", "currentcolor"})
 
 # The 148 named colours of CSS Color Module Level 4; transparent and currentColor are keywords.
 NAMED_COLOURS = frozenset(
@@ -445,7 +444,6 @@ def _svg_colour_offences(
     found += [
         _where(text, offset + match.start(), "colour", match.group(0))
         for match in _NAMED.finditer(masked)
-        if match.group(0).lower() not in SVG_ALLOWED
     ]
     return found
 
@@ -461,15 +459,23 @@ def _svg_offences(svg: str, colours: frozenset[str]) -> list[tuple[int, int, str
     return found
 
 
-def _html_offences(text: str, breakpoints: frozenset[str]) -> list[tuple[int, int, str, str]]:
-    """The offences in a template's style blocks and style attributes."""
+def _html_offences(
+    text: str, breakpoints: frozenset[str], colours: frozenset[str]
+) -> list[tuple[int, int, str, str]]:
+    """The offences in a template's style blocks, style attributes and SVG colour attributes."""
     css = _without_comments(text)
     found = []
+    styles = list(_STYLE_ATTRIBUTE.finditer(css))
     for block in _STYLE_BLOCK.finditer(css):
         found += _css_offences(css, block.group(1), block.start(1), breakpoints)
-    for attribute in _STYLE_ATTRIBUTE.finditer(css):
+    for attribute in styles:
         for prop, value, value_offset in _declaration_list(attribute.group(2), attribute.start(2)):
             found += _value_offences(_mask(value), css, value_offset, prop)
+    spans = [(attribute.start(), attribute.end()) for attribute in styles]
+    for attribute in _SVG_ATTRIBUTE.finditer(css):
+        if any(start <= attribute.start() < end for start, end in spans):
+            continue
+        found += _svg_colour_offences(attribute.group(3), css, attribute.start(3), colours)
     return found
 
 
@@ -508,7 +514,7 @@ def scan(root: Path) -> list[str]:
             stripped = _without_comments(text)
             found = _css_offences(stripped, stripped, 0, breakpoints)
         elif path.suffix == ".html":
-            found = _html_offences(text, breakpoints)
+            found = _html_offences(text, breakpoints, colours)
         elif path.suffix == ".js":
             found = _js_offences(text)
         else:

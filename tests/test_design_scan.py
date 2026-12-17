@@ -122,6 +122,17 @@ def test_javascript_comments_are_skipped(root: Path) -> None:
     ]
 
 
+def test_template_svg_colours_are_scanned(root: Path) -> None:
+    write(
+        root,
+        "web/templates/disc.html",
+        '<svg><circle fill="#123456" r="4"/>\n'
+        '<circle fill="currentColor" stroke="#9a3a56" r="4"/></svg>\n',
+    )
+
+    assert scan(root) == ["web/templates/disc.html:1: colour #123456"]
+
+
 def test_svg_colours_must_be_token_values(root: Path) -> None:
     write(
         root,
