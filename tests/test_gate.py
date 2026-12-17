@@ -70,5 +70,13 @@ def test_a_correctly_signed_absurd_expiry_is_refused() -> None:
 def test_any_string_is_answered() -> None:
     gate = a_gate(FakeClock())
 
-    for token in ("", ".", "abc", "1.2.3", "x.y", "-1.ab", "١٢٣.ab", "1.é"):
+    for token in ("", ".", "abc", "1.2.3", "x.y", "-1.ab", "١٢٣.ab", "1.é", gate.issue() + ".1"):
         assert gate.valid(token) is False
+
+
+def test_only_ascii_digits_are_an_expiry() -> None:
+    gate = a_gate(FakeClock())
+    expires = "٢٠٠٠٠٠٠٠٠٠"
+    signature = hmac.new(SECRET.encode(), expires.encode(), hashlib.sha256).hexdigest()
+
+    assert gate.valid(f"{expires}.{signature}") is False

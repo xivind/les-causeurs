@@ -482,8 +482,8 @@ MODEL_LIST = {
     "object": "list",
     "data": [
         {"id": "vmodel-b", "object": "model", "created": 0, "owned_by": "x"},
-        {"id": "Vmodel-a", "object": "model", "created": 0, "owned_by": "x"},
-        {"id": "vmodel-c", "object": "model", "created": 0, "owned_by": "x"},
+        {"id": "Vmodel-c", "object": "model", "created": 0, "owned_by": "x"},
+        {"id": "vmodel-a", "object": "model", "created": 0, "owned_by": "x"},
     ],
 }
 
@@ -493,7 +493,7 @@ async def test_lists_the_models_sorted() -> None:
 
     models = await gateway.client().models()
 
-    assert models == ["Vmodel-a", "vmodel-b", "vmodel-c"]
+    assert models == ["vmodel-a", "vmodel-b", "Vmodel-c"]
     assert gateway.requests == [("GET", "http://gateway/v1/models")]
 
 

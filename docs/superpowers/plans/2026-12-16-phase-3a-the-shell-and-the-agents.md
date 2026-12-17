@@ -617,3 +617,11 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: exit=0 (663 passed).
 - Mutation: the template SVG attribute check skipped → the test fails. Removing `SVG_ALLOWED` changes nothing, as it filtered nothing.
 - Deviations: none. Open questions: none.
+
+#### FIX 5: the tests that did not pin the code
+
+- `test_lists_the_models_sorted` now uses `vmodel-b`, `Vmodel-c`, `vmodel-a`; `test_members_are_sorted_by_name` now uses `tom Berg`, `ana Ruiz`, `Sally Fisher`; `test_any_string_is_answered` gains `gate.issue() + ".1"`; new `test_only_ascii_digits_are_an_expiry`.
+- Commit: `Pin the sorting and the token's ASCII digits in tests`.
+- Check: exit=0 (664 passed).
+- Mutations, each fails its test: `key=str.casefold` → `key=str`; `fn.LOWER(Agent.name)` → `Agent.name`; `fullmatch` → `match`; `[0-9]+` → `\d+`.
+- Deviations: none. Open questions: none.

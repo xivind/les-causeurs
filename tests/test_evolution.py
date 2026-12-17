@@ -102,10 +102,10 @@ def test_a_reset_writes_the_blueprint_and_a_record(db: SqliteDatabase) -> None:
 
 
 def test_members_are_sorted_by_name(db: SqliteDatabase) -> None:
-    for name in ("tom Berg", "Ana Ruiz", "Sally Fisher"):
+    for name in ("tom Berg", "ana Ruiz", "Sally Fisher"):
         create_agent(name, "m", AgentProfile(), AgentTech(), T0)
 
-    assert [agent.name for agent in members()] == ["Ana Ruiz", "Sally Fisher", "tom Berg"]
+    assert [agent.name for agent in members()] == ["ana Ruiz", "Sally Fisher", "tom Berg"]
 
 
 def test_hue_counts_are_the_members_own(db: SqliteDatabase) -> None:
