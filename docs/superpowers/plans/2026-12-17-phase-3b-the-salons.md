@@ -302,3 +302,11 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (734 passed); the golden test unchanged.
 - Mutation: the new check removed, the test fails (the archive succeeds while the call is in flight); restored.
 - Deviations: none. Open questions: none.
+
+#### Fix 2: `closed_at`'s two guards are tested
+
+- Extended `test_closed_at_is_when_it_was_closed` with a third salon whose `SALON_STATE` entries are `closed` at T0, `closed` at T0 + 1 hour, `paused` at T0 + 2 hours, written with `add_entry`; it asserts `closed_at == T0 + 1 hour`.
+- Commit: `Test that closed_at takes the newest closing`.
+- Check: `./causeurs.sh check` exit=0 (734 passed); the golden test unchanged.
+- Mutations: `reversed(...)` removed, the test fails (`closed_at` is T0); the `state == "closed"` filter removed (its condition forced true), it fails (`closed_at` is T0 + 2 hours). Both restored.
+- Deviations: none. Open questions: none.

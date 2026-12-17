@@ -468,15 +468,32 @@ def test_closed_at_is_when_it_was_closed(db: SqliteDatabase) -> None:
     never = make_salon(
         make_agent("Tom Berg"), state=SalonState.PAUSED.value, topic="Never", created_at=T0
     )
+    twice = make_salon(make_agent("Ann Bell"), state=SalonState.PAUSED.value, created_at=T0)
     salons, _, clock = service()
     t1 = clock.now()
 
     salons.send(salon.id, Close())
     clock.advance(3600)
     set_state(salon.id, SalonState.ARCHIVED)
+    add_entry(twice.id, None, StreamKind.SALON_STATE, {"state": SalonState.CLOSED.value}, T0)
+    add_entry(
+        twice.id,
+        None,
+        StreamKind.SALON_STATE,
+        {"state": SalonState.CLOSED.value},
+        T0 + timedelta(hours=1),
+    )
+    add_entry(
+        twice.id,
+        None,
+        StreamKind.SALON_STATE,
+        {"state": SalonState.PAUSED.value},
+        T0 + timedelta(hours=2),
+    )
 
     assert salons.summary(salon.id).closed_at == t1
     assert salons.summary(never.id).closed_at is None
+    assert salons.summary(twice.id).closed_at == T0 + timedelta(hours=1)
 
 
 def test_an_unknown_salon_is_not_found(db: SqliteDatabase) -> None:
