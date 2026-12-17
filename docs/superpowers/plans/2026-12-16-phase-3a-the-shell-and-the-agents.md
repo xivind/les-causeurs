@@ -579,3 +579,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Not changed, for the reviewer: `create_agent` rows have no first record (tests only), and `reset`'s toast uses `facts.name` where the plan says `first.name` (identical text).
 - Commit: `Keep the gate from raising on an absurd expiry`.
 - Check: exit=0 (657 passed).
+
+### Review fixes
+
+#### FIX 1: no two agents share a name
+
+- Built `store.agents.agent_names()` (built-ins included), `toasts.NAME_TAKEN`, and `AgentService._refuse_a_taken_name` called from `add` and `save` (own id allowed; a refused name stores nothing).
+- Tests: `test_a_taken_name_is_refused`, `test_a_save_may_keep_its_own_name`.
+- Commit: `Refuse an agent name another agent already has`.
+- Check: exit=0 (659 passed).
+- Mutation: the name check skipped → both tests fail.
+- Deviations: none. Open questions: none.

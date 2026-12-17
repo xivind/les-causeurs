@@ -110,6 +110,7 @@ class AgentService:
     def add(self, fields: Mapping[str, str]) -> AgentResult:
         """Store a new member from the builder's fields, unless a field is refused."""
         blueprint, errors = apply_fields(self.draft(), fields)
+        self._refuse_a_taken_name(fields, errors)
         if errors:
             return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
         facts = evolution_store.add_agent(blueprint, self._clock.now())
@@ -120,6 +121,7 @@ class AgentService:
         """Store the changed fields of a member, one record per field, unless one is refused."""
         current = self._member(agent_id)
         blueprint, errors = apply_fields(blueprint_of(current), fields)
+        self._refuse_a_taken_name(fields, errors, agent_id)
         if errors:
             return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
         changes = blueprint_changes(blueprint_of(current), blueprint)
@@ -192,6 +194,18 @@ class AgentService:
             return OrderResult(False, toasts.MODEL_MISSING)
         agent_store.set_model(agent.id, stripped)
         return OrderResult(True, toasts.BUILT_IN_MODEL_SET.format(name=agent.name, model=stripped))
+
+    def _refuse_a_taken_name(
+        self, fields: Mapping[str, str], errors: dict[str, str], own_id: int | None = None
+    ) -> None:
+        """Add the name's refusal when another agent already has that name."""
+        if "name" not in fields or "name" in errors:
+            return
+        name = fields["name"].strip()
+        for agent_id, other in agent_store.agent_names().items():
+            if agent_id != own_id and other.casefold() == name.casefold():
+                errors["name"] = toasts.NAME_TAKEN.format(name=name)
+                return
 
     def _member(self, agent_id: int) -> AgentFacts:
         """The member with that id; AgentNotFound for no agent and for a built-in."""

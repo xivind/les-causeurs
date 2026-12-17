@@ -198,6 +198,64 @@ def test_saving_a_new_name_names_it() -> None:
     assert result.message == "Hana Berg is saved."
 
 
+def test_a_taken_name_is_refused() -> None:
+    parts, _ = rig()
+    parts.agents.add(HANA_FIELDS)
+
+    result = parts.agents.add({**HANA_FIELDS, "name": " hana OKAFOR "})
+
+    assert result == AgentResult(
+        False,
+        "Not saved: check the marked fields.",
+        None,
+        {"name": "Another agent is already called hana OKAFOR."},
+    )
+    assert len(parts.agents.members()) == 1
+
+    rapporteur = parts.agents.built_ins()[0]
+    assert parts.agents.add({**HANA_FIELDS, "name": rapporteur.name}) == AgentResult(
+        False,
+        "Not saved: check the marked fields.",
+        None,
+        {"name": f"Another agent is already called {rapporteur.name}."},
+    )
+
+    both = parts.agents.add({**HANA_FIELDS, "name": "hana okafor", "politeness": "11"})
+    assert both == AgentResult(
+        False,
+        "Not saved: check the marked fields.",
+        None,
+        {
+            "name": "Another agent is already called hana okafor.",
+            "politeness": "Politeness must be from 0 to 10.",
+        },
+    )
+    assert len(parts.agents.members()) == 1
+
+
+def test_a_save_may_keep_its_own_name() -> None:
+    parts, _ = rig()
+    hana = parts.agents.add(HANA_FIELDS)
+    other = parts.agents.add({**HANA_FIELDS, "name": "Hana Berg"})
+    assert hana.agent is not None
+    assert other.agent is not None
+
+    kept = parts.agents.save(hana.agent.id, {"name": "HANA OKAFOR"})
+
+    assert kept.message == "HANA OKAFOR is saved."
+
+    refused = parts.agents.save(other.agent.id, {"name": "hana okafor"})
+
+    assert refused == AgentResult(
+        False,
+        "Not saved: check the marked fields.",
+        None,
+        {"name": "Another agent is already called hana okafor."},
+    )
+    assert get_agent(other.agent.id).name == "Hana Berg"
+    assert len(parts.agents.evolution_log(other.agent.id)) == 1
+
+
 def test_save_without_a_change_stores_nothing() -> None:
     parts, _ = rig()
     added = parts.agents.add(HANA_FIELDS)

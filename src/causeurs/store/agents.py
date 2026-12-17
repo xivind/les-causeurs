@@ -127,6 +127,12 @@ def members() -> list[AgentFacts]:
     return [agent_facts(row) for row in rows]
 
 
+def agent_names() -> dict[int, str]:
+    """Every agent's id to its name, built-ins included."""
+    rows = cast(Iterable[tuple[int, str]], Agent.select(Agent.id, Agent.name).tuples())
+    return dict(rows)
+
+
 def member_hue_counts() -> dict[Hue, int]:
     """How many members have each hue; hues no member has are left out."""
     rows = cast(

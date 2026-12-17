@@ -85,6 +85,7 @@ AGENT_IN_SALONS = "{name} is in {count} salons. Delete those salons first."
 MODELS_UNAVAILABLE = "The model list could not be fetched ({reason})."
 NAME_MISSING = "Give the agent a name."
 NAME_TOO_LONG = "A name has at most {limit} characters."
+NAME_TAKEN = "Another agent is already called {name}."
 
 
 @dataclass(frozen=True)
