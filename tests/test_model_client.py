@@ -63,9 +63,11 @@ class Gateway:
         self.responses = list(responses)
         self.bodies: list[dict[str, Any]] = []
         self.requests: list[tuple[str, str]] = []
+        self.timeouts: list[Any] = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append((request.method, str(request.url)))
+        self.timeouts.append(request.extensions.get("timeout"))
         if request.content:
             self.bodies.append(json.loads(request.content))
         item = self.responses.pop(0)
@@ -493,6 +495,24 @@ async def test_lists_the_models_sorted() -> None:
 
     assert models == ["Vmodel-a", "vmodel-b", "vmodel-c"]
     assert gateway.requests == [("GET", "http://gateway/v1/models")]
+
+
+async def test_the_model_list_waits_ten_seconds() -> None:
+    gateway = Gateway(httpx2.Response(200, json=MODEL_LIST))
+
+    await gateway.client().models()
+
+    assert gateway.timeouts == [{"connect": 10.0, "read": 10.0, "write": 10.0, "pool": 10.0}]
+
+
+async def test_a_slow_model_list_times_out() -> None:
+    gateway = Gateway(httpx2.ReadTimeout("slow"))
+
+    with pytest.raises(ModelCallError) as info:
+        await gateway.client().models()
+
+    assert str(info.value) == "timed out"
+    assert len(gateway.requests) == 1
 
 
 async def test_a_refused_model_list_is_a_model_call_error() -> None:

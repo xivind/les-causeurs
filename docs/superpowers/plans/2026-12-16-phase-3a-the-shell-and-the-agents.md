@@ -590,3 +590,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: exit=0 (659 passed).
 - Mutation: the name check skipped → both tests fail.
 - Deviations: none. Open questions: none.
+
+#### FIX 2: the model list waits ten seconds
+
+- Built `MODEL_LIST_TIMEOUT_SECONDS = 10.0` and passed it to `models.list(...)`; the `Gateway` helper records each request's `extensions["timeout"]` in `timeouts`.
+- Tests: `test_the_model_list_waits_ten_seconds` (failed first: default 5/600), `test_a_slow_model_list_times_out` (passed first: it pins the existing `APITimeoutError` handling).
+- Commit: `Wait ten seconds for the model list`.
+- Check: exit=0 (661 passed).
+- Mutation: the `timeout=` argument removed → the waits test fails.
+- Deviations: none. Open questions: none.

@@ -8,7 +8,7 @@ import openai
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionMessage, ChatCompletionMessageParam
 
-from causeurs.catalog.records import MODEL_TIMEOUT_SECONDS
+from causeurs.catalog.records import MODEL_LIST_TIMEOUT_SECONDS, MODEL_TIMEOUT_SECONDS
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.prompts.tokens import estimate_tokens
 
@@ -125,7 +125,7 @@ class OpenAIModelClient:
     async def models(self) -> list[str]:
         """The ids the endpoint's /v1/models returns for the key, sorted without regard to case."""
         try:
-            response = await self._client.models.list()
+            response = await self._client.models.list(timeout=MODEL_LIST_TIMEOUT_SECONDS)
         except openai.APITimeoutError as error:
             raise ModelCallError("timed out") from error
         except openai.APIStatusError as error:
