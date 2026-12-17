@@ -670,6 +670,26 @@ def test_only_a_closed_salon_is_archived(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state is SalonState.PAUSED
 
 
+async def test_a_salon_still_finishing_is_not_archived(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    client = WaitingClient()
+    salons, _, _ = service(client=client, director=ScriptedDirector([[sally.id]]))
+    await salons.start(salon.id)
+    await client.started.wait()
+    assert salons.close(salon.id).ok
+
+    result = salons.archive(salon.id)
+
+    assert result == OrderResult(
+        False, "The triangle of meaning is still finishing its last calls. Try again in a moment."
+    )
+    assert get_salon(salon.id).state is SalonState.CLOSED
+    client.release.set()
+    await salons.wait()
+    assert salons.archive(salon.id) == OrderResult(True, "The triangle of meaning is archived.")
+
+
 def test_an_archived_salon_takes_no_order(db: SqliteDatabase) -> None:
     salon = make_salon(make_agent(), state=SalonState.ARCHIVED.value)
     salons, _, _ = service()

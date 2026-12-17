@@ -216,6 +216,8 @@ class SalonService:
             return OrderResult(False, toasts.ALREADY_ARCHIVED.format(label=label))
         if salon.state is not SalonState.CLOSED:
             return OrderResult(False, toasts.ARCHIVE_NOT_CLOSED.format(label=label))
+        if self._running == salon_id:
+            return OrderResult(False, toasts.STILL_FINISHING.format(label=label))
         salon_store.set_state(salon_id, SalonState.ARCHIVED)
         logger.info("Salon archived: %s", label)
         return OrderResult(True, toasts.ARCHIVED.format(label=label))

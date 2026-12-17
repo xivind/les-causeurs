@@ -291,3 +291,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 3: fails with the check removed from `send`, then from `start`. Both restored.
 - RF 4: fails with `archive`'s archived check removed, with its closed check removed, and with `restore`'s check removed. All restored.
 - Deviations: none. Open questions: none.
+
+### Review fixes
+
+#### Fix 1: a salon still finishing is not archived
+
+- `SalonService.archive` refuses with `STILL_FINISHING` when `self._running == salon_id`, after the archived and closed state checks; nothing is written.
+- Test: `test_a_salon_still_finishing_is_not_archived` in `tests/test_services.py`: close a paused salon while a call is in flight, archive is refused and the state stays `CLOSED`; after the call lands, archive succeeds.
+- Commit: `Refuse to archive a salon still finishing its calls`.
+- Check: `./causeurs.sh check` exit=0 (734 passed); the golden test unchanged.
+- Mutation: the new check removed, the test fails (the archive succeeds while the call is in flight); restored.
+- Deviations: none. Open questions: none.
