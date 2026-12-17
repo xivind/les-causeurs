@@ -10,7 +10,7 @@ from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
 from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Order, OrderResult, apply_order
+from causeurs.engine.orders import Close, Order, OrderResult, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     EventKind,
@@ -123,6 +123,13 @@ class SalonService:
             else EngineOptions.from_tuning(current_tuning())
         )
 
+    def _salon(self, salon_id: int) -> SalonFacts:
+        """The salon, or SalonNotFound when no salon has that id."""
+        salon = salon_store.find_salon(salon_id)
+        if salon is None:
+            raise SalonNotFound(salon_id)
+        return salon
+
     def create_salon(
         self,
         topic: str,
@@ -179,10 +186,7 @@ class SalonService:
 
     def summary(self, salon_id: int) -> SalonSummary:
         """The salon as the overview shows it; SalonNotFound when no salon has the id."""
-        salon = salon_store.find_salon(salon_id)
-        if salon is None:
-            raise SalonNotFound(salon_id)
-        return self._summary_of(salon)
+        return self._summary_of(self._salon(salon_id))
 
     def overview(self) -> list[SalonSummary]:
         """The salons the overview shows, newest activity first."""
@@ -195,6 +199,48 @@ class SalonService:
         """The archived salons, newest activity first."""
         salons = [salon for salon in salon_store.all_salons() if salon.state is SalonState.ARCHIVED]
         return self._summaries(salons)
+
+    def close(self, salon_id: int) -> OrderResult:
+        """Close the salon for good, as the Chair asks."""
+        salon = self._salon(salon_id)
+        result = self.send(salon_id, Close())
+        if result.ok:
+            logger.info("Salon closed: %s", toasts.salon_label(salon))
+        return result
+
+    def archive(self, salon_id: int) -> OrderResult:
+        """File a closed salon away."""
+        salon = self._salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state is SalonState.ARCHIVED:
+            return OrderResult(False, toasts.ALREADY_ARCHIVED.format(label=label))
+        if salon.state is not SalonState.CLOSED:
+            return OrderResult(False, toasts.ARCHIVE_NOT_CLOSED.format(label=label))
+        salon_store.set_state(salon_id, SalonState.ARCHIVED)
+        logger.info("Salon archived: %s", label)
+        return OrderResult(True, toasts.ARCHIVED.format(label=label))
+
+    def restore(self, salon_id: int) -> OrderResult:
+        """Make an archived salon closed again."""
+        salon = self._salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state is not SalonState.ARCHIVED:
+            return OrderResult(False, toasts.NOT_ARCHIVED.format(label=label))
+        salon_store.set_state(salon_id, SalonState.CLOSED)
+        logger.info("Salon restored: %s", label)
+        return OrderResult(True, toasts.RESTORED.format(label=label))
+
+    def delete(self, salon_id: int) -> OrderResult:
+        """Delete a salon that is not running and whose engine is not finishing."""
+        salon = self._salon(salon_id)
+        label = toasts.salon_label(salon)
+        if salon.state in RUNNING_STATES:
+            return OrderResult(False, toasts.ALREADY_RUNNING.format(other=label))
+        if self._running == salon_id:
+            return OrderResult(False, toasts.STILL_FINISHING.format(label=label))
+        salon_store.delete_salon(salon_id)
+        logger.info("Salon deleted: %s", label)
+        return OrderResult(True, toasts.SALON_DELETED.format(label=label))
 
     def _summary_of(self, salon: SalonFacts) -> SalonSummary:
         return SalonSummary(
@@ -227,6 +273,8 @@ class SalonService:
         label = toasts.salon_label(salon)
         if salon.state is SalonState.CLOSED:
             return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+        if salon.state is SalonState.ARCHIVED:
+            return OrderResult(False, toasts.READ_ONLY.format(label=label))
         state = SalonState.RUNNING if attended else SalonState.RUNNING_UNATTENDED
         recorder = Recorder(salon_id, self._hub, self._clock)
         recorder.set_salon_state(state)
@@ -242,6 +290,9 @@ class SalonService:
 
     def send(self, salon_id: int, order: Order) -> OrderResult:
         """Send the Chair's order to the engine if it runs that salon, else to the store."""
+        salon = salon_store.find_salon(salon_id)
+        if salon is not None and salon.state is SalonState.ARCHIVED:
+            return OrderResult(False, toasts.READ_ONLY.format(label=toasts.salon_label(salon)))
         if self._running == salon_id and self._engine is not None:
             return self._engine.apply(order)
         recorder = Recorder(salon_id, self._hub, self._clock)

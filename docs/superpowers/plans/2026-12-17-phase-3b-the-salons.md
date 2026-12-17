@@ -280,3 +280,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 5: fails with `or errors` removed from `add`'s refusal check (the cast-only refusal stores a salon).
 - RF 6: fails with the too-small comparison removed (one agent is created); fails with the too-large comparison removed (`create_salon` raises `SalonRefused`). All restored.
 - Deviations: none. Open questions: none.
+
+### Task 4: close, archive, restore and delete
+
+- Built the seven toasts; `send` refuses an archived salon; `start` adds the archived refusal; `SalonNotFound` through `_salon`; `close`, `archive`, `restore`, `delete`.
+- Tests: `test_close_a_paused_salon`, `test_archive_and_restore`, `test_only_a_closed_salon_is_archived`, `test_an_archived_salon_takes_no_order`, `test_an_archived_salon_does_not_start`, `test_delete_a_paused_salon`, `test_closed_and_archived_salons_are_deleted`, `test_a_running_salon_is_not_deleted`, `test_a_salon_still_finishing_is_not_deleted`, `test_an_unknown_salon_is_not_found_by_any_move` in `tests/test_services.py`. No other test changed.
+- Commit: `Close, archive, restore and delete a salon`.
+- Check: `./causeurs.sh check` exit=0 (722 passed); the golden test unchanged.
+- RF 2: fails with the state check removed (the running test gets the finishing text); fails with the engine check removed (the finishing test deletes the salon, then an FK error). Both restored.
+- RF 3: fails with the check removed from `send`, then from `start`. Both restored.
+- RF 4: fails with `archive`'s archived check removed, with its closed check removed, and with `restore`'s check removed. All restored.
+- Deviations: none. Open questions: none.

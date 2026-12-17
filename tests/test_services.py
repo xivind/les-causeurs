@@ -42,11 +42,13 @@ from causeurs.store.salon import (
     all_salons,
     cast,
     events_from,
+    find_salon,
     get_salon,
+    invitation_counts,
     record_usage,
     set_state,
 )
-from causeurs.store.streams import add_entry
+from causeurs.store.streams import add_entry, entries_of_kind
 
 
 def service(
@@ -617,3 +619,150 @@ def test_the_form_limits_are_the_settings_limits(db: SqliteDatabase) -> None:
     result = salons.add({**FIELDS, "token_cap": "9999"}, [str(sally.id), str(tom.id)])
 
     assert result.errors == {"token_cap": "Salon token cap must be from 10,000 to 10,000,000."}
+
+
+def test_close_a_paused_salon(db: SqliteDatabase, caplog: pytest.LogCaptureFixture) -> None:
+    salon = make_salon(make_agent(), state=SalonState.PAUSED.value)
+    salons, _, _ = service()
+
+    with caplog.at_level(logging.INFO, logger="causeurs.services.salons"):
+        first = salons.close(salon.id)
+        again = salons.close(salon.id)
+
+    assert first == OrderResult(True, "The triangle of meaning closed.")
+    assert get_salon(salon.id).state is SalonState.CLOSED
+    assert again == OrderResult(False, "The triangle of meaning is already closed.")
+    assert [record.getMessage() for record in caplog.records] == [
+        "Salon closed: The triangle of meaning"
+    ]
+
+
+def test_archive_and_restore(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), state=SalonState.CLOSED.value)
+    salons, hub, _ = service()
+    states_before = entries_of_kind(salon.id, StreamKind.SALON_STATE)
+
+    assert salons.archive(salon.id) == OrderResult(True, "The triangle of meaning is archived.")
+    assert get_salon(salon.id).state is SalonState.ARCHIVED
+    assert salons.archive(salon.id) == OrderResult(
+        False, "The triangle of meaning is already archived."
+    )
+    assert salons.restore(salon.id) == OrderResult(
+        True, "The triangle of meaning is restored: it is closed again."
+    )
+    assert get_salon(salon.id).state is SalonState.CLOSED
+    assert salons.restore(salon.id) == OrderResult(
+        False, "The triangle of meaning is not archived."
+    )
+    assert entries_of_kind(salon.id, StreamKind.SALON_STATE) == states_before
+    assert hub.published == []
+
+
+def test_only_a_closed_salon_is_archived(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), state=SalonState.PAUSED.value)
+    salons, _, _ = service()
+
+    result = salons.archive(salon.id)
+
+    assert result == OrderResult(
+        False, "Only a closed salon can be archived. Close The triangle of meaning first."
+    )
+    assert get_salon(salon.id).state is SalonState.PAUSED
+
+
+def test_an_archived_salon_takes_no_order(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), state=SalonState.ARCHIVED.value)
+    salons, _, _ = service()
+    refusal = OrderResult(False, "The triangle of meaning is archived. Restore it first.")
+
+    assert salons.send(salon.id, SetTopic("x")) == refusal
+    assert salons.send(salon.id, Close()) == refusal
+    assert salons.close(salon.id) == refusal
+    assert get_salon(salon.id).topic == "The triangle of meaning"
+    assert get_salon(salon.id).state is SalonState.ARCHIVED
+    assert events_from(salon.id, 1) == []
+
+
+async def test_an_archived_salon_does_not_start(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent(), state=SalonState.ARCHIVED.value)
+    salons, _, _ = service()
+
+    result = await salons.start(salon.id)
+
+    assert result == OrderResult(False, "The triangle of meaning is archived. Restore it first.")
+    assert salons.running_salon_id() is None
+    assert get_salon(salon.id).state is SalonState.ARCHIVED
+
+
+def test_delete_a_paused_salon(db: SqliteDatabase, caplog: pytest.LogCaptureFixture) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, state=SalonState.PAUSED.value)
+    salons, _, _ = service()
+
+    with caplog.at_level(logging.INFO, logger="causeurs.services.salons"):
+        result = salons.delete(salon.id)
+
+    assert result == OrderResult(True, "The triangle of meaning is deleted.")
+    assert find_salon(salon.id) is None
+    assert [record.getMessage() for record in caplog.records] == [
+        "Salon deleted: The triangle of meaning"
+    ]
+    assert invitation_counts() == {}
+
+
+def test_closed_and_archived_salons_are_deleted(db: SqliteDatabase) -> None:
+    closed = make_salon(make_agent(), state=SalonState.CLOSED.value)
+    archived = make_salon(make_agent("Tom Berg"), state=SalonState.ARCHIVED.value, topic="Another")
+    salons, _, _ = service()
+
+    assert salons.delete(closed.id).ok
+    assert salons.delete(archived.id).ok
+    assert find_salon(closed.id) is None
+    assert find_salon(archived.id) is None
+
+
+async def test_a_running_salon_is_not_deleted(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    client = WaitingClient()
+    salons, _, _ = service(client=client, director=ScriptedDirector([[sally.id]]))
+    await salons.start(salon.id)
+    await client.started.wait()
+
+    result = salons.delete(salon.id)
+
+    assert result == OrderResult(
+        False, "The triangle of meaning is running. Pause or close it first."
+    )
+    assert find_salon(salon.id) is not None
+    salons.send(salon.id, Pause())
+    client.release.set()
+    await salons.wait()
+
+
+async def test_a_salon_still_finishing_is_not_deleted(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    client = WaitingClient()
+    salons, _, _ = service(client=client, director=ScriptedDirector([[sally.id]]))
+    await salons.start(salon.id)
+    await client.started.wait()
+    salons.send(salon.id, Pause())
+
+    result = salons.delete(salon.id)
+
+    assert result == OrderResult(
+        False, "The triangle of meaning is still finishing its last calls. Try again in a moment."
+    )
+    assert find_salon(salon.id) is not None
+    client.release.set()
+    await salons.wait()
+    assert salons.delete(salon.id) == OrderResult(True, "The triangle of meaning is deleted.")
+
+
+def test_an_unknown_salon_is_not_found_by_any_move(db: SqliteDatabase) -> None:
+    salons, _, _ = service()
+
+    for move in (salons.close, salons.archive, salons.restore, salons.delete):
+        with pytest.raises(SalonNotFound):
+            move(999)
