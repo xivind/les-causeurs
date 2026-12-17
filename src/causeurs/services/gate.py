@@ -34,7 +34,10 @@ class Gate:
         expires, signature = token.split(".")
         if not hmac.compare_digest(signature.encode(), self._sign(expires).encode()):
             return False
-        return int(expires) > self._clock.now().timestamp()
+        try:
+            return int(expires) > self._clock.now().timestamp()
+        except ValueError:  # int() refuses a number of more than 4300 digits
+            return False
 
     def _sign(self, expires: str) -> str:
         return hmac.new(self._secret.encode(), expires.encode(), hashlib.sha256).hexdigest()

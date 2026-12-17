@@ -59,6 +59,14 @@ def test_a_token_from_another_secret_is_refused() -> None:
     assert gate.valid(a_gate(clock, "t" * 32).issue()) is False
 
 
+def test_a_correctly_signed_absurd_expiry_is_refused() -> None:
+    gate = a_gate(FakeClock())
+    expires = "9" * 5000
+    signature = hmac.new(SECRET.encode(), expires.encode(), hashlib.sha256).hexdigest()
+
+    assert gate.valid(f"{expires}.{signature}") is False
+
+
 def test_any_string_is_answered() -> None:
     gate = a_gate(FakeClock())
 

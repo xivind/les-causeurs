@@ -566,8 +566,16 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ### Task 6: the agents' service
 
 - Built `AgentService(clock, client, rng)` with `AgentNotFound`, `AgentResult`, `ModelChoices`, `create`, `members`, `member`, `draft`, `add`, `save`, `reset`, `duplicate`, `delete`, `evolution_log`, `available_models`; wiring passes the client and the rng; the 11 exact toasts.
-- Tests: `tests/test_agent_service.py` gains the 19 the plan lists; the existing 5 unchanged and passing.
+- Tests: `tests/test_agent_service.py` gains the plan's 18 bullets as 19 tests (the model-list bullet split into its success and failure cases); the existing 5 unchanged and passing.
 - Commit: `Add the agents' service: list, add, save, reset, duplicate, delete`.
 - Check: `./causeurs.sh check` exit=0 (656 passed); the golden test unchanged.
 - RF 4: `save` logs every field → 5 tests fail; RF 5: the errors check removed → `test_a_refused_save_stores_nothing` fails; RF 6: reset on the current blueprint → 2 fail, duplicate on the current → 1 fails; RF 7: count forced to 0 → `test_an_agent_in_a_salon_is_not_deleted` fails.
 - `# noqa` lines: none new. Deviations: none. Open questions: none.
+
+### Follow-up after the branch review
+
+- `Gate.valid` raised `ValueError` on a correctly signed expiry of more than 4300 digits, against its "never raises": the conversion is now inside `try/except ValueError`, and `tests/test_gate.py` gains `test_a_correctly_signed_absurd_expiry_is_refused` (removing the guard fails it).
+- Corrected the Task 6 log line: the plan lists 18 test bullets; the module has 19 new tests (the model-list bullet split in two).
+- Not changed, for the reviewer: `create_agent` rows have no first record (tests only), and `reset`'s toast uses `facts.name` where the plan says `first.name` (identical text).
+- Commit: `Keep the gate from raising on an absurd expiry`.
+- Check: exit=0 (657 passed).
