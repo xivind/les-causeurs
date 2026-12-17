@@ -252,3 +252,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: the archived state and deleting a salon in the store
+
+- Built `SalonState.ARCHIVED`; `store/salon.py` gains `find_salon`, `all_salons`, `last_activity`, `delete_salon`.
+- Tests: `test_find_salon`, `test_all_salons_by_id`, `test_last_activity_is_the_newest_event_or_the_creation`, `test_an_archived_salon_keeps_its_state`, `test_deleting_a_salon_removes_everything_of_it` (with `rows_of` and `fill_salon`) in `tests/test_store.py`. No other test changed.
+- Commit: `Add the archived state and deleting a salon`.
+- Check: `./causeurs.sh check` exit=0 (698 passed); the golden test unchanged.
+- RF 1: fails with `delete_salon`'s delete removed (`find_salon(A)` still finds the salon); fails with `Salon.delete().execute()` on B's counts. Both restored.
+- Deviations: none. Open questions: none.

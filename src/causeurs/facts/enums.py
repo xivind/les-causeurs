@@ -16,6 +16,7 @@ class SalonState(StrEnum):
     RUNNING_UNATTENDED = "running_unattended"
     PAUSED = "paused"
     CLOSED = "closed"
+    ARCHIVED = "archived"
 
 
 class AgentState(StrEnum):

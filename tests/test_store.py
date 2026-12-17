@@ -38,6 +38,7 @@ from causeurs.facts.records import (
 from causeurs.store import open_database
 from causeurs.store.agents import Agent, agent_facts, built_in, create_agent, get_agent, set_model
 from causeurs.store.db import database
+from causeurs.store.evolution import AgentChange, changes
 from causeurs.store.salon import (
     Invitation,
     Mention,
@@ -53,13 +54,17 @@ from causeurs.store.salon import (
     add_state,
     agent_tokens,
     agent_tokens_by_kind,
+    all_salons,
     cast,
     create_salon,
+    delete_salon,
     events_from,
     find_message,
+    find_salon,
     floor_facts,
     get_salon,
     invite,
+    last_activity,
     last_seq,
     last_state,
     measured_authors,
@@ -724,6 +729,128 @@ def test_the_floor_facts_leave_reports_on_remarks_out(db: SqliteDatabase) -> Non
 
     assert facts.total_messages == 3
     assert facts.reports == (report(1, tom.id), report(2, sally.id))
+
+
+def test_find_salon(db: SqliteDatabase) -> None:
+    salon = make_salon()
+
+    assert find_salon(salon.id) == get_salon(salon.id)
+    assert find_salon(999) is None
+
+
+def test_all_salons_by_id(db: SqliteDatabase) -> None:
+    make_salon(topic="B")
+    make_salon(topic="A")
+    make_salon(topic="C")
+
+    assert [salon.topic for salon in all_salons()] == ["B", "A", "C"]
+
+
+def test_last_activity_is_the_newest_event_or_the_creation(db: SqliteDatabase) -> None:
+    sally = agent_facts(make_agent())
+    salon = make_salon(created_at=T0)
+    other = make_salon(topic="Another", created_at=T0)
+    assert last_activity(salon.id) == T0
+
+    add_message(salon.id, NewMessage(sally, "One", None, (), 1, T0 + timedelta(minutes=5)))
+    assert last_activity(salon.id) == T0 + timedelta(minutes=5)
+
+    add_salon_change(salon.id, SalonChange.TOPIC, "x", T0 + timedelta(minutes=9))
+    assert last_activity(salon.id) == T0 + timedelta(minutes=9)
+
+    add_message(other.id, NewMessage(sally, "Later", None, (), 1, T0 + timedelta(minutes=20)))
+    assert last_activity(salon.id) == T0 + timedelta(minutes=9)
+
+
+def test_an_archived_salon_keeps_its_state(db: SqliteDatabase) -> None:
+    salon = make_salon()
+
+    set_state(salon.id, SalonState.ARCHIVED)
+
+    assert get_salon(salon.id).state is SalonState.ARCHIVED
+
+
+_SALON_ROWS_SQL: dict[str, str] = {
+    "invitation": "SELECT COUNT(*) FROM invitation WHERE salon_id = ?",
+    "message": "SELECT COUNT(*) FROM message WHERE salon_id = ?",
+    "mention": (
+        "SELECT COUNT(*) FROM mention JOIN message ON mention.message_id = message.id "
+        "WHERE message.salon_id = ?"
+    ),
+    "reaction": (
+        "SELECT COUNT(*) FROM reaction JOIN message ON reaction.message_id = message.id "
+        "WHERE message.salon_id = ?"
+    ),
+    "salonevent": "SELECT COUNT(*) FROM salonevent WHERE salon_id = ?",
+    "tokenusage": "SELECT COUNT(*) FROM tokenusage WHERE salon_id = ?",
+    "report": "SELECT COUNT(*) FROM report WHERE salon_id = ?",
+    "arcstate": "SELECT COUNT(*) FROM arcstate WHERE salon_id = ?",
+    "streamentry": "SELECT COUNT(*) FROM streamentry WHERE salon_id = ?",
+}
+
+
+def rows_of(db: SqliteDatabase, salon_id: int) -> dict[str, int]:
+    """How many rows of each salon-linked table belong to the salon."""
+    counts: dict[str, int] = {}
+    for table, sql in _SALON_ROWS_SQL.items():
+        cursor = db.execute_sql(  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+            sql, (salon_id,)
+        )
+        row = cursor.fetchone()
+        assert row is not None
+        counts[table] = int(row[0])
+    return counts
+
+
+def fill_salon(salon_id: int, sally: Agent, tom: Agent) -> None:
+    """Give the salon one row in every table its deletion must reach."""
+    sally_facts = agent_facts(sally)
+    add_message(salon_id, NewMessage(sally_facts, "One", None, (tom.id,), 1, T0))
+    add_reaction(salon_id, 1, agent_facts(tom), "👍", T0)
+    record_usage(salon_id, NewUsage(sally.id, UsageKind.SPEAKING, 10, 0, 5, T0))
+    add_report(
+        salon_id,
+        ReportFacts(1, sally.id, 5, False, Stance.NEITHER, Thread.ANSWERS, False, Tone.CALM),
+        T0,
+    )
+    add_state(
+        salon_id,
+        SalonStateFacts(1, Phase.OPENING, 0.0, 0.0, 0.0, 1, False, 1.0, 0.0, 0.0, 0.0, 0, ()),
+        T0,
+    )
+    add_entry(salon_id, None, StreamKind.STATE, {"state": "composing"}, T0)
+    add_entry(salon_id, sally.id, StreamKind.HAND, {"raised": True}, T0)
+
+
+def test_deleting_a_salon_removes_everything_of_it(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon_a = make_salon(sally, tom, topic="A")
+    salon_b = make_salon(sally, tom, topic="B")
+    fill_salon(salon_a.id, sally, tom)
+    fill_salon(salon_b.id, sally, tom)
+    AgentChange.create(
+        agent=sally,
+        kind="created",
+        field="",
+        snapshot="{}",
+        author="you",
+        salon=salon_a.id,
+        reason="",
+        created_at=T0,
+    )
+    counts_a = rows_of(db, salon_a.id)
+    counts_b = rows_of(db, salon_b.id)
+    assert all(count > 0 for count in counts_a.values())
+    assert all(count > 0 for count in counts_b.values())
+
+    delete_salon(salon_a.id)
+
+    assert find_salon(salon_a.id) is None
+    assert rows_of(db, salon_a.id) == dict.fromkeys(counts_a, 0)
+    assert rows_of(db, salon_b.id) == counts_b
+    assert get_agent(sally.id).name == "Sally Fisher"
+    assert get_agent(tom.id).name == "Tom Berg"
+    assert [record.salon_id for record in changes(sally.id)] == [None]
 
 
 def test_the_floor_facts_carry_remarks_and_early_agreement(db: SqliteDatabase) -> None:
