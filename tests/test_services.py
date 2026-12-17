@@ -14,6 +14,7 @@ from causeurs.engine import EngineOptions
 from causeurs.engine.orders import Close, OrderResult, Pause, SetTopic
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
+    AgentKind,
     EventKind,
     Mode,
     Phase,
@@ -26,9 +27,9 @@ from causeurs.facts.enums import (
 from causeurs.facts.records import SalonStateFacts
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
-from causeurs.services.salons import SalonNotFound, SalonRefused, SalonService
+from causeurs.services.salons import SalonNotFound, SalonRefused, SalonResult, SalonService
 from causeurs.services.settings import SettingsService
-from causeurs.store.agents import agent_facts
+from causeurs.store.agents import agent_facts, built_in
 from causeurs.store.salon import (
     Invitation,
     Message,
@@ -38,6 +39,8 @@ from causeurs.store.salon import (
     add_message,
     add_salon_change,
     add_state,
+    all_salons,
+    cast,
     events_from,
     get_salon,
     record_usage,
@@ -72,6 +75,15 @@ def salon_changes(salon_id: int) -> list[tuple[EventKind, str]]:
         for event in events_from(salon_id, 1)
         if event.kind is EventKind.SALON_CHANGE
     ]
+
+
+FIELDS = {
+    "topic": "  Who owns a river?  ",
+    "goal": "",
+    "mode": "town_hall",
+    "max_agents": "6",
+    "token_cap": "200000",
+}
 
 
 class PausingClient(FakeModelClient):
@@ -470,3 +482,138 @@ def test_an_unknown_salon_is_not_found(db: SqliteDatabase) -> None:
 
     with pytest.raises(SalonNotFound):
         salons.summary(999)
+
+
+def test_add_creates_a_paused_salon(db: SqliteDatabase, caplog: pytest.LogCaptureFixture) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salons, _, _ = service()
+
+    with caplog.at_level(logging.INFO, logger="causeurs.services.salons"):
+        result = salons.add(FIELDS, [str(sally.id), str(tom.id)])
+
+    assert result.ok
+    assert result.message == "Who owns a river? is created."
+    assert result.errors == {}
+    assert result.salon is not None
+    stored = get_salon(result.salon.id)
+    assert result.salon == stored
+    assert stored.topic == "Who owns a river?"
+    assert stored.goal == ""
+    assert stored.mode is Mode.TOWN_HALL
+    assert stored.state is SalonState.PAUSED
+    assert stored.max_agents == 6
+    assert stored.token_cap == 200_000
+    assert [member.agent.name for member in cast(stored.id)] == ["Sally Fisher", "Tom Berg"]
+    assert [record.getMessage() for record in caplog.records] == [
+        "Salon created: Who owns a river?"
+    ]
+
+
+def test_an_untitled_salon_is_named_by_its_id(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salons, _, _ = service()
+
+    result = salons.add({**FIELDS, "topic": ""}, [str(sally.id), str(tom.id)])
+
+    assert result.salon is not None
+    assert result.message == f"Salon {result.salon.id} is created."
+
+
+def test_a_goal_is_stored(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salons, _, _ = service()
+
+    result = salons.add({**FIELDS, "goal": " A map "}, [str(sally.id), str(tom.id)])
+
+    assert result.salon is not None
+    stored = get_salon(result.salon.id)
+    assert stored.goal == "A map"
+    assert stored.stretch.goal == "A map"
+
+
+def test_one_agent_is_too_few(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salons, _, _ = service()
+    expected = SalonResult(
+        False,
+        "Not created: check the marked fields.",
+        None,
+        {"cast": "A salon needs at least 2 agents."},
+    )
+
+    assert salons.add(FIELDS, [str(sally.id)]) == expected
+    assert salons.add(FIELDS, []) == expected
+
+
+def test_a_cast_above_the_forms_most_agents_is_refused(db: SqliteDatabase) -> None:
+    sally, tom, ana = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ana")
+    salons, _, _ = service()
+
+    result = salons.add({**FIELDS, "max_agents": "2"}, [str(sally.id), str(tom.id), str(ana.id)])
+
+    assert result == SalonResult(
+        False,
+        "Not created: check the marked fields.",
+        None,
+        {"cast": "A salon takes at most 2 agents; this cast has 3."},
+    )
+    assert salons.add({**FIELDS, "max_agents": "2"}, [str(sally.id), str(tom.id)]).ok
+
+
+def test_an_agent_named_twice_counts_once(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salons, _, _ = service()
+
+    result = salons.add(FIELDS, [str(sally.id), str(sally.id), str(tom.id)])
+
+    assert result.salon is not None
+    assert [member.agent.name for member in cast(result.salon.id)] == ["Sally Fisher", "Tom Berg"]
+
+
+def test_unknown_agents_are_refused(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
+    salons, _, _ = service()
+    expected = SalonResult(
+        False,
+        "Not created: check the marked fields.",
+        None,
+        {"cast": "An agent in this cast no longer exists."},
+    )
+
+    for unknown in ("999", "x", str(rapporteur.id)):
+        assert salons.add(FIELDS, [str(sally.id), str(tom.id), unknown]) == expected
+    assert all_salons() == []
+
+
+def test_refused_fields_store_nothing(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salons, _, _ = service()
+
+    result = salons.add(
+        {**FIELDS, "mode": "chaos", "max_agents": "1", "token_cap": "lots"},
+        [str(sally.id), str(tom.id)],
+    )
+
+    assert result == SalonResult(
+        False,
+        "Not created: check the marked fields.",
+        None,
+        {
+            "mode": "Pick a mode.",
+            "max_agents": "Most agents must be from 2 to 20.",
+            "token_cap": "Salon token cap must be a whole number.",
+        },
+    )
+    assert all_salons() == []
+    assert not salons.add(FIELDS, [str(sally.id)]).ok
+    assert all_salons() == []
+
+
+def test_the_form_limits_are_the_settings_limits(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salons, _, _ = service()
+
+    result = salons.add({**FIELDS, "token_cap": "9999"}, [str(sally.id), str(tom.id)])
+
+    assert result.errors == {"token_cap": "Salon token cap must be from 10,000 to 10,000,000."}

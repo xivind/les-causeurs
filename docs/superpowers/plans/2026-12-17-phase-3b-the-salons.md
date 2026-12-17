@@ -270,3 +270,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (703 passed); the golden test unchanged.
 - RF 7: fails with the filter removed from `overview`, then with the filter removed from `archived`. Both restored.
 - Deviations: none. Open questions: none.
+
+### Task 3: a new salon from the form
+
+- Built `SALON_MIN_AGENTS = 2`; the six new toasts; `SalonResult` and `SalonService.add` with `_check_cast`; `create_salon` unchanged.
+- Tests: `test_add_creates_a_paused_salon`, `test_an_untitled_salon_is_named_by_its_id`, `test_a_goal_is_stored`, `test_one_agent_is_too_few`, `test_a_cast_above_the_forms_most_agents_is_refused`, `test_an_agent_named_twice_counts_once`, `test_unknown_agents_are_refused`, `test_refused_fields_store_nothing`, `test_the_form_limits_are_the_settings_limits` in `tests/test_services.py`. No other test changed.
+- Commit: `Create a salon from the new-salon form`.
+- Check: `./causeurs.sh check` exit=0 (712 passed); the golden test unchanged.
+- RF 5: fails with `or errors` removed from `add`'s refusal check (the cast-only refusal stores a salon).
+- RF 6: fails with the too-small comparison removed (one agent is created); fails with the too-large comparison removed (`create_salon` raises `SalonRefused`). All restored.
+- Deviations: none. Open questions: none.

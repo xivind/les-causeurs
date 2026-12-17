@@ -2,11 +2,12 @@
 
 import asyncio
 import logging
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from causeurs.catalog.records import SalonSettings
+from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
+from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Order, OrderResult, apply_order
@@ -26,6 +27,7 @@ from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
 from causeurs.services.tuning import current_tuning
 from causeurs.store import salon as salon_store
+from causeurs.store.agents import find_member
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
 
@@ -55,12 +57,42 @@ def _closed_at(salon_id: int) -> datetime | None:
     return None
 
 
+def _check_cast(agent_ids: Sequence[str], max_agents: int | None) -> tuple[list[int], str | None]:
+    """The cast's member ids, counted once in their first order, or the refusal."""
+    ids: list[int] = []
+    for text in agent_ids:
+        try:
+            agent_id = int(text)
+        except ValueError:
+            return [], toasts.CAST_UNKNOWN
+        if find_member(agent_id) is None:
+            return [], toasts.CAST_UNKNOWN
+        if agent_id not in ids:
+            ids.append(agent_id)
+    if len(ids) < SALON_MIN_AGENTS:
+        return ids, toasts.CAST_TOO_SMALL.format(minimum=SALON_MIN_AGENTS)
+    if max_agents is not None and len(ids) > max_agents:
+        return ids, toasts.CAST_TOO_LARGE.format(max_agents=max_agents, count=len(ids))
+    return ids, None
+
+
 class SalonRefused(Exception):
     """A salon could not be created: its message is the text the user sees."""
 
 
 class SalonNotFound(Exception):
     """No salon has that id."""
+
+
+@dataclass(frozen=True)
+class SalonResult:
+    """What creating a salon did: whether it was created, the toast, the salon, and a refusal
+    per field."""
+
+    ok: bool
+    message: str
+    salon: SalonFacts | None = None
+    errors: Mapping[str, str] = field(default_factory=dict)
 
 
 class SalonService:
@@ -112,6 +144,38 @@ class SalonService:
             salon_store.set_goal(salon.id, goal)
             salon_store.set_stretch(salon.id, replace(salon.stretch, goal=goal))
         return salon_store.get_salon(salon.id)
+
+    def add(self, fields: Mapping[str, str], agent_ids: Sequence[str]) -> SalonResult:
+        """Create a salon, paused, from the new-salon form; a refused field stores nothing."""
+        errors: dict[str, str] = {}
+        mode: Mode | None = None
+        try:
+            mode = Mode(fields.get("mode", ""))
+        except ValueError:
+            errors["mode"] = toasts.MODE_MISSING
+        checked: dict[str, int] = {}
+        for key, name in (("salon.max_agents", "max_agents"), ("salon.token_cap", "token_cap")):
+            try:
+                checked[name] = int(check_value(key, fields.get(name, "")))
+            except SettingRefused as refused:
+                errors[name] = str(refused)
+        max_agents = checked.get("max_agents")
+        token_cap = checked.get("token_cap")
+        ids, cast_error = _check_cast(agent_ids, max_agents)
+        if cast_error is not None:
+            errors["cast"] = cast_error
+        if mode is None or token_cap is None or max_agents is None or errors:
+            return SalonResult(False, toasts.SALON_NOT_CREATED, None, errors)
+        salon = self.create_salon(
+            fields.get("topic", "").strip(),
+            mode,
+            ids,
+            fields.get("goal", "").strip(),
+            SalonSettings(token_cap, max_agents),
+        )
+        label = toasts.salon_label(salon)
+        logger.info("Salon created: %s", label)
+        return SalonResult(True, toasts.SALON_CREATED.format(label=label), salon)
 
     def summary(self, salon_id: int) -> SalonSummary:
         """The salon as the overview shows it; SalonNotFound when no salon has the id."""
