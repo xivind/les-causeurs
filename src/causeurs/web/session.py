@@ -9,7 +9,7 @@ from causeurs.services.gate import SESSION_SECONDS, Gate
 from causeurs.web.render import page
 
 COOKIE = "causeurs_session"
-HOME = "/agents"
+HOME = "/salons"
 WRONG_PASSWORD = "Wrong password."
 
 router = APIRouter()

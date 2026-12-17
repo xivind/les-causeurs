@@ -1,0 +1,103 @@
+{% extends "layout.html" %}
+{% macro field_error(name) -%}
+{% if errors[name] %}<p id="{{ name }}-error" class="err small">{{ icon("octagon-alert", "ico-sm") }}{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+{% macro invalid(name) -%}
+{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+{% block title %}New salon · Les Causeurs{% endblock %}
+{% block main %}
+<h1 class="title">New salon</h1>
+<form id="new-salon" class="salon-form" hx-post="/salons" hx-target="#main" hx-select="#main" hx-swap="outerHTML">
+  <div class="salon-form-col">
+    <section class="panel">
+      <div>
+        <h2 class="heading panel-title">{{ icon("quote") }}Topic and goal</h2>
+        <p class="small muted">Both optional. With neither, the agents talk about whatever they like.</p>
+      </div>
+      <div>
+        <label class="field-label heading" for="f-topic">Conversation topic</label>
+        <input id="f-topic" name="topic" class="field body" value="{{ values.topic }}">
+      </div>
+      <div>
+        <label class="field-label heading" for="f-goal">Conversation goal</label>
+        <input id="f-goal" name="goal" class="field body" value="{{ values.goal }}">
+      </div>
+    </section>
+
+    <section class="panel">
+      <fieldset class="choices"{% if errors.cast %} aria-describedby="cast-error"{% endif %}>
+      <legend class="heading panel-title">{{ icon("users-round") }}Cast</legend>
+      {% if members | length < 2 %}
+      <p class="body muted">A salon needs at least two agents; you have {{ "none" if not members else "one" }} so far.</p>
+      <a href="/agents/new" class="btn">{{ icon("plus") }}Make an agent first</a>
+      {% endif %}
+      {% if members %}
+      <div class="picks">
+        {% for member in members %}
+        {% set agent = member.agent %}
+        <label class="pick hue-{{ agent.hue }}">
+          <input type="checkbox" name="cast" value="{{ agent.id }}"{% if agent.id | string in picked %} checked{% endif %}>
+          <span class="avatar small" aria-hidden="true">{{ agent.name | initials }}</span>
+          <span class="pick-who">
+            <span class="voice-name voice">{{ agent.name }}</span>
+            <span class="small muted">{{ agent.profile.role or "No role yet" }}</span>
+          </span>
+          <span class="pick-tick">{{ icon("check") }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <p class="cast-note small" data-cast-note>{{ icon("ear", "ico-sm") }}<span></span></p>
+      {{ field_error("cast") }}
+      </fieldset>
+    </section>
+  </div>
+
+  <div class="salon-form-col">
+    <section class="panel">
+      <fieldset class="choices"{% if errors.mode %} aria-describedby="mode-error"{% endif %}>
+      <legend><span class="heading panel-title">{{ icon("drama") }}Mode</span><span class="small muted block">From chaos to the most order.</span></legend>
+      <div class="picks picks-one">
+        {% for mode, line in mode_lines.items() %}
+        <label class="pick">
+          <input type="radio" name="mode" value="{{ mode.value }}"{% if values.mode == mode.value %} checked{% endif %}>
+          {{ icon(line[0]) }}
+          <span class="pick-who">
+            <span class="heading">{{ mode_names[mode] }}</span>
+            <span class="small muted">{{ line[1] }}</span>
+          </span>
+          <span class="pick-tick">{{ icon("check") }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {{ field_error("mode") }}
+      </fieldset>
+    </section>
+
+    <section class="panel">
+      <div>
+        <h2 class="heading panel-title">{{ icon("sliders-horizontal") }}This salon's settings</h2>
+        <p class="small muted">Copied from the global settings; changing them here changes only this salon.</p>
+      </div>
+      <div class="panel-later" aria-disabled="true">
+        <label class="switch-row"><span class="body">Workspace<span class="small muted block">A shared folder every agent reads. Not available yet.</span></span><span class="switch"><input type="checkbox" disabled><span></span></span></label>
+      </div>
+      <div class="tech-grid">
+        {% for name in ["max_agents", "token_cap"] %}
+        <div>
+          <label class="field-label heading" for="f-{{ name }}">{{ defaults[name].label }}</label>
+          <input id="f-{{ name }}" name="{{ name }}" class="field body num{% if errors[name] %} bad{% endif %}" inputmode="numeric" value="{{ values[name] }}"{{ invalid(name) }}>
+          <p class="help small">{{ defaults[name].help }}</p>
+          {{ field_error(name) }}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</form>
+<div class="form-actions">
+  <a href="/salons" class="btn">Cancel</a>
+  <button type="submit" form="new-salon" class="btn btn-primary">{{ icon("log-in") }}Create and enter</button>
+</div>
+{% endblock %}

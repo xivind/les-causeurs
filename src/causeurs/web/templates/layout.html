@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block body %}
 <header class="top">
-  <a class="brand title" href="/agents">Les Causeurs</a>
+  <a class="brand title" href="/salons">Les Causeurs</a>
   <nav class="top-nav" aria-label="Main">
+    <a href="/salons" class="nav-item"{% if nav == "salons" %} aria-current="page"{% endif %}>{{ icon("messages-square") }}<span class="nav-label">Salons</span></a>
     <a href="/agents" class="nav-item"{% if nav == "agents" %} aria-current="page"{% endif %}>{{ icon("users-round") }}<span class="nav-label">Agents</span></a>
     <span class="nav-item" aria-disabled="true" title="Settings come in a later version">{{ icon("sliders-horizontal") }}<span class="nav-label">Settings</span></span>
   </nav>

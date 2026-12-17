@@ -1,4 +1,4 @@
-"""The web app over in-memory parts: the gate, the agent screens, and the toasts they send."""
+"""The web app over in-memory parts: the gate, the agent and salon screens, and their toasts."""
 
 import json
 import random
@@ -18,6 +18,12 @@ from causeurs.wiring import Parts, build_in_memory
 
 PASSWORD = "open sesame"
 GATED = (
+    ("GET", "/salons"),
+    ("GET", "/salons/new"),
+    ("POST", "/salons"),
+    ("GET", "/salons/1"),
+    ("PUT", "/salons/1/state"),
+    ("DELETE", "/salons/1"),
     ("GET", "/agents"),
     ("POST", "/agents"),
     ("GET", "/agents/new"),
@@ -115,7 +121,7 @@ def test_the_right_password_sets_the_session_cookie(web: TestClient) -> None:
     response = web.post("/session", data={"password": PASSWORD})
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/agents"
+    assert response.headers["location"] == "/salons"
     cookie = response.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE}=")
     assert "HttpOnly" in cookie
@@ -125,11 +131,11 @@ def test_the_right_password_sets_the_session_cookie(web: TestClient) -> None:
     assert "Secure" not in cookie
 
 
-def test_signed_in_the_landing_page_goes_to_the_agents(chair: TestClient) -> None:
+def test_signed_in_the_landing_page_goes_to_the_salons(chair: TestClient) -> None:
     response = chair.get("/")
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/agents"
+    assert response.headers["location"] == "/salons"
 
 
 def test_logging_out_ends_the_session(chair: TestClient) -> None:
@@ -293,3 +299,173 @@ def test_agent_text_is_escaped(chair: TestClient) -> None:
 
     assert "<b>Sato</b>" not in page
     assert "Hana &lt;b&gt;Sato&lt;/b&gt;" in page
+
+
+def a_salon(
+    chair: TestClient,
+    topic: str = "Who owns a river?",
+    goal: str = "",
+    cast: list[int] | None = None,
+) -> int:
+    """A salon made through the screens, of two new agents unless a cast is given; its id."""
+    ids = cast or [an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")]
+    data = {"topic": topic, "goal": goal, "mode": "montaigne", "max_agents": "6"}
+    form = {**data, "token_cap": "200000", "cast": [str(agent_id) for agent_id in ids]}
+    response = chair.post("/salons", data=form, headers=HTMX)
+    assert response.status_code == 200
+    return int(response.headers["HX-Push-Url"].rsplit("/", 1)[1])
+
+
+def archive(chair: TestClient, salon_id: int) -> None:
+    for state in ("closed", "archived"):
+        assert chair.put(
+            f"/salons/{salon_id}/state", data={"state": state}, headers=HTMX
+        ).is_success
+
+
+def test_no_salons_yet_asks_for_agents_first(chair: TestClient) -> None:
+    response = chair.get("/salons")
+
+    assert response.status_code == 200
+    assert "No salons yet." in response.text
+    assert "Make an agent first" in response.text
+    assert 'href="/salons/new"' not in response.text
+
+
+def test_with_two_agents_the_overview_offers_a_new_salon(chair: TestClient) -> None:
+    an_agent(chair, "Hana Sato")
+    an_agent(chair, "Tom Berg")
+
+    response = chair.get("/salons")
+
+    assert "No salons yet." in response.text
+    assert 'href="/salons/new"' in response.text
+    assert "Make an agent first" not in response.text
+
+
+def test_the_new_salon_page_offers_the_cast_the_modes_and_the_defaults(chair: TestClient) -> None:
+    hana = an_agent(chair, "Hana Sato")
+
+    response = chair.get("/salons/new")
+
+    assert response.status_code == 200
+    assert f'name="cast" value="{hana}"' in response.text
+    for mode in ("babylon", "free_floor", "town_hall", "montaigne", "chair_led"):
+        assert f'name="mode" value="{mode}"' in response.text
+    assert 'name="max_agents" class="field body num" inputmode="numeric" value="6"' in response.text
+    assert 'value="500000"' in response.text
+    assert "2 to 20. Default 6." in response.text
+    assert "10,000 to 10,000,000. Default 500,000." in response.text
+
+
+def test_creating_a_salon_opens_it_and_lists_it(chair: TestClient) -> None:
+    hana, tom = an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")
+    data = {"topic": "Who owns a river?", "goal": "A map", "mode": "montaigne"}
+    form = {**data, "max_agents": "6", "token_cap": "200000", "cast": [str(hana), str(tom)]}
+
+    response = chair.post("/salons", data=form, headers=HTMX)
+
+    assert toast(response) == {"kind": "ok", "text": "Who owns a river? is created."}
+    salon_id = int(response.headers["HX-Push-Url"].rsplit("/", 1)[1])
+    assert "Who owns a river?" in response.text
+    assert "Montaigne" in response.text
+    assert "0 of 200,000 tokens" in response.text
+    overview = chair.get("/salons").text
+    assert f'href="/salons/{salon_id}"' in overview
+    assert "Paused" in overview
+    assert "2 agents" in overview
+
+
+def test_a_refused_salon_marks_its_fields_and_keeps_the_entries(chair: TestClient) -> None:
+    hana = an_agent(chair, "Hana Sato")
+    form = {"topic": "Kept", "mode": "", "max_agents": "6", "token_cap": "200000"}
+
+    response = chair.post("/salons", data={**form, "cast": [str(hana)]}, headers=HTMX)
+
+    assert toast(response) == {"kind": "warning", "text": "Not created: check the marked fields."}
+    assert "HX-Push-Url" not in response.headers
+    assert "A salon needs at least 2 agents." in response.text
+    assert "Pick a mode." in response.text
+    assert 'value="Kept"' in response.text
+    assert f'name="cast" value="{hana}" checked' in response.text
+
+
+def test_close_archive_restore_and_delete(chair: TestClient) -> None:
+    salon_id = a_salon(chair)
+    state = f"/salons/{salon_id}/state"
+
+    closed = chair.put(state, data={"state": "closed"}, headers=HTMX)
+    archived = chair.put(state, data={"state": "archived"}, headers=HTMX)
+    in_the_archive = chair.get("/salons").text
+    restored = chair.put(state, data={"state": "closed"}, headers=HTMX)
+    deleted = chair.delete(f"/salons/{salon_id}", headers=HTMX)
+
+    assert toast(closed) == {"kind": "ok", "text": "Who owns a river? closed."}
+    assert toast(archived) == {"kind": "ok", "text": "Who owns a river? is archived."}
+    assert "Archived: read-only." in archived.text
+    assert "Archived salons" in in_the_archive
+    assert "No open salons." in in_the_archive
+    assert toast(restored) == {
+        "kind": "ok",
+        "text": "Who owns a river? is restored: it is closed again.",
+    }
+    assert toast(deleted) == {"kind": "ok", "text": "Who owns a river? is deleted."}
+    assert deleted.headers["HX-Push-Url"] == "/salons"
+    assert "No salons yet." in deleted.text
+
+
+def test_a_refused_move_leaves_the_page_as_it_is(chair: TestClient) -> None:
+    salon_id = a_salon(chair)
+
+    response = chair.put(f"/salons/{salon_id}/state", data={"state": "archived"}, headers=HTMX)
+
+    assert toast(response) == {
+        "kind": "warning",
+        "text": "Only a closed salon can be archived. Close Who owns a river? first.",
+    }
+    assert response.headers["HX-Reswap"] == "none"
+
+
+def test_moves_from_the_archive_keep_it_open(chair: TestClient) -> None:
+    cast = [an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")]
+    first, second = a_salon(chair, "First", cast=cast), a_salon(chair, "Second", cast=cast)
+    archive(chair, first)
+    archive(chair, second)
+    overview = {"state": "closed", "view": "overview"}
+
+    shut = chair.get("/salons").text
+    restored = chair.put(f"/salons/{first}/state", data=overview, headers=HTMX)
+    deleted = chair.delete(f"/salons/{first}", params={"view": "overview"}, headers=HTMX)
+
+    assert '<details class="archive">' in shut
+    assert '<details class="archive" open>' in restored.text
+    assert '<details class="archive" open>' in deleted.text
+
+
+def test_an_unknown_state_is_refused(chair: TestClient) -> None:
+    salon_id = a_salon(chair)
+
+    assert chair.put(f"/salons/{salon_id}/state", data={"state": "running"}).status_code == 422
+
+
+def test_an_unknown_salon_is_a_404_page(chair: TestClient) -> None:
+    for method, path in (
+        ("GET", "/salons/99"),
+        ("PUT", "/salons/99/state"),
+        ("DELETE", "/salons/99"),
+    ):
+        response = chair.request(
+            method, path, data={"state": "archived"} if method == "PUT" else None
+        )
+        assert response.status_code == 404, path
+        assert "No salon here: it may have been deleted." in response.text
+
+
+def test_salon_text_is_escaped(chair: TestClient) -> None:
+    salon_id = a_salon(chair, topic="A <b>river</b>", goal="<i>map</i>")
+
+    for path in ("/salons", f"/salons/{salon_id}"):
+        page = chair.get(path).text
+        assert "<b>river</b>" not in page, path
+        assert "A &lt;b&gt;river&lt;/b&gt;" in page, path
+        assert "&lt;i&gt;map&lt;/i&gt;" in page, path

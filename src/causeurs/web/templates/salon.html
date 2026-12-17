@@ -1,0 +1,70 @@
+{% extends "layout.html" %}
+{% from "_salon_parts.html" import state_badge, mode_tag, tokens, moment with context %}
+{% set salon = summary.salon %}
+{% set label = salon.topic or "Salon " ~ salon.id %}
+{% block title %}{{ label }} · Les Causeurs{% endblock %}
+{% block main %}
+<a href="/salons" class="back small">{{ icon("arrow-left", "ico-sm") }}All salons</a>
+<div class="salon-head">
+  <div class="salon-who">
+    <span class="tile-top">{{ state_badge(salon.state) }}{{ mode_tag(salon.mode) }}</span>
+    <h1 class="salon-title">{{ label }}</h1>
+    {% if salon.goal %}<p class="tile-goal body muted">{{ icon("flag") }}<span>{{ salon.goal }}</span></p>{% endif %}
+  </div>
+  <div class="builder-actions">
+    {% if salon.state is not sameas SalonState.CLOSED and salon.state is not sameas SalonState.ARCHIVED %}
+    <button type="button" class="btn btn-danger" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "closed"}'
+            hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+            hx-confirm="Once “{{ label }}” is closed, nobody speaks in it. Reopening a closed salon comes in a later version." data-confirm-title="Close this salon?" data-confirm-label="Close salon">{{ icon("door-closed") }}Close</button>
+    {% endif %}
+    {% if salon.state is sameas SalonState.CLOSED %}
+    <button type="button" class="btn" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "archived"}'
+            hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("archive") }}Archive</button>
+    {% endif %}
+    {% if salon.state is sameas SalonState.ARCHIVED %}
+    <button type="button" class="btn" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "closed"}'
+            hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("archive-restore") }}Restore</button>
+    {% endif %}
+    {% if salon.state not in running_states %}
+    <button type="button" class="btn btn-danger" hx-delete="/salons/{{ salon.id }}"
+            hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+            hx-confirm="“{{ label }}”, its messages and its token counts will be gone for good. Its agents stay." data-confirm-title="Delete this salon?" data-confirm-label="Delete salon">{{ icon("trash-2") }}Delete</button>
+    {% endif %}
+  </div>
+</div>
+{% if salon.state is sameas SalonState.ARCHIVED %}
+<p class="notice small">{{ icon("archive", "ico-sm") }}Archived: read-only. Restore it to make it closed again.</p>
+{% endif %}
+
+<div class="salon-body">
+  <section class="panel">
+    <h2 class="heading panel-title">{{ icon("users-round") }}Cast</h2>
+    <ul class="roster">
+      {% for agent in summary.cast %}
+      <li>
+        <a class="roster-row hue-{{ agent.hue }}" href="/agents/{{ agent.id }}">
+          <span class="avatar small" aria-hidden="true">{{ agent.name | initials }}</span>
+          <span class="roster-who">
+            <span class="voice-name voice">{{ agent.name }}</span>
+            <span class="small muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2 class="heading panel-title">{{ icon("gauge") }}Tokens</h2>
+    {{ tokens(summary) }}
+    <dl class="facts small">
+      <dt class="muted">Last activity</dt><dd>{{ moment(summary.last_activity) }}</dd>
+      {% if summary.closed_at %}<dt class="muted">Closed</dt><dd>{{ moment(summary.closed_at) }}</dd>{% endif %}
+      <dt class="muted">Most agents</dt><dd class="num">{{ salon.max_agents }}</dd>
+    </dl>
+  </section>
+  <section class="panel panel-later" aria-disabled="true">
+    <h2 class="heading panel-title">{{ icon("messages-square") }}Conversation</h2>
+    <p class="small muted">Starting, following and steering a salon from here comes in a later version.</p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{# The parts the salon screens share: the state badge, the mode, the cast's discs, the tokens. #}
+{% macro state_badge(state) -%}
+{% set word, glyph = states[state] %}
+{% if state in running_states %}<span class="tag tag-live small">{{ word }}</span>
+{% else %}<span class="tag small">{{ icon(glyph, "ico-sm") }}{{ word }}</span>{% endif %}
+{%- endmacro %}
+{% macro mode_tag(mode) -%}
+<span class="meta-item small muted">{{ icon("drama", "ico-sm") }}{{ mode_names[mode] }}</span>
+{%- endmacro %}
+{% macro faces(cast) -%}
+<span class="faces" aria-hidden="true">{% for agent in cast %}<span class="avatar sm small hue-{{ agent.hue }}">{{ (agent.name | initials)[:1] }}</span>{% endfor %}</span>
+{%- endmacro %}
+{% macro moment(at) -%}
+<time datetime="{{ at.isoformat() }}">{{ at | when }}</time>
+{%- endmacro %}
+{% macro tokens(summary, at=none) -%}
+{% set cap = summary.salon.token_cap %}
+<div class="spend">
+  <div class="spend-track" aria-hidden="true"><div class="spend-fill" style="--share: {{ [summary.tokens / cap, 1] | min if cap else 0 }}"></div></div>
+  <span class="spend-line small num muted"><span>{{ "{:,}".format(summary.tokens) }} of {{ "{:,}".format(cap) }} tokens</span>{% if at %}{{ moment(at) }}{% endif %}</span>
+</div>
+{%- endmacro %}

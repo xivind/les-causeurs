@@ -1,0 +1,73 @@
+{% extends "layout.html" %}
+{% from "_salon_parts.html" import state_badge, mode_tag, faces, tokens, moment with context %}
+{% block title %}Salons · Les Causeurs{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1 class="title">Salons</h1>
+  {% if summaries or archived %}<a href="/salons/new" class="btn btn-primary">{{ icon("plus") }}New salon</a>{% endif %}
+</div>
+{% if summaries %}
+<ul class="tiles">
+  {% for summary in summaries %}
+  {% set salon = summary.salon %}
+  <li>
+    <a class="tile" href="/salons/{{ salon.id }}">
+      <span class="tile-top">{{ state_badge(salon.state) }}{{ mode_tag(salon.mode) }}</span>
+      <h2 class="tile-title title">{{ salon.topic or "Salon " ~ salon.id }}</h2>
+      {% if salon.goal %}<p class="tile-goal small muted">{{ icon("flag", "ico-sm") }}<span>{{ salon.goal }}</span></p>{% endif %}
+      <span class="tile-cast">{{ faces(summary.cast) }}{% set n = summary.cast | length %}<span class="small muted">{{ n }} agent{{ "" if n == 1 else "s" }}</span></span>
+      <span class="tile-foot">{{ tokens(summary, summary.last_activity) }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  {% if archived %}
+  <p class="heading">No open salons.</p>
+  <p class="body muted">The archived ones are below. Restore one to make it closed again, or start a new one.</p>
+  {% else %}
+  <p class="heading">No salons yet.</p>
+  <p class="body muted">A salon needs at least two agents and a mode; a topic can wait.</p>
+  {% endif %}
+  {% if members < 2 %}
+  <p class="body muted">You have {{ "no agents" if members == 0 else "one agent" }} so far.</p>
+  <a href="/agents/new" class="btn btn-primary">{{ icon("plus") }}Make an agent first</a>
+  {% elif not archived %}
+  <a href="/salons/new" class="btn btn-primary">{{ icon("plus") }}New salon</a>
+  {% endif %}
+</div>
+{% endif %}
+{% if archived %}
+<details class="archive"{% if open_archive %} open{% endif %}>
+  <summary class="archive-bar heading">{{ icon("archive") }}<span class="archive-name">Archived salons</span><span class="tag small num">{{ archived | length }}</span><span class="chev">{{ icon("chevron-down") }}</span></summary>
+  <div class="archive-rows">
+    <p class="small muted archive-note">Read-only. Restore one to make it closed again.</p>
+    <ul>
+      {% for summary in archived %}
+      {% set salon = summary.salon %}
+      {% set label = salon.topic or "Salon " ~ salon.id %}
+      <li class="archive-row">
+        <div class="archive-who">
+          <a class="voice-name" href="/salons/{{ salon.id }}">{{ label }}</a>
+          <span class="archive-meta small muted">{{ mode_tag(salon.mode) }}<span class="num">{{ "{:,}".format(summary.tokens) }} tokens</span>{% if summary.closed_at %}<span>Closed {{ moment(summary.closed_at) }}</span>{% endif %}</span>
+        </div>
+        <div class="archive-end">
+          {{ faces(summary.cast) }}
+          <span class="archive-actions">
+            <button type="button" class="btn btn-quiet" title="Restore: it becomes closed again"
+                    hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "closed", "view": "overview"}'
+                    hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("archive-restore") }}Restore</button>
+            <button type="button" class="btn btn-quiet btn-icon btn-delete" aria-label="Delete {{ label }}"
+                    hx-delete="/salons/{{ salon.id }}" hx-vals='{"view": "overview"}'
+                    hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+                    hx-confirm="“{{ label }}”, its messages and its token counts will be gone for good. Its agents stay." data-confirm-title="Delete this salon?" data-confirm-label="Delete salon">{{ icon("trash-2") }}</button>
+          </span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</details>
+{% endif %}
+{% endblock %}

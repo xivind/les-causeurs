@@ -1,5 +1,6 @@
 /* Les Causeurs: the little the pages need beyond htmx. No library, no build step.
-   Toasts (decision 4), the confirm dialog, the builder's sliders, colour and defaults, local times. */
+   Toasts (decision 4), the confirm dialog, the builder's sliders, colour and defaults, local times,
+   and the new salon's line on listen calls. */
 (function () {
   "use strict";
 
@@ -115,6 +116,33 @@
     }
   });
 
-  document.addEventListener("DOMContentLoaded", function () { localTimes(document); });
-  document.addEventListener("htmx:afterSettle", function () { localTimes(document); });
+  /* The new salon: the line under the cast says what the picked agents cost in listen calls. */
+  function castNote() {
+    var note = document.querySelector("[data-cast-note]");
+    if (!note) return;
+    var count = document.querySelectorAll('input[name="cast"]:checked').length;
+    var most = parseInt(document.getElementById("f-max_agents").value, 10);
+    var text = note.querySelector("span");
+    text.textContent = "";
+    note.classList.toggle("over", !isNaN(most) && count > most);
+    if (count === 0) {
+      text.textContent = "Pick at least two agents.";
+      return;
+    }
+    var head = document.createElement("b");
+    head.textContent = count + (isNaN(most) ? "" : " of " + most) + (count === 1 && isNaN(most) ? " agent." : " agents.");
+    var agents = count === 1 ? "1 agent" : count + " agents";
+    var calls = count === 1 ? "1 listen call" : count + " listen calls";
+    text.appendChild(head);
+    text.appendChild(document.createTextNode(" Every agent listens to every message: with " + agents + ", each message costs " + calls + "."));
+  }
+  document.addEventListener("change", function (event) {
+    if (event.target.name === "cast") castNote();
+  });
+  document.addEventListener("input", function (event) {
+    if (event.target.id === "f-max_agents") castNote();
+  });
+
+  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); });
+  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); });
 })();

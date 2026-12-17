@@ -270,7 +270,7 @@ Three levels:
    - **Defaults for new agents:** max length, temperature, reasoning effort and the token cap. A new agent gets a copy; changing a default changes no existing agent (product principle 1).
    - **The five modes**, each a preset showing every setting with a one-line explanation. The floor settings (who speaks) are editable, with limits, defaults and a reset; the arc settings are shown read-only, except the Glasl ceiling (a value above 5 needs a confirmation) and patience.
    - **The guardrails:** a switch per category, on by default; turning one off needs a confirmation.
-2. **Salon settings** have a global default and may be overridden per salon: the Workspace on or off, the maximum number of agents, the caps. The maximum number of agents is the only limit on a cast; building a cast shows that each added agent means more listen calls per message.
+2. **Salon settings** have a global default and may be overridden per salon: the Workspace on or off, the maximum number of agents, the caps. A cast takes at least two agents (a conversation needs two) and at most the maximum number; building a cast shows that each added agent means more listen calls per message.
 3. **Agent settings** are the whole agent (see *The agent builder*).
 
 ### Visual identity
