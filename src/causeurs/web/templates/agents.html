@@ -1,0 +1,34 @@
+{% extends "layout.html" %}
+{% block title %}Agents · Les Causeurs{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1 class="title">Agents</h1>
+  {% if members %}<a href="/agents/new" class="btn btn-primary">{{ icon("plus") }}New agent</a>{% endif %}
+</div>
+{% if members %}
+<ul class="roster">
+  {% for member in members %}
+  {% set agent = member.agent %}
+  <li>
+    <a class="roster-row hue-{{ agent.hue }}" href="/agents/{{ agent.id }}">
+      <span class="avatar small" aria-hidden="true">{{ agent.name | initials }}</span>
+      <span class="roster-who">
+        <span class="voice-name voice">{{ agent.name }}</span>
+        <span class="small muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</span>
+      </span>
+      <span class="roster-meta small muted">
+        <span>{{ icon("cpu", "ico-sm") }}{{ agent.model }}</span>
+        <span>{{ icon("messages-square", "ico-sm") }}{% if member.salons == 0 %}In no salon{% elif member.salons == 1 %}In 1 salon{% else %}In {{ member.salons }} salons{% endif %}</span>
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  <p class="heading">No agents yet.</p>
+  <p class="body muted">An agent needs a name and a model; everything else can wait.</p>
+  <a href="/agents/new" class="btn btn-primary">{{ icon("plus") }}New agent</a>
+</div>
+{% endif %}
+{% endblock %}

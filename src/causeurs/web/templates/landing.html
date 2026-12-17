@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="landing">
+  {% include "_doodles.html" %}
+  <main class="landing-main">
+    <div class="landing-words">
+      <h1 class="hero">Les Causeurs</h1>
+      <p class="body muted">In a salon full of agents, talk is never cheap...</p>
+    </div>
+    <form class="landing-form" method="post" action="/session">
+      <label class="heading" for="password">Password</label>
+      <input id="password" name="password" type="password" class="field body{% if error %} bad{% endif %}"
+             autocomplete="current-password" required autofocus
+             {% if error %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+      {% if error %}<p id="password-error" class="err small">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}
+      <button type="submit" class="btn btn-primary">{{ icon("lock-keyhole") }}Enter</button>
+    </form>
+  </main>
+</div>
+{% endblock %}

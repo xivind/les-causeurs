@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Les Causeurs{% endblock %}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/vendor/htmx.min.js" defer></script>
+<script src="/static/js/app.js" defer></script>
+</head>
+<body class="body">
+{% block body %}{% endblock %}
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title" class="title"></h2>
+  <p class="body confirm-text"></p>
+  <div class="confirm-actions">
+    <button type="button" class="btn" value="cancel">Cancel</button>
+    <button type="button" class="btn btn-danger confirm-go" value="go"></button>
+  </div>
+</dialog>
+<template id="toast-icons">
+  <span data-kind="ok">{{ icon("circle-check") }}</span>
+  <span data-kind="warning">{{ icon("triangle-alert") }}</span>
+  <span data-kind="error">{{ icon("octagon-alert") }}</span>
+  <span data-kind="close">{{ icon("x") }}</span>
+</template>
+</body>
+</html>

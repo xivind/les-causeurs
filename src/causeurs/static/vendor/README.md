@@ -11,6 +11,9 @@ update this table (version and SHA-256).
 | `bootstrap.min.css` | Bootstrap | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/css/bootstrap.min.css` |
 | `bootstrap.bundle.min.js` | Bootstrap (with Popper) | 5.3.9 | MIT | `https://cdn.jsdelivr.net/npm/bootstrap@<version>/dist/js/bootstrap.bundle.min.js` |
 | `lucide/<name>.svg` | Lucide icons (`lucide-static`) | 0.460.0 | ISC (`lucide/LICENSE`) | `https://cdn.jsdelivr.net/npm/lucide-static@<version>/icons/<name>.svg` |
+| `fonts/inter-*.woff2` | Inter (`@fontsource-variable/inter`) | 5.3.2 | OFL 1.1 (`fonts/Inter-LICENSE.txt`) | `https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@<version>/files/<name>.woff2` |
+| `fonts/fraunces-*.woff2` | Fraunces (`@fontsource-variable/fraunces`) | 5.3.2 | OFL 1.1 (`fonts/Fraunces-LICENSE.txt`) | `https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@<version>/files/<name>.woff2` |
+| `fonts/jetbrains-mono-*.woff2` | JetBrains Mono (`@fontsource-variable/jetbrains-mono`) | 5.3.1 | OFL 1.1 (`fonts/JetBrainsMono-LICENSE.txt`) | `https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@<version>/files/<name>.woff2` |
 
 SHA-256:
 
@@ -24,3 +27,5 @@ d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717  htmx.min.js
 **Kept by decision (owner, 2026-12-05):** the SSE extension states no licence (npm, its repository and the file itself, checked 2026-12-05), while htmx itself is 0BSD. It is the htmx team's official, maintained extension, published for this use; the risk was judged negligible.
 
 **Lucide icons:** only the icons the design uses, one SVG file each, with the licence beside them. Their SHA-256 sums are in `lucide/SHA256SUMS`; a test checks them. To add an icon, download it from the same version, then run `sha256sum *.svg > SHA256SUMS` in `lucide/`.
+
+**Fonts:** variable fonts, the latin and latin-ext subsets only; `app.css` loads them with `@font-face` and a `unicode-range` each, so a page fetches latin-ext only when it shows such a letter. Their SHA-256 sums are in `fonts/SHA256SUMS`; a test checks them. To update, download the same file names from the new version, then run `sha256sum *.woff2 > SHA256SUMS` in `fonts/`.

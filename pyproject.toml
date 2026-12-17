@@ -12,6 +12,7 @@ dependencies = [
     "openai>=3.65.0",
     "peewee>=4.5.3",
     "pydantic>=2.14.4",
+    "python-multipart>=0.0.36",
     "uvicorn[standard]>=0.55.0",
 ]
 

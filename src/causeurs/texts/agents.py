@@ -1,4 +1,4 @@
-"""The agent builder's words: each field's label."""
+"""The agent builder's words: labels, the traits' ends, the effort levels, the Tech help."""
 
 from collections.abc import Mapping
 
@@ -21,4 +21,27 @@ FIELD_LABELS: Mapping[str, str] = {
     "max_tokens": "Max length",
     "reasoning_effort": "Reasoning effort",
     "token_cap": "Token cap",
+}
+
+TRAIT_ENDS: Mapping[str, tuple[str, str]] = {
+    "politeness": ("Blunt", "Courteous"),
+    "intensity": ("Mild", "Fierce"),
+    "verbosity": ("Terse", "Expansive"),
+    "curiosity": ("Settled", "Searching"),
+    "contrarianism": ("Agreeable", "Contrary"),
+}
+
+EFFORT_LABELS: Mapping[str, str] = {
+    "model_default": "Model default",
+    "off": "Off",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+}
+
+TECH_HELP: Mapping[str, str] = {
+    "temperature": "{minimum} to {maximum}. Default {default}.",
+    "max_tokens": "Tokens per message, {minimum} to {maximum}. Default {default}.",
+    "reasoning_effort": "Default: {default}.",
+    "token_cap": "Listening and speaking together, {minimum} to {maximum}. Default {default}.",
 }

@@ -217,6 +217,8 @@
   --icon-sm: 15px;
   --side-bar: 280px;
   --toast-width: 380px;
+  --page-width: 1200px;
+  --doodle-tile: 600px;
   --duration-quick: 150ms;
   --duration-base: 220ms;
   --duration-slow: 360ms;

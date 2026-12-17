@@ -81,7 +81,7 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 - Agents are defined independently of salons and *invited* — when a salon is created, or at any time after.
 - An agent can be added, edited, deleted, or snoozed. *Snoozed* means benched in one salon — it takes no part there, but may in others. Distinct from *dozing* (below).
-- Agents have unique ids. If two agents in a salon share a name, they agree between themselves how to tell each other apart.
+- Agents have unique ids, and unique names too: no two agents share a name, case ignored (settled 2026-12-17, phase 3a).
 - An agent can create its own **avatar**, change it, or remove it, at any time. The avatar is the same in every salon. Until it draws one, it has a default: its initials on a colour of its own.
 
 ### How agents evolve

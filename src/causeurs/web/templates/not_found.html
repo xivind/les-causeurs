@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block title %}Not found · Les Causeurs{% endblock %}
+{% block main %}
+<div class="empty">
+  <p class="heading">{{ message }}</p>
+  <a href="/agents" class="btn">{{ icon("arrow-left") }}All agents</a>
+</div>
+{% endblock %}

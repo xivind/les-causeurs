@@ -1,0 +1,190 @@
+{% extends "layout.html" %}
+{% macro field_error(name) -%}
+{% if errors[name] %}<p id="{{ name }}-error" class="err small">{{ icon("octagon-alert", "ico-sm") }}{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+{% macro invalid(name) -%}
+{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+{% macro text_field(name, help="", optional=False) -%}
+<div>
+  <label class="field-label heading" for="f-{{ name }}">{{ labels[name] }}{% if optional %} <span class="muted small">(optional)</span>{% endif %}</label>
+  <input id="f-{{ name }}" name="{{ name }}" class="field body{% if errors[name] %} bad{% endif %}" value="{{ values[name] }}"{{ invalid(name) }}>
+  {% if help %}<p class="help small">{{ help }}</p>{% endif %}
+  {{ field_error(name) }}
+</div>
+{%- endmacro %}
+{% macro area(name, help) -%}
+<div>
+  <label class="field-label heading" for="f-{{ name }}">{{ labels[name] }}</label>
+  <textarea id="f-{{ name }}" name="{{ name }}" class="field area body{% if errors[name] %} bad{% endif %}" rows="3"{{ invalid(name) }}>{{ values[name] }}</textarea>
+  <p class="help small">{{ help }}</p>
+  {{ field_error(name) }}
+</div>
+{%- endmacro %}
+{% block title %}{{ agent.name if agent else "New agent" }} · Les Causeurs{% endblock %}
+{% block main %}
+{% set first = agent.name.split()[0] if agent else "The agent" %}
+<div class="builder-head hue-{{ values.hue }}" data-hue-target>
+  <span class="avatar lg title" aria-hidden="true">{{ values.name | initials }}</span>
+  <div class="builder-who">
+    {% if agent %}
+    <h1 class="salon-title voice">{{ agent.name }}</h1>
+    <p class="body muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</p>
+    {% else %}
+    <h1 class="title">New agent</h1>
+    <p class="body muted">A name and a model are enough to start; the rest can grow later.</p>
+    {% endif %}
+  </div>
+  <div class="builder-actions">
+    {% if agent %}
+    <a href="/agents/{{ agent.id }}/log" class="btn">{{ icon("history") }}Evolution log</a>
+    <button type="button" class="btn" hx-post="/agents/{{ agent.id }}/copies" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("copy") }}Duplicate</button>
+    <button type="button" class="btn btn-danger" hx-delete="/agents/{{ agent.id }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+            hx-confirm="{{ agent.name }} and its evolution log will be gone for good. An agent that has been in a salon cannot be deleted." data-confirm-title="Delete {{ agent.name }}?" data-confirm-label="Delete agent">{{ icon("trash-2") }}Delete</button>
+    <button type="submit" form="builder" class="btn btn-primary">Save agent</button>
+    {% else %}
+    <a href="/agents" class="btn">Cancel</a>
+    <button type="submit" form="builder" class="btn btn-primary">Create agent</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="builder">
+  <nav class="builder-nav" aria-label="Sections">
+    <a href="#basics">Basics</a>
+    <a href="#personality">Personality</a>
+    <a href="#knowledge">Knowledge</a>
+    <a href="#memory">Memory</a>
+    <a href="#tech">Tech</a>
+  </nav>
+  <form id="builder" class="builder-grid"
+        {% if agent %}hx-put="/agents/{{ agent.id }}"{% else %}hx-post="/agents"{% endif %}
+        hx-target="#main" hx-select="#main" hx-swap="outerHTML">
+    <div class="builder-col">
+      <section id="basics" class="panel">
+        <h2 class="heading panel-title">{{ icon("user-round") }}Basics</h2>
+        {{ text_field("name") }}
+        {{ text_field("role") }}
+        {{ text_field("company", optional=True) }}
+        <fieldset>
+          <legend class="field-label heading">{{ labels.hue }}</legend>
+          <div class="hue-picker">
+            {% for hue in hues %}
+            <label class="hue-choice hue-{{ hue }}">
+              <input type="radio" name="hue" value="{{ hue }}"{% if values.hue == hue %} checked{% endif %}>
+              <span class="hue-disc" aria-hidden="true"></span>
+              <span class="visually-hidden">{{ hue | capitalize }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <p class="help small">The agent's colour in every salon.</p>
+          {{ field_error("hue") }}
+        </fieldset>
+      </section>
+
+      <section id="personality" class="panel">
+        <div>
+          <h2 class="heading panel-title">{{ icon("sparkles") }}Personality</h2>
+          <p class="small muted">All five feed who speaks and how.</p>
+        </div>
+        {% for name, low, high in traits %}
+        <div class="trait">
+          <label class="heading" for="f-{{ name }}">{{ labels[name] }}</label>
+          <output class="heading num" for="f-{{ name }}">{{ values[name] }}</output>
+          <input id="f-{{ name }}" name="{{ name }}" type="range" min="0" max="10" step="1" value="{{ values[name] }}"{{ invalid(name) }}>
+          <div class="ends small"><span>{{ low }}</span><span>{{ high }}</span></div>
+          {{ field_error(name) }}
+        </div>
+        {% endfor %}
+      </section>
+
+      <section id="memory" class="panel panel-later" aria-disabled="true">
+        <div>
+          <h2 class="heading panel-title">{{ icon("notebook-pen") }}Memory</h2>
+          <p class="small muted">What {{ first if agent else "the agent" }} carries from salon to salon, written by the agent and editable by you. Not available yet.</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="builder-col">
+      <section id="tech" class="panel">
+        <h2 class="heading panel-title">{{ icon("cpu") }}Tech</h2>
+        <div>
+          <label class="field-label heading" for="f-model">{{ labels.model }}</label>
+          {% if models.models %}
+          <select id="f-model" name="model" class="field body{% if errors.model %} bad{% endif %}"{{ invalid("model") }}>
+            {% if not values.model %}<option value="" selected>Pick a model</option>{% endif %}
+            {% if values.model and values.model not in models.models %}<option value="{{ values.model }}" selected>{{ values.model }}</option>{% endif %}
+            {% for model in models.models %}
+            <option value="{{ model }}"{% if model == values.model %} selected{% endif %}>{{ model }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input id="f-model" name="model" class="field body{% if errors.model %} bad{% endif %}" value="{{ values.model }}"{{ invalid("model") }}>
+          {% endif %}
+          {% if models.problem %}<p class="warn small">{{ icon("triangle-alert", "ico-sm") }}{{ models.problem }} Type the model's name instead.</p>{% endif %}
+          <p class="help small">{{ first }} listens and speaks with this model.</p>
+          {{ field_error("model") }}
+        </div>
+        <div class="tech-grid">
+          {% for name in ["temperature", "max_tokens"] %}
+          <div>
+            <label class="field-label heading" for="f-{{ name }}">{{ labels[name] }}</label>
+            <input id="f-{{ name }}" name="{{ name }}" class="field body num{% if errors[name] %} bad{% endif %}" inputmode="decimal" value="{{ values[name] }}"{{ invalid(name) }}>
+            <p class="help small">{{ tech[name].help }} <button type="button" class="link-button" data-reset="f-{{ name }}" data-default="{{ tech[name].default }}">Reset to default</button></p>
+            {{ field_error(name) }}
+          </div>
+          {% endfor %}
+          <div>
+            <label class="field-label heading" for="f-reasoning_effort">{{ labels.reasoning_effort }}</label>
+            <select id="f-reasoning_effort" name="reasoning_effort" class="field body{% if errors.reasoning_effort %} bad{% endif %}"{{ invalid("reasoning_effort") }}>
+              {% for value, label in efforts.items() %}
+              <option value="{{ value }}"{% if value == values.reasoning_effort %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <p class="help small">{{ tech.reasoning_effort.help }} <button type="button" class="link-button" data-reset="f-reasoning_effort" data-default="{{ tech.reasoning_effort.default }}">Reset to default</button></p>
+            {{ field_error("reasoning_effort") }}
+          </div>
+          <div>
+            <label class="field-label heading" for="f-token_cap">{{ labels.token_cap }}</label>
+            <input id="f-token_cap" name="token_cap" class="field body num{% if errors.token_cap %} bad{% endif %}" inputmode="numeric" value="{{ values.token_cap }}"{{ invalid("token_cap") }}>
+            <p class="help small">{{ tech.token_cap.help }} <button type="button" class="link-button" data-reset="f-token_cap" data-default="{{ tech.token_cap.default }}">Reset to default</button></p>
+            {{ field_error("token_cap") }}
+          </div>
+        </div>
+        <div class="panel-later" aria-disabled="true">
+          <span class="heading">Capabilities</span>
+          <div class="tags">
+            <span class="tag small">{{ icon("globe", "ico-sm") }}Search</span>
+            <span class="tag small">{{ icon("image-plus", "ico-sm") }}Images</span>
+            <span class="tag small">{{ icon("volume-2", "ico-sm") }}Sound</span>
+            <span class="tag small">{{ icon("code", "ico-sm") }}Code</span>
+          </div>
+          <p class="help small">Not available yet.</p>
+        </div>
+        <div class="panel-later" aria-disabled="true">
+          <span class="heading">Salon actions</span>
+          <label class="switch-row"><span class="body">Use the Whiteboard</span><span class="switch"><input type="checkbox" disabled><span></span></span></label>
+          <label class="switch-row"><span class="body">Change own avatar</span><span class="switch"><input type="checkbox" disabled><span></span></span></label>
+          <p class="help small">Not available yet.</p>
+        </div>
+      </section>
+
+      <section id="knowledge" class="panel">
+        <div>
+          <h2 class="heading panel-title">{{ icon("brain") }}Knowledge</h2>
+          <p class="small muted">Keep it small: an agent reads all of it when it wakes.</p>
+        </div>
+        <div class="panel-later" aria-disabled="true">
+          <span class="heading">Documents</span>
+          <p class="help small">Not available yet.</p>
+        </div>
+        {{ area("knowledge", "What the agent knows, in plain text or markdown.") }}
+        {{ area("positions", "Stances the agent holds and defends.") }}
+        {{ area("motivation", "What drives the agent, and why it is in the salon.") }}
+        {{ area("assumptions", "What the agent takes for granted; a good conversation may bring it to light.") }}
+      </section>
+    </div>
+  </form>
+</div>
+{% endblock %}
