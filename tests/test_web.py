@@ -1,7 +1,8 @@
-"""The web app over in-memory parts: the gate, the agent and salon screens, and their toasts."""
+"""The web app over in-memory parts: the gate, the screens, and their toasts."""
 
 import json
 import random
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,9 +10,11 @@ import pytest
 from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 
+from causeurs.catalog.specs import CATALOG
 from causeurs.facts.enums import Mode
 from causeurs.llm.client import ModelCallError
 from causeurs.store import init_db
+from causeurs.store.settings import overrides
 from causeurs.web.app import create_app
 from causeurs.web.session import COOKIE
 from causeurs.wiring import Parts, build_in_memory
@@ -33,6 +36,14 @@ GATED = (
     ("POST", "/agents/1/copies"),
     ("GET", "/agents/1/log"),
     ("POST", "/agents/1/reset"),
+    ("GET", "/settings"),
+    ("GET", "/settings/models"),
+    ("GET", "/settings/modes"),
+    ("GET", "/settings/modes/babylon"),
+    ("POST", "/settings/modes/babylon/reset"),
+    ("PUT", "/settings/rapporteur/model"),
+    ("PUT", "/settings/values/guard.hate"),
+    ("DELETE", "/settings/values/guard.hate"),
     ("DELETE", "/session"),
 )
 OPEN_FILES = ("/favicon.svg", "/apple-touch-icon.png", "/static/css/app.css")
@@ -469,3 +480,178 @@ def test_salon_text_is_escaped(chair: TestClient) -> None:
         assert "<b>river</b>" not in page, path
         assert "A &lt;b&gt;river&lt;/b&gt;" in page, path
         assert "&lt;i&gt;map&lt;/i&gt;" in page, path
+
+
+MODES = ("babylon", "free_floor", "town_hall", "montaigne", "chair_led")
+SECTIONS = ("models", "rapporteur", "calls", "agents", "salons", "guardrails")
+MENTION = "/settings/values/mode.free_floor.mention_bonus"
+
+
+def asked(response: object) -> dict[str, str]:
+    """The question the confirm dialog is told to ask."""
+    headers = response.headers  # type: ignore[attr-defined]  # an httpx Response
+    found: dict[str, str] = json.loads(headers["HX-Trigger-After-Settle"])["ask"]
+    return found
+
+
+def rows_on(page: str) -> list[str]:
+    return re.findall(r'<div id="(s-[^"]+)" class="setting', page)
+
+
+def test_the_settings_open_on_their_first_section_and_mode(chair: TestClient) -> None:
+    assert chair.get("/settings").headers["location"] == "/settings/models"
+    assert chair.get("/settings/modes").headers["location"] == "/settings/modes/babylon"
+
+
+def test_every_setting_is_shown_in_one_place(chair: TestClient) -> None:
+    shown = [row for name in SECTIONS for row in rows_on(chair.get(f"/settings/{name}").text)]
+    shared = {"engagement", "arc"}
+    for number, mode in enumerate(MODES):
+        rows = rows_on(chair.get(f"/settings/modes/{mode}").text)
+        own = [row for row in rows if row.split("-")[1] not in shared]
+        assert all(row.startswith(f"s-mode-{mode}-") for row in own)
+        shown += rows if number == 0 else own
+
+    expected = ["s-" + spec.key.replace(".", "-") for spec in CATALOG]
+    assert sorted(shown) == sorted([*expected, "s-rapporteur-model"])
+
+
+def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
+    page = chair.get("/settings/modes/free_floor").text
+    floor, rest = page.split("The arc</h2>")
+    arc, shared = rest.split("Same in every mode")
+
+    assert len(rows_on(floor)) == 20
+    assert rows_on(arc)[:2] == ["s-mode-free_floor-glasl_ceiling", "s-mode-free_floor-patience"]
+    assert len(rows_on(shared)) == 24
+    assert "By score" in floor
+    assert "1 to 6; above 5 asks you to confirm · default 4" in arc
+
+
+def test_a_field_holds_the_raw_value(chair: TestClient) -> None:
+    page = chair.get("/settings/agents").text
+
+    assert 'value="100000"' in page
+    assert "1,000 to 10,000,000 · default 100,000" in page
+
+
+def test_saving_a_setting_answers_with_its_row_and_reset_takes_it_back(chair: TestClient) -> None:
+    saved = chair.put(MENTION, data={"value": "8"}, headers=HTMX)
+    reset = chair.delete(MENTION, headers=HTMX)
+
+    assert toast(saved) == {"kind": "ok", "text": "Free floor: Mention is now 8."}
+    assert rows_on(saved.text) == ["s-mode-free_floor-mention_bonus"]
+    assert 'value="8"' in saved.text
+    assert "Changed" in saved.text
+    assert f'hx-delete="{MENTION}"' in saved.text
+    assert toast(reset) == {
+        "kind": "ok",
+        "text": "Free floor: Mention is back to its default, 6.",
+    }
+    assert 'value="6"' in reset.text
+    assert "Changed" not in reset.text
+
+
+def test_a_refused_setting_keeps_the_typed_text_and_says_why(chair: TestClient) -> None:
+    response = chair.put(MENTION, data={"value": '"><b>51'}, headers=HTMX)
+
+    assert "HX-Trigger" not in response.headers
+    assert "Free floor: Mention must be a number." in response.text
+    assert 'aria-invalid="true"' in response.text
+    assert 'value="&#34;&gt;&lt;b&gt;51"' in response.text
+    assert overrides() == {}
+
+
+def test_turning_a_guardrail_off_is_asked_about_first(chair: TestClient) -> None:
+    url = "/settings/values/guard.hate"
+
+    # An unchecked checkbox sends no value.
+    first = chair.put(url, headers=HTMX)
+    stored = dict(overrides())
+    second = chair.put(url, data={"value": "off", "confirmed": "yes"}, headers=HTMX)
+    back = chair.put(url, data={"value": "on"}, headers=HTMX)
+
+    assert asked(first)["title"] == "Turn off the guardrail on hate?"
+    assert asked(first)["action"] == "Turn off"
+    assert asked(first)["value"] == "off"
+    assert asked(first)["url"] == url
+    assert asked(first)["row"] in rows_on(first.text)
+    assert "HX-Trigger" not in first.headers
+    assert " checked" in first.text
+    assert stored == {}
+    assert toast(second) == {"kind": "ok", "text": "Guardrail: hate is now off."}
+    assert " checked" not in second.text
+    assert toast(back)["text"] == "Guardrail: hate is back to its default, on."
+
+
+def test_raising_a_ceiling_above_five_is_asked_about_first(chair: TestClient) -> None:
+    url = "/settings/values/mode.babylon.glasl_ceiling"
+    chair.put(url, data={"value": "3"}, headers=HTMX)
+
+    first = chair.put(url, data={"value": "6"}, headers=HTMX)
+    stored = dict(overrides())
+    second = chair.put(url, data={"value": "6", "confirmed": "yes"}, headers=HTMX)
+
+    assert asked(first)["title"] == "Raise the ceiling of Babylon to 6?"
+    assert 'value="3"' in first.text
+    assert stored == {"mode.babylon.glasl_ceiling": 3}
+    assert toast(second) == {"kind": "ok", "text": "Babylon: Glasl ceiling is now 6."}
+
+
+def test_resetting_a_mode(chair: TestClient) -> None:
+    chair.put(MENTION, data={"value": "8"}, headers=HTMX)
+
+    first = chair.post("/settings/modes/free_floor/reset", headers=HTMX)
+    second = chair.post("/settings/modes/free_floor/reset", headers=HTMX)
+
+    assert toast(first) == {"kind": "ok", "text": "Free floor is back to its defaults."}
+    assert "Changed" not in first.text
+    assert toast(second) == {"kind": "warning", "text": "Free floor is already at its defaults."}
+
+
+def test_the_guard_and_the_rapporteur_pick_from_the_model_list(chair: TestClient) -> None:
+    guard = chair.put("/settings/values/guard.model", data={"value": "model-b"}, headers=HTMX)
+    none = chair.put("/settings/rapporteur/model", data={"value": ""}, headers=HTMX)
+    picked = chair.put("/settings/rapporteur/model", data={"value": "model-a"}, headers=HTMX)
+
+    assert "Each agent&#39;s own model</option>" in chair.get("/settings/models").text
+    assert toast(guard) == {"kind": "ok", "text": "Guard model is now model-b."}
+    assert '<option value="model-b" selected>' in guard.text
+    assert "Pick a model first." in none.text
+    assert toast(picked) == {"kind": "ok", "text": "The Rapporteur now uses model-a."}
+    assert '<option value="model-a" selected>' in chair.get("/settings/rapporteur").text
+
+
+def test_without_a_model_list_the_guard_model_is_typed(tmp_path: Path) -> None:
+    parts = parts_over_a_file(tmp_path, FakeModelClient(model_list=ModelCallError("down")))
+    with TestClient(create_app(parts=parts), follow_redirects=False) as web:
+        web.post("/session", data={"password": PASSWORD})
+        web.put("/settings/values/guard.model", data={"value": "<i>m</i>"}, headers=HTMX)
+        page = web.get("/settings/models").text
+
+    assert "Type the model's name instead." in page
+    assert 'value="&lt;i&gt;m&lt;/i&gt;"' in page
+    assert "<i>m</i>" not in page
+
+
+def test_a_read_only_setting_is_refused(chair: TestClient) -> None:
+    url = "/settings/values/arc.window"
+    saved = chair.put(url, data={"value": "9"}, headers=HTMX)
+    reset = chair.delete(url, headers=HTMX)
+
+    assert "Window is read-only." in saved.text
+    assert toast(reset) == {"kind": "warning", "text": "Window is read-only."}
+    assert "<input" not in saved.text
+
+
+def test_unknown_settings_are_a_404_page(chair: TestClient) -> None:
+    for method, path in (
+        ("GET", "/settings/nonsense"),
+        ("GET", "/settings/modes/nonsense"),
+        ("POST", "/settings/modes/nonsense/reset"),
+        ("PUT", "/settings/values/nonsense"),
+        ("DELETE", "/settings/values/nonsense"),
+    ):
+        response = chair.request(method, path)
+        assert response.status_code == 404, path
+        assert "No such settings here." in response.text

@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% macro rows_of(panel) -%}
+{% for row in panel.rows %}{% include "_setting_row.html" %}{% endfor %}
+{%- endmacro %}
+{% block title %}{{ mode_names[mode] if mode else section.title }} · Settings · Les Causeurs{% endblock %}
+{% block main %}
+<div class="settings">
+  <nav class="tabs settings-nav" aria-label="Settings">
+    {% for name, item in sections.items() %}
+    <a href="/settings/{{ name }}"{% if name == current %} aria-current="page"{% endif %}>{{ icon(item.icon) }}{{ item.title }}</a>
+    {% endfor %}
+  </nav>
+  <div class="settings-page">
+    <div class="page-head">
+      <h1 class="title panel-title">{{ icon(section.icon) }}{{ section.title }}</h1>
+      {% if mode %}
+      <button type="button" class="btn" hx-post="/settings/modes/{{ mode.value }}/reset" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("rotate-ccw") }}Reset {{ mode_names[mode] }} to defaults</button>
+      {% endif %}
+    </div>
+    <p class="body muted">{{ section.intro }}</p>
+    {% if mode %}
+    <nav class="tabs" aria-label="Modes">
+      {% for item, name in mode_names.items() %}
+      <a href="/settings/modes/{{ item.value }}"{% if item is sameas mode %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+    <p class="body">{{ mode_line }}</p>
+    {% endif %}
+    {% for panel in panels %}
+    {% if panel.folded %}
+    <details class="archive">
+      <summary class="archive-bar"><span class="heading archive-name">{{ panel.title }}</span><span class="small num">{{ panel.rows | length }} settings</span><span class="chev">{{ icon("chevron-down") }}</span></summary>
+      <div class="archive-rows setting-rows">
+        <p class="small muted">{{ panel.note }}</p>
+        {{ rows_of(panel) }}
+      </div>
+    </details>
+    {% else %}
+    <section class="panel setting-rows">
+      <div>
+        <h2 class="heading">{{ panel.title }}</h2>
+        {% if panel.note %}<p class="small muted">{{ panel.note }}</p>{% endif %}
+      </div>
+      {{ rows_of(panel) }}
+    </section>
+    {% endif %}
+    {% endfor %}
+    {% if current == "rapporteur" %}
+    <section class="panel panel-later" aria-disabled="true">
+      <h2 class="heading">How it writes</h2>
+      <p class="small muted">Its verbosity, the length of its remarks and its tools. Not available yet.</p>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

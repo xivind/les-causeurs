@@ -5,7 +5,7 @@
   <nav class="top-nav" aria-label="Main">
     <a href="/salons" class="nav-item"{% if nav == "salons" %} aria-current="page"{% endif %}>{{ icon("messages-square") }}<span class="nav-label">Salons</span></a>
     <a href="/agents" class="nav-item"{% if nav == "agents" %} aria-current="page"{% endif %}>{{ icon("users-round") }}<span class="nav-label">Agents</span></a>
-    <span class="nav-item" aria-disabled="true" title="Settings come in a later version">{{ icon("sliders-horizontal") }}<span class="nav-label">Settings</span></span>
+    <a href="/settings" class="nav-item"{% if nav == "settings" %} aria-current="page"{% endif %}>{{ icon("sliders-horizontal") }}<span class="nav-label">Settings</span></a>
   </nav>
   <button type="button" class="btn btn-quiet top-out" hx-delete="/session">{{ icon("log-out") }}<span class="nav-label">Log out</span></button>
 </header>

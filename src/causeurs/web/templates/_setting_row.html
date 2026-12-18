@@ -1,0 +1,44 @@
+{# One setting: its words on one side, its control on the other. The server answers a change with this row. #}
+{% set field = row.id ~ "-field" %}
+{% set marks %} aria-describedby="{{ row.id }}-help{% if row.error %} {{ row.id }}-error{% endif %}"{% if row.error %} aria-invalid="true"{% endif %}{% endset %}
+<div id="{{ row.id }}" class="setting{% if row.kind in ("locked", "switch") %} short{% endif %}" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace">
+  <div class="setting-words">
+    <span class="setting-name">
+      {% if row.kind == "locked" %}<span class="heading">{{ row.label }}</span>
+      {% else %}<label class="heading" for="{{ field }}">{{ row.label }}</label>{% endif %}
+      {% if row.changed %}<span class="tag tag-changed small">Changed</span>{% endif %}
+    </span>
+    <p id="{{ row.id }}-help" class="small muted">{{ row.explanation }}</p>
+  </div>
+  <div class="setting-control{% if row.kind == "model" %} wide{% endif %}">
+    {% if row.kind == "locked" %}
+    <span class="tag small num" title="Read-only">{{ icon("lock", "ico-sm") }}<span class="visually-hidden">Read-only: </span>{{ row.shown }}</span>
+    {% elif row.kind == "switch" %}
+    <label class="switch-row"><span class="switch"><input id="{{ field }}" type="checkbox" role="switch" name="value" value="on" hx-put="{{ row.url }}"{% if row.value == "on" %} checked{% endif %}{{ marks }}><span></span></span></label>
+    {% elif row.kind == "choice" %}
+    <select id="{{ field }}" name="value" class="field body" hx-put="{{ row.url }}"{{ marks }}>
+      {% for value, label in efforts.items() %}
+      <option value="{{ value }}"{% if value == row.value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    {% elif row.kind == "model" and models.models %}
+    <select id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" hx-put="{{ row.url }}"{{ marks }}>
+      {% if row.key == guard_model %}<option value=""{% if not row.value %} selected{% endif %}>{{ own_model }}</option>
+      {% elif not row.value %}<option value="" selected>Pick a model</option>{% endif %}
+      {% if row.value and row.value not in models.models %}<option value="{{ row.value }}" selected>{{ row.value }}</option>{% endif %}
+      {% for model in models.models %}
+      <option value="{{ model }}"{% if model == row.value %} selected{% endif %}>{{ model }}</option>
+      {% endfor %}
+    </select>
+    {% elif row.kind == "model" %}
+    <input id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" value="{{ row.value }}"{% if row.key == guard_model %} placeholder="{{ own_model }}"{% endif %} hx-put="{{ row.url }}"{{ marks }}>
+    <p class="warn small">{{ icon("triangle-alert", "ico-sm") }}<span>{{ models.problem or "The endpoint offers no models." }} Type the model's name instead.</span></p>
+    {% else %}
+    <input id="{{ field }}" name="value" class="field body num{% if row.error %} bad{% endif %}" inputmode="{{ "numeric" if row.kind == "int" else "decimal" }}" autocomplete="off" value="{{ row.value }}" hx-put="{{ row.url }}"{{ marks }}>
+    {% endif %}
+    {% if row.error %}<p id="{{ row.id }}-error" class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ row.error }}</span></p>{% endif %}
+    {% if row.kind != "locked" and row.hint %}
+    <span class="setting-hint small num muted">{{ row.hint }}{% if row.changed %} <button type="button" class="link-button" hx-delete="{{ row.url }}" aria-label="Reset {{ row.label }} to its default">Reset</button>{% endif %}</span>
+    {% endif %}
+  </div>
+</div>
