@@ -12,6 +12,8 @@ class SettingText:
     explanation: str
 
 
+GUARD_MODEL_EMPTY = "each agent's own model"
+
 SETTING_TEXTS: Mapping[str, SettingText] = {
     "run.call_ceiling": SettingText(
         "Calls at once",

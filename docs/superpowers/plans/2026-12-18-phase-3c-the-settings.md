@@ -221,3 +221,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: values in words, and a saved default is a reset
+
+- Built `GUARD_MODEL_EMPTY`; `value_text`; `entries` marks `overridden` only when the value differs from the default; `save` returns `reset` for a default value; `save` and `reset` toasts use `value_text`; `save`'s log line keeps `format_value`.
+- Tests: `test_value_text` in `tests/test_catalog.py`; `test_toasts_use_words`, `test_saving_the_default_removes_the_override`, `test_an_override_equal_to_the_default_is_not_changed` in `tests/test_settings_service.py`. No existing test changed.
+- Commit: `Say settings in words and treat a saved default as a reset`.
+- Check: `./causeurs.sh check` exit=0 (738 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 3: fails with the comparison with `spec.default` in `save` removed (`save` returns "is now 6."). Restored.
+- Deviations: none. Open questions: none.

@@ -12,6 +12,7 @@ from causeurs.catalog.values import (
     format_value,
     tuning_from,
     valid_overrides,
+    value_text,
 )
 from causeurs.facts.enums import GuardCategory, Mode, ReasoningEffort
 from causeurs.modes import PRESETS
@@ -294,6 +295,14 @@ def test_format_value() -> None:
     assert format_value(True) == "on"
     assert format_value("low") == "low"
     assert format_value("") == "empty"
+
+
+def test_value_text() -> None:
+    assert value_text("guard.model", "") == "each agent's own model"
+    assert value_text("guard.model", "gpt-oss-120b") == "gpt-oss-120b"
+    assert value_text("agent.reasoning_effort", "model_default") == "model default"
+    assert value_text("agent.token_cap", 100_000) == "100,000"
+    assert value_text("guard.hate", False) == "off"
 
 
 def test_no_overrides_give_the_codes_defaults() -> None:

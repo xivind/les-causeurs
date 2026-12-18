@@ -2,6 +2,7 @@
 
 import random
 
+from factories import T0
 from fakes import FakeClock, FakeModelClient, is_listen_request
 
 from causeurs.catalog.specs import CATALOG
@@ -10,7 +11,7 @@ from causeurs.engine.orders import OrderResult
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode
 from causeurs.services.settings import SettingsService
-from causeurs.store.settings import overrides
+from causeurs.store.settings import overrides, set_override
 from causeurs.wiring import Parts, build_in_memory
 
 
@@ -26,6 +27,43 @@ def test_save_stores_an_override() -> None:
     )
     assert parts.settings.tuning().presets[Mode.FREE_FLOOR].director.mention_bonus == 8.0
     assert overrides() == {"mode.free_floor.mention_bonus": 8.0}
+
+
+def test_toasts_use_words() -> None:
+    parts = the_parts()
+
+    parts.settings.save("guard.model", "gpt-oss-120b")
+    assert parts.settings.reset("guard.model") == OrderResult(
+        True, "Guard model is back to its default, each agent's own model."
+    )
+    parts.settings.save("agent.reasoning_effort", "low")
+    assert parts.settings.reset("agent.reasoning_effort") == OrderResult(
+        True, "Reasoning effort is back to its default, model default."
+    )
+
+
+def test_saving_the_default_removes_the_override() -> None:
+    parts = the_parts()
+    parts.settings.save("mode.free_floor.mention_bonus", "8")
+
+    assert parts.settings.save("mode.free_floor.mention_bonus", "6") == OrderResult(
+        True, "Free floor: Mention is back to its default, 6."
+    )
+    assert overrides() == {}
+
+
+def test_an_override_equal_to_the_default_is_not_changed() -> None:
+    parts = the_parts()
+    set_override("mode.free_floor.mention_bonus", 6.0, T0)
+
+    entry = next(
+        entry
+        for entry in parts.settings.entries()
+        if entry.spec.key == "mode.free_floor.mention_bonus"
+    )
+
+    assert entry.value == 6.0
+    assert entry.overridden is False
 
 
 def test_a_refused_value_stores_nothing() -> None:
