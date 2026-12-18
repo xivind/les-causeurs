@@ -16,20 +16,20 @@
     {% elif row.kind == "switch" %}
     <label class="switch-row"><span class="switch"><input id="{{ field }}" type="checkbox" role="switch" name="value" value="on" hx-put="{{ row.url }}"{% if row.value == "on" %} checked{% endif %}{{ marks }}><span></span></span></label>
     {% elif row.kind == "choice" %}
-    <select id="{{ field }}" name="value" class="field body" hx-put="{{ row.url }}"{{ marks }}>
+    <span class="select"><select id="{{ field }}" name="value" class="field body" hx-put="{{ row.url }}"{{ marks }}>
       {% for value, label in efforts.items() %}
       <option value="{{ value }}"{% if value == row.value %} selected{% endif %}>{{ label }}</option>
       {% endfor %}
-    </select>
+    </select>{{ icon("chevron-down") }}</span>
     {% elif row.kind == "model" and models.models %}
-    <select id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" hx-put="{{ row.url }}"{{ marks }}>
+    <span class="select"><select id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" hx-put="{{ row.url }}"{{ marks }}>
       {% if row.key == guard_model %}<option value=""{% if not row.value %} selected{% endif %}>{{ own_model }}</option>
       {% elif not row.value %}<option value="" selected>Pick a model</option>{% endif %}
       {% if row.value and row.value not in models.models %}<option value="{{ row.value }}" selected>{{ row.value }}</option>{% endif %}
       {% for model in models.models %}
       <option value="{{ model }}"{% if model == row.value %} selected{% endif %}>{{ model }}</option>
       {% endfor %}
-    </select>
+    </select>{{ icon("chevron-down") }}</span>
     {% elif row.kind == "model" %}
     <input id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" value="{{ row.value }}"{% if row.key == guard_model %} placeholder="{{ own_model }}"{% endif %} hx-put="{{ row.url }}"{{ marks }}>
     <p class="warn small">{{ icon("triangle-alert", "ico-sm") }}<span>{{ models.problem or "The endpoint offers no models." }} Type the model's name instead.</span></p>

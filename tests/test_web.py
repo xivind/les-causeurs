@@ -528,6 +528,13 @@ def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
     assert "1 to 6; above 5 asks you to confirm · default 4" in arc
 
 
+def test_every_dropdown_draws_our_own_arrow(chair: TestClient) -> None:
+    for path, count in (("/settings/agents", 1), ("/agents/new", 2)):
+        page = chair.get(path).text
+        assert page.count("<select") == page.count('<span class="select"><select') == count
+        assert len(re.findall(r"</select><svg[^>]*>.*?</svg></span>", page)) == count
+
+
 def test_a_field_holds_the_raw_value(chair: TestClient) -> None:
     page = chair.get("/settings/agents").text
 

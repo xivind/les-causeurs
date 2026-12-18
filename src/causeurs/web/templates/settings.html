@@ -36,19 +36,21 @@
       </div>
     </details>
     {% else %}
-    <section class="panel setting-rows">
-      <div>
+    <section class="panel banded">
+      <div class="band">
         <h2 class="heading">{{ panel.title }}</h2>
         {% if panel.note %}<p class="small muted">{{ panel.note }}</p>{% endif %}
       </div>
-      {{ rows_of(panel) }}
+      <div class="setting-rows">
+        {{ rows_of(panel) }}
+      </div>
     </section>
     {% endif %}
     {% endfor %}
     {% if current == "rapporteur" %}
-    <section class="panel panel-later" aria-disabled="true">
-      <h2 class="heading">How it writes</h2>
-      <p class="small muted">Its verbosity, the length of its remarks and its tools. Not available yet.</p>
+    <section class="panel banded panel-later" aria-disabled="true">
+      <div class="band"><h2 class="heading">How it writes</h2></div>
+      <div class="setting-rows"><p class="small muted setting">Its verbosity, the length of its remarks and its tools. Not available yet.</p></div>
     </section>
     {% endif %}
   </div>
