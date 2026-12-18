@@ -250,3 +250,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 4: fails with the key prefix condition removed from `reset_mode` (`test_reset_a_mode` loses the Babylon and salon overrides). Restored.
 - RF 5: fails with `self._salons.retune()` removed from `reset_mode` (`test_resetting_a_mode_reaches_a_running_salon` keeps the ceiling of 2). Restored.
 - Deviations: none. Open questions: none.
+
+### Review fixes
+
+- Tests only, in `tests/test_settings_service.py`; no `src/` change.
+- Built `SavingClient(text="600")` and `test_saving_the_default_reaches_a_running_salon`; `test_every_guardrail_and_every_ceiling_asks`; `test_resetting_a_mode_leaves_a_read_only_override`.
+- Commit: `Test the resets and confirmations the review found unguarded`.
+- Check: `./causeurs.sh check` exit=0 (761 passed); the golden test unchanged.
+- Mutation 1: with `self._salons.retune()` removed from `reset`, `test_saving_the_default_reaches_a_running_salon` fails (listen max_tokens stays 2600). Restored.
+- Mutation 2: with `_GUARDRAIL_KEYS` keeping only `private_persons`, `test_every_guardrail_and_every_ceiling_asks` fails on the guardrails list; with `_CEILING_KEYS` keeping only `babylon`, it fails on the ceilings list. Both restored.
+- Mutation 3: with `spec.editable and` removed from `reset_mode`, `test_resetting_a_mode_leaves_a_read_only_override` fails (`reset_mode` returns ok=True). Restored.
+- Deviations: none. Open questions: none.
