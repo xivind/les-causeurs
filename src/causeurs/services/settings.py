@@ -14,10 +14,12 @@ from causeurs.catalog.values import (
 )
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
+from causeurs.facts.enums import Mode
 from causeurs.services.salons import SalonService
 from causeurs.services.tuning import current_tuning
 from causeurs.store import settings as settings_store
 from causeurs.texts import toasts
+from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.settings import SETTING_TEXTS
 
 logger = logging.getLogger(__name__)
@@ -100,3 +102,15 @@ class SettingsService:
                 label=setting_label(key), value=value_text(key, spec.default)
             ),
         )
+
+    def reset_mode(self, mode: Mode) -> OrderResult:
+        """Remove every override of that mode, or say there is none."""
+        prefix = f"mode.{mode.value}."
+        keys = [spec.key for spec in CATALOG if spec.editable and spec.key.startswith(prefix)]
+        count = settings_store.delete_overrides(keys)
+        name = MODE_NAMES[mode]
+        if count == 0:
+            return OrderResult(False, toasts.MODE_ALREADY_DEFAULT.format(mode=name))
+        self._salons.retune()
+        logger.info("Mode reset: %s (%d settings)", name, count)
+        return OrderResult(True, toasts.MODE_RESET.format(mode=name))

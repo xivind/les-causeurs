@@ -240,3 +240,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 1: fails with the confirmation check in `save` removed (both parametrized cases return `ok=True`). Restored.
 - RF 2: fails with `value is False` removed (both `test_other_changes_ask_nothing` and `test_no_default_needs_a_confirmation`); fails with `>` made `>=` (`test_other_changes_ask_nothing`); fails with the no-change rule removed from `confirmation` (`test_a_risky_change_needs_a_confirmation`). All restored.
 - Deviations: none. Open questions: none.
+
+### Task 3: reset a whole mode
+
+- Built `delete_overrides`; `MODE_RESET` and `MODE_ALREADY_DEFAULT`; `SettingsService.reset_mode`.
+- Tests: `test_delete_overrides` in `tests/test_store.py`; `test_reset_a_mode` and `test_resetting_a_mode_reaches_a_running_salon` in `tests/test_settings_service.py`. No existing test changed.
+- Commit: `Reset a whole mode to its defaults`.
+- Check: `./causeurs.sh check` exit=0 (745 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 4: fails with the key prefix condition removed from `reset_mode` (`test_reset_a_mode` loses the Babylon and salon overrides). Restored.
+- RF 5: fails with `self._salons.retune()` removed from `reset_mode` (`test_resetting_a_mode_reaches_a_running_salon` keeps the ceiling of 2). Restored.
+- Deviations: none. Open questions: none.

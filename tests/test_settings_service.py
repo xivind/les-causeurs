@@ -4,7 +4,7 @@ import random
 
 import pytest
 from factories import T0
-from fakes import FakeClock, FakeModelClient, is_listen_request
+from fakes import FakeClock, FakeModelClient, is_guard_request, is_listen_request
 
 from causeurs.catalog.confirm import Confirmation, confirmation_for
 from causeurs.catalog.specs import CATALOG
@@ -14,6 +14,7 @@ from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode
 from causeurs.services.settings import SettingsService
 from causeurs.store.settings import overrides, set_override
+from causeurs.texts.prompt import CEILING_LINES
 from causeurs.wiring import Parts, build_in_memory
 
 
@@ -195,6 +196,22 @@ def test_no_default_needs_a_confirmation() -> None:
     assert [s.key for s in CATALOG if confirmation_for(s.key, s.default) is not None] == []
 
 
+def test_reset_a_mode() -> None:
+    parts = the_parts()
+    parts.settings.save("mode.free_floor.mention_bonus", "8")
+    parts.settings.save("mode.free_floor.patience", "9")
+    parts.settings.save("mode.babylon.burst_max", "5")
+    parts.settings.save("salon.max_agents", "4")
+
+    assert parts.settings.reset_mode(Mode.FREE_FLOOR) == OrderResult(
+        True, "Free floor is back to its defaults."
+    )
+    assert overrides() == {"mode.babylon.burst_max": 5, "salon.max_agents": 4}
+    assert parts.settings.reset_mode(Mode.FREE_FLOOR) == OrderResult(
+        False, "Free floor is already at its defaults."
+    )
+
+
 def test_entries() -> None:
     parts = the_parts()
     parts.settings.save("mode.babylon.burst_max", "5")
@@ -262,6 +279,39 @@ async def test_a_saved_setting_reaches_a_running_salon() -> None:
 
     assert client.listen_requests
     assert {request.max_tokens for request in client.listen_requests} == {2600}
+
+
+class ResettingClient(FakeModelClient):
+    """Resets the mode through the service at its first speaking call, as the Chair would."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.settings: SettingsService | None = None
+        self.after_reset: list[str] = []
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        result = await super().chat(request)
+        if is_listen_request(request) or is_guard_request(request) or self.settings is None:
+            return result
+        if self.settings.reset_mode(Mode.FREE_FLOOR).ok:
+            return result
+        self.after_reset.append("\n".join(message.content for message in request.messages))
+        return result
+
+
+async def test_resetting_a_mode_reaches_a_running_salon() -> None:
+    client = ResettingClient()
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
+    client.settings = parts.settings
+    agent_ids = two_agents(parts)
+    parts.settings.save("mode.free_floor.glasl_ceiling", "2")
+    salon = parts.salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, agent_ids)
+
+    await parts.salons.start(salon.id, max_beats=3)
+    await parts.salons.wait()
+
+    assert CEILING_LINES[4] in client.after_reset[-1]
+    assert CEILING_LINES[2] not in client.after_reset[-1]
 
 
 async def test_fixed_options_stay_fixed() -> None:

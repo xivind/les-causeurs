@@ -89,7 +89,7 @@ from causeurs.store.salon import (
     start_beat,
     states,
 )
-from causeurs.store.settings import delete_override, overrides, set_override
+from causeurs.store.settings import delete_override, delete_overrides, overrides, set_override
 from causeurs.store.streams import add_entry, entries, entries_of_kind
 
 
@@ -157,6 +157,15 @@ def test_overrides_round_trip(db: SqliteDatabase) -> None:
     assert delete_override("salon.max_agents") is True
     assert delete_override("salon.max_agents") is False
     assert overrides() == {"agent.temperature": 1.2, "agent.reasoning_effort": "low"}
+
+
+def test_delete_overrides(db: SqliteDatabase) -> None:
+    set_override("salon.max_agents", 4, T0)
+    set_override("agent.temperature", 1.2, T0)
+
+    assert delete_overrides(["salon.max_agents", "salon.token_cap"]) == 1
+    assert overrides() == {"agent.temperature": 1.2}
+    assert delete_overrides(["salon.max_agents", "salon.token_cap"]) == 0
 
 
 def test_last_seq(db: SqliteDatabase) -> None:
