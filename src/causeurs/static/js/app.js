@@ -1,6 +1,6 @@
 /* Les Causeurs: the little the pages need beyond htmx. No library, no build step.
    Toasts (decision 4), the confirm dialog, the builder's sliders, colour and defaults, local times,
-   and the new salon's line on listen calls. */
+   the new salon's line on listen calls, and the settings' questions and tabs. */
 (function () {
   "use strict";
 
@@ -57,25 +57,53 @@
     showToast(event.detail.kind, event.detail.text);
   });
 
-  /* The confirm dialog, in place of the browser's own, for every hx-confirm. */
+  /* The confirm dialog: go runs only when its button is pressed, never on Cancel or Escape. */
+  function ask(title, text, action, go) {
+    var dialog = document.getElementById("confirm");
+    dialog.querySelector("#confirm-title").textContent = title;
+    dialog.querySelector(".confirm-text").textContent = text;
+    var button = dialog.querySelector(".confirm-go");
+    button.textContent = action;
+    dialog.querySelector('[value="cancel"]').onclick = function () { dialog.close(); };
+    button.onclick = function () {
+      dialog.close();
+      go();
+    };
+    dialog.showModal();
+    dialog.querySelector('[value="cancel"]').focus();
+  }
+
+  /* It takes the place of the browser's own for every hx-confirm. */
   document.addEventListener("htmx:confirm", function (event) {
     var question = event.detail.question;
     if (!question) return;
     event.preventDefault();
     var source = event.detail.elt;
-    var dialog = document.getElementById("confirm");
-    dialog.querySelector("#confirm-title").textContent = source.dataset.confirmTitle || "Are you sure?";
-    dialog.querySelector(".confirm-text").textContent = question;
-    var go = dialog.querySelector(".confirm-go");
-    go.textContent = source.dataset.confirmLabel || "Go ahead";
-    dialog.querySelector('[value="cancel"]').onclick = function () { dialog.close(); };
-    go.onclick = function () {
-      dialog.close();
+    ask(source.dataset.confirmTitle || "Are you sure?", question, source.dataset.confirmLabel || "Go ahead", function () {
       event.detail.issueRequest(true);
-    };
-    dialog.showModal();
-    dialog.querySelector('[value="cancel"]').focus();
+    });
   });
+
+  /* A setting the server asks about first: its row is already back to the stored value, so only
+     going ahead has anything to do, and it sends the same change confirmed. */
+  document.addEventListener("ask", function (event) {
+    var asked = event.detail;
+    ask(asked.title, asked.text, asked.action, function () {
+      htmx.ajax("PUT", asked.url, {
+        target: document.getElementById(asked.row),
+        swap: "outerHTML",
+        values: { value: asked.value, confirmed: "yes" }
+      });
+    });
+  });
+
+  /* Tabs that scroll sideways on a phone start with the current one in view. */
+  function showCurrentTab() {
+    document.querySelectorAll(".tabs").forEach(function (tabs) {
+      var current = tabs.querySelector('[aria-current="page"]');
+      if (current) tabs.scrollLeft = current.offsetLeft - (tabs.clientWidth - current.offsetWidth) / 2;
+    });
+  }
 
   /* Times are stored in UTC; show them in the reader's own time, as the style guide writes them. */
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -143,6 +171,6 @@
     if (event.target.id === "f-max_agents") castNote();
   });
 
-  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); });
+  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); });
   document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); });
 })();

@@ -221,3 +221,43 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: values in words, and a saved default is a reset
+
+- Built `GUARD_MODEL_EMPTY`; `value_text`; `entries` marks `overridden` only when the value differs from the default; `save` returns `reset` for a default value; `save` and `reset` toasts use `value_text`; `save`'s log line keeps `format_value`.
+- Tests: `test_value_text` in `tests/test_catalog.py`; `test_toasts_use_words`, `test_saving_the_default_removes_the_override`, `test_an_override_equal_to_the_default_is_not_changed` in `tests/test_settings_service.py`. No existing test changed.
+- Commit: `Say settings in words and treat a saved default as a reset`.
+- Check: `./causeurs.sh check` exit=0 (738 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 3: fails with the comparison with `spec.default` in `save` removed (`save` returns "is now 6."). Restored.
+- Deviations: none. Open questions: none.
+
+### Task 2: risky changes need a confirmation
+
+- Built `catalog/confirm.py` (`CEILING_CONFIRM_ABOVE`, `Confirmation`, `confirmation_for`); the confirmation texts in `texts/settings.py`; `SETTING_NOT_CONFIRMED`; `SettingsService.confirmation` and `save(..., confirmed=False)` in the planned order.
+- Tests: `test_a_risky_change_needs_a_confirmation`, `test_other_changes_ask_nothing`, `test_no_default_needs_a_confirmation` in `tests/test_settings_service.py`. Existing test changed as named: `test_a_guardrail_can_be_switched_off` now saves with `confirmed=True`; `test_the_ceiling_can_be_changed` passes unchanged.
+- Commit: `Ask before a guardrail goes off or a ceiling goes above 5`.
+- Check: `./causeurs.sh check` exit=0 (742 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 1: fails with the confirmation check in `save` removed (both parametrized cases return `ok=True`). Restored.
+- RF 2: fails with `value is False` removed (both `test_other_changes_ask_nothing` and `test_no_default_needs_a_confirmation`); fails with `>` made `>=` (`test_other_changes_ask_nothing`); fails with the no-change rule removed from `confirmation` (`test_a_risky_change_needs_a_confirmation`). All restored.
+- Deviations: none. Open questions: none.
+
+### Task 3: reset a whole mode
+
+- Built `delete_overrides`; `MODE_RESET` and `MODE_ALREADY_DEFAULT`; `SettingsService.reset_mode`.
+- Tests: `test_delete_overrides` in `tests/test_store.py`; `test_reset_a_mode` and `test_resetting_a_mode_reaches_a_running_salon` in `tests/test_settings_service.py`. No existing test changed.
+- Commit: `Reset a whole mode to its defaults`.
+- Check: `./causeurs.sh check` exit=0 (745 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 4: fails with the key prefix condition removed from `reset_mode` (`test_reset_a_mode` loses the Babylon and salon overrides). Restored.
+- RF 5: fails with `self._salons.retune()` removed from `reset_mode` (`test_resetting_a_mode_reaches_a_running_salon` keeps the ceiling of 2). Restored.
+- Deviations: none. Open questions: none.
+
+### Review fixes
+
+- Tests only, in `tests/test_settings_service.py`; no `src/` change.
+- Built `SavingClient(text="600")` and `test_saving_the_default_reaches_a_running_salon`; `test_every_guardrail_and_every_ceiling_asks`; `test_resetting_a_mode_leaves_a_read_only_override`.
+- Commit: `Test the resets and confirmations the review found unguarded`.
+- Check: `./causeurs.sh check` exit=0 (761 passed); the golden test unchanged.
+- Mutation 1: with `self._salons.retune()` removed from `reset`, `test_saving_the_default_reaches_a_running_salon` fails (listen max_tokens stays 2600). Restored.
+- Mutation 2: with `_GUARDRAIL_KEYS` keeping only `private_persons`, `test_every_guardrail_and_every_ceiling_asks` fails on the guardrails list; with `_CEILING_KEYS` keeping only `babylon`, it fails on the ceilings list. Both restored.
+- Mutation 3: with `spec.editable and` removed from `reset_mode`, `test_resetting_a_mode_leaves_a_read_only_override` fails (`reset_mode` returns ok=True). Restored.
+- Deviations: none. Open questions: none.

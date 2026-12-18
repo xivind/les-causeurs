@@ -68,6 +68,8 @@ Three families. **Inter** for the interface and messages; **Fraunces** for the s
 - Corners: `radius-sm` fields and code, `radius-md` buttons, menus, toasts and quotes, `radius-lg` cards, dialogs, panels and salon tiles, `radius-pill` badges, reaction pills, switches and avatars.
 - Borders are `hairline` (1px); focus outlines and the typing stroke are `ring` (2px).
 - Anything tapped is at least `touch-target` (44px); fields are 44px tall.
+- A card that lists rows has its heading in a band of `surface-raised` across its top, so it never reads as one of the rows.
+- A dropdown draws our own `chevron-down` in `ink-muted`, `space-3` from its right edge, as far as its text is from the left; never the browser's arrow.
 - No bubbles: a message is an avatar, a name and text on the surface. Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
 - Phone and desktop: one column on a phone with the Side bar as an offcanvas panel; on desktop the Side bar (`side-bar`, 280px) sits beside the salon. Pages other than the salon are at most `page-width` (1200px) wide; the landing page's wallpaper tile is `doodle-tile` (600px) square.
 - Breakpoints: `breakpoint-md` (768px) and `breakpoint-lg` (992px), Bootstrap's own. CSS cannot read a token inside a media query, so media queries write these values; the design scan checks that they do.

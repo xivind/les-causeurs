@@ -1,6 +1,7 @@
 """The settings the user changed: one row per override, its value as JSON text."""
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
 
@@ -37,3 +38,8 @@ def set_override(key: str, value: SettingValue, now: datetime) -> None:
 def delete_override(key: str) -> bool:
     """Remove the override of that key; whether there was one."""
     return cast(int, Setting.delete().where(Setting.key == key).execute()) > 0
+
+
+def delete_overrides(keys: Sequence[str]) -> int:
+    """Remove the overrides of those keys; how many there were."""
+    return cast(int, Setting.delete().where(Setting.key.in_(keys)).execute())

@@ -112,13 +112,13 @@
         <div>
           <label class="field-label heading" for="f-model">{{ labels.model }}</label>
           {% if models.models %}
-          <select id="f-model" name="model" class="field body{% if errors.model %} bad{% endif %}"{{ invalid("model") }}>
+          <span class="select"><select id="f-model" name="model" class="field body{% if errors.model %} bad{% endif %}"{{ invalid("model") }}>
             {% if not values.model %}<option value="" selected>Pick a model</option>{% endif %}
             {% if values.model and values.model not in models.models %}<option value="{{ values.model }}" selected>{{ values.model }}</option>{% endif %}
             {% for model in models.models %}
             <option value="{{ model }}"{% if model == values.model %} selected{% endif %}>{{ model }}</option>
             {% endfor %}
-          </select>
+          </select>{{ icon("chevron-down") }}</span>
           {% else %}
           <input id="f-model" name="model" class="field body{% if errors.model %} bad{% endif %}" value="{{ values.model }}"{{ invalid("model") }}>
           {% endif %}
@@ -137,11 +137,11 @@
           {% endfor %}
           <div>
             <label class="field-label heading" for="f-reasoning_effort">{{ labels.reasoning_effort }}</label>
-            <select id="f-reasoning_effort" name="reasoning_effort" class="field body{% if errors.reasoning_effort %} bad{% endif %}"{{ invalid("reasoning_effort") }}>
+            <span class="select"><select id="f-reasoning_effort" name="reasoning_effort" class="field body{% if errors.reasoning_effort %} bad{% endif %}"{{ invalid("reasoning_effort") }}>
               {% for value, label in efforts.items() %}
               <option value="{{ value }}"{% if value == values.reasoning_effort %} selected{% endif %}>{{ label }}</option>
               {% endfor %}
-            </select>
+            </select>{{ icon("chevron-down") }}</span>
             <p class="help small">{{ tech.reasoning_effort.help }} <button type="button" class="link-button" data-reset="f-reasoning_effort" data-default="{{ tech.reasoning_effort.default }}">Reset to default</button></p>
             {{ field_error("reasoning_effort") }}
           </div>
