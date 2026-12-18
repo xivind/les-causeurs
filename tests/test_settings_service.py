@@ -2,9 +2,11 @@
 
 import random
 
+import pytest
 from factories import T0
 from fakes import FakeClock, FakeModelClient, is_listen_request
 
+from causeurs.catalog.confirm import Confirmation, confirmation_for
 from causeurs.catalog.specs import CATALOG
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import OrderResult
@@ -121,13 +123,76 @@ def test_reset_goes_back_to_the_default() -> None:
 def test_a_guardrail_can_be_switched_off() -> None:
     parts = the_parts()
 
-    assert parts.settings.save("guard.hate", "off") == OrderResult(
+    assert parts.settings.save("guard.hate", "off", confirmed=True) == OrderResult(
         True, "Guardrail: hate is now off."
     )
     assert parts.settings.tuning().guard.hate is False
     assert parts.settings.reset("guard.hate") == OrderResult(
         True, "Guardrail: hate is back to its default, on."
     )
+
+
+@pytest.mark.parametrize(
+    ("key", "text", "label", "asked"),
+    [
+        (
+            "guard.private_persons",
+            "off",
+            "Guardrail: private persons",
+            Confirmation(
+                "Turn off the guardrail on private persons?",
+                "Agents are no longer told this limit, and messages that break it are no longer "
+                "withheld, in every salon and every mode.",
+                "Turn off",
+            ),
+        ),
+        (
+            "mode.babylon.glasl_ceiling",
+            "6",
+            "Babylon: Glasl ceiling",
+            Confirmation(
+                "Raise the ceiling of Babylon to 6?",
+                "At 6, agents may threaten each other in character, and the Rapporteur no longer "
+                "remarks on the tone. Threats against real people are still withheld while that "
+                "guardrail is on.",
+                "Raise the ceiling",
+            ),
+        ),
+    ],
+)
+def test_a_risky_change_needs_a_confirmation(
+    key: str, text: str, label: str, asked: Confirmation
+) -> None:
+    parts = the_parts()
+
+    assert parts.settings.confirmation(key, text) == asked
+    assert parts.settings.save(key, text) == OrderResult(
+        False, f"{label} is not changed: confirm it first."
+    )
+    assert overrides() == {}
+    assert parts.settings.save(key, text, confirmed=True).ok
+    assert list(overrides()) == [key]
+    assert parts.settings.confirmation(key, text) is None
+    assert parts.settings.save(key, text).ok
+
+
+def test_other_changes_ask_nothing() -> None:
+    parts = the_parts()
+
+    for key, text in (
+        ("mode.free_floor.glasl_ceiling", "5"),
+        ("mode.free_floor.glasl_ceiling", "7"),
+        ("mode.free_floor.mention_bonus", "8"),
+        ("guard.model", "m"),
+        ("nonsense", "1"),
+    ):
+        assert parts.settings.confirmation(key, text) is None
+    parts.settings.save("guard.hate", "off", confirmed=True)
+    assert parts.settings.confirmation("guard.hate", "on") is None
+
+
+def test_no_default_needs_a_confirmation() -> None:
+    assert [s.key for s in CATALOG if confirmation_for(s.key, s.default) is not None] == []
 
 
 def test_entries() -> None:

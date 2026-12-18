@@ -230,3 +230,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (738 passed); the golden test unchanged; catalogue at 198 settings.
 - RF 3: fails with the comparison with `spec.default` in `save` removed (`save` returns "is now 6."). Restored.
 - Deviations: none. Open questions: none.
+
+### Task 2: risky changes need a confirmation
+
+- Built `catalog/confirm.py` (`CEILING_CONFIRM_ABOVE`, `Confirmation`, `confirmation_for`); the confirmation texts in `texts/settings.py`; `SETTING_NOT_CONFIRMED`; `SettingsService.confirmation` and `save(..., confirmed=False)` in the planned order.
+- Tests: `test_a_risky_change_needs_a_confirmation`, `test_other_changes_ask_nothing`, `test_no_default_needs_a_confirmation` in `tests/test_settings_service.py`. Existing test changed as named: `test_a_guardrail_can_be_switched_off` now saves with `confirmed=True`; `test_the_ceiling_can_be_changed` passes unchanged.
+- Commit: `Ask before a guardrail goes off or a ceiling goes above 5`.
+- Check: `./causeurs.sh check` exit=0 (742 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 1: fails with the confirmation check in `save` removed (both parametrized cases return `ok=True`). Restored.
+- RF 2: fails with `value is False` removed (both `test_other_changes_ask_nothing` and `test_no_default_needs_a_confirmation`); fails with `>` made `>=` (`test_other_changes_ask_nothing`); fails with the no-change rule removed from `confirmation` (`test_a_risky_change_needs_a_confirmation`). All restored.
+- Deviations: none. Open questions: none.

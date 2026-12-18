@@ -13,6 +13,18 @@ class SettingText:
 
 
 GUARD_MODEL_EMPTY = "each agent's own model"
+GUARDRAIL_OFF_TITLE = "Turn off the guardrail on {rule}?"
+GUARDRAIL_OFF_TEXT = (
+    "Agents are no longer told this limit, and messages that break it are no longer withheld, "
+    "in every salon and every mode."
+)
+GUARDRAIL_OFF_ACTION = "Turn off"
+CEILING_TITLE = "Raise the ceiling of {mode} to {value}?"
+CEILING_TEXT = (
+    "At 6, agents may threaten each other in character, and the Rapporteur no longer remarks on "
+    "the tone. Threats against real people are still withheld while that guardrail is on."
+)
+CEILING_ACTION = "Raise the ceiling"
 
 SETTING_TEXTS: Mapping[str, SettingText] = {
     "run.call_ceiling": SettingText(

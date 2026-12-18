@@ -2,6 +2,7 @@
 
 import logging
 
+from causeurs.catalog.confirm import Confirmation, confirmation_for
 from causeurs.catalog.records import Tuning
 from causeurs.catalog.specs import CATALOG, SettingEntry, setting_label, spec_for, text_key
 from causeurs.catalog.values import (
@@ -50,12 +51,27 @@ class SettingsService:
             )
         return entries
 
-    def save(self, key: str, text: str) -> OrderResult:
+    def confirmation(self, key: str, text: str) -> Confirmation | None:
+        """What to ask before saving that text, or None: nothing to ask, refused, or no change."""
+        try:
+            value = check_value(key, text)
+        except SettingRefused:
+            return None
+        spec = spec_for(key)
+        assert spec is not None
+        effective = valid_overrides(settings_store.overrides()).get(key, spec.default)
+        if value == effective:
+            return None
+        return confirmation_for(key, value)
+
+    def save(self, key: str, text: str, confirmed: bool = False) -> OrderResult:
         """Check the value, store it and say so; a refused value stores nothing."""
         try:
             value = check_value(key, text)
         except SettingRefused as refused:
             return OrderResult(False, str(refused))
+        if not confirmed and self.confirmation(key, text) is not None:
+            return OrderResult(False, toasts.SETTING_NOT_CONFIRMED.format(label=setting_label(key)))
         spec = spec_for(key)
         assert spec is not None
         if value == spec.default:
