@@ -126,5 +126,5 @@ The nine states' icons are in the table under Colour.
 
 - **Toasts** for what the Chair is told and agents never see: success, warning, error. On a phone at the top, below the header, so it never hides the typing line or the send button; on desktop bottom right (`space-8` from the corner, `toast-width`), above the message box. Success and warning close after `duration-toast` (6s), with a countdown bar that pauses while the pointer is over the toast or it has focus; errors stay until closed. Toasts never carry salon content.
 - **Inline message** under a rejected field: `error-text` with `octagon-alert`, said before anything is saved.
-- **Confirm dialog** before anything is deleted, archived, closed for good or a guardrail is turned off.
+- **Confirm dialog** before anything is deleted or closed for good, a guardrail is turned off, or a Glasl ceiling is raised above 5.
 - **Warning that does not block** (a cast large enough to cost many listen calls): `warning-text` with `triangle-alert`.

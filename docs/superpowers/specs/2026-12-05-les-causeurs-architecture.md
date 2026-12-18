@@ -139,7 +139,7 @@ Every decision on how the GUI looks rests on the design profile and its tokens; 
 ### 10. Models with fixed jobs live in global settings
 
 - Each agent has one model of its own, for everything it does: listening, speaking, outbursts, drawing (decision 8). There is no global listening model (dropped 2026-12-09).
-- Global settings hold the models that are not an agent's mind: a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents, the cast check, the opinion map) and the **guard model** (decision 6; by default the utility model). The Rapporteur and the auto Chair are built-in agents (decision 15, kinds); their models are in their own Tech, configured in global settings.
+- Global settings hold the models that are not an agent's mind: a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents, the cast check, the opinion map) and the **guard model** (decision 6; by default each agent's own model, settled 2026-12-14, phase 2e). The Rapporteur and the auto Chair are built-in agents (decision 15, kinds); their models are in their own Tech, configured in global settings.
 - Names are generated from built-in lists of neutral first and last names, not by a model: free, instant, testable, and never "Furious Fred".
 
 ### 11. Files, drawings and avatars

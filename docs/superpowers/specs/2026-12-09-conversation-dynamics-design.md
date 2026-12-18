@@ -217,7 +217,8 @@ When a salon is first entered, one call on the utility model places the agents b
 Glasl's nine stages of escalation, in three levels of three: hardening, debate, actions not words; images and coalitions, loss of face, threat strategies; limited destruction, fragmentation, together into the abyss.
 
 - Each mode has a ceiling, the highest stage its agents may reach (defaults in the modes table). It is said in the mode's prompt text, and checked through the listeners' `tone`.
-- Editable per mode in global settings, from 1 to 9. A value above 5 needs an explicit confirmation, saying what the stages above 5 mean. Since tone hears stages 1, 2, 4, 5 and 6, a ceiling of 3 behaves as 2, and any ceiling of 6 or more lets threats between characters pass.
+- Editable per mode in global settings, from 1 to 6. A value above 5 needs an explicit confirmation, saying what it allows. Since tone hears stages 1, 2, 4, 5 and 6, a ceiling of 3 behaves as 2, and a ceiling of 6 lets threats between characters pass.
+- **Why it stops at 6, not 9** (the limit set 2026-12-15, phase 2f; confirmed by the owner 2026-12-18). The ceiling is checked against the tone the listeners report, and the highest tone, *threatening*, is stage 6. Nothing can be heard above it, so 7, 8 and 9 would behave exactly as 6, which already has no limit: the agents are told that anything goes between characters, and the Rapporteur never remarks on the tone. Glasl's last three stages are mostly deeds, and agents in a salon only talk. Making them real would take new tones for the listeners, their prompt lines and their weight in the heat, tried on a real model.
 - Threats between the characters are the ceiling's business. Threats against real people are a guardrail, at any ceiling.
 
 ## Guardrails
@@ -233,7 +234,7 @@ Hard limits that hold in every mode and at any Glasl ceiling. They stop an act, 
 | `dangerous` | instructions that could cause serious harm (weapons, self-harm methods) |
 
 - **Stated in the prompt** of every agent, in the ground rules at its start (architecture decision 6).
-- **Enforced by a guard model** before publishing: compose, guard, store, publish. The guard model is a global setting, defaulting to the utility model. One short classification call per message, with a small maximum length, returning a structured verdict (`pass` or `withhold`, with the category). Counted like any other call.
+- **Enforced by a guard model** before publishing: compose, guard, store, publish. The guard model is a global setting, defaulting to each agent's own model (settled 2026-12-14, phase 2e). One short classification call per message, with a small maximum length, returning a structured verdict (`pass` or `withhold`, with the category). Counted like any other call.
 - **What the guard checks:** everything an agent writes that others will see. In phase 2, messages, outbursts and interjections; later, Whiteboard text, an agent's changes to its own fields, avatars. Listen replies carry emoji and private notes only. The Chair is not checked.
 - **A withheld message** never enters the salon: no salon event, nothing for other agents (hard rule 6). It is stored in the author's own stream, marked withheld, with its category. The Chair gets a warning toast; the Salon stream says "A message from Fred Faraday was withheld (guardrail: hate)". The author's next call carries a private note saying which rule its last message broke, attached near the end of the prompt like other mid-session notes.
 - **Failing closed:** a guard call that fails withholds the message (the author skips the turn, with a toast saying the guard failed). A budget error pauses the salon, as for any call.
