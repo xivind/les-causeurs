@@ -28,7 +28,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-17):** the plan for phase 3b (`docs/superpowers/plans/2026-12-17-phase-3b-the-salons.md`), four builder tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the salon page read-only until phase 4 (no start or pause from the browser); close and delete confirmed, archive and restore not; any salon that is not running may be deleted; the cast fixed until phase 4; at least two agents in a salon.
 - **Done (2026-12-18):** phase 3b's services, built by the builder and reviewed (two fixes: a salon still finishing its last calls is not archived, and two guards on a salon's closing date proven by tests). Then the screens, built by the reviewer: the overview with its tiles and the archive bar, the new salon, the read-only salon page that closes, archives, restores and deletes; signing in lands on the salons; looked at in a browser at phone and desktop widths in both themes. The design's *Settings* now says a cast takes at least two agents. The owner ran the container on the host (made, closed, archived, restored and deleted a salon) and merged (42f04ed).
 - **Done (2026-12-18):** the plan for phase 3c (`docs/superpowers/plans/2026-12-18-phase-3c-the-settings.md`), three builder tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: each setting saved on leaving its field, with no Save button; typing the default back is a reset; turning a guardrail off and a Glasl ceiling above 5 confirmed, and the service insists on it; a whole mode can be reset; every setting shown, the read-only ones too; the Rapporteur's model only, the rest of its configuration in phase 5; the Glasl ceiling stays 1 to 6, since no tone is heard above 6 (the reasoning is in the dynamics spec).
-- **Next:** phase 3c's services, built by the builder on branch `phase-3c-settings`; then their review and the screens. Before the app holds salons the owner cares about, its secrets move from `.env` to a secret store command (`SECRETS_SOURCE=command`).
+- **Done (2026-12-18):** phase 3c's services, built by the builder and reviewed (three tests added for guards the plan had not named: saving a default reaches a running salon, every guardrail and every ceiling asks, resetting a mode leaves a read-only override alone). Then the screens, built by the reviewer: seven sections, each setting saved on leaving its field, the confirm dialog opened by the server's answer; looked at in a browser at phone and desktop widths in both themes. The owner ran the container on the host and asked for two changes, made before the merge: a card's heading sits in a band, and dropdowns draw our own arrow (both in the style guide). Merged (2773237). Phase 3 is done.
+- **Next:** the plan for phase 4, the live salon. Before the app holds salons the owner cares about, its secrets move from `.env` to a secret store command (`SECRETS_SOURCE=command`).
 
 ## How a phase runs
 
@@ -198,13 +199,13 @@ From the phase 2g demo (60,000 tokens and 8 beats, Free floor, the blunt archite
 
 **Done when:** the owner has approved the profile and the sketches, and they are in the repo.
 
-### Phase 3 — The web shell
+### Phase 3 — The web shell — done
 
 Everything before the live salon. Needs the design track. Split in three (owner, 2026-12-16), agents first, since the host's database holds no member yet:
 
 - **3a, the shell and the agents (done, 2026-12-17):** the landing page, the gate and the session, the favicon, the fonts, the layout, toasts, the design test; the agents list, the agent builder, the model dropdown, the evolution log, reset, duplicate, delete. Plan: `docs/superpowers/plans/2026-12-16-phase-3a-the-shell-and-the-agents.md`.
 - **3b, the salons (done, 2026-12-18):** the overview with the archive bar, a new salon, closing, archiving, restoring, deleting, and a plain salon page until phase 4. Plan: `docs/superpowers/plans/2026-12-17-phase-3b-the-salons.md`. An untitled salon's tile shows "Salon 7"; titles from the utility model wait for phase 5.
-- **3c, the settings:** global settings, the Rapporteur's model, the modes, the guardrails. Plan: `docs/superpowers/plans/2026-12-18-phase-3c-the-settings.md`.
+- **3c, the settings (done, 2026-12-18):** global settings, the Rapporteur's model, the modes, the guardrails. Plan: `docs/superpowers/plans/2026-12-18-phase-3c-the-settings.md`.
 
 The whole phase:
 
