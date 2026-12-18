@@ -27,7 +27,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-17):** phase 3a's services, built by the builder and reviewed (five fixes: no two agents share a name, case ignored, settled with the owner; the model list waits ten seconds, not ninety; the design scan skips JavaScript comments and checks SVG colours in templates; three test gaps). Then the screens, built by the reviewer: the landing page, the gate and the session, the layout, toasts, the agents list, the agent builder and the evolution log, the fonts vendored; looked at in a browser at phone and desktop widths in both themes. The API documentation pages are no longer served. The owner picked the favicon (a row of three discs), ran the container on the host (migration step 5 on the real database, signed in, made an agent, toasts seen on a phone), and merged (38b341b).
 - **Done (2026-12-17):** the plan for phase 3b (`docs/superpowers/plans/2026-12-17-phase-3b-the-salons.md`), four builder tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: the salon page read-only until phase 4 (no start or pause from the browser); close and delete confirmed, archive and restore not; any salon that is not running may be deleted; the cast fixed until phase 4; at least two agents in a salon.
 - **Done (2026-12-18):** phase 3b's services, built by the builder and reviewed (two fixes: a salon still finishing its last calls is not archived, and two guards on a salon's closing date proven by tests). Then the screens, built by the reviewer: the overview with its tiles and the archive bar, the new salon, the read-only salon page that closes, archives, restores and deletes; signing in lands on the salons; looked at in a browser at phone and desktop widths in both themes. The design's *Settings* now says a cast takes at least two agents. The owner ran the container on the host (made, closed, archived, restored and deleted a salon) and merged (42f04ed).
-- **Next:** the plan for phase 3c, the settings. Before the app holds salons the owner cares about, its secrets move from `.env` to a secret store command (`SECRETS_SOURCE=command`).
+- **Done (2026-12-18):** the plan for phase 3c (`docs/superpowers/plans/2026-12-18-phase-3c-the-settings.md`), three builder tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: each setting saved on leaving its field, with no Save button; typing the default back is a reset; turning a guardrail off and a Glasl ceiling above 5 confirmed, and the service insists on it; a whole mode can be reset; every setting shown, the read-only ones too; the Rapporteur's model only, the rest of its configuration in phase 5; the Glasl ceiling stays 1 to 6, since no tone is heard above 6 (the reasoning is in the dynamics spec).
+- **Next:** phase 3c's services, built by the builder on branch `phase-3c-settings`; then their review and the screens. Before the app holds salons the owner cares about, its secrets move from `.env` to a secret store command (`SECRETS_SOURCE=command`).
 
 ## How a phase runs
 
@@ -203,7 +204,7 @@ Everything before the live salon. Needs the design track. Split in three (owner,
 
 - **3a, the shell and the agents (done, 2026-12-17):** the landing page, the gate and the session, the favicon, the fonts, the layout, toasts, the design test; the agents list, the agent builder, the model dropdown, the evolution log, reset, duplicate, delete. Plan: `docs/superpowers/plans/2026-12-16-phase-3a-the-shell-and-the-agents.md`.
 - **3b, the salons (done, 2026-12-18):** the overview with the archive bar, a new salon, closing, archiving, restoring, deleting, and a plain salon page until phase 4. Plan: `docs/superpowers/plans/2026-12-17-phase-3b-the-salons.md`. An untitled salon's tile shows "Salon 7"; titles from the utility model wait for phase 5.
-- **3c, the settings:** global settings, the Rapporteur's configuration, the modes, the guardrails.
+- **3c, the settings:** global settings, the Rapporteur's model, the modes, the guardrails. Plan: `docs/superpowers/plans/2026-12-18-phase-3c-the-settings.md`.
 
 The whole phase:
 
@@ -230,6 +231,7 @@ The whole phase:
 
 ### Phase 5 — The Rapporteur, memory and endings
 
+- The Rapporteur's configuration beyond its model (verbosity, length, tools), and the utility model as a global setting (phase 3c shows the Rapporteur's model only).
 - The running summary, and its place in prompts.
 - The utility model's small jobs: one-line summaries for salon tiles, and titles for untitled salons (phase 3b shows the topic, or "Salon 7").
 - The silence rule: asking, suggesting to conclude, the Chair confirming; an unattended salon falling silent.
