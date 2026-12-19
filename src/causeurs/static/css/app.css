@@ -320,20 +320,125 @@ a:hover { color: var(--accent-fill-hover); }
   .salon-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
-/* The salon page */
-.salon-head { display: flex; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; }
-.salon-who { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.salon-who .tile-top { justify-content: flex-start; gap: var(--space-3); }
-.salon-who h1 { overflow-wrap: anywhere; }
-.notice { display: flex; gap: var(--space-2); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-muted); }
-.salon-body { display: flex; flex-direction: column; gap: var(--space-4); }
-.salon-body .roster { border-radius: var(--radius-md); }
-.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; }
-.facts dd { margin: 0; }
-@media (width >= 992px) {
-  .salon-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
-  .salon-body .panel-later { grid-column: 1 / -1; }
+/* The salon page: the whole window. Its own bar takes the place of the app's header; the
+   conversation scrolls by itself, with the Side bar beside it (a panel from the right on a phone). */
+body:has(.salon-page) .top { display: none; }
+.page.salon-page { max-width: none; height: 100vh; height: 100dvh; padding: 0; gap: 0; }
+.live { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.salon-bar { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) 0; background: var(--surface); border-bottom: var(--hairline) solid var(--line); }
+.salon-who { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.salon-bar .salon-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.salon-meta { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
+.salon-goal { min-width: 0; }
+.salon-goal span { overflow: hidden; text-overflow: ellipsis; }
+.salon-moves { display: flex; gap: var(--space-1); }
+.salon-body { flex: 1; min-height: 0; display: flex; }
+.talk { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); }
+.notice { display: flex; gap: var(--space-2); align-items: center; padding: var(--space-3) var(--space-4); background: var(--surface-raised); color: var(--ink-muted); border-bottom: var(--hairline) solid var(--line); }
+.side { --bs-offcanvas-width: calc(100% - var(--space-12)); --bs-offcanvas-bg: var(--surface); --bs-offcanvas-color: var(--ink); --bs-offcanvas-border-width: 0; --bs-offcanvas-transition: transform var(--duration-slow) var(--ease-enter); display: flex; flex-direction: column; background: var(--surface); }
+.side.show, .side.showing { box-shadow: var(--shadow-panel); }
+.side:focus-visible { outline: none; }
+.offcanvas-backdrop { --bs-backdrop-bg: var(--scrim); background: var(--scrim); }
+.offcanvas-backdrop.show { opacity: 1; }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-2) 0 var(--space-6); }
+.side-rows { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3); background: var(--surface); }
+@media (width < 768px) {
+  .salon-bar .salon-title { font-size: inherit; line-height: inherit; }
+  .salon-bar .btn { --bs-btn-padding-x: var(--space-3); }
+  .salon-bar .btn-icon, .salon-moves .dropdown .btn { --bs-btn-padding-x: 0; min-width: var(--touch-target); }
+  .salon-bar { flex-wrap: wrap; }
+  .salon-tokens { order: 1; flex: 1 0 100%; padding: 0 var(--space-2) var(--space-1) var(--space-4); }
+  .salon-goal { display: none; }
+  .move-word { position: absolute; width: var(--hairline); height: var(--hairline); overflow: hidden; clip-path: inset(50%); }
 }
+@media (width >= 768px) {
+  .salon-bar { gap: var(--space-4); padding: var(--space-3) var(--space-6) var(--space-3) var(--space-3); }
+  .salon-who { gap: var(--space-1); }
+  .salon-tokens { width: calc(var(--space-12) * 4); flex: none; }
+  .salon-moves { gap: var(--space-2); }
+}
+@media (width >= 992px) {
+  .side-open, .side-head { display: none; }
+  .side { width: var(--side-bar); flex: none; border-left: var(--hairline) solid var(--line); }
+}
+
+/* The menu under "More". */
+.dropdown-menu { --bs-dropdown-min-width: calc(var(--space-12) * 4); --bs-dropdown-padding-y: var(--space-1); --bs-dropdown-bg: var(--surface); --bs-dropdown-color: var(--ink); --bs-dropdown-border-color: var(--line); --bs-dropdown-border-width: var(--hairline); --bs-dropdown-border-radius: var(--radius-md); --bs-dropdown-link-color: var(--ink); --bs-dropdown-link-hover-color: var(--ink); --bs-dropdown-link-hover-bg: var(--surface-raised); --bs-dropdown-link-active-color: var(--ink); --bs-dropdown-link-active-bg: var(--surface-raised); --bs-dropdown-item-padding-x: var(--space-4); --bs-dropdown-item-padding-y: 0; box-shadow: var(--shadow-panel); }
+.dropdown-item { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target); font-weight: 600; }
+.dropdown-item:focus-visible { outline-offset: calc(var(--ring) * -1); }
+.item-danger { --bs-dropdown-link-color: var(--danger); --bs-dropdown-link-hover-color: var(--danger); --bs-dropdown-link-active-color: var(--danger); }
+
+/* Messages: no bubbles; an avatar, the name in its hue, the text. */
+.msgs { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) 0; }
+.msgs > :first-child { margin-top: auto; }
+.msgs:focus-visible { outline-offset: calc(var(--ring) * -1); }
+.nobody { padding: var(--space-8) var(--space-4); text-align: center; }
+.nobody:not(:only-child) { display: none; }
+.msg { display: grid; grid-template-columns: var(--avatar-md) minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.msg.mine { background: var(--accent-tint); }
+.msg:target { background: var(--surface-raised); }
+.msg header { display: flex; align-items: baseline; gap: 0 var(--space-2); flex-wrap: wrap; }
+.msg p { margin-top: var(--space-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-remark { color: var(--ink-muted); }
+.msg-remark .voice-name { color: var(--ink); }
+.avatar.house { background: var(--surface-raised); color: var(--ink-muted); box-shadow: none; }
+.quote { display: flex; align-items: baseline; gap: var(--space-2); min-height: var(--touch-target); margin-top: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-muted); text-decoration: none; }
+.quote:hover { color: var(--ink); }
+.quote b { flex: none; font-weight: 600; }
+.quote q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reactions { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); padding: 0; }
+.reaction { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--badge-height); padding: 0 var(--space-2); border: var(--hairline) solid var(--line); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-muted); }
+.change-line { padding: var(--space-2) var(--space-4); text-align: center; }
+.arriving { animation: arrive var(--duration-base) var(--ease-enter) both; }
+.landed { animation: land var(--duration-base) var(--ease-spring) both; }
+@keyframes arrive { from { opacity: 0; transform: translateY(var(--space-2)); } }
+@keyframes land { from { opacity: 0; transform: scale(0.6); } }
+.to-end { position: absolute; left: 50%; bottom: calc(var(--touch-target) + var(--space-3)); transform: translateX(-50%); box-shadow: var(--shadow-panel); }
+.to-end[hidden] { display: none; }
+.lost { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-4); color: var(--warning-text); background: var(--warning-tint); }
+.lost[hidden] { display: none; }
+
+/* The typing line: a pen stroke that writes itself in each typer's hue in turn. */
+.typing { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target); padding: 0 var(--space-4); color: var(--ink-muted); }
+.typing b { color: var(--ink); font-weight: 600; }
+.typing .faces { flex: none; flex-wrap: nowrap; }
+.pen { width: calc(var(--space-8) + var(--space-2)); height: var(--space-4); flex: none; overflow: visible; }
+.pen path { fill: none; stroke: var(--hue); stroke-width: var(--ring); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 64; stroke-dashoffset: 64; animation: write-1 var(--duration-typing) var(--ease-standard) infinite; }
+.pen.n2 path { animation-name: write-2; animation-duration: calc(var(--duration-typing) * 2); }
+.pen.n3 path { animation-name: write-3; animation-duration: calc(var(--duration-typing) * 3); }
+.pen path:nth-child(2) { animation-delay: var(--duration-typing); }
+.pen path:nth-child(3) { animation-delay: calc(var(--duration-typing) * 2); }
+@keyframes write-1 { 0% { stroke-dashoffset: 64; opacity: 1; } 65% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes write-2 { 0% { stroke-dashoffset: 64; opacity: 1; } 32% { stroke-dashoffset: 0; opacity: 1; } 50%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes write-3 { 0% { stroke-dashoffset: 64; opacity: 1; } 22% { stroke-dashoffset: 0; opacity: 1; } 33%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+
+/* The Side bar: one row per agent, its state in its own colour. */
+.seats-title { padding: var(--space-2) var(--space-3); }
+.seat-list { list-style: none; padding: 0; margin-bottom: var(--space-3); }
+.seat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: center; padding: var(--space-1) var(--space-3); border-radius: var(--radius-md); }
+.seat-who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: var(--touch-target); text-decoration: none; }
+.seat-words { display: flex; flex-direction: column; min-width: 0; }
+.seat-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.seat-who:hover .voice-name { text-decoration: underline; }
+.seat-state { display: flex; align-items: center; gap: var(--space-1); color: var(--st, var(--ink-muted)); }
+.seat-floor { grid-column: 1 / -1; display: flex; align-items: center; min-height: var(--touch-target); padding-left: calc(var(--avatar-md) + var(--space-3)); }
+.seat-floor .btn { --bs-btn-padding-x: 0; --bs-btn-color: var(--accent); --bs-btn-hover-color: var(--accent-fill-hover); --bs-btn-hover-bg: transparent; --bs-btn-active-bg: transparent; }
+.counters { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink-muted); }
+.counters > span { display: flex; align-items: center; gap: var(--space-1); }
+.st-composing { --st: var(--state-composing); }
+.st-ears { --st: var(--state-ears); }
+.st-hand { --st: var(--state-hand); }
+.st-dozing { --st: var(--state-dozing); }
+.st-snoozed { --st: var(--state-snoozed); }
+.st-spent { --st: var(--state-spent); }
+.st-dozing .voice, .st-snoozed .voice, .st-spent .voice { color: var(--ink-muted); }
+.st-dozing .avatar, .st-snoozed .avatar, .st-spent .avatar { background: var(--hue-tint); color: var(--hue); }
+.st-composing .seat-state .ico-sm { animation: write-pen var(--duration-typing) var(--ease-standard) infinite; transform-origin: 20% 80%; }
+.st-ears .avatar::after { content: ""; position: absolute; inset: calc(var(--ring) * -2); border-radius: var(--radius-pill); border: var(--ring) solid var(--state-ears); animation: ears var(--duration-pulse) var(--ease-enter) infinite; }
+.rising.st-hand .seat-state .ico-sm { animation: raise var(--duration-slow) var(--ease-spring) both; }
+@keyframes write-pen { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-12deg) translateX(calc(var(--hairline) * -1)); } 70% { transform: rotate(8deg) translateX(var(--hairline)); } }
+@keyframes ears { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.4); opacity: 0; } }
+@keyframes raise { from { transform: translateY(var(--space-1)) rotate(-12deg); opacity: 0; } }
 
 /* The settings: the sections beside the page (above it on a phone), one row per setting. */
 .tabs { position: relative; display: flex; gap: var(--space-1); overflow-x: auto; }

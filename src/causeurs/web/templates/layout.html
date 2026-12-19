@@ -9,7 +9,7 @@
   </nav>
   <button type="button" class="btn btn-quiet top-out" hx-delete="/session">{{ icon("log-out") }}<span class="nav-label">Log out</span></button>
 </header>
-<main id="main" class="page">
+<main id="main" class="page {% block main_class %}{% endblock %}">
 {% block main %}{% endblock %}
 </main>
 {% endblock %}

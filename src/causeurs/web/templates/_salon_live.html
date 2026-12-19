@@ -1,0 +1,106 @@
+{# The moving parts of the salon page. The page draws them once; the stream and the answers to the
+   Chair's moves draw them again, with "oob" set, so that each takes the place of the one shown. #}
+{% from "_salon_parts.html" import state_badge, mode_tag, tokens with context %}
+{% macro swap() -%}{% if oob %} hx-swap-oob="true"{% endif %}{%- endmacro %}
+
+{% macro state_line() -%}
+<div id="salon-state" class="salon-meta small muted"{{ swap() }}>
+  {% if started or salon.state is not sameas SalonState.PAUSED %}{{ state_badge(salon.state) }}{% else %}<span class="tag small">Not started</span>{% endif %}
+  {{ mode_tag(salon.mode) }}
+  {% if salon.goal %}<span class="meta-item salon-goal">{{ icon("flag", "ico-sm") }}<span>{{ salon.goal }}</span></span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro meter() -%}
+<div id="salon-tokens" class="salon-tokens"{{ swap() }}>{{ tokens(view.summary) }}</div>
+{%- endmacro %}
+
+{% macro move(state, word, glyph, kind="") -%}
+<button type="button" class="btn {{ kind }}" id="move-main" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "{{ state }}"}' hx-swap="none">{{ icon(glyph) }}<span class="move-word">{{ word }}</span></button>
+{%- endmacro %}
+
+{% macro menu_move(state, word, glyph) -%}
+<li><button type="button" class="dropdown-item" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "{{ state }}"}' hx-swap="none">{{ icon(glyph) }}{{ word }}</button></li>
+{%- endmacro %}
+
+{% macro moves() -%}
+<div id="salon-moves" class="salon-moves"{{ swap() }}>
+  {% if running %}{{ move("paused", "Pause", "pause") }}
+  {% elif salon.state is sameas SalonState.PAUSED %}{{ move("running", "Resume" if started else "Start", "play", "btn-primary") }}
+  {% elif salon.state is sameas SalonState.CLOSED %}{{ move("archived", "Archive", "archive") }}
+  {% else %}{{ move("closed", "Restore", "archive-restore") }}{% endif %}
+  <div class="dropdown">
+    <button type="button" class="btn" id="move-more" data-bs-toggle="dropdown" aria-expanded="false"><span class="move-word">More</span>{{ icon("chevron-down") }}</button>
+    <ul class="dropdown-menu dropdown-menu-end body" aria-labelledby="move-more">
+      {% if salon.state is sameas SalonState.RUNNING %}{{ menu_move("running_unattended", "Leave", "log-out") }}{% endif %}
+      {% if salon.state is sameas SalonState.RUNNING_UNATTENDED %}{{ menu_move("running", "Return", "log-in") }}{% endif %}
+      {% if running or salon.state is sameas SalonState.PAUSED %}
+      <li><button type="button" class="dropdown-item item-danger" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "closed"}' hx-swap="none"
+                  hx-confirm="Nobody speaks in “{{ label }}” again. If you may want to continue it, pause it instead. Reopening a closed salon comes in a later version." data-confirm-title="Close this salon?" data-confirm-label="Close salon">{{ icon("door-closed") }}Close</button></li>
+      {% endif %}
+      {% if not running %}
+      <li><button type="button" class="dropdown-item item-danger" hx-delete="/salons/{{ salon.id }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+                  hx-confirm="“{{ label }}”, its messages and its token counts will be gone for good. Its agents stay." data-confirm-title="Delete this salon?" data-confirm-label="Delete salon">{{ icon("trash-2") }}Delete</button></li>
+      {% endif %}
+    </ul>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro notice() -%}
+<div id="salon-notice"{{ swap() }}>
+  {% if pause_text %}<p class="notice small">{{ icon("pause", "ico-sm") }}{{ pause_text }}</p>{% endif %}
+  {% if salon.state is sameas SalonState.ARCHIVED %}<p class="notice small">{{ icon("archive", "ico-sm") }}Archived: read-only. Restore it to make it closed again.</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro typing() -%}
+<div id="typing" class="typing small"{{ swap() }}>
+  {% if typists %}
+  {% set shown = typists[:3] %}
+  <span class="faces" aria-hidden="true">{% for agent in shown %}<span class="avatar sm small hue-{{ agent.hue }}">{{ (agent.name | initials)[:1] }}</span>{% endfor %}</span>
+  <svg class="pen n{{ shown | length }}" viewBox="0 0 40 16" aria-hidden="true">{% for agent in shown %}<path class="hue-{{ agent.hue }}" d="M1 11 C 5 3, 8 3, 10 9 S 15 14, 18 7 S 24 2, 26 8 S 32 13, 39 5"/>{% endfor %}</svg>
+  <span class="typing-names">
+    {%- if typists | length > 3 %}<b>{{ typists[0].name }}</b>, <b>{{ typists[1].name }}</b> and {{ typists | length - 2 }} others are typing…
+    {%- else %}{% for agent in typists %}<b>{{ agent.name }}</b>{% if not loop.last %}{{ " and " if loop.revindex == 2 else ", " }}{% endif %}{% endfor %} {{ "is" if typists | length == 1 else "are" }} typing…{% endif -%}
+  </span>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro seat_row(seat, alone=false) -%}
+{% set agent = seat.member.agent %}
+{% set look, glyph, word = seat_look(seat.member) if running else ("", "", "") %}
+<li id="seat-{{ agent.id }}" class="seat {{ look }}{% if raised_id == agent.id %} rising{% endif %}"{% if alone %}{{ swap() }}{% endif %}>
+  <a class="seat-who hue-{{ agent.hue }}" href="/agents/{{ agent.id }}">
+    <span class="avatar small" aria-hidden="true">{{ agent.name | initials }}</span>
+    <span class="seat-words">
+      <span class="voice-name voice">{{ agent.name }}</span>
+      {% if word %}<span class="seat-state small">{% if glyph %}{{ icon(glyph, "ico-sm") }}{% endif %}{{ word }}</span>
+      {% elif agent.profile.role %}<span class="small muted seat-role">{{ agent.profile.role }}</span>{% endif %}
+    </span>
+  </a>
+  <span class="counters small num">
+    <span title="Listening tokens"><span class="visually-hidden">Listening tokens: </span>{{ icon("ear", "ico-sm") }}{{ seat.tokens[UsageKind.LISTENING] | short }}</span>
+    <span title="Speaking tokens"><span class="visually-hidden">Speaking tokens: </span>{{ icon("message-square", "ico-sm") }}{{ seat.tokens[UsageKind.SPEAKING] | short }}</span>
+  </span>
+  {% if view.gives_floor and (running or salon.state is sameas SalonState.PAUSED) and not seat.member.snoozed %}
+  <span class="seat-floor">
+    {% if salon.floor_agent_id == agent.id %}<span class="tag tag-changed small">{{ icon("mic-vocal", "ico-sm") }}Has the floor next</span>
+    {% else %}<button type="button" class="btn btn-quiet small" id="floor-{{ agent.id }}" hx-put="/salons/{{ salon.id }}/floor" hx-vals='{"agent_id": "{{ agent.id }}"}' hx-swap="none" aria-label="Give the floor to {{ agent.name }}">{{ icon("mic-vocal", "ico-sm") }}Give the floor</button>{% endif %}
+  </span>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+{% macro seats() -%}
+<div id="seats"{{ swap() }}>
+  <h3 class="label muted seats-title">IN THE SALON</h3>
+  <ul class="seat-list">{% for seat in view.seats %}{{ seat_row(seat) }}{% endfor %}</ul>
+  <h3 class="label muted seats-title">ALSO HERE</h3>
+  <ul class="seat-list">
+    <li class="seat"><span class="seat-who"><span class="avatar house" aria-hidden="true">{{ icon("scroll-text", "ico-sm") }}</span><span class="seat-words"><span class="voice-name">Rapporteur</span>{% if running %}<span class="small muted">Listening</span>{% endif %}</span></span></li>
+    <li class="seat"><span class="seat-who"><span class="avatar chair" aria-hidden="true">{{ icon("armchair", "ico-sm") }}</span><span class="seat-words"><span class="voice-name">You</span><span class="small muted">{{ "Chair, away" if salon.state is sameas SalonState.RUNNING_UNATTENDED else "Chair" }}</span></span></span></li>
+  </ul>
+</div>
+{%- endmacro %}

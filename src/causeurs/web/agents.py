@@ -75,6 +75,7 @@ def _builder(
         "traits": [(field, *TRAIT_ENDS[field]) for field in TRAITS],
         "efforts": EFFORT_LABELS,
         "tech": _tech_help(request),
+        "name_lock": _agents(request).name_lock(agent.id) if agent else None,
         "nav": "agents",
     }
 

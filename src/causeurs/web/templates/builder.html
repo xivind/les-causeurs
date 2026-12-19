@@ -63,7 +63,13 @@
     <div class="builder-col">
       <section id="basics" class="panel">
         <h2 class="heading panel-title">{{ icon("user-round") }}Basics</h2>
-        {{ text_field("name") }}
+        {% if name_lock and not errors.name %}
+        <div>
+          <label class="field-label heading" for="f-name">{{ labels.name }}</label>
+          <input id="f-name" name="name" class="field body" value="{{ values.name }}" readonly aria-describedby="name-lock">
+          <p id="name-lock" class="help small">{{ name_lock }}</p>
+        </div>
+        {% else %}{{ text_field("name") }}{% endif %}
         {{ text_field("role") }}
         {{ text_field("company", optional=True) }}
         <fieldset>

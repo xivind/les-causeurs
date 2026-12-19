@@ -26,6 +26,8 @@ GATED = (
     ("POST", "/salons"),
     ("GET", "/salons/1"),
     ("PUT", "/salons/1/state"),
+    ("PUT", "/salons/1/floor"),
+    ("GET", "/salons/1/events"),
     ("DELETE", "/salons/1"),
     ("GET", "/agents"),
     ("POST", "/agents"),
@@ -456,7 +458,7 @@ def test_moves_from_the_archive_keep_it_open(chair: TestClient) -> None:
 def test_an_unknown_state_is_refused(chair: TestClient) -> None:
     salon_id = a_salon(chair)
 
-    assert chair.put(f"/salons/{salon_id}/state", data={"state": "running"}).status_code == 422
+    assert chair.put(f"/salons/{salon_id}/state", data={"state": "asleep"}).status_code == 422
 
 
 def test_an_unknown_salon_is_a_404_page(chair: TestClient) -> None:

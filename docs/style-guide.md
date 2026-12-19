@@ -115,7 +115,9 @@ Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in b
 | Mention | `at-sign` |
 | Pause, resume | `pause`, `play` |
 | Close salon | `door-closed` |
-| Leave salon | `log-out` |
+| Leave salon, return | `log-out`, `log-in` |
+| Give the floor | `mic-vocal` |
+| More, new messages below | `chevron-down` |
 | Archive, restore | `archive`, `archive-restore` |
 | Delete | `trash-2` |
 | Duplicate | `copy` |

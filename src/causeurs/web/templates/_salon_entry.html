@@ -1,0 +1,29 @@
+{# One line of the conversation: a message, the Rapporteur's remark, or a change to the salon.
+   "arriving" moves it in; "again" draws a message in the place of the one shown. #}
+{% from "_salon_parts.html" import moment with context %}
+{% macro who(message) -%}
+{% if message.author_kind is sameas AuthorKind.CHAIR %}You{% elif message.author_kind is sameas AuthorKind.RAPPORTEUR %}Rapporteur{% else %}{{ message.author_name }}{% endif %}
+{%- endmacro %}
+{% if entry.change is defined %}
+<p class="change-line small muted{% if arriving %} arriving{% endif %}">{{ change_text(entry) }} {{ moment(entry.at) }}</p>
+{% else %}
+{% set message = entry.message %}
+{% set agent = agents.get(message.author_id) %}
+{% set remark = message.author_kind is sameas AuthorKind.RAPPORTEUR %}
+{% set mine = message.author_kind is sameas AuthorKind.CHAIR %}
+<article id="m-{{ message.seq }}" class="msg{% if remark %} msg-remark{% elif mine %} mine{% elif agent %} hue-{{ agent.hue }}{% endif %}{% if arriving %} arriving{% endif %}"{% if again %} hx-swap-oob="true"{% endif %}>
+  {% if remark %}<span class="avatar house" aria-hidden="true">{{ icon("scroll-text", "ico-sm") }}</span>
+  {% elif mine %}<span class="avatar chair" aria-hidden="true">{{ icon("armchair", "ico-sm") }}</span>
+  {% else %}<span class="avatar small" aria-hidden="true">{{ message.author_name | initials }}</span>{% endif %}
+  <div class="msg-text">
+    <header><span class="voice-name{% if agent %} voice{% endif %}">{{ who(message) }}</span><span class="small muted">{% if mine %}Chair · {% elif agent and agent.profile.role %}{{ agent.profile.role }} · {% endif %}{{ moment(entry.at) }}</span></header>
+    {% if entry.quote %}<a class="quote small" href="#m-{{ entry.quote.seq }}"><b>{{ who(entry.quote) }}</b><q>{{ entry.quote.text }}</q></a>{% endif %}
+    <p class="{{ "emoji" if entry.emoji_only else "remark" if remark else "message" }}">{{ message.text }}</p>
+    {% if entry.reactions %}
+    <ul class="reactions small" aria-label="Reactions">
+      {% for reaction in entry.reactions %}<li class="reaction{% if landed == reaction.emoji %} landed{% endif %}" title="{{ reaction.names | join(", ") }}"><span class="reaction-emoji">{{ reaction.emoji }}</span>{% for name in reaction.names[:3] %}{{ name.split()[0] }}{% if not loop.last %}, {% endif %}{% endfor %}{% if reaction.names | length > 3 %} +{{ reaction.names | length - 3 }}{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</article>
+{% endif %}

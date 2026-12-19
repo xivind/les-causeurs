@@ -1,17 +1,19 @@
-"""The salons' screens: the overview with the archive bar, the new salon and the salon page."""
+"""The salons' screens: the overview with the archive bar, the new salon, and the salon page with
+the Chair's moves."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
 
 from causeurs.catalog.values import format_value
-from causeurs.engine.orders import OrderResult
+from causeurs.engine.orders import RUNNING_STATES, GiveFloor, Leave, OrderResult, Pause, Return
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.prompt import MODE_NAMES
+from causeurs.web.live import EVERY_PART, SEATS, STATES, parts_of, salon_context
 from causeurs.web.render import page, toast_header
 
 router = APIRouter()
@@ -30,13 +32,6 @@ MODE_LINES: Mapping[Mode, tuple[str, str]] = {
         "Frank, in good faith, and self-governing. A good hunt, not a verdict.",
     ),
     Mode.CHAIR_LED: ("armchair", "Strictly one at a time, in your order."),
-}
-STATES: Mapping[SalonState, tuple[str, str]] = {
-    SalonState.RUNNING: ("Running", ""),
-    SalonState.RUNNING_UNATTENDED: ("Running, Chair away", ""),
-    SalonState.PAUSED: ("Paused", "pause"),
-    SalonState.CLOSED: ("Closed", "door-closed"),
-    SalonState.ARCHIVED: ("Archived", "archive"),
 }
 
 
@@ -57,7 +52,7 @@ def _shared() -> dict[str, Any]:
         "mode_names": MODE_NAMES,
         "mode_lines": MODE_LINES,
         "states": STATES,
-        "running_states": (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED),
+        "running_states": RUNNING_STATES,
         "SalonState": SalonState,
     }
 
@@ -107,7 +102,7 @@ def _new_salon(
 
 
 def _salon(request: Request, salon_id: int) -> dict[str, Any]:
-    return {**_shared(), "summary": _salons(request).summary(salon_id)}
+    return {"nav": "salons", **salon_context(_salons(request).view(salon_id))}
 
 
 def not_found(request: Request, _: SalonNotFound) -> Response:
@@ -157,29 +152,63 @@ async def add_salon(request: Request) -> Response:
 
 
 @router.get("/salons/{salon_id}", response_class=HTMLResponse)
-def salon(request: Request, salon_id: int) -> Response:
+async def salon(request: Request, salon_id: int) -> Response:
+    """The salon page. It runs on the engine's event loop, so no event lands between reading the
+    last number and reading the messages."""
     return page(request, "salon.html", _salon(request, salon_id))
+
+
+async def _move(service: SalonService, salon_id: int, wanted: SalonState) -> OrderResult:
+    """Bring the salon to the wanted state: running starts, resumes or returns; closed closes or
+    restores."""
+    current = service.summary(salon_id).salon.state
+    if wanted is SalonState.RUNNING:
+        if current is SalonState.RUNNING_UNATTENDED:
+            return service.send(salon_id, Return())
+        return await service.start(salon_id)
+    if wanted in (SalonState.RUNNING_UNATTENDED, SalonState.PAUSED):
+        return service.send(salon_id, Pause() if wanted is SalonState.PAUSED else Leave())
+    if wanted is SalonState.ARCHIVED:
+        return service.archive(salon_id)
+    if current is SalonState.ARCHIVED:
+        return service.restore(salon_id)
+    return service.close(salon_id)
+
+
+def _parts(
+    request: Request, salon_id: int, parts: Collection[str], result: OrderResult
+) -> Response:
+    """The salon page's changed parts, each drawn in its place, and a toast that says what
+    happened."""
+    body = parts_of(_salons(request).view(salon_id), parts)
+    return HTMLResponse(body, headers=toast_header("ok", result.text))
 
 
 @router.put("/salons/{salon_id}/state", response_class=HTMLResponse)
 async def set_state(request: Request, salon_id: int) -> Response:
-    """Close a salon, archive it, or restore it: state "closed" closes or restores."""
+    """Every move that changes the salon's state, from the salon page or the overview's archive."""
     form = await request.form()
-    service = _salons(request)
-    wanted = str(form.get("state", ""))
-    if wanted == SalonState.ARCHIVED.value:
-        result = service.archive(salon_id)
-    elif wanted == SalonState.CLOSED.value:
-        archived = service.summary(salon_id).salon.state is SalonState.ARCHIVED
-        result = service.restore(salon_id) if archived else service.close(salon_id)
-    else:
+    try:
+        wanted = SalonState(str(form.get("state", "")))
+    except ValueError:
         return Response(status_code=422)
+    result = await _move(_salons(request), salon_id, wanted)
     if not result.ok:
         return _refused(result)
-    header = toast_header("ok", result.text)
     if form.get("view") == OVERVIEW:
+        header = toast_header("ok", result.text)
         return page(request, "salons.html", _overview(request, open_archive=True), headers=header)
-    return page(request, "salon.html", _salon(request, salon_id), headers=header)
+    return _parts(request, salon_id, EVERY_PART, result)
+
+
+@router.put("/salons/{salon_id}/floor", response_class=HTMLResponse)
+async def give_floor(request: Request, salon_id: int) -> Response:
+    """Give an agent of the salon the floor."""
+    agent_id = str((await request.form()).get("agent_id", ""))
+    if not agent_id.isdecimal():
+        return Response(status_code=422)
+    result = _salons(request).send(salon_id, GiveFloor(int(agent_id)))
+    return _parts(request, salon_id, (SEATS,), result) if result.ok else _refused(result)
 
 
 @router.delete("/salons/{salon_id}", response_class=HTMLResponse)
