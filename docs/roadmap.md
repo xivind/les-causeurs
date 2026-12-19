@@ -227,7 +227,7 @@ The whole phase:
 Split with the owner (2026-12-19). One salon page for every state: the conversation in the middle, the Side bar beside it.
 
 - **4a, watch and run:** start, pause, resume, leave, return, close, give the floor; the SSE stream with replay; messages with the agents' quotes and reactions, emoji-only messages larger; the typing line; the Side bar with states and token counters (listening and speaking apart), an offcanvas on a phone; why a salon paused; editing an agent in a running salon, taken up at its next call, its name locked. Plan: `docs/superpowers/plans/2026-12-19-phase-4a-watch-and-run.md`.
-- **4b, take part:** the Chair's post, @-mention, quote and reaction; the topic, the goal and the mode; changes to the cast, also while the salon runs (inviting, snoozing); raising a salon's token cap. In the messages: @-mentions highlighted, `*word*` in italics (the text still escaped), and short counts rounded right ("10k", not "10.0k").
+- **4b, take part:** the Chair's post, @-mention, quote and reaction; the topic, the goal and the mode; changes to the cast, also while the salon runs (inviting, snoozing); raising a salon's token cap. To settle in the plan, with the app's own numbers: how much of the conversation an agent reads when it is invited late or woken from snooze, since everything gives better answers and costs more the longer the salon has run. In the messages: @-mentions highlighted, `*word*` in italics (the text still escaped), and short counts rounded right ("10k", not "10.0k").
 - **4c, study it:** the salon dashboard's figures and the Salon stream.
 
 ### Phase 5 — The Rapporteur, memory and endings
