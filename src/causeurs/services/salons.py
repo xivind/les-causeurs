@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -36,6 +37,7 @@ from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
 from causeurs.services.tuning import current_tuning
+from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
 from causeurs.store import views
 from causeurs.store.agents import find_member
@@ -233,6 +235,11 @@ class SalonService:
     def entry(self, salon_id: int, event_seq: int) -> MessageView | ChangeView | None:
         """What one salon event shows in the conversation, as it is now."""
         return views.entry(salon_id, event_seq)
+
+    def watch(self, salon_id: int, after: int) -> AbstractContextManager[Watch]:
+        """Follow the salon: the events after that number, then everything as it happens."""
+        self._salon(salon_id)
+        return watching(self._hub, salon_id, after)
 
     def overview(self) -> list[SalonSummary]:
         """The salons the overview shows, newest activity first."""

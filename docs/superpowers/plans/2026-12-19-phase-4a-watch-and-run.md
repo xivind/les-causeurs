@@ -478,3 +478,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (808 passed); the golden test unchanged; catalogue at 198 settings.
 - RF 5: fails with the mentions read per message instead of all at once. Restored.
 - Deviations: none. Open questions: none.
+
+### Task 5: Follow a salon, and stop on time
+
+- Built `services/watch.py` as the plan's proven code; `SalonService.watch` checks the salon before returning `watching`; `--timeout-graceful-shutdown 3` in `causeurs.sh` (`dev`) and `Dockerfile` (`CMD`).
+- Tests: `test_what_was_missed_comes_first_and_once`, `test_an_event_stored_while_connecting_is_not_lost`, `test_only_this_salon_and_toasts_come_through`, `test_a_watcher_that_goes_away_leaves_no_subscriber`, `test_an_unknown_salon_cannot_be_watched` in `tests/test_watch.py`; `test_an_open_page_does_not_keep_the_app_from_stopping` in `tests/test_causeurs_sh.py`. No existing test changed.
+- Commit: `Follow a salon without losing or repeating anything`.
+- Check: `./causeurs.sh check` exit=0 (814 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 6: fails with `item.seq <= self._last` removed; fails with the missed events read before `hub.subscribe()`. RF 7: fails with `hub.unsubscribe(queue)` removed. All restored.
+- Deviations: none. Open questions: none.

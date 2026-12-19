@@ -26,4 +26,5 @@ EXPOSE 8000
 # Exactly one worker: the engine lives in this process (see CLAUDE.md).
 CMD ["/app/.venv/bin/uvicorn", "causeurs.web.app:create_app", "--factory", \
      "--host", "0.0.0.0", "--port", "8000", "--workers", "1", \
+     "--timeout-graceful-shutdown", "3", \
      "--log-config", "config/uvicorn_log_config.ini"]
