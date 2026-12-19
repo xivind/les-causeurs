@@ -460,3 +460,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (775 passed); the golden test unchanged; catalogue at 198 settings.
 - RF 3: fails one at a time with the waking of a dozing agent removed (engagement reset), the waking of a spent one removed, the refusal at the cap removed, the refusal in a closed salon removed, the floor check in `_engage` removed. All restored.
 - Deviations: none. Open questions: none.
+
+### Task 3: A name is locked while its salon is open
+
+- Built `salons_of`; `AGENT_SAVED_LIVE`, `NAME_LOCKED`, `RESET_NAME_LOCKED`; `RUNNING_STATES`/`OPEN_STATES`, `name_lock` with a private `_locked_salon`, the lock in `save` after the taken-name refusal, the live toast, and the rename check in `reset`.
+- Tests: `test_the_name_is_locked_while_a_salon_with_messages_is_open`, `test_the_name_is_locked_from_the_first_beat`, `test_a_reset_that_would_rename_is_refused_while_the_name_is_locked`, `test_saving_in_a_running_salon_says_when_it_applies` in `tests/test_agent_service.py`. No existing test changed.
+- Commit: `Lock an agent's name while its salon is open`.
+- Check: `./causeurs.sh check` exit=0 (779 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 4: fails one at a time with the lock in `save` removed, the check in `reset` removed, the beat-or-message condition removed, the beat half removed, the message half removed, `PAUSED` taken out of `OPEN_STATES`. All restored.
+- Deviations: none. Open questions: none.

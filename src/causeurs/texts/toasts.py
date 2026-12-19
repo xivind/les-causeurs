@@ -90,6 +90,7 @@ MODEL_MISSING = "Pick a model first."
 BUILT_IN_MODEL_SET = "{name} now uses {model}."
 AGENT_CREATED = "{name} is created."
 AGENT_SAVED = "{name} is saved."
+AGENT_SAVED_LIVE = "{name} is saved. The change applies from the next call."
 AGENT_UNCHANGED = "Nothing to save: {name} is as it was."
 AGENT_NOT_SAVED = "Not saved: check the marked fields."
 AGENT_RESET = "{name} is back to the first record."
@@ -102,6 +103,8 @@ MODELS_UNAVAILABLE = "The model list could not be fetched ({reason})."
 NAME_MISSING = "Give the agent a name."
 NAME_TOO_LONG = "A name has at most {limit} characters."
 NAME_TAKEN = "Another agent is already called {name}."
+NAME_LOCKED = "The name is locked while {label} is open: its messages carry it. Close it first."
+RESET_NAME_LOCKED = "{name} is not reset: the first record has another name. Close {label} first."
 
 
 @dataclass(frozen=True)
