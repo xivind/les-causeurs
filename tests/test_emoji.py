@@ -5,7 +5,7 @@ import pytest
 from causeurs.rules.emoji import is_emoji_only
 
 
-@pytest.mark.parametrize("text", ["🔥", "👏👏 🎉", "❤️", "👍🏽", "👩‍🔬", "🇳🇴", "☀"])
+@pytest.mark.parametrize("text", ["🔥", "👏👏 🎉", "❤️", "👍🏽", "👩‍🔬", "🇳🇴", "☀", "⌚", "⭐"])
 def test_emoji_only(text: str) -> None:
     assert is_emoji_only(text)
 

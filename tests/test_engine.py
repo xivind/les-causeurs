@@ -1,12 +1,13 @@
 """The beat loop for one salon, with a fake model client, a fake clock and scripted directors."""
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, replace
 
 import pytest
 from factories import T0, make_agent, make_salon
-from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
+from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, agent_name
 from peewee import SqliteDatabase
 
 from causeurs.catalog.records import Tuning
@@ -35,6 +36,7 @@ from causeurs.store.salon import (
     cast,
     floor_facts,
     get_salon,
+    messages,
     salon_tokens,
     set_state,
 )
@@ -153,6 +155,29 @@ async def test_a_failed_call_skips_the_turn_with_an_error_toast(
     assert "Model call failed for Sally Fisher: HTTP 429" in caplog.text
     assert member(salon.id, sally).state == AgentState.LISTENING
     assert agent_tokens(salon.id, sally.id) == 0
+
+
+class ErrorThenSlowClient(FakeModelClient):
+    """Raises at once for Sally Fisher; answers Tom Berg only after many yields."""
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if agent_name(request) == "Sally Fisher":
+            raise RuntimeError("boom")
+        for _ in range(50):
+            await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+async def test_a_failed_speaker_raises_after_the_slow_speaker_lands(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = ErrorThenSlowClient()
+    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await r.engine.run_beat()
+
+    assert [message.author_id for message in messages(salon.id)] == [tom.id]
 
 
 async def test_an_invalid_reply_after_repair_skips_the_turn(

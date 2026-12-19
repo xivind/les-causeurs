@@ -407,6 +407,57 @@ def test_the_name_is_locked_from_the_first_beat() -> None:
     assert parts.agents.name_lock(hana.agent.id) is not None
 
 
+def test_an_agent_outside_the_open_salon_is_not_locked() -> None:
+    parts, _ = rig()
+    hana = parts.agents.add(HANA_FIELDS)
+    tom = parts.agents.add({**HANA_FIELDS, "name": "Tom Berg"})
+    ida = parts.agents.add({**HANA_FIELDS, "name": "Ida Holm"})
+    assert hana.agent is not None
+    assert tom.agent is not None
+    assert ida.agent is not None
+    salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [hana.agent.id, tom.agent.id])
+    assert parts.salons.send(salon.id, Post("Welcome.")).ok
+
+    assert parts.agents.name_lock(ida.agent.id) is None
+    assert parts.agents.save(ida.agent.id, {**HANA_FIELDS, "name": "Ida Sato"}).ok
+    assert get_agent(ida.agent.id).name == "Ida Sato"
+
+
+def test_the_name_lock_names_the_first_open_salon_by_id() -> None:
+    parts, _ = rig()
+    hana = parts.agents.add(HANA_FIELDS)
+    tom = parts.agents.add({**HANA_FIELDS, "name": "Tom Berg"})
+    assert hana.agent is not None
+    assert tom.agent is not None
+    first = parts.salons.create_salon("First topic", Mode.FREE_FLOOR, [hana.agent.id])
+    second = parts.salons.create_salon("Second topic", Mode.FREE_FLOOR, [hana.agent.id])
+    assert parts.salons.send(first.id, Post("Welcome.")).ok
+    assert parts.salons.send(second.id, Post("Welcome.")).ok
+
+    assert parts.agents.name_lock(hana.agent.id) == (
+        "The name is locked while First topic is open: its messages carry it. Close it first."
+    )
+
+
+def test_a_taken_name_wins_over_the_name_lock() -> None:
+    parts, _ = rig()
+    hana = parts.agents.add(HANA_FIELDS)
+    tom = parts.agents.add({**HANA_FIELDS, "name": "Tom Berg"})
+    assert hana.agent is not None
+    assert tom.agent is not None
+    salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [hana.agent.id, tom.agent.id])
+    assert parts.salons.send(salon.id, Post("Welcome.")).ok
+
+    result = parts.agents.save(hana.agent.id, {**HANA_FIELDS, "name": "Tom Berg"})
+
+    assert result == AgentResult(
+        False,
+        "Not saved: check the marked fields.",
+        None,
+        {"name": "Another agent is already called Tom Berg."},
+    )
+
+
 def test_a_reset_that_would_rename_is_refused_while_the_name_is_locked() -> None:
     parts, _ = rig()
     hana = parts.agents.add(HANA_FIELDS)

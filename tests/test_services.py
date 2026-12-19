@@ -955,3 +955,17 @@ async def test_an_unknown_salon_is_not_started_or_sent_orders(db: SqliteDatabase
         await salons.start(99)
     with pytest.raises(SalonNotFound):
         salons.send(99, Pause())
+
+
+async def test_an_unknown_salon_is_not_found_while_another_runs(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+    await salons.start(salon.id)
+
+    try:
+        with pytest.raises(SalonNotFound):
+            await salons.start(99)
+    finally:
+        salons.send(salon.id, Pause())
+        await salons.wait()

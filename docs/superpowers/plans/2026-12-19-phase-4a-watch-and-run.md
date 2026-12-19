@@ -487,3 +487,11 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (814 passed); the golden test unchanged; catalogue at 198 settings.
 - RF 6: fails with `item.seq <= self._last` removed; fails with the missed events read before `hub.subscribe()`. RF 7: fails with `hub.unsubscribe(queue)` removed. All restored.
 - Deviations: none. Open questions: none.
+
+### Review fixes: the guards the review found unproven
+
+- Added tests only, no production changes: `test_two_salons_stay_apart`, `test_a_message_view_carries_its_mentions`, `test_the_chair_is_named_in_the_view`; `test_an_agent_outside_the_open_salon_is_not_locked`, `test_the_name_lock_names_the_first_open_salon_by_id`, `test_a_taken_name_wins_over_the_name_lock`; `test_an_unknown_salon_is_not_found_while_another_runs`; `test_a_failed_speaker_raises_after_the_slow_speaker_lands`; `test_a_failed_cut_in_raises_after_the_slow_cut_in_lands`; `test_a_pause_reason_is_published`; `"⌚"` and `"⭐"` in `test_emoji_only`. No existing assertion weakened.
+- Commit: `Test the guards the review found unproven`.
+- Check: `./causeurs.sh check` exit=0 (853 passed).
+- Mutations, one at a time, all restored: removing the salon condition in `conversation`, `entry`, `last_event`, `tokens_by_agent`, and `_message_views`'s Message query each fails `test_two_salons_stay_apart`; `mention_ids=()` fails the mentions test; another Chair name fails the Chair test; dropping the agent condition in `salons_of` fails the outside-agent test; ordering `salons_of` by id descending fails the first-salon test; dropping `"name" not in errors` fails the taken-name test; looking up the salon after the running check fails the unknown-salon test; removing `raise outcome` fails the failed-speaker test (DID NOT RAISE, no hang); plain `asyncio.gather` for the second `_speak_all` fails the failed-cut-in test (slow message not stored, no hang); omitting the pause reason fails the recorder test; removing the U+2300 and U+2B00 blocks one at a time each fails `test_emoji_only`.
+- Deviations: none. Open questions: none.

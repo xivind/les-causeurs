@@ -110,6 +110,69 @@ def test_an_entry_is_what_its_event_shows_now(db: SqliteDatabase) -> None:
     assert salons.entry(salon.id, 4) is None
 
 
+def test_two_salons_stay_apart(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    first = make_salon(sally, tom)
+    second = make_salon(sally, tom)
+    salons, _, _ = service()
+    say(second.id, sally, "Second salon only.")
+    record_usage(second.id, NewUsage(sally.id, UsageKind.SPEAKING, 10, 0, 1, AT))
+    say(first.id, sally, "First salon one.")
+    add_salon_change(first.id, SalonChange.TOPIC, "First salon topic.", AT)
+    say(first.id, tom, "First salon two.")
+    say(first.id, sally, "First salon three.")
+    add_reaction(first.id, 1, agent_facts(tom), "👏", AT)
+    record_usage(first.id, NewUsage(sally.id, UsageKind.SPEAKING, 1000, 0, 1, AT))
+
+    own = views.conversation(second.id)
+
+    assert len(own) == 1
+    assert isinstance(own[0], MessageView)
+    assert own[0].message.text == "Second salon only."
+    assert views.last_event(second.id) == 1
+    assert salons.entry(second.id, 1) == own[0]
+    assert salons.entry(second.id, 2) is None
+    assert dict(salons.seats(second.id)[0].tokens) == {
+        UsageKind.SPEAKING: 11,
+        UsageKind.LISTENING: 0,
+        UsageKind.GUARD: 0,
+    }
+
+
+def test_a_message_view_carries_its_mentions(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    salons, _, _ = service()
+    add_message(
+        salon.id,
+        NewMessage(
+            author=agent_facts(sally),
+            text="Look here, Tom and Ida.",
+            quote_seq=None,
+            mention_ids=(tom.id, ida.id),
+            beat=0,
+            now=AT,
+        ),
+    )
+
+    (message,) = salons.view(salon.id).conversation
+
+    assert isinstance(message, MessageView)
+    assert message.message.mention_ids == (tom.id, ida.id)
+
+
+def test_the_chair_is_named_in_the_view(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    salons, _, _ = service()
+    say(salon.id, None, "Go on.")
+
+    (message,) = salons.view(salon.id).conversation
+
+    assert isinstance(message, MessageView)
+    assert message.message.author_name == "The Chair"
+
+
 def test_the_cast_with_its_tokens_by_kind(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)

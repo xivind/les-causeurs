@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 
+import pytest
 from factories import T0, make_agent, make_salon
 from fakes import (
     FakeClock,
@@ -141,6 +142,46 @@ async def test_a_provoked_blunt_contrarian_cuts_in(db: SqliteDatabase) -> None:
         )
         in r.hub.published
     )
+
+
+class CutInErrorThenSlowClient(FakeModelClient):
+    """Raises at once for Tom Berg's cut-in; delays Ida Holm's cut-in."""
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if not is_listen_request(request) and agent_name(request) == "Tom Berg":
+            raise RuntimeError("boom")
+        if not is_listen_request(request) and agent_name(request) == "Ida Holm":
+            for _ in range(50):
+                await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+async def test_a_failed_cut_in_raises_after_the_slow_cut_in_lands(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm", politeness=2, contrarianism=8)
+    salon = make_salon(sally, tom, ida)
+    client = CutInErrorThenSlowClient(
+        ['{"message": "First point."}'],
+        listen_scripts={
+            "Tom Berg": [provoked(1, relevance=5)],
+            "Ida Holm": [provoked(1, relevance=5)],
+        },
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id], [sally.id]]),
+        with_director(interjection_max=2),
+    )
+
+    await r.engine.run_beat()
+    with pytest.raises(RuntimeError, match="boom"):
+        await r.engine.run_beat()
+
+    assert [
+        message.author_id for message in messages(salon.id) if message.author_id in (tom.id, ida.id)
+    ] == [ida.id]
 
 
 async def test_the_cooldown_counts_from_the_message_cut_in_on(db: SqliteDatabase) -> None:
