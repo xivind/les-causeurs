@@ -25,11 +25,11 @@ Les Causeurs is a salon of AI agents who confer about a subject while a human Ch
 
 Two themes, `light` and `dark`, from one set of names. Every text pair named below is 4.5:1 or better in both themes; borders, focus rings and icons are 3:1 or better.
 
-**The base.** `ground` behind everything; `surface` for cards, panels, the Side bar and the message list; `surface-raised` inside a surface (list headers, quotes, reaction pills, neutral badges). Text is `ink`, secondary text `ink-muted`. `line` divides rows and sections and is never a control border; fields and off switches use `control-border`.
+**The base.** `ground` behind everything; `surface` for cards, panels, the Side bar and message bubbles; `surface-raised` inside a surface (list headers, quotes, reaction pills, neutral badges). Text is `ink`, secondary text `ink-muted`. `line` divides rows and sections and is never a control border; fields and off switches use `control-border`.
 
 **The one accent.** `accent` marks what you act on: links, the selected tab, the current menu item, the focus ring (`focus-ring`, 2px, 2px offset), a slider's fill. Primary buttons and on switches are filled with `accent-fill` (`accent-fill-hover` under the pointer), with `on-accent` text. `accent-tint` marks selected rows and the Chair's own messages. One primary button per view.
 
-**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input, the Spent state and a salon's token bar (the accent below 75% of its cap, `warning` from 75%, `error` from 90%, its numbers always beside it), and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
+**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input, the Spent state, the bar over a salon the app stopped, and a salon's token bar (the accent below 75% of its cap, `warning` from 75%, `error` from 90%, its numbers always beside it), and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
 
 **The salon hues.** Eight hues of the same lightness and strength, so no voice outshines another: `hue-rose`, `hue-ember`, `hue-ochre`, `hue-moss`, `hue-teal`, `hue-ocean`, `hue-iris`, `hue-plum`, each with a `-tint`. A hue is identity, never meaning: an agent's avatar disc, its name, its typing stroke, a mention of it. Initials on a disc are `on-hue`. An agent keeps its hue in every salon.
 
@@ -70,7 +70,9 @@ Three families. **Inter** for the interface and messages; **Fraunces** for the s
 - Anything tapped is at least `touch-target` (44px); fields are 44px tall.
 - A card that lists rows has its heading in a band of `surface-raised` across its top, so it never reads as one of the rows.
 - A dropdown draws our own `chevron-down` in `ink-muted`, `space-3` from its right edge, as far as its text is from the left; never the browser's arrow.
-- No bubbles: a message is an avatar, a name and text on the surface. Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
+- A message is an avatar and a name above a bubble (`surface` on `ground`, `radius-lg`, `radius-sm` at the corner by its author). A quote is inside the bubble of the message that quotes it, on `surface-raised`, under its author's name in their hue. The Chair's messages are on the right, in `accent-tint`. The Rapporteur's remarks have no bubble.
+- The bar above the conversation is coloured by what it asks of the Chair: `accent-tint` when they paused the salon themselves, `warning-tint` when the app stopped it, `surface-raised` when it is closed or archived.
+- Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
 - Phone and desktop: one column on a phone with the Side bar as an offcanvas panel; on desktop the Side bar (`side-bar`, 280px) sits beside the salon. Pages other than the salon are at most `page-width` (1200px) wide; the landing page's wallpaper tile is `doodle-tile` (600px) square.
 - Breakpoints: `breakpoint-md` (768px) and `breakpoint-lg` (992px), Bootstrap's own. CSS cannot read a token inside a media query, so media queries write these values; the design scan checks that they do.
 

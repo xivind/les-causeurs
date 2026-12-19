@@ -49,7 +49,9 @@
 
 {% macro notice() -%}
 <div id="salon-notice"{{ swap() }}>
-  {% if pause_text %}<p class="notice small">{{ icon("pause", "ico-sm") }}{{ pause_text }}</p>{% endif %}
+  {% if pause_text and paused_by_chair %}<p class="notice notice-own small">{{ icon("pause", "ico-sm") }}{{ pause_text }}</p>
+  {% elif pause_text %}<p class="notice notice-needs-you small">{{ icon("triangle-alert", "ico-sm") }}{{ pause_text }}</p>{% endif %}
+  {% if salon.state is sameas SalonState.CLOSED %}<p class="notice small">{{ icon("door-closed", "ico-sm") }}Closed: nobody speaks here again.</p>{% endif %}
   {% if salon.state is sameas SalonState.ARCHIVED %}<p class="notice small">{{ icon("archive", "ico-sm") }}Archived: read-only. Restore it to make it closed again.</p>{% endif %}
 </div>
 {%- endmacro %}

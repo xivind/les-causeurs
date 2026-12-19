@@ -17,8 +17,13 @@
   {% else %}<span class="avatar small" aria-hidden="true">{{ message.author_name | initials }}</span>{% endif %}
   <div class="msg-text">
     <header><span class="voice-name{% if agent %} voice{% endif %}">{{ who(message) }}</span><span class="small muted">{% if mine %}Chair · {% elif agent and agent.profile.role %}{{ agent.profile.role }} · {% endif %}{{ moment(entry.at) }}</span></header>
-    {% if entry.quote %}<a class="quote small" href="#m-{{ entry.quote.seq }}"><b>{{ who(entry.quote) }}</b><q>{{ entry.quote.text }}</q></a>{% endif %}
-    <p class="{{ "emoji" if entry.emoji_only else "remark" if remark else "message" }}">{{ message.text }}</p>
+    {% if remark %}<p class="remark">{{ message.text }}</p>
+    {% else %}
+    <div class="bubble">
+      {% if entry.quote %}{% set quoted = agents.get(entry.quote.author_id) %}<a class="quote small{% if quoted %} hue-{{ quoted.hue }}{% endif %}" href="#m-{{ entry.quote.seq }}"><b{% if quoted %} class="voice"{% endif %}>{{ who(entry.quote) }}</b><q>{{ entry.quote.text }}</q></a>{% endif %}
+      <p class="{{ "emoji" if entry.emoji_only else "message" }}">{{ message.text }}</p>
+    </div>
+    {% endif %}
     {% if entry.reactions %}
     <ul class="reactions small" aria-label="Reactions">
       {% for reaction in entry.reactions %}<li class="reaction{% if landed == reaction.emoji %} landed{% endif %}" title="{{ reaction.names | join(", ") }}"><span class="reaction-emoji">{{ reaction.emoji }}</span>{% for name in reaction.names[:3] %}{{ name.split()[0] }}{% if not loop.last %}, {% endif %}{% endfor %}{% if reaction.names | length > 3 %} +{{ reaction.names | length - 3 }}{% endif %}</li>{% endfor %}

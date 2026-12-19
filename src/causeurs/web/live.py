@@ -11,7 +11,15 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from causeurs.engine.orders import RUNNING_STATES
-from causeurs.facts.enums import AgentState, AuthorKind, Mode, SalonChange, SalonState, UsageKind
+from causeurs.facts.enums import (
+    AgentState,
+    AuthorKind,
+    Mode,
+    PauseReason,
+    SalonChange,
+    SalonState,
+    UsageKind,
+)
 from causeurs.facts.records import CastMember, ChangeView, SalonView
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.services.salons import SalonService
@@ -89,6 +97,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "started": salon.beat > 0 or bool(view.conversation) or running,
         "typists": composing if running else [],
         "pause_text": PAUSE_TEXTS.get(view.pause_reason) if paused and view.pause_reason else None,
+        "paused_by_chair": view.pause_reason is PauseReason.CHAIR,
         "agents": {seat.member.agent.id: seat.member.agent for seat in view.seats},
         "seat_look": seat_look,
         "change_text": change_text,

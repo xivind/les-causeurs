@@ -177,6 +177,50 @@ def test_what_is_said_is_escaped(parts: Parts, chair: TestClient) -> None:
     assert page.count("&lt;b&gt;Rivers&lt;/b&gt;") == 2
 
 
+def test_a_quote_is_inside_the_bubble_of_the_message_that_quotes_it(
+    parts: Parts, chair: TestClient
+) -> None:
+    salon_id, hana, tom = a_salon(parts)
+    write = recorder(parts, salon_id)
+    write.post_message(get_agent(hana), "Rivers own themselves.", None, (), 0)
+    write.post_message(get_agent(tom), "Says who?", 1, (), 0)
+    write.post_message(None, "Go on.", 2, (), 0)
+
+    page = chair.get(f"/salons/{salon_id}").text
+    bubbles = re.findall(r'<div class="bubble">(.*?)</div>', page, re.S)
+
+    assert len(bubbles) == 3
+    assert 'class="quote' not in bubbles[0]
+    for bubble, quoted, said, hue in (
+        (bubbles[1], "Rivers own themselves.", "Says who?", get_agent(hana).hue),
+        (bubbles[2], "Says who?", "Go on.", get_agent(tom).hue),
+    ):
+        assert f'class="quote small hue-{hue}"' in bubble
+        assert bubble.index(quoted) < bubble.index(said)
+
+
+def test_the_bar_is_coloured_by_what_it_asks_of_the_chair(parts: Parts, chair: TestClient) -> None:
+    salon_id, _, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+
+    def bar() -> str:
+        found = re.search(r'<p class="notice ([a-z-]*) ?small">', chair.get(url).text)
+        return found[1] if found else "none"
+
+    url = f"/salons/{salon_id}"
+    assert bar() == "none"
+    for reason in PauseReason:
+        write.set_salon_state(SalonState.PAUSED, reason)
+        kinds = {PauseReason.CHAIR: "notice-own", PauseReason.BEATS_DONE: "none"}
+        assert bar() == kinds.get(reason, "notice-needs-you"), reason
+    write.set_salon_state(SalonState.CLOSED)
+    assert bar() == ""
+    assert "Closed: nobody speaks here again." in chair.get(url).text
+    write.set_salon_state(SalonState.ARCHIVED)
+    assert bar() == ""
+    assert "Closed: nobody speaks here again." not in chair.get(url).text
+
+
 async def test_the_stream_opens_with_the_page_as_it_is(parts: Parts) -> None:
     salon_id, hana, _ = a_salon(parts)
     recorder(parts, salon_id).set_salon_state(SalonState.RUNNING)
