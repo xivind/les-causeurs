@@ -469,3 +469,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check` exit=0 (779 passed); the golden test unchanged; catalogue at 198 settings.
 - RF 4: fails one at a time with the lock in `save` removed, the check in `reset` removed, the beat-or-message condition removed, the beat half removed, the message half removed, `PAUSED` taken out of `OPEN_STATES`. All restored.
 - Deviations: none. Open questions: none.
+
+### Task 4: What the salon page shows
+
+- Built `rules/emoji.py` (`EMOJI_BLOCKS`, `is_emoji_only`); `ReactionFacts`, `MessageView`, `ChangeView`, `Seat`, `SalonView`; `store/views.py` (`conversation`, `entry`, `last_event`, `tokens_by_agent`); `SalonService.view`, `seats`, `entry`, with `_pause_reason`.
+- Tests: `tests/test_emoji.py`; `test_the_conversation_is_in_order_with_quotes_and_reactions`, `test_an_entry_is_what_its_event_shows_now`, `test_the_cast_with_its_tokens_by_kind`, `test_a_long_conversation_takes_no_more_queries`, `test_why_a_salon_paused`, `test_a_new_salon_has_no_pause_reason`, `test_where_the_chair_gives_the_floor`, `test_an_unknown_salon_has_no_view` in `tests/test_salon_view.py`. No existing test changed.
+- Commit: `Gather what the salon page shows`.
+- Check: `./causeurs.sh check` exit=0 (808 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 5: fails with the mentions read per message instead of all at once. Restored.
+- Deviations: none. Open questions: none.

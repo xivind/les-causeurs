@@ -22,12 +22,22 @@ from causeurs.facts.enums import (
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts, SalonSummary
+from causeurs.facts.records import (
+    ChangeView,
+    MessageFacts,
+    MessageView,
+    SalonFacts,
+    SalonStateFacts,
+    SalonSummary,
+    SalonView,
+    Seat,
+)
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
 from causeurs.services.tuning import current_tuning
 from causeurs.store import salon as salon_store
+from causeurs.store import views
 from causeurs.store.agents import find_member
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
@@ -48,6 +58,15 @@ def _last_presence(salon: SalonFacts) -> bool:
         if change == SalonChange.CHAIR_RETURNED:
             return True
     return salon.stretch.chair_present
+
+
+def _pause_reason(salon_id: int) -> PauseReason | None:
+    """The reason on the newest salon-state entry, or None when it has none."""
+    entries = entries_of_kind(salon_id, StreamKind.SALON_STATE)
+    if not entries:
+        return None
+    reason = entries[-1].data.get("reason")
+    return None if reason is None else PauseReason(str(reason))
 
 
 def _closed_at(salon_id: int) -> datetime | None:
@@ -188,6 +207,32 @@ class SalonService:
     def summary(self, salon_id: int) -> SalonSummary:
         """The salon as the overview shows it; SalonNotFound when no salon has the id."""
         return self._summary_of(self._salon(salon_id))
+
+    def view(self, salon_id: int) -> SalonView:
+        """Everything the salon page shows; SalonNotFound when no salon has the id."""
+        summary = self.summary(salon_id)
+        preset = self._current_options().presets[summary.salon.mode]
+        return SalonView(
+            summary=summary,
+            last_event=views.last_event(salon_id),
+            conversation=tuple(views.conversation(salon_id)),
+            seats=self.seats(salon_id),
+            pause_reason=_pause_reason(salon_id),
+            gives_floor=preset.floor_rule != "score",
+        )
+
+    def seats(self, salon_id: int) -> tuple[Seat, ...]:
+        """The Side bar's agents, without reading the conversation."""
+        tokens = views.tokens_by_agent(salon_id)
+        empty = dict.fromkeys(UsageKind, 0)
+        return tuple(
+            Seat(member=member, tokens=tokens.get(member.agent.id, empty))
+            for member in salon_store.cast(salon_id)
+        )
+
+    def entry(self, salon_id: int, event_seq: int) -> MessageView | ChangeView | None:
+        """What one salon event shows in the conversation, as it is now."""
+        return views.entry(salon_id, event_seq)
 
     def overview(self) -> list[SalonSummary]:
         """The salons the overview shows, newest activity first."""

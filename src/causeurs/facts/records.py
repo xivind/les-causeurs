@@ -14,14 +14,17 @@ from causeurs.facts.enums import (
     EventKind,
     Hue,
     Mode,
+    PauseReason,
     Phase,
     Problem,
     ReasoningEffort,
+    SalonChange,
     SalonState,
     Stance,
     StreamKind,
     Thread,
     Tone,
+    UsageKind,
 )
 
 START_ENGAGEMENT = 5.0
@@ -236,3 +239,52 @@ class SalonStateFacts:
     ignores: float
     servile: int
     episodes: tuple[EpisodeFacts, ...]
+
+
+@dataclass(frozen=True)
+class ReactionFacts:
+    """One emoji on a message, and who gave it, in order."""
+
+    emoji: str
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MessageView:
+    """A message as the salon page shows it."""
+
+    message: MessageFacts
+    at: datetime
+    quote: MessageFacts | None
+    reactions: tuple[ReactionFacts, ...]
+    emoji_only: bool
+
+
+@dataclass(frozen=True)
+class ChangeView:
+    """A change to the salon, as a line in the conversation."""
+
+    seq: int
+    change: SalonChange
+    value: str
+    at: datetime
+
+
+@dataclass(frozen=True)
+class Seat:
+    """An agent in the Side bar: its place in the cast, and its tokens in this salon by kind."""
+
+    member: CastMember
+    tokens: Mapping[UsageKind, int]
+
+
+@dataclass(frozen=True)
+class SalonView:
+    """Everything the salon page shows, as of one moment."""
+
+    summary: SalonSummary
+    last_event: int
+    conversation: tuple[MessageView | ChangeView, ...]
+    seats: tuple[Seat, ...]
+    pause_reason: PauseReason | None
+    gives_floor: bool
