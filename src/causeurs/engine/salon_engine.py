@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
@@ -19,6 +19,7 @@ from causeurs.facts.enums import (
     AgentState,
     GuardCategory,
     Mode,
+    PauseReason,
     Problem,
     SalonState,
     StreamKind,
@@ -231,7 +232,7 @@ class SalonEngine:
         speakers = [get_agent(agent_id) for agent_id in picked]
         for agent in speakers:
             self.recorder.mark_picked(agent, beat)
-        await asyncio.gather(*(self._speak(agent, beat, preset, ()) for agent in speakers))
+        await self._speak_all([self._speak(agent, beat, preset, ()) for agent in speakers])
         landed = [
             message.seq
             for message in salon_store.messages_after(self.salon_id, before)
@@ -246,8 +247,15 @@ class SalonEngine:
         for agent in interjecting:
             self.recorder.mark_picked(agent, beat)
             self.recorder.interjected(agent, max(landed), beat)
-        await asyncio.gather(*(self._speak(agent, beat, preset, landed) for agent in interjecting))
+        await self._speak_all([self._speak(agent, beat, preset, landed) for agent in interjecting])
         return picked + cutting_in
+
+    async def _speak_all(self, turns: Sequence[Awaitable[None]]) -> None:
+        """Wait for every speaking call, then raise the first error, if any."""
+        outcomes = await asyncio.gather(*turns, return_exceptions=True)
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException):
+                raise outcome
 
     def _cut_ins(self) -> CutInHistory:
         """The newest message each agent last cut in on, and the salon's newest message."""
@@ -867,7 +875,7 @@ class SalonEngine:
         if salon.state not in RUNNING_STATES:
             return
         label = salon_label(salon)
-        self.recorder.set_salon_state(SalonState.PAUSED)
+        self.recorder.set_salon_state(SalonState.PAUSED, PauseReason.BUDGET)
         logger.warning("Salon paused: %s (budget error: %s)", label, detail)
         self.recorder.toast("error", BUDGET_PAUSED.format(label=label))
 
@@ -914,7 +922,7 @@ class SalonEngine:
 
     def _pause_at_cap(self, salon: SalonFacts) -> None:
         label = salon_label(salon)
-        self.recorder.set_salon_state(SalonState.PAUSED)
+        self.recorder.set_salon_state(SalonState.PAUSED, PauseReason.SALON_CAP)
         logger.info("Salon paused: %s (salon token cap reached)", label)
         self.recorder.toast("warning", SALON_CAP.format(label=label))
 

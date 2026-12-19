@@ -441,3 +441,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: Why a salon paused, and nobody left composing
+
+- Built `PauseReason`, `texts/salon.py` `PAUSE_TEXTS`, `Recorder.set_salon_state(state, reason)` and `Recorder.settle()`, the six pause reasons, `settle()` in `pause_running_salons` for every salon and last in `_run`'s `finally` after the three fields are cleared, the error pause/toast only when still running, `_speak_all` waiting for every speaker, and `SalonNotFound` in `start`/`send`.
+- Tests: `test_a_pause_by_the_engine_notes_its_reason`, `test_each_pause_notes_its_reason`, `test_no_agent_is_left_composing`, `test_an_error_while_settling_frees_the_running_salon`, `test_no_call_outlives_an_engine_stopped_by_an_error`, `test_an_error_after_a_close_leaves_the_salon_closed`, `test_an_unknown_salon_is_not_started_or_sent_orders`, `test_settle_returns_the_composing_to_listening`. No existing test changed.
+- Commit: `Note why a salon paused and leave nobody composing`.
+- Check: `./causeurs.sh check` exit=0 (770 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 1: fails with the reason removed at each call, one at a time: chair, budget, salon_cap, restart, error, beats_done. All restored.
+- RF 2: fails with `settle()` removed from `_run`'s `finally`; fails with the start-up settle of every salon removed; fails with `settle()` moved before the three fields are cleared; fails with `return_exceptions=False` in `_speak_all`. All restored.
+- Deviations: none. Open questions: none.

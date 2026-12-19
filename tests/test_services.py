@@ -12,9 +12,11 @@ from peewee import SqliteDatabase
 from causeurs.catalog.records import SalonSettings
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import Close, OrderResult, Pause, SetTopic
+from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
     AgentKind,
+    AgentState,
     EventKind,
     Mode,
     Phase,
@@ -46,6 +48,7 @@ from causeurs.store.salon import (
     get_salon,
     invitation_counts,
     record_usage,
+    set_agent_state,
     set_state,
 )
 from causeurs.store.streams import add_entry, entries_of_kind
@@ -803,3 +806,152 @@ def test_an_unknown_salon_is_not_found_by_any_move(db: SqliteDatabase) -> None:
     for move in (salons.close, salons.archive, salons.restore, salons.delete):
         with pytest.raises(SalonNotFound):
             move(999)
+
+
+class SlowErrorClient(FakeModelClient):
+    """Raises on its first call at once; its other calls yield many times first."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._first = True
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if self._first:
+            self._first = False
+            raise RuntimeError("boom")
+        for _ in range(50):
+            await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+class ClosingErrorClient(FakeModelClient):
+    """Closes its salon through the service, then raises."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.salons: SalonService | None = None
+        self.salon_id = 0
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if self.salons is not None:
+            self.salons.send(self.salon_id, Close())
+        raise RuntimeError("boom")
+
+
+async def test_each_pause_notes_its_reason(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+
+    chair_salon = make_salon(sally, state=SalonState.PAUSED.value)
+    chair_client = PausingClient()
+    chair_service, _, _ = service(client=chair_client, director=ScriptedDirector([[sally.id]]))
+    chair_client.salons, chair_client.salon_id = chair_service, chair_salon.id
+    await chair_service.start(chair_salon.id)
+    await chair_service.wait()
+
+    error_salon = make_salon(sally, state=SalonState.PAUSED.value)
+    error_service, _, _ = service(
+        client=FakeModelClient([RuntimeError("boom")]),
+        director=ScriptedDirector([[sally.id]]),
+    )
+    await error_service.start(error_salon.id)
+    await error_service.wait()
+
+    beats_salon = make_salon(sally, state=SalonState.PAUSED.value)
+    beats_service, _, _ = service(director=ScriptedDirector([[sally.id]]))
+    await beats_service.start(beats_salon.id, max_beats=1)
+    await beats_service.wait()
+
+    restart_salon = make_salon(sally, state=SalonState.PAUSED.value)
+    set_state(restart_salon.id, SalonState.RUNNING)
+    restart_service, _, _ = service()
+    restart_service.pause_running_salons()
+
+    assert [
+        dict(entries_of_kind(salon.id, StreamKind.SALON_STATE)[-1].data)
+        for salon in (chair_salon, error_salon, beats_salon, restart_salon)
+    ] == [
+        {"state": "paused", "reason": "chair"},
+        {"state": "paused", "reason": "error"},
+        {"state": "paused", "reason": "beats_done"},
+        {"state": "paused", "reason": "restart"},
+    ]
+
+
+async def test_no_agent_is_left_composing(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    running = make_salon(sally)
+    paused = make_salon(tom, state=SalonState.PAUSED.value)
+    set_agent_state(running.id, sally.id, AgentState.COMPOSING)
+    set_agent_state(paused.id, tom.id, AgentState.COMPOSING)
+    salons, _, _ = service()
+
+    salons.pause_running_salons()
+
+    third = make_salon(ida, state=SalonState.PAUSED.value)
+    error_service, _, _ = service(
+        client=FakeModelClient([RuntimeError("boom")]),
+        director=ScriptedDirector([[ida.id]]),
+    )
+    await error_service.start(third.id)
+    await error_service.wait()
+
+    states = [
+        next(member for member in cast(salon.id) if member.agent.id == agent.id).state
+        for salon, agent in ((running, sally), (paused, tom), (third, ida))
+    ]
+    assert states == [AgentState.LISTENING, AgentState.LISTENING, AgentState.LISTENING]
+
+
+async def test_an_error_while_settling_frees_the_running_salon(
+    db: SqliteDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    salons, _, _ = service(director=ScriptedDirector([[sally.id]]))
+
+    def fail(self: Recorder) -> None:
+        raise RuntimeError("full disk")
+
+    monkeypatch.setattr(Recorder, "settle", fail)
+    await salons.start(salon.id, max_beats=1)
+
+    with pytest.raises(RuntimeError, match="full disk"):
+        await salons.wait()
+
+    assert salons.running_salon_id() is None
+
+
+async def test_no_call_outlives_an_engine_stopped_by_an_error(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, state=SalonState.PAUSED.value)
+    client = SlowErrorClient()
+    salons, _, _ = service(client=client, director=ScriptedDirector([[sally.id, tom.id]]))
+
+    await salons.start(salon.id)
+    await salons.wait()
+
+    assert get_salon(salon.id).state is SalonState.PAUSED
+    assert [message.author for message in Message.select()] == [tom]
+
+
+async def test_an_error_after_a_close_leaves_the_salon_closed(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    client = ClosingErrorClient()
+    salons, hub, _ = service(client=client, director=ScriptedDirector([[sally.id]]))
+    client.salons, client.salon_id = salons, salon.id
+
+    await salons.start(salon.id)
+    await salons.wait()
+
+    assert get_salon(salon.id).state is SalonState.CLOSED
+    assert not [item for item in hub.published if isinstance(item, Toast)]
+
+
+async def test_an_unknown_salon_is_not_started_or_sent_orders(db: SqliteDatabase) -> None:
+    salons, _, _ = service()
+
+    with pytest.raises(SalonNotFound):
+        await salons.start(99)
+    with pytest.raises(SalonNotFound):
+        salons.send(99, Pause())

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from causeurs.actions.message import resolve_mentions
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import Mode, SalonChange, SalonState
+from causeurs.facts.enums import Mode, PauseReason, SalonChange, SalonState
 from causeurs.facts.records import SalonFacts
 from causeurs.modes.preset import ModePreset
 from causeurs.store import salon as salon_store
@@ -107,7 +107,7 @@ def apply_order(
 def _pause(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
     if salon.state not in RUNNING_STATES:
         return OrderResult(False, toasts.NOT_RUNNING.format(label=label))
-    recorder.set_salon_state(SalonState.PAUSED)
+    recorder.set_salon_state(SalonState.PAUSED, PauseReason.CHAIR)
     return OrderResult(True, toasts.PAUSED.format(label=label))
 
 
