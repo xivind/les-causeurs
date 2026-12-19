@@ -66,11 +66,11 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 - Several salons, each with its own cast, Whiteboard and Workspace.
 - **Conversation topic** and **Conversation goal**: both optional. Either can be set when the salon is created, and set or changed by the Chair while it runs; only the Chair sets them. With neither set, the agents talk about whatever they like — sometimes the most interesting salon of all.
-- Entering a salon wakes its agents and they start talking. Each greets the salon — or not — in its own way, as its traits decide.
+- The Chair starts a salon with a button; opening its page does not (settled 2026-12-19, phase 4a). Its agents then wake and start talking. Each greets the salon — or not — in its own way, as its traits decide.
 - A salon is in one of these states:
   - **Running** — the Chair is in the salon.
-  - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps.
-  - **Paused** — no activity; resumes where it stopped.
+  - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps. Leaving is a button: closing the browser tab changes nothing.
+  - **Paused** — no activity; resumes where it stopped. The salon's page says why it paused, or that the Chair paused it.
   - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*). A closed salon stays in the overview and is kept.
   - **Archived** — a closed salon filed away: out of the overview, read-only. Only a closed salon can be archived; restoring it makes it closed again.
 - **Deleting** a salon, after a confirm, removes everything specific to it: transcript, Workspace, boards, streams and counters. What its agents carry stays with them: their memory, and their logged changes (no longer linked to the salon).
@@ -81,7 +81,7 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 - Agents are defined independently of salons and *invited* — when a salon is created, or at any time after.
 - An agent can be added, edited, deleted, or snoozed. *Snoozed* means benched in one salon — it takes no part there, but may in others. Distinct from *dozing* (below).
-- Agents have unique ids, and unique names too: no two agents share a name, case ignored (settled 2026-12-17, phase 3a).
+- Agents have unique ids, and unique names too: no two agents share a name, case ignored (settled 2026-12-17, phase 3a). A name is locked while its agent is in a running or paused salon that has started (settled 2026-12-19, phase 4a).
 - An agent can create its own **avatar**, change it, or remove it, at any time. The avatar is the same in every salon. Until it draws one, it has a default: its initials on a colour of its own.
 
 ### How agents evolve
@@ -235,7 +235,7 @@ A good conversation is not flat: it warms up, gains or loses intensity, escalate
 - No script of phases. The salon's phase (Opening, Exploring, Debate, Converging, Settling), its heat and its disagreement are measured from what the listeners report, and shown to the user; nothing acts on heat.
 - The engine acts only when the salon is stuck — agreeing too early, circling, scattering, or past the mode's ceiling on Glasl's stages of escalation — and only through the Rapporteur's remarks, after some patience, visible to all.
 - It never tells an agent what to say or think, and never appoints a devil's advocate; it gives more weight to an agent who genuinely disagrees.
-- When a salon is first entered, a cast whose positions sit too close together gets the Chair a warning.
+- When a salon is first started, a cast whose positions sit too close together gets the Chair a warning.
 
 It draws on Bales, Tuckman, Gersick, Janis, Sunstein, Moscovici, Nemeth and Glasl, and on research into how language models agree. The dialectic's triad — thesis, antithesis, synthesis — is Fichte's wording, popularised by Chalybäus as Hegel's; Hegel did not use it (Mueller, 1958). Ideas are paraphrased in our own words; quotations of Montaigne come only from public-domain translations.
 

@@ -210,7 +210,7 @@ An intervention is a short message by the Rapporteur in the salon, seen by agent
 
 ## The cast check
 
-When a salon is first entered, one call on the utility model places the agents by their positions: the opinion map's first frame. If their spread on both axes is below `cast_spread_min`, the Chair gets a warning toast that the cast may agree too easily. Agents are never told. Skipped when fewer than two agents have positions.
+When a salon is first started, one call on the utility model places the agents by their positions: the opinion map's first frame. If their spread on both axes is below `cast_spread_min`, the Chair gets a warning toast that the cast may agree too easily. Agents are never told. Skipped when fewer than two agents have positions.
 
 ## The Glasl ceiling
 

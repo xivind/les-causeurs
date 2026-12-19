@@ -29,7 +29,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-18):** phase 3b's services, built by the builder and reviewed (two fixes: a salon still finishing its last calls is not archived, and two guards on a salon's closing date proven by tests). Then the screens, built by the reviewer: the overview with its tiles and the archive bar, the new salon, the read-only salon page that closes, archives, restores and deletes; signing in lands on the salons; looked at in a browser at phone and desktop widths in both themes. The design's *Settings* now says a cast takes at least two agents. The owner ran the container on the host (made, closed, archived, restored and deleted a salon) and merged (42f04ed).
 - **Done (2026-12-18):** the plan for phase 3c (`docs/superpowers/plans/2026-12-18-phase-3c-the-settings.md`), three builder tasks, read by a fresh reviewer and approved by the owner. Settled with the owner: each setting saved on leaving its field, with no Save button; typing the default back is a reset; turning a guardrail off and a Glasl ceiling above 5 confirmed, and the service insists on it; a whole mode can be reset; every setting shown, the read-only ones too; the Rapporteur's model only, the rest of its configuration in phase 5; the Glasl ceiling stays 1 to 6, since no tone is heard above 6 (the reasoning is in the dynamics spec).
 - **Done (2026-12-18):** phase 3c's services, built by the builder and reviewed (three tests added for guards the plan had not named: saving a default reaches a running salon, every guardrail and every ceiling asks, resetting a mode leaves a read-only override alone). Then the screens, built by the reviewer: seven sections, each setting saved on leaving its field, the confirm dialog opened by the server's answer; looked at in a browser at phone and desktop widths in both themes. The owner ran the container on the host and asked for two changes, made before the merge: a card's heading sits in a band, and dropdowns draw our own arrow (both in the style guide). Merged (2773237). Phase 3 is done.
-- **Next:** the plan for phase 4, the live salon. Before the app holds salons the owner cares about, its secrets move from `.env` to a secret store command (`SECRETS_SOURCE=command`).
+- **Done (2026-12-19):** the plan for phase 4a (`docs/superpowers/plans/2026-12-19-phase-4a-watch-and-run.md`), five builder tasks, after a spike of the live stream, read by a fresh reviewer and approved by the owner. Settled with the owner: phase 4 split into 4a, 4b and 4c, the opinion map and the cast check moved to phase 5; one salon page for every state, with a Start button; the reason a salon paused shown on its page; an agent edited while its salon runs is taken up at its next call, its name locked once the salon has started; closing the browser tab is not leaving; giving the floor in 4a, raising a salon's token cap in 4b; reopening a closed salon stays in phase 5.
+- **Next:** the builder builds phase 4a. Before the app holds salons the owner cares about, its secrets move from `.env` to a secret store command (`SECRETS_SOURCE=command`).
 
 ## How a phase runs
 
@@ -220,20 +221,19 @@ The whole phase:
 - The design test: no colour, size, spacing or motion value outside the tokens (architecture principle 8).
 - The container verified on the host.
 
-### Phase 4 — The live salon
+### Phase 4 — The live salon — split into 4a to 4c
 
-- The SSE stream to the browser: named fragments, replay by `Last-Event-ID`, a full refresh without it.
-- Messages: quotes, emoji-only messages shown larger, reactions.
-- The Side bar: states with their icons and colours, token counters (listening and speaking apart); the offcanvas on a phone.
-- The salon dashboard: map and statistics (the opinion map), and the Salon stream.
-- The typing line and its animation.
-- The Chair's moves: post, react, @-mention, set the topic and the goal, choose the mode, call on someone; leave, pause, close; the one-running-salon rule.
-- Editing an agent whose salon is running: refused, or taken up at the agent's next call (settled here; phase 3a left it, since no salon runs from the browser before this phase).
+Split with the owner (2026-12-19). One salon page for every state: the conversation in the middle, the Side bar beside it.
+
+- **4a, watch and run:** start, pause, resume, leave, return, close, give the floor; the SSE stream with replay; messages with the agents' quotes and reactions, emoji-only messages larger; the typing line; the Side bar with states and token counters (listening and speaking apart), an offcanvas on a phone; why a salon paused; editing an agent in a running salon, taken up at its next call, its name locked. Plan: `docs/superpowers/plans/2026-12-19-phase-4a-watch-and-run.md`.
+- **4b, take part:** the Chair's post, @-mention, quote and reaction; the topic, the goal and the mode; changes to the cast (inviting, snoozing); raising a salon's token cap.
+- **4c, study it:** the salon dashboard's figures and the Salon stream.
 
 ### Phase 5 — The Rapporteur, memory and endings
 
 - The Rapporteur's configuration beyond its model (verbosity, length, tools), and the utility model as a global setting (phase 3c shows the Rapporteur's model only).
 - The running summary, and its place in prompts.
+- The opinion map on the salon dashboard, and the cast check when a salon is first started (a warning when positions sit too close together); both need the utility model (moved from phase 4, 2026-12-19).
 - The utility model's small jobs: one-line summaries for salon tiles, and titles for untitled salons (phase 3b shows the topic, or "Salon 7").
 - The silence rule: asking, suggesting to conclude, the Chair confirming; an unattended salon falling silent.
 - Graceful wind-down as the salon cap nears.
