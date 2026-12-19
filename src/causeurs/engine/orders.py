@@ -5,8 +5,8 @@ from dataclasses import dataclass
 
 from causeurs.actions.message import resolve_mentions
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import Mode, PauseReason, SalonChange, SalonState
-from causeurs.facts.records import SalonFacts
+from causeurs.facts.enums import AgentState, Mode, PauseReason, SalonChange, SalonState
+from causeurs.facts.records import START_ENGAGEMENT, SalonFacts
 from causeurs.modes.preset import ModePreset
 from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
@@ -90,7 +90,7 @@ def apply_order(
         case Return():
             result = _return(recorder, salon, label)
         case GiveFloor():
-            result = _give_floor(recorder, order)
+            result = _give_floor(recorder, salon, label, order)
         case Post():
             result = _post(recorder, salon, presets, order)
         case SetTopic():
@@ -134,7 +134,9 @@ def _return(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
     return OrderResult(True, toasts.RETURNED.format(label=label))
 
 
-def _give_floor(recorder: Recorder, order: GiveFloor) -> OrderResult:
+def _give_floor(recorder: Recorder, salon: SalonFacts, label: str, order: GiveFloor) -> OrderResult:
+    if salon.state == SalonState.CLOSED:
+        return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
     member = next(
         (
             member
@@ -145,6 +147,12 @@ def _give_floor(recorder: Recorder, order: GiveFloor) -> OrderResult:
     )
     if member is None or member.snoozed:
         return OrderResult(False, toasts.NOT_IN_THIS_SALON)
+    if salon_store.agent_tokens(recorder.salon_id, member.agent.id) >= member.agent.token_cap:
+        return OrderResult(False, toasts.FLOOR_SPENT.format(name=member.agent.name))
+    if member.state == AgentState.DOZING:
+        salon_store.set_engagement(recorder.salon_id, member.agent.id, START_ENGAGEMENT, 0)
+    if member.state in (AgentState.DOZING, AgentState.SPENT):
+        recorder.set_agent_state(member.agent, AgentState.LISTENING)
     recorder.set_floor(order.agent_id)
     return OrderResult(True, toasts.FLOOR_GIVEN.format(name=member.agent.name))
 

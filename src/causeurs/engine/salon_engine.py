@@ -786,7 +786,10 @@ class SalonEngine:
             and not other.snoozed
             and other.state not in (AgentState.SPENT, AgentState.DOZING)
         )
-        if should_doze(state, agent.profile.curiosity, awake_others, settings):
+        if (
+            should_doze(state, agent.profile.curiosity, awake_others, settings)
+            and agent.id != get_salon(self.salon_id).floor_agent_id
+        ):
             self.recorder.dozed(agent)
             logger.info("Agent dozing: %s in %s", agent.name, salon_label(get_salon(self.salon_id)))
         else:

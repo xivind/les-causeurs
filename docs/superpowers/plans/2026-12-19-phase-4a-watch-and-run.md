@@ -451,3 +451,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 1: fails with the reason removed at each call, one at a time: chair, budget, salon_cap, restart, error, beats_done. All restored.
 - RF 2: fails with `settle()` removed from `_run`'s `finally`; fails with the start-up settle of every salon removed; fails with `settle()` moved before the three fields are cleared; fails with `return_exceptions=False` in `_speak_all`. All restored.
 - Deviations: none. Open questions: none.
+
+### Task 2: A given floor is taken
+
+- Built `FLOOR_SPENT`; `_give_floor` takes the salon and its label, refuses a closed salon, refuses at the agent's token cap, resets a dozing agent's engagement and low streak, wakes a dozing or spent agent, then gives the floor; `_engage` keeps the floor agent awake.
+- Tests: `test_the_floor_wakes_a_dozing_agent`, `test_the_floor_is_not_given_to_a_spent_agent`, `test_a_raised_cap_lets_a_spent_agent_take_the_floor`, `test_the_floor_is_not_given_in_a_closed_salon` in `tests/test_orders.py`; `test_the_agent_with_the_floor_does_not_doze` in `tests/test_listening.py`. No existing test changed.
+- Commit: `Make sure a given floor is taken`.
+- Check: `./causeurs.sh check` exit=0 (775 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 3: fails one at a time with the waking of a dozing agent removed (engagement reset), the waking of a spent one removed, the refusal at the cap removed, the refusal in a closed salon removed, the floor check in `_engage` removed. All restored.
+- Deviations: none. Open questions: none.

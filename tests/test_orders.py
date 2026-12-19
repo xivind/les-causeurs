@@ -1,6 +1,6 @@
 """The Chair's moves, applied as orders: the state, the salon events and the exact result text."""
 
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
@@ -21,10 +21,22 @@ from causeurs.engine.orders import (
 )
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import Mode, SalonState
+from causeurs.facts.enums import AgentState, Mode, SalonState, UsageKind
+from causeurs.facts.records import START_ENGAGEMENT
 from causeurs.hub import Toast
 from causeurs.modes import PRESETS
-from causeurs.store.salon import Mention, Message, Salon, cast, events_from, get_salon
+from causeurs.store.salon import (
+    Mention,
+    Message,
+    NewUsage,
+    Salon,
+    cast,
+    events_from,
+    get_salon,
+    record_usage,
+    set_agent_state,
+    set_engagement,
+)
 
 
 def apply_to(salon: Salon, order: Order) -> tuple[OrderResult, RecordingHub]:
@@ -135,6 +147,58 @@ def test_give_floor_to_someone_not_in_the_salon(db: SqliteDatabase) -> None:
     result, _ = apply_to(salon, GiveFloor(outsider.id))
 
     assert result == OrderResult(False, "That agent is not in this salon.")
+    assert get_salon(salon.id).floor_agent_id is None
+
+
+def test_the_floor_wakes_a_dozing_agent(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    set_engagement(salon.id, tom.id, 0.5, 3)
+    set_agent_state(salon.id, tom.id, AgentState.DOZING)
+
+    result, _ = apply_to(salon, GiveFloor(tom.id))
+
+    assert result == OrderResult(True, "Tom Berg has the floor next.")
+    member = next(member for member in cast(salon.id) if member.agent.id == tom.id)
+    assert member.state == AgentState.LISTENING
+    assert member.engagement == START_ENGAGEMENT
+    assert member.low_streak == 0
+    assert get_salon(salon.id).floor_agent_id == tom.id
+
+
+def test_the_floor_is_not_given_to_a_spent_agent(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    record_usage(salon.id, NewUsage(tom.id, UsageKind.SPEAKING, tom.token_cap, 0, 0, T0))
+    set_agent_state(salon.id, tom.id, AgentState.SPENT)
+
+    result, _ = apply_to(salon, GiveFloor(tom.id))
+
+    assert result == OrderResult(False, "Tom Berg is spent: raise the agent's token cap first.")
+    assert get_salon(salon.id).floor_agent_id is None
+
+
+def test_a_raised_cap_lets_a_spent_agent_take_the_floor(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    set_agent_state(salon.id, tom.id, AgentState.SPENT)
+
+    result, _ = apply_to(salon, GiveFloor(tom.id))
+
+    assert result == OrderResult(True, "Tom Berg has the floor next.")
+    assert get_salon(salon.id).floor_agent_id == tom.id
+    assert next(member for member in cast(salon.id) if member.agent.id == tom.id).state == (
+        AgentState.LISTENING
+    )
+
+
+def test_the_floor_is_not_given_in_a_closed_salon(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, state=SalonState.CLOSED.value)
+
+    result, _ = apply_to(salon, GiveFloor(tom.id))
+
+    assert result == OrderResult(False, "The triangle of meaning is closed.")
     assert get_salon(salon.id).floor_agent_id is None
 
 
