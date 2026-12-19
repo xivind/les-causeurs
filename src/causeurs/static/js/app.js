@@ -239,5 +239,11 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); });
+  /* A part drawn again: one that is the same stays, so its movement and the focus go on; a new one
+     has its times put right before it is seen. */
+  document.addEventListener("htmx:oobBeforeSwap", function (event) {
+    if (event.detail.target.isEqualNode(event.detail.fragment.firstElementChild)) event.detail.shouldSwap = false;
+  });
+  document.addEventListener("htmx:oobAfterSwap", function () { localTimes(document); });
   document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); });
 })();

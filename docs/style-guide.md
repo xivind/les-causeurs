@@ -29,7 +29,7 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 
 **The one accent.** `accent` marks what you act on: links, the selected tab, the current menu item, the focus ring (`focus-ring`, 2px, 2px offset), a slider's fill. Primary buttons and on switches are filled with `accent-fill` (`accent-fill-hover` under the pointer), with `on-accent` text. `accent-tint` marks selected rows and the Chair's own messages. One primary button per view.
 
-**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input and the Spent state, and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
+**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input, the Spent state and a salon's token bar (the accent below 75% of its cap, `warning` from 75%, `error` from 90%, its numbers always beside it), and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
 
 **The salon hues.** Eight hues of the same lightness and strength, so no voice outshines another: `hue-rose`, `hue-ember`, `hue-ochre`, `hue-moss`, `hue-teal`, `hue-ocean`, `hue-iris`, `hue-plum`, each with a `-tint`. A hue is identity, never meaning: an agent's avatar disc, its name, its typing stroke, a mention of it. Initials on a disc are `on-hue`. An agent keeps its hue in every salon.
 

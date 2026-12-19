@@ -7,13 +7,15 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from factories import T0
 from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 
 from causeurs.catalog.specs import CATALOG
-from causeurs.facts.enums import Mode
+from causeurs.facts.enums import Mode, SalonState, UsageKind
 from causeurs.llm.client import ModelCallError
 from causeurs.store import init_db
+from causeurs.store.salon import NewUsage, record_usage, set_state
 from causeurs.store.settings import overrides
 from causeurs.web.app import create_app
 from causeurs.web.session import COOKIE
@@ -387,6 +389,48 @@ def test_creating_a_salon_opens_it_and_lists_it(chair: TestClient) -> None:
     assert f'href="/salons/{salon_id}"' in overview
     assert "Paused" in overview
     assert "2 agents" in overview
+
+
+@pytest.mark.parametrize(
+    ("used", "level"),
+    [
+        (0, ""),
+        (149_999, ""),
+        (150_000, " spend-warning"),
+        (179_999, " spend-warning"),
+        (180_000, " spend-error"),
+        (250_000, " spend-error"),
+    ],
+)
+def test_the_token_bar_warns_at_75_and_90_percent(chair: TestClient, used: int, level: str) -> None:
+    hana = an_agent(chair, "Hana Sato")
+    salon_id = a_salon(chair, cast=[hana, an_agent(chair, "Tom Berg")])
+    record_usage(salon_id, NewUsage(hana, UsageKind.SPEAKING, used, 0, 0, T0))
+
+    for path in ("/salons", f"/salons/{salon_id}"):
+        shown = chair.get(path).text
+        assert f'<div class="spend-fill{level}"' in shown, path
+        assert f"{used:,} of 200,000 tokens" in shown, path
+
+
+def test_the_overview_keeps_its_tiles_current(chair: TestClient) -> None:
+    salon_id = a_salon(chair)
+
+    before = chair.get("/salons").text
+    set_state(salon_id, SalonState.RUNNING)
+    after = chair.get("/salons").text
+
+    poll = re.search(r'<div hx-get="/salons" hx-trigger="every 5s" [^>]*>', before)
+    assert poll is not None
+    assert 'hx-swap="none"' in poll[0]
+    assert f'hx-select-oob="#tile-top-{salon_id},#tile-foot-{salon_id}"' in poll[0]
+    top = after[after.index(f'id="tile-top-{salon_id}"') :]
+    assert "Running" in top[: top.index("</h2>")]
+    assert f'id="tile-foot-{salon_id}"' in after
+
+
+def test_an_empty_overview_asks_for_nothing(chair: TestClient) -> None:
+    assert "every 5s" not in chair.get("/salons").text
 
 
 def test_a_refused_salon_marks_its_fields_and_keeps_the_entries(chair: TestClient) -> None:
