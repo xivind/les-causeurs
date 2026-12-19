@@ -30,7 +30,8 @@ case "${1:-}" in
   dev)
     load_settings_and_secrets
     exec uv run uvicorn causeurs.web.app:create_app --factory --reload \
-      --host 127.0.0.1 --port 8000 --log-config config/uvicorn_log_config.ini ;;
+      --host 127.0.0.1 --port 8000 --log-config config/uvicorn_log_config.ini \
+      --timeout-graceful-shutdown 3 ;;
   simulate)
     shift
     exec uv run python -m causeurs.cli.simulate "$@" ;;

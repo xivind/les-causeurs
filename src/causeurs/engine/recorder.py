@@ -9,6 +9,7 @@ from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
     GuardCategory,
+    PauseReason,
     Problem,
     SalonChange,
     SalonState,
@@ -214,11 +215,21 @@ class Recorder:
         streams.add_entry(self.salon_id, None, StreamKind.PROBLEM, data, now)
         self.hub.publish(StatusUpdate(self.salon_id, "problem", data))
 
-    def set_salon_state(self, state: SalonState) -> None:
+    def set_salon_state(self, state: SalonState, reason: PauseReason | None = None) -> None:
+        """Store the salon's state, and why it paused when that is known."""
         now = self.clock.now()
         salon_store.set_state(self.salon_id, state)
-        streams.add_entry(self.salon_id, None, StreamKind.SALON_STATE, {"state": state.value}, now)
-        self.hub.publish(StatusUpdate(self.salon_id, "salon_state", {"state": state.value}))
+        data = {"state": state.value}
+        if reason is not None:
+            data["reason"] = reason.value
+        streams.add_entry(self.salon_id, None, StreamKind.SALON_STATE, data, now)
+        self.hub.publish(StatusUpdate(self.salon_id, "salon_state", data))
+
+    def settle(self) -> None:
+        """Set every agent left composing back to listening: its call is gone."""
+        for member in salon_store.cast(self.salon_id):
+            if member.state is AgentState.COMPOSING:
+                self.set_agent_state(member.agent, AgentState.LISTENING)
 
     def set_floor(self, agent_id: int | None) -> None:
         now = self.clock.now()

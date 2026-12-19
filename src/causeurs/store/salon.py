@@ -333,6 +333,17 @@ def salon_ids_in_states(states: Collection[SalonState]) -> list[int]:
     return [row.id for row in rows]
 
 
+def salons_of(agent_id: int, states: Collection[SalonState]) -> list[SalonFacts]:
+    """The salons in those states that the agent is invited to, by id."""
+    rows = (
+        Salon.select()
+        .join(Invitation, on=(Invitation.salon == Salon.id))
+        .where((Invitation.agent == agent_id) & Salon.state.in_([state.value for state in states]))
+        .order_by(Salon.id)
+    )
+    return [salon_facts(row) for row in rows]
+
+
 def set_state(salon_id: int, state: SalonState) -> None:
     Salon.update(state=state.value).where(Salon.id == salon_id).execute()
 

@@ -15,8 +15,9 @@
 {%- endmacro %}
 {% macro tokens(summary, at=none) -%}
 {% set cap = summary.salon.token_cap %}
+{% set share = [summary.tokens / cap, 1] | min if cap else 0 %}
 <div class="spend">
-  <div class="spend-track" aria-hidden="true"><div class="spend-fill" style="--share: {{ [summary.tokens / cap, 1] | min if cap else 0 }}"></div></div>
+  <div class="spend-track" aria-hidden="true"><div class="spend-fill{% if share >= 0.9 %} spend-error{% elif share >= 0.75 %} spend-warning{% endif %}" style="--share: {{ share }}"></div></div>
   <span class="spend-line small num muted"><span>{{ "{:,}".format(summary.tokens) }} of {{ "{:,}".format(cap) }} tokens</span>{% if at %}{{ moment(at) }}{% endif %}</span>
 </div>
 {%- endmacro %}

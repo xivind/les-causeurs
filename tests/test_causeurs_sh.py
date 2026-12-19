@@ -109,6 +109,14 @@ def test_refuses_an_unknown_secrets_source(tmp_path: Path) -> None:
     assert "SECRETS_SOURCE" in result.stderr
 
 
+def test_an_open_page_does_not_keep_the_app_from_stopping() -> None:
+    script = (ROOT / "causeurs.sh").read_text()
+    dockerfile = (ROOT / "Dockerfile").read_text()
+
+    assert "--timeout-graceful-shutdown 3" in script
+    assert '"--timeout-graceful-shutdown", "3"' in dockerfile
+
+
 def test_usage_lists_every_command() -> None:
     result = subprocess.run(
         [str(ROOT / "causeurs.sh")],

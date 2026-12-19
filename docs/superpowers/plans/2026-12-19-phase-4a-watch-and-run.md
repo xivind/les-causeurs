@@ -441,3 +441,57 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: Why a salon paused, and nobody left composing
+
+- Built `PauseReason`, `texts/salon.py` `PAUSE_TEXTS`, `Recorder.set_salon_state(state, reason)` and `Recorder.settle()`, the six pause reasons, `settle()` in `pause_running_salons` for every salon and last in `_run`'s `finally` after the three fields are cleared, the error pause/toast only when still running, `_speak_all` waiting for every speaker, and `SalonNotFound` in `start`/`send`.
+- Tests: `test_a_pause_by_the_engine_notes_its_reason`, `test_each_pause_notes_its_reason`, `test_no_agent_is_left_composing`, `test_an_error_while_settling_frees_the_running_salon`, `test_no_call_outlives_an_engine_stopped_by_an_error`, `test_an_error_after_a_close_leaves_the_salon_closed`, `test_an_unknown_salon_is_not_started_or_sent_orders`, `test_settle_returns_the_composing_to_listening`. No existing test changed.
+- Commit: `Note why a salon paused and leave nobody composing`.
+- Check: `./causeurs.sh check` exit=0 (770 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 1: fails with the reason removed at each call, one at a time: chair, budget, salon_cap, restart, error, beats_done. All restored.
+- RF 2: fails with `settle()` removed from `_run`'s `finally`; fails with the start-up settle of every salon removed; fails with `settle()` moved before the three fields are cleared; fails with `return_exceptions=False` in `_speak_all`. All restored.
+- Deviations: none. Open questions: none.
+
+### Task 2: A given floor is taken
+
+- Built `FLOOR_SPENT`; `_give_floor` takes the salon and its label, refuses a closed salon, refuses at the agent's token cap, resets a dozing agent's engagement and low streak, wakes a dozing or spent agent, then gives the floor; `_engage` keeps the floor agent awake.
+- Tests: `test_the_floor_wakes_a_dozing_agent`, `test_the_floor_is_not_given_to_a_spent_agent`, `test_a_raised_cap_lets_a_spent_agent_take_the_floor`, `test_the_floor_is_not_given_in_a_closed_salon` in `tests/test_orders.py`; `test_the_agent_with_the_floor_does_not_doze` in `tests/test_listening.py`. No existing test changed.
+- Commit: `Make sure a given floor is taken`.
+- Check: `./causeurs.sh check` exit=0 (775 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 3: fails one at a time with the waking of a dozing agent removed (engagement reset), the waking of a spent one removed, the refusal at the cap removed, the refusal in a closed salon removed, the floor check in `_engage` removed. All restored.
+- Deviations: none. Open questions: none.
+
+### Task 3: A name is locked while its salon is open
+
+- Built `salons_of`; `AGENT_SAVED_LIVE`, `NAME_LOCKED`, `RESET_NAME_LOCKED`; `RUNNING_STATES`/`OPEN_STATES`, `name_lock` with a private `_locked_salon`, the lock in `save` after the taken-name refusal, the live toast, and the rename check in `reset`.
+- Tests: `test_the_name_is_locked_while_a_salon_with_messages_is_open`, `test_the_name_is_locked_from_the_first_beat`, `test_a_reset_that_would_rename_is_refused_while_the_name_is_locked`, `test_saving_in_a_running_salon_says_when_it_applies` in `tests/test_agent_service.py`. No existing test changed.
+- Commit: `Lock an agent's name while its salon is open`.
+- Check: `./causeurs.sh check` exit=0 (779 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 4: fails one at a time with the lock in `save` removed, the check in `reset` removed, the beat-or-message condition removed, the beat half removed, the message half removed, `PAUSED` taken out of `OPEN_STATES`. All restored.
+- Deviations: none. Open questions: none.
+
+### Task 4: What the salon page shows
+
+- Built `rules/emoji.py` (`EMOJI_BLOCKS`, `is_emoji_only`); `ReactionFacts`, `MessageView`, `ChangeView`, `Seat`, `SalonView`; `store/views.py` (`conversation`, `entry`, `last_event`, `tokens_by_agent`); `SalonService.view`, `seats`, `entry`, with `_pause_reason`.
+- Tests: `tests/test_emoji.py`; `test_the_conversation_is_in_order_with_quotes_and_reactions`, `test_an_entry_is_what_its_event_shows_now`, `test_the_cast_with_its_tokens_by_kind`, `test_a_long_conversation_takes_no_more_queries`, `test_why_a_salon_paused`, `test_a_new_salon_has_no_pause_reason`, `test_where_the_chair_gives_the_floor`, `test_an_unknown_salon_has_no_view` in `tests/test_salon_view.py`. No existing test changed.
+- Commit: `Gather what the salon page shows`.
+- Check: `./causeurs.sh check` exit=0 (808 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 5: fails with the mentions read per message instead of all at once. Restored.
+- Deviations: none. Open questions: none.
+
+### Task 5: Follow a salon, and stop on time
+
+- Built `services/watch.py` as the plan's proven code; `SalonService.watch` checks the salon before returning `watching`; `--timeout-graceful-shutdown 3` in `causeurs.sh` (`dev`) and `Dockerfile` (`CMD`).
+- Tests: `test_what_was_missed_comes_first_and_once`, `test_an_event_stored_while_connecting_is_not_lost`, `test_only_this_salon_and_toasts_come_through`, `test_a_watcher_that_goes_away_leaves_no_subscriber`, `test_an_unknown_salon_cannot_be_watched` in `tests/test_watch.py`; `test_an_open_page_does_not_keep_the_app_from_stopping` in `tests/test_causeurs_sh.py`. No existing test changed.
+- Commit: `Follow a salon without losing or repeating anything`.
+- Check: `./causeurs.sh check` exit=0 (814 passed); the golden test unchanged; catalogue at 198 settings.
+- RF 6: fails with `item.seq <= self._last` removed; fails with the missed events read before `hub.subscribe()`. RF 7: fails with `hub.unsubscribe(queue)` removed. All restored.
+- Deviations: none. Open questions: none.
+
+### Review fixes: the guards the review found unproven
+
+- Added tests only, no production changes: `test_two_salons_stay_apart`, `test_a_message_view_carries_its_mentions`, `test_the_chair_is_named_in_the_view`; `test_an_agent_outside_the_open_salon_is_not_locked`, `test_the_name_lock_names_the_first_open_salon_by_id`, `test_a_taken_name_wins_over_the_name_lock`; `test_an_unknown_salon_is_not_found_while_another_runs`; `test_a_failed_speaker_raises_after_the_slow_speaker_lands`; `test_a_failed_cut_in_raises_after_the_slow_cut_in_lands`; `test_a_pause_reason_is_published`; `"⌚"` and `"⭐"` in `test_emoji_only`. No existing assertion weakened.
+- Commit: `Test the guards the review found unproven`.
+- Check: `./causeurs.sh check` exit=0 (853 passed).
+- Mutations, one at a time, all restored: removing the salon condition in `conversation`, `entry`, `last_event`, `tokens_by_agent`, and `_message_views`'s Message query each fails `test_two_salons_stay_apart`; `mention_ids=()` fails the mentions test; another Chair name fails the Chair test; dropping the agent condition in `salons_of` fails the outside-agent test; ordering `salons_of` by id descending fails the first-salon test; dropping `"name" not in errors` fails the taken-name test; looking up the salon after the running check fails the unknown-salon test; removing `raise outcome` fails the failed-speaker test (DID NOT RAISE, no hang); plain `asyncio.gather` for the second `_speak_all` fails the failed-cut-in test (slow message not stored, no hang); omitting the pause reason fails the recorder test; removing the U+2300 and U+2B00 blocks one at a time each fails `test_emoji_only`.
+- Deviations: none. Open questions: none.

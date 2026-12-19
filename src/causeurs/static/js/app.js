@@ -1,6 +1,6 @@
 /* Les Causeurs: the little the pages need beyond htmx. No library, no build step.
    Toasts (decision 4), the confirm dialog, the builder's sliders, colour and defaults, local times,
-   the new salon's line on listen calls, and the settings' questions and tabs. */
+   the new salon's line on listen calls, the settings' questions and tabs, and the live salon page. */
 (function () {
   "use strict";
 
@@ -171,6 +171,79 @@
     if (event.target.id === "f-max_agents") castNote();
   });
 
-  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); });
-  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); });
+  /* The salon page follows its stream. The page itself remembers the last number it saw: when the
+     extension opens a fresh connection after a refused one, the browser sends no Last-Event-ID, so
+     the number goes in the URL; without it, messages would show twice. */
+  function live() { return document.getElementById("live"); }
+  htmx.createEventSource = function (url) {
+    var page = live();
+    var after = page ? page.dataset.last : "0";
+    var source = new EventSource(url.split("?")[0] + "?after=" + after);
+    source.addEventListener("toast", function (event) {
+      var toast = JSON.parse(event.data);
+      showToast(toast.kind, toast.text);
+    });
+    return source;
+  };
+
+  /* New messages scroll into view only for a reader who is at the end. Whether they are is known
+     from their last scroll, not from where the list stands now: a notice above it or the typing
+     line below changes its height, and that must not look like scrolling away. */
+  var NEAR = 48;
+  var following = true;
+  var observed = null;
+  var resized = new ResizeObserver(function () { if (following) toEnd(); });
+  function messages() { return document.getElementById("messages"); }
+  function button() { return document.querySelector(".to-end"); }
+  function toEnd() {
+    var list = messages();
+    if (!list) return;
+    following = true;
+    list.scrollTop = list.scrollHeight;
+    button().hidden = true;
+  }
+  function followList() {
+    var list = messages();
+    if (list === observed) return;
+    resized.disconnect();
+    observed = list;
+    if (!list) return;
+    resized.observe(list);
+    toEnd();
+  }
+  document.addEventListener("scroll", function (event) {
+    var list = messages();
+    if (!list || event.target !== list) return;
+    following = list.scrollHeight - list.scrollTop - list.clientHeight <= NEAR;
+    if (following) button().hidden = true;
+  }, true);
+  document.addEventListener("click", function (event) {
+    if (event.target.closest(".to-end")) toEnd();
+  });
+
+  function lost(shown) {
+    var line = document.querySelector(".lost");
+    if (line) line.hidden = !shown;
+  }
+  document.addEventListener("htmx:sseOpen", function () { lost(false); });
+  document.addEventListener("htmx:sseError", function () { lost(true); });
+  document.addEventListener("htmx:sseBeforeMessage", function (event) {
+    var page = live();
+    if (page && event.detail.lastEventId) page.dataset.last = event.detail.lastEventId;
+  });
+  document.addEventListener("htmx:sseMessage", function (event) {
+    if (!messages()) return;
+    localTimes(document);
+    if (following) toEnd();
+    else if (event.detail.type === "message") button().hidden = false;
+  });
+
+  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); });
+  /* A part drawn again: one that is the same stays, so its movement and the focus go on; a new one
+     has its times put right before it is seen. */
+  document.addEventListener("htmx:oobBeforeSwap", function (event) {
+    if (event.detail.target.isEqualNode(event.detail.fragment.firstElementChild)) event.detail.shouldSwap = false;
+  });
+  document.addEventListener("htmx:oobAfterSwap", function () { localTimes(document); });
+  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); });
 })();

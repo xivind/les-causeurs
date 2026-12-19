@@ -7,16 +7,17 @@
   {% if summaries or archived %}<a href="/salons/new" class="btn btn-primary">{{ icon("plus") }}New salon</a>{% endif %}
 </div>
 {% if summaries %}
+<div hx-get="/salons" hx-trigger="every 5s" hx-swap="none" hx-select-oob="{% for summary in summaries %}#tile-top-{{ summary.salon.id }},#tile-foot-{{ summary.salon.id }}{% if not loop.last %},{% endif %}{% endfor %}" hidden></div>
 <ul class="tiles">
   {% for summary in summaries %}
   {% set salon = summary.salon %}
   <li>
     <a class="tile" href="/salons/{{ salon.id }}">
-      <span class="tile-top">{{ state_badge(salon.state) }}{{ mode_tag(salon.mode) }}</span>
+      <span class="tile-top" id="tile-top-{{ salon.id }}">{{ state_badge(salon.state) }}{{ mode_tag(salon.mode) }}</span>
       <h2 class="tile-title title">{{ salon.topic or "Salon " ~ salon.id }}</h2>
       {% if salon.goal %}<p class="tile-goal small muted">{{ icon("flag", "ico-sm") }}<span>{{ salon.goal }}</span></p>{% endif %}
       <span class="tile-cast">{{ faces(summary.cast) }}{% set n = summary.cast | length %}<span class="small muted">{{ n }} agent{{ "" if n == 1 else "s" }}</span></span>
-      <span class="tile-foot">{{ tokens(summary, summary.last_activity) }}</span>
+      <span class="tile-foot" id="tile-foot-{{ salon.id }}">{{ tokens(summary, summary.last_activity) }}</span>
     </a>
   </li>
   {% endfor %}

@@ -15,6 +15,7 @@ from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
     GuardCategory,
+    PauseReason,
     Phase,
     Problem,
     SalonChange,
@@ -241,6 +242,18 @@ def test_salon_state_floor_and_beat(db: SqliteDatabase) -> None:
     assert [dict(entry.data) for entry in entries(salon.id)] == [
         {"state": "paused"},
         {"agent_id": sally.id},
+    ]
+
+
+def test_a_pause_reason_is_published(db: SqliteDatabase) -> None:
+    sally = make_agent()
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+
+    recorder.set_salon_state(SalonState.PAUSED, PauseReason.CHAIR)
+
+    assert [(u.kind, u.payload) for u in hub.published if isinstance(u, StatusUpdate)] == [
+        ("salon_state", {"state": "paused", "reason": "chair"})
     ]
 
 
@@ -486,3 +499,16 @@ def test_a_remark_is_a_message_and_an_entry(db: SqliteDatabase) -> None:
         "episode_start": None,
         "message_seq": 2,
     }
+
+
+def test_settle_returns_the_composing_to_listening(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    recorder, _, _ = recorder_for(salon)
+    recorder.set_agent_state(facts(sally), AgentState.COMPOSING)
+    recorder.set_agent_state(facts(tom), AgentState.SPENT)
+
+    recorder.settle()
+
+    assert member(salon.id, sally).state == AgentState.LISTENING
+    assert member(salon.id, tom).state == AgentState.SPENT

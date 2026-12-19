@@ -37,6 +37,7 @@ from causeurs.store.salon import (
     TokenUsage,
     cast,
     get_salon,
+    set_floor,
 )
 from causeurs.store.streams import entries
 
@@ -503,6 +504,23 @@ async def test_low_relevance_puts_an_agent_to_doze(
     assert member(salon.id, ida).state == AgentState.DOZING
     assert [entry.kind for entry in entries(salon.id, ida.id)].count(StreamKind.DOZED) == 1
     assert f"Agent dozing: Ida Holm in {salon.topic}" in caplog.text
+
+
+async def test_the_agent_with_the_floor_does_not_doze(db: SqliteDatabase) -> None:
+    sally, tom, ida, nils = (
+        make_agent("Sally Fisher"),
+        make_agent("Tom Berg"),
+        make_dozer(make_agent("Ida Holm")),
+        make_agent("Nils Ek"),
+    )
+    salon = make_salon(sally, tom, ida, nils)
+    set_floor(salon.id, ida.id)
+    client = FakeModelClient(relevances={"Ida Holm": 0})
+    r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
+
+    await r.engine.run(max_beats=4)
+
+    assert member(salon.id, ida).state != AgentState.DOZING
 
 
 async def test_a_dozing_agent_neither_listens_nor_speaks(db: SqliteDatabase) -> None:

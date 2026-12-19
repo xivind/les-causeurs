@@ -1,0 +1,7 @@
+{# Parts of the salon page, drawn again: each takes the place of the one shown. #}
+{% from "_salon_live.html" import state_line, meter, moves, notice, typing, seats, seat_row with context %}
+{% if "state" in parts %}{{ state_line() }}{{ moves() }}{{ notice() }}{% endif %}
+{% if "tokens" in parts %}{{ meter() }}{% endif %}
+{% if "typing" in parts %}{{ typing() }}{% endif %}
+{% if "seats" in parts %}{{ seats() }}{% endif %}
+{% for seat in view.seats if seat.member.agent.id == seat_id %}{{ seat_row(seat, alone=true) }}{% endfor %}

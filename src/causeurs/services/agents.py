@@ -14,8 +14,15 @@ from causeurs.catalog.blueprint import (
 from causeurs.catalog.records import AgentTech
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
-from causeurs.facts.enums import AgentKind
-from causeurs.facts.records import AgentFacts, AgentProfile, AgentSummary, Blueprint, ChangeFacts
+from causeurs.facts.enums import AgentKind, SalonState
+from causeurs.facts.records import (
+    AgentFacts,
+    AgentProfile,
+    AgentSummary,
+    Blueprint,
+    ChangeFacts,
+    SalonFacts,
+)
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.names import generate_name
 from causeurs.services.tuning import current_tuning
@@ -25,6 +32,9 @@ from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
 
 logger = logging.getLogger(__name__)
+
+RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+OPEN_STATES = (*RUNNING_STATES, SalonState.PAUSED)
 
 
 class AgentNotFound(Exception):
@@ -122,6 +132,10 @@ class AgentService:
         current = self._member(agent_id)
         blueprint, errors = apply_fields(blueprint_of(current), fields)
         self._refuse_a_taken_name(fields, errors, agent_id)
+        if "name" not in errors and blueprint.name != current.name:
+            lock = self.name_lock(agent_id)
+            if lock is not None:
+                errors["name"] = lock
         if errors:
             return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
         changes = blueprint_changes(blueprint_of(current), blueprint)
@@ -129,7 +143,19 @@ class AgentService:
             return AgentResult(True, toasts.AGENT_UNCHANGED.format(name=current.name), current)
         facts = evolution_store.update_agent(agent_id, blueprint, changes, self._clock.now())
         logger.info("Agent saved: %s (%d changes)", facts.name, len(changes))
-        return AgentResult(True, toasts.AGENT_SAVED.format(name=facts.name), facts)
+        template = (
+            toasts.AGENT_SAVED_LIVE
+            if salon_store.salons_of(agent_id, RUNNING_STATES)
+            else toasts.AGENT_SAVED
+        )
+        return AgentResult(True, template.format(name=facts.name), facts)
+
+    def name_lock(self, agent_id: int) -> str | None:
+        """Why the agent cannot be renamed now, or None: an open salon has started."""
+        salon = self._locked_salon(agent_id)
+        if salon is None:
+            return None
+        return toasts.NAME_LOCKED.format(label=toasts.salon_label(salon))
 
     def reset(self, agent_id: int) -> OrderResult:
         """Return the member to the blueprint of its first record."""
@@ -137,6 +163,15 @@ class AgentService:
         first = evolution_store.first_blueprint(agent_id)
         if blueprint_of(current) == first:
             return OrderResult(False, toasts.AGENT_ALREADY_FIRST.format(name=current.name))
+        if first.name != current.name:
+            salon = self._locked_salon(agent_id)
+            if salon is not None:
+                return OrderResult(
+                    False,
+                    toasts.RESET_NAME_LOCKED.format(
+                        name=current.name, label=toasts.salon_label(salon)
+                    ),
+                )
         facts = evolution_store.reset_agent(agent_id, first, self._clock.now())
         logger.info("Agent reset: %s", facts.name)
         return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
@@ -213,3 +248,10 @@ class AgentService:
         if facts is None:
             raise AgentNotFound(agent_id)
         return facts
+
+    def _locked_salon(self, agent_id: int) -> SalonFacts | None:
+        """The first open salon, by id, whose beat or message locks the agent's name."""
+        for salon in salon_store.salons_of(agent_id, OPEN_STATES):
+            if salon.beat > 0 or salon_store.last_seq(salon.id) > 0:
+                return salon
+        return None

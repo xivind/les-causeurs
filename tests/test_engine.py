@@ -1,12 +1,13 @@
 """The beat loop for one salon, with a fake model client, a fake clock and scripted directors."""
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, replace
 
 import pytest
 from factories import T0, make_agent, make_salon
-from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
+from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, agent_name
 from peewee import SqliteDatabase
 
 from causeurs.catalog.records import Tuning
@@ -35,10 +36,11 @@ from causeurs.store.salon import (
     cast,
     floor_facts,
     get_salon,
+    messages,
     salon_tokens,
     set_state,
 )
-from causeurs.store.streams import entries
+from causeurs.store.streams import entries, entries_of_kind
 from causeurs.texts.prompt import NOBODY_YET
 
 NO_GUARD = GuardSettings(
@@ -153,6 +155,29 @@ async def test_a_failed_call_skips_the_turn_with_an_error_toast(
     assert "Model call failed for Sally Fisher: HTTP 429" in caplog.text
     assert member(salon.id, sally).state == AgentState.LISTENING
     assert agent_tokens(salon.id, sally.id) == 0
+
+
+class ErrorThenSlowClient(FakeModelClient):
+    """Raises at once for Sally Fisher; answers Tom Berg only after many yields."""
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if agent_name(request) == "Sally Fisher":
+            raise RuntimeError("boom")
+        for _ in range(50):
+            await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+async def test_a_failed_speaker_raises_after_the_slow_speaker_lands(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = ErrorThenSlowClient()
+    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await r.engine.run_beat()
+
+    assert [message.author_id for message in messages(salon.id)] == [tom.id]
 
 
 async def test_an_invalid_reply_after_repair_skips_the_turn(
@@ -628,3 +653,31 @@ async def test_a_turn_without_a_guard_call_releases_its_guard_part(
     assert get_salon(salon.id).state == SalonState.RUNNING
     cap = Toast("warning", "The triangle of meaning paused: the salon's token cap is reached.")
     assert cap not in r.toasts()
+
+
+async def test_a_pause_by_the_engine_notes_its_reason(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    cap_salon = make_salon(sally, token_cap=6_000)
+    cap_client = FakeModelClient(prompt_tokens=1_500, completion_tokens=300)
+    cap_rig = rig(
+        cap_salon,
+        cap_client,
+        ScriptedDirector([[sally.id]] * 5),
+        EngineOptions(guard=NO_GUARD),
+    )
+    await cap_rig.engine.run()
+
+    tom = make_agent("Tom Berg")
+    budget_salon = make_salon(tom)
+    budget_client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)])
+    budget_rig = rig(budget_salon, budget_client, ScriptedDirector([[tom.id]]))
+    await budget_rig.engine.run_beat()
+
+    assert dict(entries_of_kind(cap_salon.id, StreamKind.SALON_STATE)[-1].data) == {
+        "state": "paused",
+        "reason": "salon_cap",
+    }
+    assert dict(entries_of_kind(budget_salon.id, StreamKind.SALON_STATE)[-1].data) == {
+        "state": "paused",
+        "reason": "budget",
+    }

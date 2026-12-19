@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -15,18 +16,30 @@ from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     EventKind,
     Mode,
+    PauseReason,
     Problem,
     SalonChange,
     SalonState,
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import MessageFacts, SalonFacts, SalonStateFacts, SalonSummary
+from causeurs.facts.records import (
+    ChangeView,
+    MessageFacts,
+    MessageView,
+    SalonFacts,
+    SalonStateFacts,
+    SalonSummary,
+    SalonView,
+    Seat,
+)
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
 from causeurs.services.tuning import current_tuning
+from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
+from causeurs.store import views
 from causeurs.store.agents import find_member
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
@@ -47,6 +60,15 @@ def _last_presence(salon: SalonFacts) -> bool:
         if change == SalonChange.CHAIR_RETURNED:
             return True
     return salon.stretch.chair_present
+
+
+def _pause_reason(salon_id: int) -> PauseReason | None:
+    """The reason on the newest salon-state entry, or None when it has none."""
+    entries = entries_of_kind(salon_id, StreamKind.SALON_STATE)
+    if not entries:
+        return None
+    reason = entries[-1].data.get("reason")
+    return None if reason is None else PauseReason(str(reason))
 
 
 def _closed_at(salon_id: int) -> datetime | None:
@@ -188,6 +210,37 @@ class SalonService:
         """The salon as the overview shows it; SalonNotFound when no salon has the id."""
         return self._summary_of(self._salon(salon_id))
 
+    def view(self, salon_id: int) -> SalonView:
+        """Everything the salon page shows; SalonNotFound when no salon has the id."""
+        summary = self.summary(salon_id)
+        preset = self._current_options().presets[summary.salon.mode]
+        return SalonView(
+            summary=summary,
+            last_event=views.last_event(salon_id),
+            conversation=tuple(views.conversation(salon_id)),
+            seats=self.seats(salon_id),
+            pause_reason=_pause_reason(salon_id),
+            gives_floor=preset.floor_rule != "score",
+        )
+
+    def seats(self, salon_id: int) -> tuple[Seat, ...]:
+        """The Side bar's agents, without reading the conversation."""
+        tokens = views.tokens_by_agent(salon_id)
+        empty = dict.fromkeys(UsageKind, 0)
+        return tuple(
+            Seat(member=member, tokens=tokens.get(member.agent.id, empty))
+            for member in salon_store.cast(salon_id)
+        )
+
+    def entry(self, salon_id: int, event_seq: int) -> MessageView | ChangeView | None:
+        """What one salon event shows in the conversation, as it is now."""
+        return views.entry(salon_id, event_seq)
+
+    def watch(self, salon_id: int, after: int) -> AbstractContextManager[Watch]:
+        """Follow the salon: the events after that number, then everything as it happens."""
+        self._salon(salon_id)
+        return watching(self._hub, salon_id, after)
+
     def overview(self) -> list[SalonSummary]:
         """The salons the overview shows, newest activity first."""
         salons = [
@@ -263,6 +316,7 @@ class SalonService:
         self, salon_id: int, attended: bool = True, max_beats: int | None = None
     ) -> OrderResult:
         """Store the salon running and start its engine, unless another salon runs."""
+        salon = self._salon(salon_id)
         if self._running is not None:
             running = salon_store.get_salon(self._running)
             if running.state not in RUNNING_STATES:
@@ -271,7 +325,6 @@ class SalonService:
                 )
             other = toasts.salon_label(running)
             return OrderResult(False, toasts.ALREADY_RUNNING.format(other=other))
-        salon = salon_store.get_salon(salon_id)
         label = toasts.salon_label(salon)
         if salon.state is SalonState.CLOSED:
             return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
@@ -293,8 +346,8 @@ class SalonService:
     def send(self, salon_id: int, order: Order) -> OrderResult:
         """Send the Chair's order to the engine if it runs that salon, else to the store; an
         archived salon refuses every order."""
-        salon = salon_store.find_salon(salon_id)
-        if salon is not None and salon.state is SalonState.ARCHIVED:
+        salon = self._salon(salon_id)
+        if salon.state is SalonState.ARCHIVED:
             return OrderResult(False, toasts.READ_ONLY.format(label=toasts.salon_label(salon)))
         if self._running == salon_id and self._engine is not None:
             return self._engine.apply(order)
@@ -320,11 +373,15 @@ class SalonService:
         """Pause every stored salon left running, as start-up must; returns their ids."""
         salon_ids = salon_store.salon_ids_in_states(RUNNING_STATES)
         for salon_id in salon_ids:
-            Recorder(salon_id, self._hub, self._clock).set_salon_state(SalonState.PAUSED)
+            Recorder(salon_id, self._hub, self._clock).set_salon_state(
+                SalonState.PAUSED, PauseReason.RESTART
+            )
             logger.info(
                 "Salon paused at start-up: %s",
                 toasts.salon_label(salon_store.get_salon(salon_id)),
             )
+        for salon in salon_store.all_salons():
+            Recorder(salon.id, self._hub, self._clock).settle()
         return salon_ids
 
     def messages(self, salon_id: int) -> list[MessageFacts]:
@@ -359,15 +416,19 @@ class SalonService:
             await engine.run(max_beats)
         except Exception:
             logger.exception("Engine stopped by an error in %s", label)
-            recorder = Recorder(engine.salon_id, self._hub, self._clock)
-            recorder.set_salon_state(SalonState.PAUSED)
-            recorder.toast("error", toasts.ENGINE_FAILED.format(label=label))
+            if salon_store.get_salon(engine.salon_id).state in RUNNING_STATES:
+                recorder = Recorder(engine.salon_id, self._hub, self._clock)
+                recorder.set_salon_state(SalonState.PAUSED, PauseReason.ERROR)
+                recorder.toast("error", toasts.ENGINE_FAILED.format(label=label))
         else:
             salon = salon_store.get_salon(engine.salon_id)
             if salon.state in RUNNING_STATES:
-                Recorder(engine.salon_id, self._hub, self._clock).set_salon_state(SalonState.PAUSED)
+                Recorder(engine.salon_id, self._hub, self._clock).set_salon_state(
+                    SalonState.PAUSED, PauseReason.BEATS_DONE
+                )
                 logger.info("Salon paused after its last beat: %s", label)
         finally:
             self._engine = None
             self._running = None
             self._task = None
+            Recorder(engine.salon_id, self._hub, self._clock).settle()

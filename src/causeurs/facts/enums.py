@@ -19,6 +19,15 @@ class SalonState(StrEnum):
     ARCHIVED = "archived"
 
 
+class PauseReason(StrEnum):
+    CHAIR = "chair"
+    SALON_CAP = "salon_cap"
+    BUDGET = "budget"
+    ERROR = "error"
+    RESTART = "restart"
+    BEATS_DONE = "beats_done"
+
+
 class AgentState(StrEnum):
     LISTENING = "listening"
     COMPOSING = "composing"
