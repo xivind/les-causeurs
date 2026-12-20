@@ -460,3 +460,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 6: fails with `ArcSettings().sides_min` in place of `options.arc.sides_min` (`test_the_figures_follow_the_options`); fails with `PRESETS[salon.mode]` in place of `options.presets[salon.mode]` (`test_the_figures_follow_the_settings`).
 - Salon conditions: fails with `.where(TokenUsage.salon == salon_id)` removed; fails with `.where(Message.salon == salon_id)` removed.
 - Deviations: RF 6 split into two tests per amendment 3. Left undone: none.
+
+### Task 3: Rows beyond a cursor, from each owner
+
+- Done: `MAX_ROW_ID`, `RowBound`, `TimedEntry`, `TimedEvent`; `entries_beyond`, `timed_entries_of_kind`, `events_beyond`, `message_authors`, `changes_beyond`; step 8 indexes and the matching `Meta.indexes`.
+- Tests: `tests/test_stream_rows.py` (the four planned tests plus `test_timed_entries_of_kind`); `tests/test_migrations.py` updated as named (`== 8`, version 9, `test_step_8_adds_the_indexes`).
+- Commit: `Read each owner's rows a page at a time`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1008 passed).
+- RF 2: fails with the id comparison `<=` at an equal time in `_beyond` (entries), `_event_beyond` (events), `_change_beyond` (changes), one at a time.
+- RF 3: fails with the salon condition removed in `entries_beyond` and in `events_beyond`; fails with the agent condition, the `since` condition, and the `until` condition removed in `changes_beyond`, each one at a time.
+- Deviations: none. Left undone: none.

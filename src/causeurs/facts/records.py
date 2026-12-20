@@ -215,6 +215,31 @@ class StreamEntryFacts:
     created_at: datetime
 
 
+MAX_ROW_ID = 2**63 - 1
+
+
+@dataclass(frozen=True)
+class RowBound:
+    """Rows strictly older, or strictly newer, than (at, row_id), as (created_at, id) compares."""
+
+    at: datetime
+    row_id: int
+    older: bool
+
+
+@dataclass(frozen=True)
+class TimedEntry:
+    row_id: int
+    entry: StreamEntryFacts
+
+
+@dataclass(frozen=True)
+class TimedEvent:
+    row_id: int
+    created_at: datetime
+    event: SalonEventFacts
+
+
 @dataclass(frozen=True)
 class EpisodeFacts:
     """A problem that holds; the message it began at; for how many messages it has held."""

@@ -335,6 +335,22 @@ def _step_7(db: SqliteDatabase) -> None:
     _execute(db, STEP_7_SQL)
 
 
+STEP_8_SQL = (
+    'CREATE INDEX "streamentry_salon_id_created_at_id" ON "streamentry" '
+    '("salon_id", "created_at", "id")',
+    'CREATE INDEX "salonevent_salon_id_created_at_id" ON "salonevent" '
+    '("salon_id", "created_at", "id")',
+    'CREATE INDEX "agentchange_agent_id_created_at_id" ON "agentchange" '
+    '("agent_id", "created_at", "id")',
+)
+
+
+def _step_8(db: SqliteDatabase) -> None:
+    """Indexes for reading the Salon stream a page at a time."""
+    for statement in STEP_8_SQL:
+        _execute(db, statement)
+
+
 STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
     _step_1,
     _step_2,
@@ -343,6 +359,7 @@ STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
     _step_5,
     _step_6,
     _step_7,
+    _step_8,
 )
 SCHEMA_VERSION = len(STEPS)
 

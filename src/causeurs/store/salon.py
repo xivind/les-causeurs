@@ -42,10 +42,12 @@ from causeurs.facts.records import (
     MentionFacts,
     MessageFacts,
     ReportFacts,
+    RowBound,
     SalonEventFacts,
     SalonFacts,
     SalonStateFacts,
     Stretch,
+    TimedEvent,
     UsageTotals,
 )
 from causeurs.store.agents import Agent, agent_facts
@@ -124,7 +126,7 @@ class SalonEvent(BaseModel):
     created_at = UtcDateTimeField()
 
     class Meta:
-        indexes = ((("salon", "seq"), True),)
+        indexes = ((("salon", "seq"), True), (("salon", "created_at", "id"), False))
 
 
 class TokenUsage(BaseModel):
@@ -672,6 +674,45 @@ def events_from(salon_id: int, start_seq: int) -> list[SalonEventFacts]:
         .order_by(SalonEvent.seq)
     )
     return [event_facts(row) for row in rows]
+
+
+def events_beyond(salon_id: int, bound: RowBound | None, limit: int) -> list[TimedEvent]:
+    """The salon's events beyond the bound, a page at a time."""
+    query = SalonEvent.select().where(SalonEvent.salon == salon_id)
+    if bound is not None:
+        query = query.where(_event_beyond(bound))
+    newest_first = bound is None or bound.older
+    order = (
+        (SalonEvent.created_at.desc(), SalonEvent.id.desc())
+        if newest_first
+        else (SalonEvent.created_at, SalonEvent.id)
+    )
+    return [
+        TimedEvent(row_id=row.id, created_at=row.created_at, event=event_facts(row))
+        for row in query.order_by(*order).limit(limit)
+    ]
+
+
+def _event_beyond(bound: RowBound) -> Any:
+    """The events strictly on the bound's side of (at, row_id), an equal time falling to the id."""
+    if bound.older:
+        return (SalonEvent.created_at < bound.at) | (
+            (SalonEvent.created_at == bound.at) & (SalonEvent.id < bound.row_id)
+        )
+    return (SalonEvent.created_at > bound.at) | (
+        (SalonEvent.created_at == bound.at) & (SalonEvent.id > bound.row_id)
+    )
+
+
+def message_authors(salon_id: int, seqs: Collection[int]) -> dict[int, int | None]:
+    """Each of those message numbers to its author's agent id, None for the Chair."""
+    rows = type_cast(
+        Iterable[tuple[int, int | None]],
+        Message.select(Message.seq, Message.author)
+        .where((Message.salon == salon_id) & (Message.seq.in_(list(seqs))))
+        .tuples(),
+    )
+    return dict(rows)
 
 
 def add_report(salon_id: int, report: ReportFacts, now: datetime) -> bool:
