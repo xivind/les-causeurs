@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -22,6 +22,7 @@ from causeurs.engine.orders import (
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     EventKind,
+    LineGroup,
     Mode,
     PauseReason,
     Problem,
@@ -41,10 +42,13 @@ from causeurs.facts.records import (
     SalonSummary,
     SalonView,
     Seat,
+    StreamCursor,
+    StreamPage,
 )
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
+from causeurs.services import salon_stream
 from causeurs.services.tuning import current_tuning
 from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
@@ -458,6 +462,23 @@ class SalonService:
             usage=salon_store.usage_totals(salon_id),
             token_cap=salon.token_cap,
         )
+
+    def stream(
+        self,
+        salon_id: int,
+        groups: Collection[LineGroup],
+        before: StreamCursor | None = None,
+    ) -> StreamPage:
+        """The Salon stream's newest lines, or the ones older than a line shown; SalonNotFound when no salon has the id."""  # noqa: E501  # the plan's exact docstring
+        self._salon(salon_id)
+        return salon_stream.stream_page(salon_id, groups, before, older=True)
+
+    def stream_since(
+        self, salon_id: int, groups: Collection[LineGroup], after: StreamCursor
+    ) -> StreamPage:
+        """The lines newer than the newest one shown; when more is True the page should start over."""  # noqa: E501  # the plan's exact docstring
+        self._salon(salon_id)
+        return salon_stream.stream_page(salon_id, groups, after, older=False)
 
     def _deps(self) -> EngineDeps:
         return EngineDeps(self._hub, self._clock, self._client, self._director)

@@ -271,6 +271,14 @@ class StreamLine:
 
 
 @dataclass(frozen=True)
+class StreamPage:
+    """Lines of the Salon stream, newest first; more is True when the source has lines beyond them."""  # noqa: E501  # the plan's exact docstring
+
+    lines: tuple[StreamLine, ...]
+    more: bool
+
+
+@dataclass(frozen=True)
 class LineContext:
     """What a line needs besides its row: every agent's name, message authors, the salon's states."""  # noqa: E501  # the plan's exact docstring
 

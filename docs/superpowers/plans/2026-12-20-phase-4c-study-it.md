@@ -480,3 +480,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 1: fails with the free-text check removed (`test_no_line_carries_what_was_written`); fails with the message's text put in `SENT` (same test; the sentinel list includes a plain message).
 - RF 4: fails with the `REPORT` not-moved branch, the `STATE` listening branch and the Rapporteur message branch removed, each one at a time (`test_what_is_left_out`).
 - Deviations: none. Left undone: none.
+
+### Task 5: The stream, merged and paged
+
+- Done: `StreamPage`; `services/salon_stream.py` (`STREAM_PAGE`, `stream_page`, per-source bounds, batched reading, cast-changes window, on-demand authors and salon labels); `SalonService.stream`, `stream_since`.
+- Tests: `tests/test_salon_stream.py` (`test_the_whole_stream_once`, `test_ties_across_sources`, `test_new_lines_since`, `test_a_filter_shows_its_group`, `test_two_salons_apart`, `test_a_closed_salon_has_its_stream`, `test_an_unknown_salon_has_no_stream`); saw collection fail first (no module).
+- Commit: `Merge the Salon stream and page it`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1079 passed).
+- RF 2: fails with the other sources' bound always `0` (`test_ties_across_sources`); fails with it always `MAX_ROW_ID` (same test loops until killed after 20 s).
+- RF 3: fails with the closed entry's `until` dropped (`test_two_salons_apart`); fails with the window's start dropped (same test).
+- RF 4: fails with the group check removed (`test_a_filter_shows_its_group`).
+- Deviations: `services/stream_lines.py` gains `ENTRY_KINDS` (from `_ENTRY_LINES`) so the stream asks only for kinds that can make a line; the plan's Files list omits it. Left undone: none. Open questions: none.

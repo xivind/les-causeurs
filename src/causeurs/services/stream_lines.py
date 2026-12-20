@@ -435,6 +435,8 @@ _ENTRY_LINES: Mapping[StreamKind, _EntryBuilder] = {
     StreamKind.LIMIT: _limit_entry,
 }
 
+ENTRY_KINDS: frozenset[StreamKind] = frozenset(_ENTRY_LINES)
+
 
 def _format_value(field: str, value: FieldValue | None) -> str:
     if field == "reasoning_effort":
