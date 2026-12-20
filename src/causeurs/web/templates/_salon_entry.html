@@ -1,8 +1,12 @@
 {# One line of the conversation: a message, the Rapporteur's remark, or a change to the salon.
-   "arriving" moves it in; "again" draws a message in the place of the one shown. #}
+   "arriving" moves it in; "again" draws a message in the place of the one shown. Under a message:
+   its reactions, and while the salon is open, Reply and React. #}
 {% from "_salon_parts.html" import moment with context %}
 {% macro who(message) -%}
 {% if message.author_kind is sameas AuthorKind.CHAIR %}You{% elif message.author_kind is sameas AuthorKind.RAPPORTEUR %}Rapporteur{% else %}{{ message.author_name }}{% endif %}
+{%- endmacro %}
+{% macro whom(message) -%}
+{% if message.author_kind is sameas AuthorKind.CHAIR %}yourself{% elif message.author_kind is sameas AuthorKind.RAPPORTEUR %}the Rapporteur{% else %}{{ message.author_name }}{% endif %}
 {%- endmacro %}
 {% if entry.change is defined %}
 <p class="change-line small muted{% if arriving %} arriving{% endif %}">{{ change_text(entry) }} {{ moment(entry.at) }}</p>
@@ -17,17 +21,33 @@
   {% else %}<span class="avatar small" aria-hidden="true">{{ message.author_name | initials }}</span>{% endif %}
   <div class="msg-text">
     <header><span class="voice-name{% if agent %} voice{% endif %}">{{ who(message) }}</span><span class="small muted">{% if mine %}Chair · {% elif agent and agent.profile.role %}{{ agent.profile.role }} · {% endif %}{{ moment(entry.at) }}</span></header>
-    {% if remark %}<p class="remark">{{ message.text }}</p>
+    {% if remark %}<p class="remark">{{ said(message.text) }}</p>
     {% else %}
     <div class="bubble">
-      {% if entry.quote %}{% set quoted = agents.get(entry.quote.author_id) %}<a class="quote small{% if quoted %} hue-{{ quoted.hue }}{% endif %}" href="#m-{{ entry.quote.seq }}"><b{% if quoted %} class="voice"{% endif %}>{{ who(entry.quote) }}</b><q>{{ entry.quote.text }}</q></a>{% endif %}
-      <p class="{{ "emoji" if entry.emoji_only else "message" }}">{{ message.text }}</p>
+      {% if entry.quote %}{% set quoted = agents.get(entry.quote.author_id) %}<a class="quote small{% if quoted %} hue-{{ quoted.hue }}{% endif %}" href="#m-{{ entry.quote.seq }}"><b{% if quoted %} class="voice"{% endif %}>{{ who(entry.quote) }}</b><q>{{ said(entry.quote.text) }}</q></a>{% endif %}
+      <p class="{{ "emoji" if entry.emoji_only else "message" }}">{{ said(message.text) }}</p>
     </div>
     {% endif %}
+    {% if open or entry.reactions %}
+    <div class="under small{% if not entry.reactions %} bare{% endif %}">
     {% if entry.reactions %}
-    <ul class="reactions small" aria-label="Reactions">
-      {% for reaction in entry.reactions %}<li class="reaction{% if landed == reaction.emoji %} landed{% endif %}" title="{{ reaction.names | join(", ") }}"><span class="reaction-emoji">{{ reaction.emoji }}</span>{% for name in reaction.names[:3] %}{{ name.split()[0] }}{% if not loop.last %}, {% endif %}{% endfor %}{% if reaction.names | length > 3 %} +{{ reaction.names | length - 3 }}{% endif %}</li>{% endfor %}
+    <ul class="reactions" aria-label="Reactions">
+      {% for reaction in entry.reactions %}
+      {% set mine_too = chair_name in reaction.names %}
+      {% set names %}{% for name in reaction.names[:3] %}{{ called(name) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if reaction.names | length > 3 %} +{{ reaction.names | length - 3 }}{% endif %}{% endset %}
+      {% set all_names %}{% for name in reaction.names %}{{ "You" if name == chair_name else name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endset %}
+      <li{% if landed == reaction.emoji %} class="landed"{% endif %}>
+        {%- if open and not mine_too %}<button type="button" class="reaction" title="{{ all_names }}" hx-post="/salons/{{ salon.id }}/messages/{{ message.seq }}/reactions" hx-vals='{{ {"emoji": reaction.emoji} | tojson }}' hx-swap="none" hx-sync="this:drop"><span class="visually-hidden">React with </span><span class="reaction-emoji">{{ reaction.emoji }}</span>{{ names }}</button>
+        {%- else %}<span class="reaction{% if mine_too %} own{% endif %}" title="{{ all_names }}"><span class="reaction-emoji">{{ reaction.emoji }}</span>{{ names }}</span>{% endif -%}
+      </li>
+      {% endfor %}
     </ul>
+    {% endif %}
+    {% if open %}
+    <button type="button" class="act" data-reply="{{ message.seq }}" aria-label="Reply to {{ whom(message) }}">{{ icon("reply", "ico-sm") }}<span class="act-word">Reply</span></button>
+    <button type="button" class="act" id="react-{{ message.seq }}" popovertarget="react" data-of="{{ message.seq }}" aria-label="React to {{ whom(message) }}">{{ icon("smile-plus", "ico-sm") }}<span class="act-word">React</span></button>
+    {% endif %}
+    </div>
     {% endif %}
   </div>
 </article>

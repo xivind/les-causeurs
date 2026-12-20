@@ -17,7 +17,8 @@ LUCIDE = STATIC / "vendor" / "lucide"
 TEMPLATES = Path(__file__).resolve().parent / "templates"
 
 ToastKind = Literal["ok", "warning", "error"]
-THOUSAND, MILLION, TWO_DIGITS = 1_000, 1_000_000, 10
+THOUSAND, MILLION = 1_000, 1_000_000
+ROUNDS_UP, TWO_DIGITS = 0.9995, 9.95
 
 templates = Jinja2Templates(directory=TEMPLATES)
 
@@ -54,9 +55,10 @@ def when(moment: datetime) -> str:
 
 
 def short(count: int) -> str:
-    """A token count for tight places: 950, 1.2k, 48k, 1.2M."""
+    """A token count for tight places: 950, 1.2k, 48k, 1.2M. The unit and the decimal follow the
+    rounded number, so 9,960 is 10k and 999,600 is 1.0M."""
     for size, unit in ((MILLION, "M"), (THOUSAND, "k")):
-        if count >= size:
+        if count >= size * ROUNDS_UP:
             whole = count / size
             return f"{whole:.0f}{unit}" if whole >= TWO_DIGITS else f"{whole:.1f}{unit}"
     return str(count)
@@ -68,9 +70,11 @@ templates.env.filters["when"] = when
 templates.env.filters["short"] = short
 
 
-def toast_header(kind: ToastKind, text: str) -> dict[str, str]:
-    """The HX-Trigger header that shows one toast (decision 4)."""
-    return {"HX-Trigger": json.dumps({"toast": {"kind": kind, "text": text}})}
+def toast_header(kind: ToastKind, text: str, title: str | None = None) -> dict[str, str]:
+    """The HX-Trigger header that shows one toast (decision 4); the kind has a title of its own
+    unless another is given."""
+    toast = {"kind": kind, "text": text} | ({} if title is None else {"title": title})
+    return {"HX-Trigger": json.dumps({"toast": toast})}
 
 
 def fragment(name: str, context: dict[str, Any]) -> str:

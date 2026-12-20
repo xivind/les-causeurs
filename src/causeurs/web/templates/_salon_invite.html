@@ -1,0 +1,15 @@
+{# Whom the Chair may invite: the menu beside the Side bar's heading, fetched when it opens. #}
+{% set full = awake >= salon.max_agents %}
+{% if not full %}
+{% for agent in invitable %}
+<button type="button" class="dropdown-item person hue-{{ agent.hue }}" hx-post="/salons/{{ salon.id }}/cast" hx-vals='{"agent_id": "{{ agent.id }}"}' hx-swap="none" hx-sync="#invite:drop">
+  <span class="avatar sm small" aria-hidden="true">{{ agent.name | initials }}</span>
+  <span class="person-words"><span class="voice-name voice">{{ agent.name }}</span>{% if agent.profile.role %}<span class="small muted">{{ agent.profile.role }}</span>{% endif %}</span>
+</button>
+{% endfor %}
+{% endif %}
+<p class="pop-note small muted">
+  {% if full %}{{ awake }} of at most {{ salon.max_agents }} awake: snooze one, or raise the agent limit in Salon settings.
+  {% elif not invitable %}All your agents are in this salon.
+  {% else %}{{ awake }} of at most {{ salon.max_agents }} awake.{% if view.conversation %} The newcomer reads the conversation so far with its first call.{% endif %}{% endif %}
+</p>

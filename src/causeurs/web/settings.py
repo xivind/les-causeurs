@@ -17,8 +17,8 @@ from causeurs.services.settings import SettingsService
 from causeurs.texts.agents import EFFORT_LABELS
 from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.settings import GUARD_MODEL_EMPTY, SETTING_TEXTS
+from causeurs.web.live import MODE_LINES
 from causeurs.web.render import page, toast_header
-from causeurs.web.salons import MODE_LINES
 
 router = APIRouter()
 

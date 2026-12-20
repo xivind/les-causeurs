@@ -16,7 +16,15 @@ from httpx2 import ASGITransport, AsyncClient
 
 from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import UsageNumbers
-from causeurs.facts.enums import AgentState, Mode, PauseReason, SalonChange, SalonState, UsageKind
+from causeurs.facts.enums import (
+    AgentState,
+    Hue,
+    Mode,
+    PauseReason,
+    SalonChange,
+    SalonState,
+    UsageKind,
+)
 from causeurs.facts.records import ChangeView
 from causeurs.hub import Toast
 from causeurs.services.salons import SalonNotFound
@@ -24,7 +32,7 @@ from causeurs.store import init_db
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import NewUsage, get_salon, record_usage, set_agent_state
 from causeurs.web.app import create_app
-from causeurs.web.live import change_text, seat_look, stream
+from causeurs.web.live import change_text, said, seat_look, stream
 from causeurs.web.render import short
 from causeurs.wiring import Parts, build_in_memory
 
@@ -191,12 +199,12 @@ def test_a_quote_is_inside_the_bubble_of_the_message_that_quotes_it(
 
     assert len(bubbles) == 3
     assert 'class="quote' not in bubbles[0]
-    for bubble, quoted, said, hue in (
+    for bubble, quoted, answer, hue in (
         (bubbles[1], "Rivers own themselves.", "Says who?", get_agent(hana).hue),
         (bubbles[2], "Says who?", "Go on.", get_agent(tom).hue),
     ):
         assert f'class="quote small hue-{hue}"' in bubble
-        assert bubble.index(quoted) < bubble.index(said)
+        assert bubble.index(quoted) < bubble.index(answer)
 
 
 def test_the_bar_is_coloured_by_what_it_asks_of_the_chair(parts: Parts, chair: TestClient) -> None:
@@ -410,13 +418,43 @@ def test_a_seat_says_what_matters_most(parts: Parts) -> None:
         (SalonChange.MODE, "chair_led", "The mode is now Chair-led."),
         (SalonChange.GOAL, "Agree", "The goal is now “Agree”."),
         (SalonChange.GOAL, "", "The goal was cleared."),
+        (SalonChange.TOPIC, "Seas", "The topic is now “Seas”."),
+        (SalonChange.TOPIC, "", "The topic was cleared."),
+        (SalonChange.INVITED, "Ida Holm (poet)", "You invited Ida Holm (poet)."),
+        (SalonChange.SNOOZED, "Tom Berg", "You snoozed Tom Berg."),
+        (SalonChange.WOKEN, "Tom Berg", "You woke Tom Berg."),
     ],
 )
 def test_a_change_in_words(change: SalonChange, value: str, expected: str) -> None:
     assert change_text(ChangeView(1, change, value, T0)) == expected
 
 
-def test_a_short_count() -> None:
-    counts = (950, 1_200, 48_300, 1_250_000)
+def test_every_change_has_its_words() -> None:
+    for change in SalonChange:
+        value = "chair_led" if change is SalonChange.MODE else "x"
+        assert change_text(ChangeView(1, change, value, T0))
 
-    assert [short(count) for count in counts] == ["950", "1.2k", "48k", "1.2M"]
+
+def test_a_short_count() -> None:
+    counts = (950, 1_200, 9_949, 9_960, 48_300, 999_400, 999_600, 1_250_000, 9_960_000)
+
+    shown = ["950", "1.2k", "9.9k", "10k", "48k", "999k", "1.0M", "1.2M", "10M"]
+    assert [short(count) for count in counts] == shown
+
+
+def test_mentions_and_italics_in_what_is_said(parts: Parts) -> None:
+    _, hana_id, tom_id = a_salon(parts)
+    hana = replace(get_agent(hana_id), hue=Hue.TEAL)
+    tom = replace(get_agent(tom_id), hue=Hue.OCHRE)
+    other = replace(tom, id=99, name="Tom Lind")
+
+    def shown(text: str) -> str:
+        return str(said(text, [hana, tom, other]))
+
+    at_hana = '<span class="mention hue-teal">@Hana</span>'
+    assert shown("No, @Hana, *never*.") == f"No, {at_hana}, <em>never</em>."
+    assert shown("*Ask @Hana*") == f"<em>Ask {at_hana}</em>"
+    assert shown("@tom berg?") == '<span class="mention hue-ochre">@tom berg</span>?'
+    assert shown("@Tom?") == '<span class="mention">@Tom</span>?'
+    assert shown("@Ida 2*3*4 * a * **b** *c") == "@Ida 2*3*4 * a * **b** *c"
+    assert shown("*<i>* & @Hana") == f"<em>&lt;i&gt;</em> &amp; {at_hana}"

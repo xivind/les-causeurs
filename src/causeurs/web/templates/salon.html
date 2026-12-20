@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "_salon_live.html" import state_line, meter, moves, notice, typing, seats with context %}
+{% from "_salon_live.html" import title, state_line, meter, side_open, moves, notice, typing, say, settings, seats with context %}
 {% block title %}{{ label }} · Les Causeurs{% endblock %}
 {% block main_class %}salon-page{% endblock %}
 {% block main %}
@@ -8,11 +8,11 @@
   <header class="salon-bar">
     <a href="/salons" class="btn btn-icon btn-quiet" aria-label="All salons">{{ icon("arrow-left") }}</a>
     <div class="salon-who">
-      <h1 class="salon-title">{{ label }}</h1>
+      {{ title() }}
       {{ state_line() }}
     </div>
     {{ meter() }}
-    <button type="button" class="btn btn-quiet side-open" data-bs-toggle="offcanvas" data-bs-target="#side" aria-controls="side" aria-label="In the salon: {{ view.seats | length }} agents">{{ icon("users-round") }}{{ view.seats | length }}</button>
+    {{ side_open() }}
     {{ moves() }}
   </header>
   <div class="salon-body">
@@ -22,14 +22,42 @@
         <p class="nobody body muted">Nobody has spoken yet.</p>
         {% for entry in view.conversation %}{% include "_salon_entry.html" %}{% endfor %}
       </div>
-      <button type="button" class="btn btn-primary to-end" hidden>{{ icon("chevron-down") }}New messages</button>
+      <div class="to-end-place"><button type="button" class="btn btn-primary to-end" hidden>{{ icon("chevron-down") }}New messages</button></div>
       <p class="lost small" role="status" hidden>{{ icon("triangle-alert", "ico-sm") }}Connection lost. Reconnecting…</p>
       {{ typing() }}
+      {{ say() }}
     </section>
     <aside id="side" class="side offcanvas-lg offcanvas-end" tabindex="-1" aria-labelledby="side-title">
       <div class="side-head"><h2 id="side-title" class="heading">In the salon</h2><button type="button" class="btn btn-icon btn-quiet" data-bs-dismiss="offcanvas" data-bs-target="#side" aria-label="Close">{{ icon("x") }}</button></div>
       <div class="side-rows">{{ seats() }}</div>
+      {% if open %}
+      <div id="invite" class="pop pop-menu pop-invite body" popover role="group" aria-label="Invite"></div>
+      <div id="seat-menu" class="pop pop-menu body" popover role="group" aria-label="Agent">
+        <button type="button" class="dropdown-item" data-for-snoozed="no" hx-put="/salons/{{ salon.id }}/cast/of" hx-vals='{"snoozed": "yes"}' hx-swap="none">{{ icon("bell-off") }}Snooze</button>
+        <button type="button" class="dropdown-item" data-for-snoozed="yes" hx-put="/salons/{{ salon.id }}/cast/of" hx-vals='{"snoozed": "no"}' hx-swap="none">{{ icon("sun") }}Wake</button>
+        <a class="dropdown-item" href="/agents/of">{{ icon("user-round") }}Open agent</a>
+      </div>
+      {% endif %}
     </aside>
   </div>
+  {% if open %}
+  <div id="react" class="pop pop-react" popover role="group" aria-label="React">
+    <div class="pop-row" data-few>
+      {% for emoji in reactions %}<button type="button" class="btn btn-icon btn-quiet react-emoji" hx-post="/salons/{{ salon.id }}/messages/of/reactions" hx-vals='{"emoji": "{{ emoji }}"}' hx-swap="none" hx-sync="#react:drop" aria-label="React with {{ emoji }}">{{ emoji }}</button>{% endfor %}
+      <button type="button" class="btn btn-icon btn-quiet react-more" data-any-emoji aria-label="Another emoji"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="4" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20" cy="12" r="2.5"/></svg></button>
+    </div>
+    <form class="pop-row" data-any hidden hx-post="/salons/{{ salon.id }}/messages/of/reactions" hx-swap="none" hx-sync="#react:drop">
+      <input id="any-emoji" name="emoji" class="plain-field body" placeholder="Any emoji" aria-label="Any emoji" autocomplete="off" enterkeyhint="send">
+      <button type="button" class="btn btn-icon btn-quiet" data-few-emoji aria-label="Back">{{ icon("x") }}</button>
+    </form>
+  </div>
+  <section id="settings" class="side-panel offcanvas offcanvas-end" tabindex="-1" aria-labelledby="settings-title">
+    <div class="side-panel-head"><h2 id="settings-title" class="heading">Salon settings</h2><button type="button" class="btn btn-icon btn-quiet" data-bs-dismiss="offcanvas" aria-label="Close">{{ icon("x") }}</button></div>
+    <div class="side-panel-body">
+      {{ settings() }}
+      <p class="cast-note small">{{ icon("info", "ico-sm") }}<span>Each field is saved when you leave it. The agents are told of a new topic, goal or mode, never of the limits.</span></p>
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}
