@@ -555,7 +555,7 @@ async def test_an_at_mention_wakes_a_dozing_agent(db: SqliteDatabase) -> None:
     r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
 
     await r.engine.run(max_beats=4)
-    assert r.engine.apply(Post("@Ida what do you think?", mentions=("Ida",))).ok
+    assert r.engine.apply(Post("@Ida what do you think?")).ok
     await r.engine.run_beat()
 
     assert member(salon.id, ida).state == AgentState.LISTENING
@@ -629,7 +629,7 @@ async def test_a_chair_mention_while_paused_wakes_on_resume(db: SqliteDatabase) 
     assert r.engine.apply(Pause()).ok
 
     recorder = Recorder(salon.id, r.hub, r.clock)
-    order = Post("@Ida what do you think?", mentions=("Ida",))
+    order = Post("@Ida what do you think?")
     assert apply_order(recorder, order, PRESETS).ok
     recorder.set_salon_state(SalonState.RUNNING)
     client = FakeModelClient()

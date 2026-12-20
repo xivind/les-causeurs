@@ -19,17 +19,16 @@ SPEC = ActionSpec(
 
 
 def resolve_mentions(
-    names: Sequence[str], cast: Sequence[AgentFacts], author: AgentFacts | None
+    names: Sequence[str], cast: Sequence[AgentFacts], author: AgentFacts
 ) -> list[AgentFacts]:
     """Agents whose full name or first name matches, ignoring case and a leading "@".
 
-    Unknown names are left out; so is the author, unless the author is None (the human
-    Chair), who is never left out. The result follows the cast's order.
+    Unknown names are left out, and so is the author. The result follows the cast's order.
     """
     wanted = {name.strip().lstrip("@").strip().casefold() for name in names}
     found = []
     for agent in cast:
-        if author is not None and agent.id == author.id:
+        if agent.id == author.id:
             continue
         full = agent.name.casefold()
         first = agent.name.split(" ", 1)[0].casefold()

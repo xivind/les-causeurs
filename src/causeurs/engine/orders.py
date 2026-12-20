@@ -3,7 +3,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from causeurs.actions.message import resolve_mentions
 from causeurs.actions.reactions import is_emoji
 from causeurs.catalog.records import SALON_MIN_AGENTS
 from causeurs.engine.recorder import Recorder
@@ -66,7 +65,6 @@ class Wake:
 class Post:
     text: str
     quote_seq: int | None = None
-    mentions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -352,9 +350,8 @@ def _post(
     cast = tuple(
         member.agent for member in salon_store.cast(recorder.salon_id) if not member.snoozed
     )
-    in_text = {agent_id for span in find_mentions(text, cast) for agent_id in span.agent_ids}
-    named = {agent.id for agent in resolve_mentions(order.mentions, cast, None)}
-    found = [agent for agent in cast if agent.id in in_text or agent.id in named]
+    named = {agent_id for span in find_mentions(text, cast) for agent_id in span.agent_ids}
+    found = [agent for agent in cast if agent.id in named]
     recorder.post_message(
         None,
         text,

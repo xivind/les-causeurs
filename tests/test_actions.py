@@ -77,12 +77,6 @@ def test_an_agent_cannot_mention_itself(db: SqliteDatabase) -> None:
     )
 
 
-def test_the_chair_is_never_left_out_of_mentions(db: SqliteDatabase) -> None:
-    salon_id, sally, _, _ = setup()
-
-    assert resolve_mentions(["Sally"], cast_facts(salon_id), None) == [get_agent(sally.id)]
-
-
 def test_is_emoji() -> None:
     assert is_emoji("👍")
     assert is_emoji("❤️")
