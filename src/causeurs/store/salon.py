@@ -211,6 +211,7 @@ def salon_facts(salon: Salon) -> SalonFacts:
             mode=Mode(salon.stretch_mode),
             chair_present=salon.stretch_chair_present,
             goal=salon.stretch_goal,
+            cast_ids=tuple(type_cast(list[int], json.loads(salon.stretch_cast))),
         ),
         goal=salon.goal,
     )
@@ -368,6 +369,7 @@ def set_stretch(salon_id: int, stretch: Stretch) -> None:
         stretch_mode=stretch.mode.value,
         stretch_chair_present=stretch.chair_present,
         stretch_goal=stretch.goal,
+        stretch_cast=json.dumps(list(stretch.cast_ids)),
     ).where(Salon.id == salon_id).execute()
 
 

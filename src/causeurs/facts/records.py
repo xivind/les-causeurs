@@ -115,6 +115,7 @@ class Stretch:
     mode: Mode
     chair_present: bool
     goal: str = ""
+    cast_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

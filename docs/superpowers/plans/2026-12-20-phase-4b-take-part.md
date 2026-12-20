@@ -433,3 +433,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 7: fails with `set_heard` removed from `_wake` (woken agent's `heard_seq` stayed 0).
 - Also proven: hand not lowered fails; floor not cleared fails; floor cleared whoever has it fails `test_snoozing_another_keeps_the_floor`; a spent agent woken to listening fails `test_a_spent_agent_wakes_still_spent`.
 - Deviations: extracted `_render_change` from `render_entry` to satisfy PLR0911 (behaviour unchanged). Left undone: none.
+
+### Task 5: The cast changes, the prompts do not break
+- Done: `Stretch.cast_ids` stored in `stretch_cast` (`salon_facts`, `set_stretch`); `_stretch` shared by the jump and `refresh_stretch`; `_others` used by the three `PromptInput`s; `make_salon` sets `stretch_cast` by default.
+- Tests: `test_a_cast_change_leaves_every_prompt_growing_at_the_end`, `test_a_new_stretch_names_the_cast_as_it_is`, `test_a_jump_names_the_cast_as_it_is`, `test_an_invited_agent_reads_everything_and_catches_up_on_nothing`, `test_a_woken_agent_catches_up_on_nothing` in `tests/test_cast_changes.py`.
+- Commit: `Keep every cached prompt when the cast changes`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (906 passed); `tests/test_prompt_growth.py` unchanged.
+- RF 6: fails with `_others` reading the cast not snoozed, as today (system message changes); with the snoozed included in a new stretch (Tom named after refresh); with the cast left out at the jump (`cast_ids` empty).
+- RF 7: fails with `set_heard` removed from `_wake` (first call is a listen); with the invitation's `heard_seq` left 0 (first call is a listen).
+- Deviations: none. Left undone: none.

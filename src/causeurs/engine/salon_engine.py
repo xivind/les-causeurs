@@ -201,16 +201,7 @@ class SalonEngine:
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         jump = jump_start(events, self.options.prompt)
         if jump is not None and jump != salon.stretch.start_seq:
-            salon_store.set_stretch(
-                self.salon_id,
-                Stretch(
-                    jump,
-                    salon.topic,
-                    salon.mode,
-                    salon.state is SalonState.RUNNING,
-                    salon.goal,
-                ),
-            )
+            salon_store.set_stretch(self.salon_id, self._stretch(salon, jump))
             salon = get_salon(self.salon_id)
             events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         preset = self.options.presets[salon.mode]
@@ -347,7 +338,7 @@ class SalonEngine:
             PromptInput(
                 agent,
                 salon,
-                others=tuple(other for other in cast if other.id != agent.id),
+                others=self._others(salon, agent),
                 events=tuple(events),
                 hand_raised=hand_raised,
                 glasl_ceiling=self.options.presets[salon.mode].arc.glasl_ceiling,
@@ -380,19 +371,32 @@ class SalonEngine:
             return None
         return GuardCategory(category)
 
+    def _stretch(self, salon: SalonFacts, start_seq: int) -> Stretch:
+        """The stretch as the salon is now, with the ids of the cast awake when it began."""
+        awake = tuple(
+            member.agent.id for member in salon_store.cast(self.salon_id) if not member.snoozed
+        )
+        return Stretch(
+            start_seq,
+            salon.topic,
+            salon.mode,
+            salon.state is SalonState.RUNNING,
+            salon.goal,
+            awake,
+        )
+
+    def _others(self, salon: SalonFacts, agent: AgentFacts) -> tuple[AgentFacts, ...]:
+        """The rest of the cast as the stretch began: later changes are in the conversation."""
+        return tuple(
+            member.agent
+            for member in salon_store.cast(self.salon_id)
+            if member.agent.id in salon.stretch.cast_ids and member.agent.id != agent.id
+        )
+
     def refresh_stretch(self) -> None:
         """Bring the salon section up to date, keeping the conversation's start."""
         salon = get_salon(self.salon_id)
-        salon_store.set_stretch(
-            self.salon_id,
-            Stretch(
-                salon.stretch.start_seq,
-                salon.topic,
-                salon.mode,
-                salon.state is SalonState.RUNNING,
-                salon.goal,
-            ),
-        )
+        salon_store.set_stretch(self.salon_id, self._stretch(salon, salon.stretch.start_seq))
 
     async def _turn(self, request: ChatRequest, ctx: ActionContext) -> None:
         agent = ctx.agent
@@ -747,13 +751,12 @@ class SalonEngine:
         """The outburst prompt: the salon as it is now, ending with the provoking message."""
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
-        members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         member = self._member(agent.id)
         return build_outburst_request(
             PromptInput(
                 agent,
                 salon,
-                others=tuple(other.agent for other in members if other.agent.id != agent.id),
+                others=self._others(salon, agent),
                 events=tuple(events),
                 hand_raised=member is not None and member.hand_raised_at is not None,
                 glasl_ceiling=self.options.presets[salon.mode].arc.glasl_ceiling,
@@ -805,7 +808,6 @@ class SalonEngine:
         """The listening prompt: the salon as it is now, ending with the messages heard."""
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
-        members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         heard = [
             message
             for message in salon_store.messages_after(self.salon_id, member.heard_seq)
@@ -815,7 +817,7 @@ class SalonEngine:
             PromptInput(
                 member.agent,
                 salon,
-                others=tuple(other.agent for other in members if other.agent.id != member.agent.id),
+                others=self._others(salon, member.agent),
                 events=tuple(events),
                 hand_raised=member.hand_raised_at is not None,
                 glasl_ceiling=self.options.presets[salon.mode].arc.glasl_ceiling,
