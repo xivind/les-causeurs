@@ -77,6 +77,12 @@ def test_goal_changes_render() -> None:
     assert render_entry(cleared, SETTINGS) == "(The Chair cleared the goal.)"
 
 
+def test_a_cleared_topic_is_said_as_such() -> None:
+    cleared = SalonEventFacts(9, EventKind.SALON_CHANGE, {"change": "topic", "value": ""})
+
+    assert render_entry(cleared, SETTINGS) == "(The Chair cleared the topic.)"
+
+
 def test_render_conversation_only_appends() -> None:
     events = [
         a_message(1),

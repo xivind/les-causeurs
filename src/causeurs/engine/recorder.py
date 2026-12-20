@@ -67,6 +67,10 @@ class Recorder:
         event = salon_store.add_salon_change(self.salon_id, change, value, self.clock.now())
         self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
 
+    def settings_changed(self) -> None:
+        """Tell the screens that the salon's topic, goal, mode or limits are new."""
+        self.hub.publish(StatusUpdate(self.salon_id, "settings", {}))
+
     def set_hand(self, agent: AgentFacts, raised: bool) -> None:
         now = self.clock.now()
         if not salon_store.set_hand(self.salon_id, agent.id, now if raised else None):

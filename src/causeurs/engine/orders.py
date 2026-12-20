@@ -9,6 +9,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import AgentState, Mode, PauseReason, SalonChange, SalonState
 from causeurs.facts.records import START_ENGAGEMENT, SalonFacts
 from causeurs.modes.preset import ModePreset
+from causeurs.rules.mentions import find_mentions
 from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
 from causeurs.texts.prompt import MODE_NAMES
@@ -87,30 +88,49 @@ def apply_order(
     """Apply one order and say what happened."""
     salon = salon_store.get_salon(recorder.salon_id)
     label = toasts.salon_label(salon)
+    if isinstance(order, (Pause, Close, Leave, Return)):
+        return _salon_move(recorder, salon, label, order)
+    if salon.state == SalonState.CLOSED:
+        return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+    return _chair_move(recorder, salon, label, presets, order)
+
+
+def _salon_move(
+    recorder: Recorder, salon: SalonFacts, label: str, order: Pause | Close | Leave | Return
+) -> OrderResult:
     match order:
         case Pause():
-            result = _pause(recorder, salon, label)
+            return _pause(recorder, salon, label)
         case Close():
-            result = _close(recorder, salon, label)
+            return _close(recorder, salon, label)
         case Leave():
-            result = _leave(recorder, salon, label)
+            return _leave(recorder, salon, label)
         case Return():
-            result = _return(recorder, salon, label)
+            return _return(recorder, salon, label)
+    raise AssertionError("unknown order")
+
+
+def _chair_move(
+    recorder: Recorder,
+    salon: SalonFacts,
+    label: str,
+    presets: Mapping[Mode, ModePreset],
+    order: GiveFloor | Post | SetTopic | SetMode | SetGoal | React,
+) -> OrderResult:
+    match order:
         case GiveFloor():
-            result = _give_floor(recorder, salon, label, order)
+            return _give_floor(recorder, salon, order)
         case Post():
-            result = _post(recorder, salon, presets, order)
+            return _post(recorder, salon, presets, order)
         case SetTopic():
-            result = _set_topic(recorder, salon, order.topic)
+            return _set_topic(recorder, salon, order.topic)
         case SetMode():
-            result = _set_mode(recorder, salon, label, order.mode)
+            return _set_mode(recorder, salon, label, order.mode)
         case SetGoal():
-            result = _set_goal(recorder, salon, order.goal)
+            return _set_goal(recorder, salon, order.goal)
         case React():
-            result = _react(recorder, order)
-        case _:
-            raise AssertionError("unknown order")
-    return result
+            return _react(recorder, order)
+    raise AssertionError("unknown order")
 
 
 def _pause(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
@@ -143,9 +163,7 @@ def _return(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
     return OrderResult(True, toasts.RETURNED.format(label=label))
 
 
-def _give_floor(recorder: Recorder, salon: SalonFacts, label: str, order: GiveFloor) -> OrderResult:
-    if salon.state == SalonState.CLOSED:
-        return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+def _give_floor(recorder: Recorder, salon: SalonFacts, order: GiveFloor) -> OrderResult:
     member = next(
         (
             member
@@ -183,7 +201,9 @@ def _post(
     cast = tuple(
         member.agent for member in salon_store.cast(recorder.salon_id) if not member.snoozed
     )
-    found = resolve_mentions(order.mentions, cast, None)
+    in_text = {agent_id for span in find_mentions(text, cast) for agent_id in span.agent_ids}
+    named = {agent.id for agent in resolve_mentions(order.mentions, cast, None)}
+    found = [agent for agent in cast if agent.id in in_text or agent.id in named]
     recorder.post_message(
         None,
         text,
@@ -197,12 +217,25 @@ def _post(
     return OrderResult(True, toasts.POSTED)
 
 
+def _announce(recorder: Recorder, salon: SalonFacts, change: SalonChange, value: str) -> None:
+    """Tell the agents of a change; before the salon has started there is nobody to tell."""
+    if (
+        salon.state in RUNNING_STATES
+        or salon.beat > 0
+        or salon_store.last_seq(recorder.salon_id) > 0
+    ):
+        recorder.salon_change(change, value)
+
+
 def _set_topic(recorder: Recorder, salon: SalonFacts, topic: str) -> OrderResult:
     topic = topic.strip()
     if topic == salon.topic:
         return OrderResult(False, toasts.TOPIC_SAME)
     salon_store.set_topic(recorder.salon_id, topic)
-    recorder.salon_change(SalonChange.TOPIC, topic)
+    recorder.settings_changed()
+    _announce(recorder, salon, SalonChange.TOPIC, topic)
+    if not topic:
+        return OrderResult(True, toasts.TOPIC_CLEARED_RESULT)
     return OrderResult(True, toasts.TOPIC_SET)
 
 
@@ -210,7 +243,8 @@ def _set_mode(recorder: Recorder, salon: SalonFacts, label: str, mode: Mode) -> 
     if mode == salon.mode:
         return OrderResult(False, toasts.MODE_SAME.format(label=label, mode=MODE_NAMES[mode]))
     salon_store.set_mode(recorder.salon_id, mode)
-    recorder.salon_change(SalonChange.MODE, mode.value)
+    recorder.settings_changed()
+    _announce(recorder, salon, SalonChange.MODE, mode.value)
     return OrderResult(True, toasts.MODE_SET.format(mode=MODE_NAMES[mode]))
 
 
@@ -219,7 +253,8 @@ def _set_goal(recorder: Recorder, salon: SalonFacts, goal: str) -> OrderResult:
     if goal == salon.goal:
         return OrderResult(False, toasts.GOAL_SAME)
     salon_store.set_goal(recorder.salon_id, goal)
-    recorder.salon_change(SalonChange.GOAL, goal)
+    recorder.settings_changed()
+    _announce(recorder, salon, SalonChange.GOAL, goal)
     if not goal:
         return OrderResult(True, toasts.GOAL_CLEARED_RESULT)
     return OrderResult(True, toasts.GOAL_SET)

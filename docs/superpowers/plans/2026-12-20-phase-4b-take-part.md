@@ -404,3 +404,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (866 passed); `test_migrating_an_empty_database_matches_the_tables` unchanged and passing.
 - RF 1: fails with the `INSERT … SELECT` removed from step 6 (old reaction lost); fails with the null comparison replaced by `Reaction.author == -1` (duplicate Chair reaction accepted); fails with the outer join made inner (Chair's reaction missing from the view).
 - Deviations: none. Left undone: none.
+
+### Task 2: The Chair's moves, closed and not yet started
+- Done: `rules/mentions.py` (`MentionSpan`, `find_mentions`); closed-salon refusal in `apply_order`, dispatch split into `_salon_move`/`_chair_move`; `_post` reads text mentions and named mentions once in cast order; `_announce` and `settings_changed`; empty topic clears with `TOPIC_CLEARED_RESULT`; `TOPIC_CLEARED` in `render_entry`.
+- Tests: `test_a_closed_salon_refuses_every_move`, `test_before_the_start_nothing_is_announced`, `test_the_topic_is_cleared`, `test_mentions_are_read_from_the_text`, `test_find_mentions`, `test_a_cleared_topic_is_said_as_such`.
+- Commit: `Refuse moves in a closed salon and read mentions from the text`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (886 passed); `tests/test_orders.py` and `test_send_without_an_engine_uses_the_store` pass unchanged.
+- RF 2: fails with the closed check removed (all six moves accepted; `test_the_floor_is_not_given_in_a_closed_salon` fails).
+- RF 3: fails with the beat condition removed (`Seas` not announced); with the message condition removed (`Lakes` not announced); with the whole condition removed (`Rivers` announced before start); with the running condition removed, four tests in `tests/test_orders.py` fail.
+- Deviations: none. Left undone: none.
