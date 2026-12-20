@@ -169,6 +169,16 @@ def test_mentions_are_read_from_the_text(db: SqliteDatabase) -> None:
     assert message_facts(message).mention_ids == (sally.id, tom.id)
 
 
+def test_a_mention_in_the_text_raises_the_hand_when_chair_led(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom, mode=Mode.CHAIR_LED.value)
+
+    assert send(salon, Post("What do you say, @Tom?"))[0].ok
+
+    raised = [member.agent.id for member in cast(salon.id) if member.hand_raised_at is not None]
+    assert raised == [tom.id]
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -228,9 +238,13 @@ def test_the_limits_change(db: SqliteDatabase) -> None:
     assert send(salon, SetTokenCap(20_000))[0] == OrderResult(
         False, "The triangle of meaning has already used 20,000 tokens. Set a higher cap."
     )
-    assert send(salon, SetMaxAgents(2))[0] == OrderResult(
-        True, "The triangle of meaning now takes at most 2 agents awake."
-    )
+    result, hub = send(salon, SetMaxAgents(2))
+    assert result == OrderResult(True, "The triangle of meaning now takes at most 2 agents awake.")
+    assert [
+        (update.kind, update.payload)
+        for update in hub.published
+        if isinstance(update, StatusUpdate)
+    ] == [("settings", {})]
     assert send(salon, SetMaxAgents(2))[0] == OrderResult(
         False, "The triangle of meaning already has that agent limit."
     )
@@ -363,10 +377,18 @@ def test_the_chair_snoozes_and_wakes(db: SqliteDatabase) -> None:
         "Ida Holm is snoozed. The triangle of meaning now has fewer than 2 agents awake.",
         warning=True,
     )
-    assert send(first, Wake(tom.id))[0] == OrderResult(True, "Tom Berg is awake again.")
+    result, hub = send(first, Wake(tom.id))
+    assert result == OrderResult(True, "Tom Berg is awake again.")
+    assert [
+        (update.kind, update.payload)
+        for update in hub.published
+        if isinstance(update, StatusUpdate)
+    ] == [("cast", {"agent_id": tom.id, "agent_name": "Tom Berg", "change": "woken"})]
     after_wake = {member.agent.id: member for member in cast(first.id)}
     assert after_wake[tom.id].heard_seq == 1
     assert after_wake[ida.id].snoozed
+    heard = {member.agent.id: member.heard_seq for member in cast(second.id)}
+    assert heard[tom.id] == 0
     assert send(first, Wake(tom.id))[0] == OrderResult(False, "Tom Berg is not snoozed.")
     assert send(first, Wake(99))[0] == OrderResult(False, "That agent is not in this salon.")
     assert [

@@ -22,7 +22,7 @@ from fakes import (
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Invite, Post, Snooze, Wake
+from causeurs.engine.orders import Invite, Post, SetGoal, SetMode, SetTopic, Snooze, Wake
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, Mode, StreamKind
 from causeurs.facts.records import AgentFacts, CastMember
@@ -106,6 +106,18 @@ async def test_a_new_stretch_names_the_cast_as_it_is(db: SqliteDatabase) -> None
 
     first = calls_of(client, sally)[0]
     assert "In the salon: Ida Holm (semiotician), and you." in first.messages[0].content
+
+
+async def test_a_new_stretch_takes_the_topic_the_goal_and_the_mode(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent())
+    r = rig(salon, FakeModelClient(), ScriptedDirector([]))
+    for order in (SetTopic("Rivers"), SetGoal("A map"), SetMode(Mode.MONTAIGNE)):
+        assert r.engine.apply(order).ok
+
+    r.engine.refresh_stretch()
+
+    stretch = get_salon(salon.id).stretch
+    assert (stretch.topic, stretch.goal, stretch.mode) == ("Rivers", "A map", Mode.MONTAIGNE)
 
 
 async def test_a_jump_names_the_cast_as_it_is(db: SqliteDatabase) -> None:
@@ -325,6 +337,24 @@ async def test_an_agent_snoozed_while_listening_does_not_burst_out(
     assert not [request for request in client.all_requests if is_outburst_request(request)]
 
 
+async def test_an_outburst_after_a_cast_change_keeps_the_cached_prompt(db: SqliteDatabase) -> None:
+    sally, ida = make_agent("Sally Fisher"), make_agent("Ida Holm")
+    tom = make_agent("Tom Berg", intensity=9)
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        ['{"message": "First point."}'], listen_scripts={"Tom Berg": [disagreeing(1)]}
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    assert r.engine.apply(Invite(ida.id)).ok
+
+    await r.engine.run(max_beats=1)
+
+    outbursts = [request for request in client.all_requests if is_outburst_request(request)]
+    assert [agent_name(request) for request in outbursts] == ["Tom Berg"]
+    assert outbursts[0].messages[0] == calls_of(client, tom)[0].messages[0]
+    assert "Ida Holm" not in outbursts[0].messages[0].content
+
+
 async def test_an_outburst_waiting_for_a_slot_is_dropped_when_snoozed(
     db: SqliteDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -388,6 +418,18 @@ async def test_a_mention_of_an_agent_snoozed_meanwhile_raises_no_hand(
     await r.engine.run_beat()
 
     assert member(salon.id, tom).hand_raised_at is None
+
+
+async def test_an_agent_cannot_mention_a_snoozed_one(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(['{"message": "And you, @Tom?", "mentions": ["Tom"]}'])
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    assert r.engine.apply(Snooze(tom.id)).ok
+
+    await r.engine.run_beat()
+
+    assert messages(salon.id)[0].mention_ids == ()
 
 
 async def test_everyone_snoozed_makes_no_calls_and_ends(db: SqliteDatabase) -> None:
