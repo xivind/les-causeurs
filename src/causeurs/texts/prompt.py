@@ -41,7 +41,8 @@ line, "repeats" if it says again what was already said, "ignores" if it talks pa
 - tone: "calm", "sharp", "personal" (aimed at a person, not a view), "humiliating" or \
 "threatening".
 Your reports are private: no one else ever sees them. Agreeing is not politeness here; \
-report what you think. You may also react with an emoji, or raise or lower your hand."""
+report what you think. You may also raise or lower your hand, or react with an \
+emoji when a message truly strikes you; most messages need no reaction."""
 LISTEN_TURN = (
     "You are listening, {name}. New: {heard}. "
     "Reply with the listening JSON object, one report for each new message."

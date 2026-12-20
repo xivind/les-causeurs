@@ -25,14 +25,19 @@ def is_emoji(text: str) -> bool:
 
 
 def apply(ctx: ActionContext, reply: Reply) -> None:
-    """React to existing messages; unknown messages, non-emoji and one's own are skipped."""
+    """React to existing messages; unknown messages, non-emoji and one's own are skipped, and so
+    is a message too soon after the last one the agent reacted to."""
+    last = salon_store.last_reacted(ctx.salon.id, ctx.agent.id)
     for item in reply.reactions:
         message = salon_store.find_message(ctx.salon.id, item.message)
         if message is None or not is_emoji(item.emoji):
             continue
         if message.author_id == ctx.agent.id:
             continue
+        if last is not None and item.message - last <= ctx.reaction_rest:
+            continue
         ctx.recorder.add_reaction(item.message, ctx.agent, item.emoji)
+        last = item.message
 
 
 ACTION = Action(SPEC, apply)

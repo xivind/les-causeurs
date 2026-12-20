@@ -24,6 +24,7 @@ class ActionContext:
     cast: tuple[AgentFacts, ...]
     agent: AgentFacts
     beat: int
+    reaction_rest: int
     heard: tuple[int, ...] = ()
 
 

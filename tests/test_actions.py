@@ -1,5 +1,7 @@
 """Action handlers: speaking, quoting, @-mentions, reacting and raising a hand."""
 
+import json
+
 from factories import make_agent, make_salon
 from fakes import FakeClock, RecordingHub
 from peewee import SqliteDatabase
@@ -27,7 +29,11 @@ def member(salon_id: int, agent: Agent) -> CastMember:
 
 
 def context(
-    salon_id: int, agent: Agent, beat: int = 1, heard: tuple[int, ...] = ()
+    salon_id: int,
+    agent: Agent,
+    beat: int = 1,
+    heard: tuple[int, ...] = (),
+    reaction_rest: int = 4,
 ) -> ActionContext:
     salon = get_salon(salon_id)
     return ActionContext(
@@ -37,6 +43,7 @@ def context(
         cast=tuple(m.agent for m in cast(salon_id) if not m.snoozed),
         agent=get_agent(agent.id),
         beat=beat,
+        reaction_rest=reaction_rest,
         heard=heard,
     )
 
@@ -48,6 +55,13 @@ def cast_facts(salon_id: int) -> tuple[AgentFacts, ...]:
 def post(salon_id: int, agent: Agent, text: str, seq_beat: int = 1) -> None:
     recorder = Recorder(salon_id, RecordingHub(), FakeClock())
     recorder.post_message(get_agent(agent.id), text, quote_seq=None, mention_ids=(), beat=seq_beat)
+
+
+def reacting(*seqs: int) -> str:
+    """A reply that reacts to those messages, each time with another emoji."""
+    emoji = "🤔👏🔥"
+    items = [{"message": seq, "emoji": emoji[at]} for at, seq in enumerate(seqs)]
+    return json.dumps({"reactions": items})
 
 
 def test_actions_run_message_then_reactions_then_hand() -> None:
@@ -161,6 +175,41 @@ def test_a_reaction_to_ones_own_message_is_dropped(db: SqliteDatabase) -> None:
     apply_reply(context(salon_id, sally), reply)
 
     assert Reaction.select().count() == 0
+
+
+def test_an_agent_lets_messages_pass_between_its_reactions(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = setup()
+    other_id = make_salon(sally, tom).id
+    for _ in range(12):
+        post(salon_id, tom, "A claim.")
+        post(other_id, tom, "A claim.")
+    apply_reply(context(other_id, sally), parse_reply(reacting(11)))
+
+    def reacted(agent: Agent, *seqs: int, rest: int = 4) -> list[int]:
+        """Those messages the agent's reactions then stand on, in this salon."""
+        for seq in seqs:
+            apply_reply(
+                context(salon_id, agent, reaction_rest=rest),
+                parse_reply(reacting(seq)),
+                UsageKind.LISTENING,
+            )
+        rows = Reaction.select().join(Message).where(Message.salon == salon_id)
+        return [row.message.seq for row in rows.where(Reaction.author == agent.id)]
+
+    assert reacted(sally, 1, 2, 5, 6, 7) == [1, 6]
+    assert reacted(ida, 2) == [2]
+    assert reacted(sally, 10) == [1, 6]
+    assert reacted(sally, 7, 7, 8, rest=0) == [1, 6, 7, 8]
+
+
+def test_one_reply_reacts_to_a_message_once(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, _ = setup()
+    post(salon_id, tom, "A claim.")
+    post(salon_id, tom, "Another.")
+
+    apply_reply(context(salon_id, sally), parse_reply(reacting(1, 1, 2)))
+
+    assert [(r.message.seq, r.emoji) for r in Reaction.select()] == [(1, "🤔")]
 
 
 def test_hand_up_and_down(db: SqliteDatabase) -> None:

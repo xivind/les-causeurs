@@ -17,8 +17,9 @@ from fakes import (
 )
 from peewee import SqliteDatabase
 
+from causeurs.catalog.values import tuning_from
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Pause, Post, apply_order
+from causeurs.engine.orders import Pause, Post, SetTopic, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
@@ -370,6 +371,30 @@ async def test_listen_replies_react_and_raise_hands(db: SqliteDatabase) -> None:
     assert Message.select().where(Message.author == tom).count() == 0
 
 
+@pytest.mark.parametrize(("rest", "expected"), [(0, [1, 2]), (1, [1])])
+async def test_the_set_rest_holds_listening_and_speaking(
+    db: SqliteDatabase, rest: int, expected: list[int]
+) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    first, second = {"message": 1, "emoji": "👍"}, {"message": 2, "emoji": "👍"}
+    speaks = json.dumps({"message": "Yes.", "reactions": [first, second]})
+    client = FakeModelClient(
+        ['{"message": "One."}', '{"message": "Two."}', speaks],
+        listen_scripts={
+            "Ida Holm": [json.dumps({"reactions": [first]}), json.dumps({"reactions": [second]})]
+        },
+    )
+    director = ScriptedDirector([[sally.id], [sally.id], [tom.id]])
+    options = EngineOptions.from_tuning(tuning_from({"run.reaction_rest": rest}))
+
+    await rig(salon, client, director, options).engine.run(max_beats=3)
+
+    reacted = [(row.author, row.message.seq) for row in Reaction.select().order_by(Reaction.id)]
+    assert [seq for author, seq in reacted if author == ida] == expected
+    assert [seq for author, seq in reacted if author == tom] == expected
+
+
 class PausingSpeakingClient(FakeModelClient):
     """Pauses the salon through the engine before one named agent's speaking reply returns."""
 
@@ -459,8 +484,9 @@ async def test_listening_needs_a_running_salon(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom, ida, state=SalonState.PAUSED.value)
     client = FakeModelClient()
     r = rig(salon, client, ScriptedDirector([[]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(None, "Where do we start?", None, (), 0)
 
-    assert r.engine.apply(Post("Where do we start?")).ok
+    assert r.engine.apply(SetTopic("Rivers")).ok
     await asyncio.sleep(0)
 
     assert client.listen_requests == []
@@ -615,7 +641,7 @@ async def test_high_relevance_sharpens_ears(db: SqliteDatabase) -> None:
     assert member(salon.id, ida).state == AgentState.SHARPENING_EARS
 
 
-async def test_a_chair_mention_while_paused_wakes_on_resume(db: SqliteDatabase) -> None:
+async def test_a_chair_mention_unheard_at_a_pause_wakes_on_resume(db: SqliteDatabase) -> None:
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
@@ -626,11 +652,9 @@ async def test_a_chair_mention_while_paused_wakes_on_resume(db: SqliteDatabase) 
     r = rig(salon, FakeModelClient(relevances={"Ida Holm": 0}), ScriptedDirector([[sally.id]] * 4))
     await r.engine.run(max_beats=4)
     assert member(salon.id, ida).state == AgentState.DOZING
-    assert r.engine.apply(Pause()).ok
-
     recorder = Recorder(salon.id, r.hub, r.clock)
-    order = Post("@Ida what do you think?")
-    assert apply_order(recorder, order, PRESETS).ok
+    for order in (Post("@Ida what do you think?"), Pause()):
+        assert apply_order(recorder, order, PRESETS).ok
     recorder.set_salon_state(SalonState.RUNNING)
     client = FakeModelClient()
     engine = rig(salon, client, ScriptedDirector([[sally.id]]))

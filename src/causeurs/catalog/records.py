@@ -13,6 +13,7 @@ from causeurs.rules.engagement import EngagementSettings
 CALL_CEILING = 3
 BEAT_REST_SECONDS = 2.0
 MODEL_TIMEOUT_SECONDS = 90.0
+REACTION_REST = 4
 MODEL_LIST_TIMEOUT_SECONDS = 10.0
 AGENT_MAX_TOKENS = 300
 AGENT_TEMPERATURE = 0.8
@@ -24,11 +25,13 @@ SALON_MIN_AGENTS = 2
 
 @dataclass(frozen=True)
 class RunSettings:
-    """How the engine runs: calls at once, rest between beats, the model timeout."""
+    """How the engine runs: calls at once, rest between beats, the model timeout, and how
+    many messages an agent lets pass between its reactions."""
 
     call_ceiling: int = CALL_CEILING
     beat_rest_seconds: float = BEAT_REST_SECONDS
     model_timeout_seconds: float = MODEL_TIMEOUT_SECONDS
+    reaction_rest: int = REACTION_REST
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
-from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, Tuning
+from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, REACTION_REST, Tuning
 from causeurs.clock import Clock
 from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
@@ -128,6 +128,7 @@ class EngineOptions:
     engagement: EngagementSettings = field(default_factory=EngagementSettings)
     guard: GuardSettings = field(default_factory=GuardSettings)
     arc: ArcSettings = field(default_factory=ArcSettings)
+    reaction_rest: int = REACTION_REST
 
     @classmethod
     def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
@@ -140,6 +141,7 @@ class EngineOptions:
             engagement=tuning.engagement,
             guard=tuning.guard,
             arc=tuning.arc,
+            reaction_rest=tuning.run.reaction_rest,
         )
 
 
@@ -356,7 +358,15 @@ class SalonEngine:
             turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
             cut_in_on=cut_in_on,
         )
-        ctx = ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat)
+        ctx = ActionContext(
+            self.recorder,
+            salon,
+            preset.mention_raises_hand,
+            cast,
+            agent,
+            beat,
+            self.options.reaction_rest,
+        )
         await self._turn(request, ctx)
 
     def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
@@ -635,6 +645,7 @@ class SalonEngine:
                 tuple(member.agent for member in members),
                 agent,
                 salon.beat,
+                self.options.reaction_rest,
                 heard=tuple(seqs),
             )
             apply_reply(ctx, outcome.reply, UsageKind.LISTENING)
@@ -754,6 +765,7 @@ class SalonEngine:
                 tuple(member.agent for member in members),
                 agent,
                 salon.beat,
+                self.options.reaction_rest,
             )
             self._land(
                 ctx,

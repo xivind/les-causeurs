@@ -36,6 +36,7 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "run.call_ceiling": (1, 20, True),
     "run.beat_rest_seconds": (0.0, 60.0, False),
     "run.model_timeout_seconds": (10.0, 600.0, False),
+    "run.reaction_rest": (0, 50, True),
     "prompt.quote_max_chars": (20, 500, False),
     "prompt.conversation_max_tokens": (1000, 100000, False),
     "prompt.conversation_keep_tokens": (500, 50000, False),

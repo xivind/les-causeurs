@@ -31,7 +31,7 @@ from causeurs.modes import PRESETS
 from causeurs.prompts.tokens import estimate_tokens
 from causeurs.rules.floor import FloorView
 from causeurs.store.agents import Agent
-from causeurs.store.salon import Report, TokenUsage, cast, messages
+from causeurs.store.salon import Reaction, Report, TokenUsage, cast, messages
 from causeurs.store.streams import add_entry, entries, entries_of_kind
 from causeurs.texts.prompt import CEILING_LINES
 
@@ -387,6 +387,31 @@ async def test_a_provoked_listener_bursts_out(db: SqliteDatabase) -> None:
         in r.hub.published
     )
     assert member(salon.id, tom).last_picked_beat == 0
+
+
+@pytest.mark.parametrize(("rest", "expected"), [(0, [1, 2]), (1, [1])])
+async def test_the_set_rest_holds_in_an_outburst(
+    db: SqliteDatabase, rest: int, expected: list[int]
+) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    reactions = [{"message": seq, "emoji": "👍"} for seq in (1, 2)]
+    client = FakeModelClient(
+        [
+            '{"message": "One."}',
+            '{"message": "Two."}',
+            json.dumps({"message": "Ha!", "reactions": reactions}),
+        ],
+        listen_scripts={"Tom Berg": ['{"reports": []}', provoked(2)]},
+    )
+    options = replace(with_director(outburst_max=1), reaction_rest=rest)
+
+    await rig(salon.id, client, ScriptedDirector([[sally.id], [sally.id]]), options).engine.run(
+        max_beats=2
+    )
+
+    assert len([item for item in client.requests if is_outburst_request(item)]) == 1
+    assert [row.message.seq for row in Reaction.select().order_by(Reaction.id)] == expected
 
 
 async def test_one_outburst_per_beat_in_free_floor(db: SqliteDatabase) -> None:

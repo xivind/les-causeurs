@@ -39,6 +39,11 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Model timeout",
         "Seconds a model call may take before it fails; a timeout is retried once.",
     ),
+    "run.reaction_rest": SettingText(
+        "Messages between reactions",
+        "How many messages an agent lets pass after one it reacted to before it reacts again; at "
+        "0 it may react to every message, once.",
+    ),
     "prompt.quote_max_chars": SettingText(
         "Quote length", "How many characters of a message a quote or a reaction shows."
     ),

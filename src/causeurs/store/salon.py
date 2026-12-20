@@ -630,6 +630,17 @@ def add_reaction(
     return event_facts(event)
 
 
+def last_reacted(salon_id: int, agent_id: int) -> int | None:
+    """The number of the newest message the agent has reacted to."""
+    newest = (
+        Reaction.select(fn.MAX(Message.seq))
+        .join(Message, on=(Reaction.message == Message.id))
+        .where((Message.salon == salon_id) & (Reaction.author == agent_id))
+        .scalar()
+    )
+    return type_cast(int | None, newest)
+
+
 def add_salon_change(
     salon_id: int, change: SalonChange, value: str, now: datetime
 ) -> SalonEventFacts:
