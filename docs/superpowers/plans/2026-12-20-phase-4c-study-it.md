@@ -470,3 +470,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 2: fails with the id comparison `<=` at an equal time in `_beyond` (entries), `_event_beyond` (events), `_change_beyond` (changes), one at a time.
 - RF 3: fails with the salon condition removed in `entries_beyond` and in `events_beyond`; fails with the agent condition, the `since` condition, and the `until` condition removed in `changes_beyond`, each one at a time.
 - Deviations: none. Left undone: none.
+
+### Task 4: One row, one line
+
+- Done: `LineGroup`, `LineSource`, `LineKey`; `StreamCursor`, `NameSpan`, `StreamLine`, `LineContext`; `texts/stream.py` (new templates, `FREE_TEXT_FIELDS`, `PAUSE_REASONS`, `REMARK_ABOUT`); `services/stream_lines.py` (`event_line`, `entry_line`, `change_line`, dispatch per kind or change, name spans, Chair as You/you).
+- Tests: `tests/test_stream_lines.py` (`test_every_line_as_worded` over every `LineKey`, `test_names_are_marked`, `test_no_line_carries_what_was_written`, `test_what_is_left_out`, `test_the_salon_starts_once`); saw collection fail first (no module).
+- Commit: `Word the Salon stream's lines`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1072 passed).
+- RF 1: fails with the free-text check removed (`test_no_line_carries_what_was_written`); fails with the message's text put in `SENT` (same test; the sentinel list includes a plain message).
+- RF 4: fails with the `REPORT` not-moved branch, the `STATE` listening branch and the Rapporteur message branch removed, each one at a time (`test_what_is_left_out`).
+- Deviations: none. Left undone: none.

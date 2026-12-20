@@ -1,6 +1,6 @@
 """Every enum the app stores or passes between layers."""
 
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 
 class Mode(StrEnum):
@@ -133,6 +133,70 @@ class StreamKind(StrEnum):
 class Limit(StrEnum):
     TOKEN_CAP = "token_cap"
     MAX_AGENTS = "max_agents"
+
+
+class LineGroup(StrEnum):
+    MESSAGES = "messages"
+    STATES = "states"
+    CHANGES = "changes"
+    STATUS = "status"
+
+
+class LineSource(IntEnum):
+    """Which owner a line comes from, and its place among lines of the same instant."""
+
+    EVENT = 0
+    CHANGE = 1
+    ENTRY = 2
+
+
+class LineKey(StrEnum):
+    SENT = "sent"
+    SENT_MENTIONING = "sent_mentioning"
+    REPLIED = "replied"
+    REPLIED_MENTIONING = "replied_mentioning"
+    REACTED = "reacted"
+    WITHHELD = "withheld"
+    GUARD_FAILED = "guard_failed"
+    TOO_LONG = "too_long"
+    CAP_REACHED = "cap_reached"
+    RAISED_HAND = "raised_hand"
+    DOZED = "dozed"
+    WOKE = "woke"
+    CUT_IN = "cut_in"
+    BURST_OUT = "burst_out"
+    MOVED = "moved"
+    LEFT = "left"
+    RETURNED = "returned"
+    TOPIC = "topic"
+    TOPIC_CLEARED = "topic_cleared"
+    GOAL = "goal"
+    GOAL_CLEARED = "goal_cleared"
+    MODE = "mode"
+    INVITED = "invited"
+    SNOOZED = "snoozed"
+    WOKEN = "woken"
+    FLOOR = "floor"
+    TOKEN_CAP = "token_cap"
+    AGENT_LIMIT = "agent_limit"
+    AGENT_CHANGED = "agent_changed"
+    AGENT_TEXT_CHANGED = "agent_text_changed"
+    AGENT_RESET = "agent_reset"
+    AGENT_CHANGED_ELSEWHERE = "agent_changed_elsewhere"
+    AGENT_TEXT_CHANGED_ELSEWHERE = "agent_text_changed_elsewhere"
+    AGENT_RESET_ELSEWHERE = "agent_reset_elsewhere"
+    STARTED = "started"
+    STARTED_UNATTENDED = "started_unattended"
+    RESUMED = "resumed"
+    PAUSED = "paused"
+    PAUSED_BECAUSE = "paused_because"
+    PAUSED_PLAIN = "paused_plain"
+    CLOSED = "closed"
+    PHASE = "phase"
+    PROBLEM_BEGAN = "problem_began"
+    PROBLEM_ENDED = "problem_ended"
+    REMARKED = "remarked"
+    REMARKED_MIDPOINT = "remarked_midpoint"
 
 
 class Stance(StrEnum):

@@ -13,6 +13,9 @@ from causeurs.facts.enums import (
     ChangeKind,
     EventKind,
     Hue,
+    LineGroup,
+    LineKey,
+    LineSource,
     Mode,
     PauseReason,
     Phase,
@@ -238,6 +241,45 @@ class TimedEvent:
     row_id: int
     created_at: datetime
     event: SalonEventFacts
+
+
+@dataclass(frozen=True)
+class StreamCursor:
+    """Where a line stands in the Salon stream: its time, then its source, then its row."""
+
+    at: datetime
+    source: LineSource
+    row_id: int
+
+
+@dataclass(frozen=True)
+class NameSpan:
+    """An agent's name in a line: text[start:end]."""
+
+    start: int
+    end: int
+    agent_id: int
+
+
+@dataclass(frozen=True)
+class StreamLine:
+    cursor: StreamCursor
+    group: LineGroup
+    key: LineKey
+    text: str
+    names: tuple[NameSpan, ...]
+
+
+@dataclass(frozen=True)
+class LineContext:
+    """What a line needs besides its row: every agent's name, message authors, the salon's states."""  # noqa: E501  # the plan's exact docstring
+
+    names: Mapping[int, str]
+    authors: Mapping[int, str]
+    started_row_id: int | None
+    previous_states: Mapping[int, SalonState | None]
+    salon_id: int
+    salon_labels: Mapping[int, str]
 
 
 @dataclass(frozen=True)
