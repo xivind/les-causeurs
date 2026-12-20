@@ -36,6 +36,7 @@ from causeurs.facts.records import (
     MessageFacts,
     MessageView,
     SalonFacts,
+    SalonFigures,
     SalonStateFacts,
     SalonSummary,
     SalonView,
@@ -438,6 +439,25 @@ class SalonService:
     def agent_tokens_by_kind(self, salon_id: int, agent_id: int) -> dict[UsageKind, int]:
         """The agent's tokens in the salon, split between speaking and listening."""
         return salon_store.agent_tokens_by_kind(salon_id, agent_id)
+
+    def figures(self, salon_id: int) -> SalonFigures:
+        """The dashboard's figures; SalonNotFound when no salon has the id."""
+        salon = self._salon(salon_id)
+        options = self._current_options()
+        state = salon_store.last_state(salon_id)
+        disagreement = None
+        if state is not None and state.taking_sides >= options.arc.sides_min:
+            disagreement = state.disagreement
+        return SalonFigures(
+            phase=None if state is None else state.phase,
+            heat=None if state is None else state.heat,
+            disagreement=disagreement,
+            stage=salon_store.last_reported_stage(salon_id),
+            ceiling=options.presets[salon.mode].arc.glasl_ceiling,
+            messages=salon_store.message_count(salon_id),
+            usage=salon_store.usage_totals(salon_id),
+            token_cap=salon.token_cap,
+        )
 
     def _deps(self) -> EngineDeps:
         return EngineDeps(self._hub, self._clock, self._client, self._director)

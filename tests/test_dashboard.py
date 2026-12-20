@@ -1,21 +1,28 @@
 """The dashboard's data: the Chair's limit changes, the salons an edit came from, the figures."""
 
 import random
+from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from factories import make_agent, make_salon
 from fakes import FakeClock, FakeModelClient
 from peewee import SqliteDatabase
 
 from causeurs.engine.orders import SetMaxAgents, SetTokenCap, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import ChangeKind, Mode, StreamKind
+from causeurs.engine.salon_engine import EngineOptions
+from causeurs.facts.enums import ChangeKind, Mode, Phase, StreamKind, UsageKind
+from causeurs.facts.records import SalonFigures, SalonStateFacts, UsageTotals
 from causeurs.hub import Hub, HubItem, StatusUpdate
 from causeurs.modes import PRESETS
+from causeurs.rules.arc import ArcSettings
+from causeurs.services.salons import SalonNotFound
 from causeurs.store import evolution as evolution_store
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
-from causeurs.wiring import build_in_memory
+from causeurs.store.salon import NewMessage, NewUsage, add_message, add_state, record_usage
+from causeurs.wiring import Parts, build_in_memory
 
 
 class LimitCheckingHub(Hub):
@@ -91,3 +98,138 @@ def test_an_edit_remembers_its_salon() -> None:
         (ChangeKind.CHANGED, salon.id),
         (ChangeKind.CREATED, None),
     ]
+
+
+def _state(message_seq: int, phase: Phase, stage: int) -> SalonStateFacts:
+    """An arc state with its measures at zero, for a test to replace as needed."""
+    return SalonStateFacts(
+        message_seq=message_seq,
+        phase=phase,
+        taking_sides=0.0,
+        disagreement=0.0,
+        heat=0.0,
+        stage=stage,
+        moved_since_debate=False,
+        answers=0.0,
+        forks=0.0,
+        repeats=0.0,
+        ignores=0.0,
+        servile=0,
+        episodes=(),
+    )
+
+
+def test_the_figures_of_a_new_salon() -> None:
+    parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
+    cast = [
+        parts.agents.create(name, "test-model") for name in ("Sally Fisher", "Tom Berg", "Ida Lund")
+    ]
+    salon = parts.salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [agent.id for agent in cast]
+    )
+
+    assert parts.salons.figures(salon.id) == SalonFigures(
+        phase=None,
+        heat=None,
+        disagreement=None,
+        stage=None,
+        ceiling=4,
+        messages=0,
+        usage=UsageTotals(0, 0, 0, 0),
+        token_cap=500_000,
+    )
+
+
+def test_the_figures_as_stored() -> None:
+    clock = FakeClock()
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0))
+    sally = parts.agents.create("Sally Fisher", "test-model")
+    tom = parts.agents.create("Tom Berg", "test-model")
+    ida = parts.agents.create("Ida Lund", "test-model")
+    salon = parts.salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [sally.id, tom.id, ida.id]
+    )
+    other = parts.salons.create_salon("Another topic", Mode.FREE_FLOOR, [sally.id, tom.id])
+    add_message(salon.id, NewMessage(None, "Welcome.", None, (), 1, clock.now()))
+    add_message(salon.id, NewMessage(sally, "Words are labels.", None, (), 1, clock.now()))
+    add_message(salon.id, NewMessage(tom, "And labels are words.", None, (), 1, clock.now()))
+    add_message(other.id, NewMessage(sally, "Elsewhere.", None, (), 1, clock.now()))
+    record_usage(salon.id, NewUsage(sally.id, UsageKind.SPEAKING, 1_000, 0, 100, clock.now()))
+    record_usage(salon.id, NewUsage(tom.id, UsageKind.LISTENING, 2_000, 1_200, 200, clock.now()))
+    record_usage(salon.id, NewUsage(sally.id, UsageKind.GUARD, 500, 0, 50, clock.now()))
+    record_usage(other.id, NewUsage(sally.id, UsageKind.SPEAKING, 9_000, 0, 900, clock.now()))
+    add_state(salon.id, replace(_state(1, Phase.OPENING, 0), heat=0.1), clock.now())
+    add_state(
+        salon.id,
+        replace(_state(2, Phase.EXPLORING, 2), taking_sides=0.2, disagreement=0.4, heat=0.2),
+        clock.now(),
+    )
+    add_state(
+        salon.id,
+        replace(_state(3, Phase.DEBATE, 0), taking_sides=0.6, disagreement=0.7, heat=0.42),
+        clock.now(),
+    )
+
+    figures = parts.salons.figures(salon.id)
+
+    assert figures == SalonFigures(
+        phase=Phase.DEBATE,
+        heat=0.42,
+        disagreement=0.7,
+        stage=2,
+        ceiling=4,
+        messages=3,
+        usage=UsageTotals(3, 3_500, 1_200, 350),
+        token_cap=500_000,
+    )
+    assert (
+        figures.usage.prompt_tokens + figures.usage.completion_tokens
+        == parts.salons.salon_tokens(salon.id)
+    )
+
+
+def _salon_with_low_sides(parts: Parts, clock: FakeClock) -> int:
+    """A Free floor salon whose last state takes sides at 0.4, below the default sides_min."""
+    sally = parts.agents.create("Sally Fisher", "test-model")
+    tom = parts.agents.create("Tom Berg", "test-model")
+    salon = parts.salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [sally.id, tom.id]
+    )
+    add_state(
+        salon.id,
+        replace(_state(1, Phase.DEBATE, 2), taking_sides=0.4, disagreement=0.7, heat=0.3),
+        clock.now(),
+    )
+    return salon.id
+
+
+def test_the_figures_follow_the_settings() -> None:
+    clock = FakeClock()
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0))
+    salon_id = _salon_with_low_sides(parts, clock)
+
+    before = parts.salons.figures(salon_id)
+
+    assert before.ceiling == 4
+    assert before.disagreement is None
+    assert parts.settings.save("mode.free_floor.glasl_ceiling", "5").ok
+    after = parts.salons.figures(salon_id)
+
+    assert after.ceiling == 5
+    assert after.disagreement is None
+
+
+def test_the_figures_follow_the_options() -> None:
+    clock = FakeClock()
+    options = EngineOptions(arc=replace(ArcSettings(), sides_min=0.3))
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0), options=options)
+    salon_id = _salon_with_low_sides(parts, clock)
+
+    assert parts.salons.figures(salon_id).disagreement == 0.7
+
+
+def test_the_figures_of_an_unknown_salon() -> None:
+    parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
+
+    with pytest.raises(SalonNotFound):
+        parts.salons.figures(9_999)

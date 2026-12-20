@@ -449,3 +449,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Check: first run exit=1 (`tests/test_facts.py::test_new_enum_values` pinned the last three `StreamKind` values); after amendment 1, `./causeurs.sh check; echo "exit=$?"` → exit=0.
 - RF 5: fails with the limit entry written after `settings_changed`; fails with the entry left out.
 - Deviations: none. Left undone: none.
+
+### Task 2: The figures
+
+- Done: `UsageTotals`, `SalonFigures`; `salon_store.usage_totals`, `message_count`, `last_reported_stage`; `GLASL_STAGES`; `SalonService.figures`.
+- Tests in `tests/test_dashboard.py`: `test_the_figures_of_a_new_salon`, `test_the_figures_as_stored`, `test_the_figures_follow_the_settings`, `test_the_figures_follow_the_options`, `test_the_figures_of_an_unknown_salon` (saw collection fail first).
+- Reviewer's amendment 3 (Whisper, Phase 4c: plan amendment 3) replaces amendment 2: RF 6 is two tests, the stored Glasl ceiling and sides_min through EngineOptions. (The plan's `settings.save("arc.sides_min", ...)` was refused as read-only; amendment 2's `set_override` was dropped by `valid_overrides`.)
+- Commit: `Add the salon dashboard's figures`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1002 passed).
+- RF 6: fails with `ArcSettings().sides_min` in place of `options.arc.sides_min` (`test_the_figures_follow_the_options`); fails with `PRESETS[salon.mode]` in place of `options.presets[salon.mode]` (`test_the_figures_follow_the_settings`).
+- Salon conditions: fails with `.where(TokenUsage.salon == salon_id)` removed; fails with `.where(Message.salon == salon_id)` removed.
+- Deviations: RF 6 split into two tests per amendment 3. Left undone: none.

@@ -290,3 +290,27 @@ class SalonView:
     seats: tuple[Seat, ...]
     pause_reason: PauseReason | None
     gives_floor: bool
+
+
+@dataclass(frozen=True)
+class UsageTotals:
+    """Every model call of a salon, summed: tokens read, of which cached, and written."""
+
+    calls: int
+    prompt_tokens: int
+    cached_tokens: int
+    completion_tokens: int
+
+
+@dataclass(frozen=True)
+class SalonFigures:
+    """The dashboard's figures, as of one moment; None where no message has been measured yet."""
+
+    phase: Phase | None
+    heat: float | None
+    disagreement: float | None
+    stage: int | None
+    ceiling: int
+    messages: int
+    usage: UsageTotals
+    token_cap: int

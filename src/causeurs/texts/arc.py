@@ -48,3 +48,12 @@ PROBLEM_STATES: Mapping[Problem, str] = {
 }
 PROBLEM_BEGAN = "The salon is {problem}."
 PROBLEM_ENDED = "The salon is no longer {problem}."
+
+GLASL_STAGES: Mapping[int, str] = {
+    1: "Hardening",
+    2: "Debate and polemics",
+    3: "Actions, not words",
+    4: "Images and coalitions",
+    5: "Loss of face",
+    6: "Threat strategies",
+}

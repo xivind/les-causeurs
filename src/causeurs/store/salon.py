@@ -46,6 +46,7 @@ from causeurs.facts.records import (
     SalonFacts,
     SalonStateFacts,
     Stretch,
+    UsageTotals,
 )
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
@@ -849,3 +850,41 @@ def salon_tokens(salon_id: int) -> int:
         .scalar()
     )
     return type_cast(int, total) if total is not None else 0
+
+
+def usage_totals(salon_id: int) -> UsageTotals:
+    """Every model call of the salon, summed; zeros for a salon without calls."""
+    rows = type_cast(
+        Iterable[tuple[int, int | None, int | None, int | None]],
+        TokenUsage.select(
+            fn.COUNT(TokenUsage.id),
+            fn.SUM(TokenUsage.prompt_tokens),
+            fn.SUM(TokenUsage.cached_tokens),
+            fn.SUM(TokenUsage.completion_tokens),
+        )
+        .where(TokenUsage.salon == salon_id)
+        .tuples(),
+    )
+    calls, prompt_tokens, cached_tokens, completion_tokens = next(iter(rows))
+    return UsageTotals(
+        calls=calls,
+        prompt_tokens=prompt_tokens or 0,
+        cached_tokens=cached_tokens or 0,
+        completion_tokens=completion_tokens or 0,
+    )
+
+
+def message_count(salon_id: int) -> int:
+    """How many messages the salon holds."""
+    return Message.select().where(Message.salon == salon_id).count()
+
+
+def last_reported_stage(salon_id: int) -> int | None:
+    """The stage of the last message the listeners reported on; None before any."""
+    row = (
+        ArcState.select()
+        .where((ArcState.salon == salon_id) & (ArcState.stage > 0))
+        .order_by(ArcState.message_seq.desc())
+        .first()
+    )
+    return None if row is None else type_cast(int, row.stage)
