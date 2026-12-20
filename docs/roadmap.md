@@ -39,9 +39,9 @@ How the first version gets built, phase by phase. What the product does is in `d
 
 ## How a phase runs
 
-1. The reviewer writes the phase's plan in `docs/superpowers/plans/`: test-first tasks, exact names and texts, no gaps. Open questions the phase depends on are settled with the owner first. Who builds what is in CLAUDE.md: the builder builds below the presentation layer; the reviewer builds the presentation layer itself.
+1. The reviewer writes the phase's plan in `docs/superpowers/plans/`: test-first tasks, exact names and texts, no gaps. Open questions the phase depends on are settled with the owner first. Every approach in the plan is checked against each principle and decision it touches, and the fresh reader of the plan checks it again (added 2026-12-20, after the first sketch of the Salon stream nearly had one query read several owners' tables). Who builds what is in CLAUDE.md: the builder builds below the presentation layer; the reviewer builds the presentation layer itself.
 2. The builder implements it on the phase's own branch, one commit per task, keeping the progress log.
-3. The reviewer reviews the branch; anything the browser shows gets a browser check by the reviewer or the owner. Each Review Focus test is checked by breaking, for a moment, the code it guards: it must fail (phase 2b had one that passed without testing anything). Plans ask for every command to be tested as it is run (`python -m …`), not only through its function.
+3. The reviewer reviews the branch, against the plan and against the architecture's principles and decisions; anything the browser shows gets a browser check by the reviewer or the owner. Each Review Focus test is checked by breaking, for a moment, the code it guards: it must fail (phase 2b had one that passed without testing anything). Plans ask for every command to be tested as it is run (`python -m …`), not only through its function.
 4. The owner checks on the host what needs the host (the container, real models, real tokens), merges, and notes how the builder did.
 
 Each phase ends with the app working and the check green. Nothing is half-built across a phase boundary.
@@ -233,6 +233,14 @@ Split with the owner (2026-12-19). One salon page for every state: the conversat
 - **4a, watch and run:** start, pause, resume, leave, return, close, give the floor; the SSE stream with replay; messages with the agents' quotes and reactions, emoji-only messages larger; the typing line; the Side bar with states and token counters (listening and speaking apart), an offcanvas on a phone; why a salon paused; editing an agent in a running salon, taken up at its next call, its name locked. Plan: `docs/superpowers/plans/2026-12-19-phase-4a-watch-and-run.md`.
 - **4b, take part:** the Chair's post, @-mention, quote and reaction; the topic, the goal and the mode; changes to the cast, also while the salon runs (inviting, snoozing); raising a salon's token cap. In the messages: @-mentions highlighted, italics, bold and lists from markdown (the text still escaped), and short counts rounded right ("10k", not "10.0k"). Plan: `docs/superpowers/plans/2026-12-20-phase-4b-take-part.md`.
 - **4c, study it:** the salon dashboard's figures and the Salon stream.
+
+### Between 4c and 5 — The architecture check
+
+The owner's wish (2026-12-20). Once 4c is merged, the code is read against the architecture's principles and decisions 1 to 17, before phase 5 adds more. Done by the builder, to spare the reviewer's tokens; the reviewer checks what it finds, not the whole code.
+
+- **Rules a test can check become tests.** Each table read and written only by its owner in `store/` (decision 15; no test holds this today). No real clock, sleep or random source outside `wiring` and the clock and random modules (hard rule 4). More where a rule turns out checkable.
+- **The rest is read**, one principle and decision at a time, and written as a list of findings, each with its file and line and the rule it breaks. One is known already: the conversation's lines for the Chair's changes (`CHANGE_TEXTS`, `CLEARED_TEXTS`) live in `web/live.py`, though decision 15 puts every text in `texts/`.
+- The reviewer checks each finding; the owner goes through the list: fix, leave (with the reason written down), or move to *Later*. Fixes get a plan of their own if they need one. No features.
 
 ### Phase 5 — The Rapporteur, memory and endings
 

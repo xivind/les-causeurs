@@ -21,9 +21,9 @@ The split puts the expensive model where mistakes are expensive (deciding, speci
 
 1. **Settle the open questions with the owner first.** Write the answers into the plan under *Settled with the owner*, and the reviewer's own judgement calls under a separate heading the owner may veto.
 2. **Spike before planning.** The reviewer tries the hard parts in a throwaway branch: the algorithm, the figures a golden test will expect, whether each planned test fails without its code. Plans then carry proven numbers and proven tests, not guesses.
-3. **Write the plan** (`docs/superpowers/plans/`). It says *what* and *how to check it*; the builder writes *how*. Each task gives exact names, signatures and types at the interfaces, exact texts character for character, and each test with what it asserts. Code only where an assertion is subtle. It names every existing test a task changes; any other change is a stop. It says which tasks may move the golden test, and that anything else moving is a stop. When something new takes over from something old, the same phase removes the old, with the tests that only served it; if the old must stay, the plan says why and when it goes.
+3. **Write the plan** (`docs/superpowers/plans/`). It says *what* and *how to check it*; the builder writes *how*. Each task gives exact names, signatures and types at the interfaces, exact texts character for character, and each test with what it asserts. Code only where an assertion is subtle. It names every existing test a task changes; any other change is a stop. It says which tasks may move the golden test, and that anything else moving is a stop. When something new takes over from something old, the same phase removes the old, with the tests that only served it; if the old must stay, the plan says why and when it goes. Every approach is checked against each principle and decision of the architecture it touches, before the owner sees it.
 4. **A Review Focus list**: the few behaviours that matter most, each with its tests and the exact code it guards.
-5. **A fresh-agent check of the plan.** A new session reads the plan as the builder would and reports gaps, contradictions and unclear steps. It finds real problems almost every time.
+5. **A fresh-agent check of the plan.** A new session reads the plan as the builder would and reports gaps, contradictions, unclear steps and breaches of the architecture. It finds real problems almost every time.
 6. **Hand over** with a short start prompt for the builder and, written at the same time, the review prompt for a fresh reviewer session (on a shared note board).
 7. **The builder builds**: its own branch, one task at a time, test first (see it fail for the right reason), one commit per task, the check's exit code in each progress-log entry. It proves each Review Focus test by breaking the code it guards and logging the failure. On any gap it writes it in the log and stops. It never merges.
 8. **The review**, in a fresh session:
@@ -31,6 +31,7 @@ The split puts the expensive model where mistakes are expensive (deciding, speci
    - Compare exact texts, figures and the golden test against the plan, by script where possible.
    - Break the Review Focus code again yourself. Then break guards the plan did not name: that is where surviving mutations hide.
    - Read by hand the paths the plan left without a behaviour test.
+   - Check the branch against the architecture's principles and decisions, not only against the plan.
    - Look for leftovers: fields, functions and special cases that only tests still use, and two ways of doing one thing. They go now; "harmless" is no reason to keep one.
    - Send all fixes in one note; review the builder's reply the same way.
    - Say plainly of each minor remark whether it is a real problem. A wrong docstring or comment is one; the reviewer fixes such text directly instead of a builder round.
@@ -49,6 +50,7 @@ A final review of the whole app, in a fresh session (the roadmap's last phase). 
 - **A command is tested as it is run.** A command passed every test through its function and did nothing when run (no `__main__` block).
 - **HTML tests do not prove a screen.** Anything the browser shows gets a look by a person.
 - **Many review findings are flaws in the plan, not the build.** The reviewer owns them, fixes the plan's method, and does not blame the builder.
+- **Check the approach against the architecture before writing it down.** In 4c the first sketch of the Salon stream left open whether one query would read four tables, though decision 15 gives each table one owner that alone reads it. Caught while planning; no test held the rule, so the architecture check after 4c turns it into one.
 - **Real runs find what simulations cannot.** The 2f demo found a numbering bug from 2a; the 2e demo showed the blunt contrarian dominating, which became 2g.
 - **Exact texts and golden figures make review fast.** Anything exact can be checked by script; anything vague costs a discussion.
 - **Explain costs with the app's own numbers** (tokens from a real call), never in the abstract.
