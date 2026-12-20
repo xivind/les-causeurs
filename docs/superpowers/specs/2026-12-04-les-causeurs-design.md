@@ -70,7 +70,7 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 - A salon is in one of these states:
   - **Running** — the Chair is in the salon.
   - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps. Leaving is a button: closing the browser tab changes nothing.
-  - **Paused** — no activity; resumes where it stopped. The salon's page says why it paused, or that the Chair paused it.
+  - **Paused** — no activity; resumes where it stopped. Nobody speaks or reacts, the Chair included (settled 2026-12-20, phase 4b); settings and the cast can be changed. The salon's page says why it paused, or that the Chair paused it.
   - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*). A closed salon stays in the overview and is kept.
   - **Archived** — a closed salon filed away: out of the overview, read-only. Only a closed salon can be archived; restoring it makes it closed again.
 - **Deleting** a salon, after a confirm, removes everything specific to it: transcript, Workspace, boards, streams and counters. What its agents carry stays with them: their memory, and their logged changes (no longer linked to the salon).
@@ -149,7 +149,7 @@ Each salon has both, shared by everyone in it.
 ### Messages, typing and reactions
 
 - While agents compose, each shows a typing icon in the Side bar, and above the input field the salon shows "X is typing…" or "X, Y and 3 more are typing…", with an animation of our own (not the usual three dots). The Chair and Rapporteur show the same way.
-- Anyone can react to a message with any emoji — shown on the message, without interrupting the beat. The agents see a reaction where it happened in the conversation, quoting the start of the message it belongs to.
+- Anyone can react to a message with any emoji — shown on the message, without interrupting the beat. Not every message earns one: an agent lets a few messages pass between its reactions (a setting; settled 2026-12-20, phase 4b). The agents see a reaction where it happened in the conversation, quoting the start of the message it belongs to.
 - A reply can quote a message, as in Teams, or refer to it in text ("As for what X said…").
 - A message can be emoji only; then the emoji is shown larger.
 
@@ -218,7 +218,7 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 - **Searching** — a search call is in flight (deferred).
 - **Dozing** — disengaged, not a candidate.
 - **Snoozed** — benched by the user in this salon.
-- **Spent** — has reached its own cap; takes no part until the cap is raised.
+- **Spent** — has reached its own cap; takes no part until the cap is raised. The screen says *Cap reached*.
 
 ### The salon dashboard
 

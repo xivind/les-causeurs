@@ -34,7 +34,7 @@ Every task's requirements include these. Values are exact.
 - **An agent invited late, or woken from snooze, reads what everyone else reads:** the conversation from the stretch's start, as part of its first call, at most about 7,000 tokens. It makes no calls to catch up. Today a woken agent would first listen to the last five messages it missed.
 - It usually speaks next, since the Director counts the messages it has not spoken in. Kept: it works as an entrance.
 - **The agent limit counts the agents awake.** The setting called *Most agents* until now is renamed *Agent limit* wherever the Chair sees it; in the code it stays `max_agents`. Inviting past it, or waking one past it, is refused until the Chair raises it, in the same place as the token cap.
-- **Every one of these moves works in a paused salon;** none calls a model until it resumes. A closed salon refuses them all.
+- **Every one of these moves works in a paused salon;** none calls a model until it resumes. (Changed after the owner's run: posting and reacting need a running salon.) A closed salon refuses them all.
 - **One Salon settings panel**, opened from More: topic, goal, mode, agent limit, token cap. The cast is handled in the Side bar.
 - **An agent snoozed while it writes finishes that message**, then rests. Its hand goes down, and a floor given to it is taken back.
 - **A reaction cannot be taken back:** the agents may have read it.
@@ -465,3 +465,10 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - Looked at with a fake model, at desktop width and 390px, light and dark: posting, replying, @-names, reacting, inviting, snoozing, each setting saved and refused, the cap raised, a salon running and one closing while its page is open.
 - Seen once and not explained: the first reply ever tried was sent without its quote. Six more tries, the same steps among them, kept it. To watch for on the host.
 - Needs the owner: the list "On the host" above, and a real phone's keyboard (there Enter makes a new line and the button sends).
+
+### After the owner's run on the host (the reviewer)
+- Ten remarks, all settled in this phase (listed in the roadmap). Two go against the plan: posting and reacting need a running salon, and the Wake button is under the seat, not in its menu.
+- Reactions: the listen prompt says most messages need none, and `run.reaction_rest` (4, editable, *Messages between reactions*) holds whatever the model does: an agent reacts again only after letting that many messages pass, and never twice to one message. An agent reacted to a message while listening and once more while speaking; that is gone too. Fewer reactions also shorten every prompt, since each is a line of the conversation.
+- `MessageView` is unchanged: the markdown is drawn in `web/live.py` from our own few tags, after escaping.
+- Tests changed because the rule did: the ones that posted in a paused salon now run it first; `199` settings; the words *reached its token cap*.
+- Needs the owner: how often agents react with real models, and the two token checks not yet done (an agent invited late, one woken).

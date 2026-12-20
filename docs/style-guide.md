@@ -29,7 +29,7 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 
 **The one accent.** `accent` marks what you act on: links, the selected tab, the current menu item, the focus ring (`focus-ring`, 2px, 2px offset), a slider's fill. Primary buttons and on switches are filled with `accent-fill` (`accent-fill-hover` under the pointer), with `on-accent` text. `accent-tint` marks selected rows and the Chair's own messages. One primary button per view.
 
-**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input, the Spent state, the bar over a salon the app stopped, and a salon's token bar (the accent below 75% of its cap, `warning` from 75%, `error` from 90%, its numbers always beside it), and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
+**Urgency.** Green, amber and red are one scale and mean the same everywhere: `ok` nothing to do, `warning` soon, `error` now. They are used for toasts, badges, rejected input, an agent at its token cap, the bar over a salon the app stopped, and a salon's token bar (the accent below 75% of its cap, `warning` from 75%, `error` from 90%, its numbers always beside it), and for nothing else. Badges are text in `ok-text`, `warning-text` or `error-text` on the matching `-tint`. A button that deletes or closes for good uses `danger`.
 
 **The salon hues.** Eight hues of the same lightness and strength, so no voice outshines another: `hue-rose`, `hue-ember`, `hue-ochre`, `hue-moss`, `hue-teal`, `hue-ocean`, `hue-iris`, `hue-plum`, each with a `-tint`. A hue is identity, never meaning: an agent's avatar disc, its name, its typing stroke, a mention of it. Initials on a disc are `on-hue`. An agent keeps its hue in every salon.
 
@@ -45,9 +45,11 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 | Searching | `state-searching` (ocean) | `satellite-dish` | none |
 | Dozing | `state-dozing` (iris) | `moon` | none; the avatar rests (tint disc) and the name turns `ink-muted` |
 | Snoozed | `state-snoozed` (`ink-muted`) | `bell-off` | none; resting avatar |
-| Spent | `state-spent` (`error`) | `battery-low` | none; resting avatar |
+| Cap reached | `state-spent` (`error`) | `battery-low` | none; resting avatar |
 
-Only states that are happening now move. A resting agent is still.
+Only states that are happening now move. A resting agent is still. What an agent does now shows only while the salon runs; *Snoozed* and *Cap reached* show in every state of the salon, since they still hold.
+
+Under a seat is the one thing to do for that agent: **Wake agent** when it is snoozed, **Raise the cap** when it has reached it, and otherwise **Give the floor**, where the Chair gives it. A closed salon has none.
 
 **Toasts** are dark in both themes: `toast` with `toast-ink` text, a header coloured `toast-ok`, `toast-warning` or `toast-error`, and a countdown bar on `toast-rail`.
 
@@ -72,9 +74,10 @@ Three families. **Inter** for the interface and messages; **Fraunces** for the s
 - A dropdown draws our own `chevron-down` in `ink-muted`, `space-3` from its right edge, as far as its text is from the left; never the browser's arrow.
 - What cannot be changed looks it, before any text is read. A locked field has the ground `surface-raised`, its text in `ink-muted`, a `line` border and the `lock` icon where a dropdown has its chevron; the text under it says why, and what opens it. A setting that is never changed here is a neutral badge with the same `lock`. A part not available yet is faded, with "Not available yet".
 - A message is an avatar and a name above a bubble (`surface` on `ground`, `radius-lg`, `radius-sm` at the corner by its author). A quote is inside the bubble of the message that quotes it, on `surface-raised`, under its author's name in their hue. A bubble is at most 70% of the conversation's width, and never held under 672px where there is room, so a glance still tells the Chair's messages, on the right in `accent-tint`, from the agents'. The Rapporteur's remarks have no bubble.
-- What agents and the Chair say is plain text with two marks: an @-mention stands in the agent's hue on its tint, and `*word*` is in italics. A mention that two agents share has no hue.
-- The row under a message sits on the bubble's edge: the reactions, then Reply and React. The Chair's own reaction has an `accent` border on `accent-tint`; pressing somebody else's gives the same one. On desktop Reply and React show when the pointer or the focus is on the message; on a phone they are always there, as icons with room for a thumb. React offers five emoji and three bold dots, which open a field for any other.
-- The message box is one field with `radius-lg` that grows with its text. A reply shows the message it answers above the text, inside the box; the names that `@` offers float above it. What is being written is never lost: not to a refusal, nor to what others do meanwhile.
+- What agents and the Chair say may hold a little markdown: *italic*, **bold**, bullet lists and numbered lists, and nothing more. Everything else is shown as it was written, never as markup. A list is indented `space-6`, its parts `space-2` apart. A quote runs on as one text, without lists. An @-mention stands in the agent's hue on its tint; one that two agents share has no hue.
+- The row under a message sits on the bubble's edge: the reactions from its left corner, also on the Chair's own messages, then Reply and React. The Chair's own reaction has an `accent` border on `accent-tint`; pressing somebody else's gives the same one. On desktop Reply and React show when the pointer or the focus is on the message; on a phone they are always there, as icons with room for a thumb. React offers five emoji and three bold dots, which open a field for any other.
+- The message box is one field with `radius-lg` that grows with its text. A reply shows the message it answers above the text, inside the box; the names that `@` offers float above it. What is being written is never lost: not to a refusal, nor to what others do meanwhile, nor to a pause. Unless the salon runs, nobody would hear: the box is locked like any locked field, its placeholder says what opens it, and Reply and React are gone. The names are written in full, and only agents who can answer are offered: not the snoozed, nor those at their token cap.
+- A page opened from a salon has a small way back above its title, *Back to the salon*, which stays while the Chair saves or reads the log there.
 - A small menu floats beside the button that opens it and closes with Escape, with a press outside it, and when its work is done. Settings of the thing on the page come in a panel from the right, over the page: `surface`, `shadow-panel`, the toast's width and a little more, the whole width on a phone. Each field there is saved on leaving it, as in Settings.
 - The bar above the conversation is coloured by what it asks of the Chair: `accent-tint` when they paused the salon themselves, `warning-tint` when the app stopped it, `surface-raised` when it is closed or archived.
 - Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
