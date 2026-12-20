@@ -130,8 +130,8 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Salon token cap", "The most tokens a new salon may spend; every salon has one."
     ),
     "salon.max_agents": SettingText(
-        "Most agents",
-        "The largest cast a new salon takes; each agent adds a listen call to every message.",
+        "Agent limit",
+        "The most agents awake in a new salon; each one adds a listen call to every message.",
     ),
     "guard.model": SettingText(
         "Guard model",

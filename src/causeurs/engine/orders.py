@@ -63,12 +63,35 @@ class SetGoal:
 
 
 @dataclass(frozen=True)
+class SetTokenCap:
+    token_cap: int
+
+
+@dataclass(frozen=True)
+class SetMaxAgents:
+    max_agents: int
+
+
+@dataclass(frozen=True)
 class React:
     message_seq: int
     emoji: str
 
 
-Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode | SetGoal | React
+Order = (
+    Pause
+    | Close
+    | Leave
+    | Return
+    | GiveFloor
+    | Post
+    | SetTopic
+    | SetMode
+    | SetGoal
+    | SetTokenCap
+    | SetMaxAgents
+    | React
+)
 
 
 @dataclass(frozen=True)
@@ -115,21 +138,37 @@ def _chair_move(
     salon: SalonFacts,
     label: str,
     presets: Mapping[Mode, ModePreset],
-    order: GiveFloor | Post | SetTopic | SetMode | SetGoal | React,
+    order: GiveFloor | Post | SetTopic | SetMode | SetGoal | SetTokenCap | SetMaxAgents | React,
 ) -> OrderResult:
+    if isinstance(order, (SetTopic, SetMode, SetGoal, SetTokenCap, SetMaxAgents)):
+        return _setting_move(recorder, salon, label, order)
     match order:
         case GiveFloor():
             return _give_floor(recorder, salon, order)
         case Post():
             return _post(recorder, salon, presets, order)
+        case React():
+            return _react(recorder, order)
+    raise AssertionError("unknown order")
+
+
+def _setting_move(
+    recorder: Recorder,
+    salon: SalonFacts,
+    label: str,
+    order: SetTopic | SetMode | SetGoal | SetTokenCap | SetMaxAgents,
+) -> OrderResult:
+    match order:
         case SetTopic():
             return _set_topic(recorder, salon, order.topic)
         case SetMode():
             return _set_mode(recorder, salon, label, order.mode)
         case SetGoal():
             return _set_goal(recorder, salon, order.goal)
-        case React():
-            return _react(recorder, order)
+        case SetTokenCap():
+            return _set_token_cap(recorder, salon, order.token_cap)
+        case SetMaxAgents():
+            return _set_max_agents(recorder, salon, order.max_agents)
     raise AssertionError("unknown order")
 
 
@@ -258,6 +297,35 @@ def _set_goal(recorder: Recorder, salon: SalonFacts, goal: str) -> OrderResult:
     if not goal:
         return OrderResult(True, toasts.GOAL_CLEARED_RESULT)
     return OrderResult(True, toasts.GOAL_SET)
+
+
+def _awake(salon_id: int) -> int:
+    """How many of the cast are not snoozed: what the salon's agent limit counts."""
+    return sum(1 for member in salon_store.cast(salon_id) if not member.snoozed)
+
+
+def _set_token_cap(recorder: Recorder, salon: SalonFacts, token_cap: int) -> OrderResult:
+    label = toasts.salon_label(salon)
+    if token_cap == salon.token_cap:
+        return OrderResult(False, toasts.TOKEN_CAP_SAME.format(label=label))
+    spent = salon_store.salon_tokens(recorder.salon_id)
+    if token_cap <= spent:
+        return OrderResult(False, toasts.TOKEN_CAP_SPENT.format(label=label, tokens=f"{spent:,}"))
+    salon_store.set_token_cap(recorder.salon_id, token_cap)
+    recorder.settings_changed()
+    return OrderResult(True, toasts.TOKEN_CAP_SET.format(label=label, cap=f"{token_cap:,}"))
+
+
+def _set_max_agents(recorder: Recorder, salon: SalonFacts, max_agents: int) -> OrderResult:
+    label = toasts.salon_label(salon)
+    if max_agents == salon.max_agents:
+        return OrderResult(False, toasts.MAX_AGENTS_SAME.format(label=label))
+    count = _awake(recorder.salon_id)
+    if max_agents < count:
+        return OrderResult(False, toasts.MAX_AGENTS_FEWER.format(label=label, count=count))
+    salon_store.set_max_agents(recorder.salon_id, max_agents)
+    recorder.settings_changed()
+    return OrderResult(True, toasts.MAX_AGENTS_SET.format(label=label, max_agents=max_agents))
 
 
 def _react(recorder: Recorder, order: React) -> OrderResult:

@@ -413,3 +413,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 2: fails with the closed check removed (all six moves accepted; `test_the_floor_is_not_given_in_a_closed_salon` fails).
 - RF 3: fails with the beat condition removed (`Seas` not announced); with the message condition removed (`Lakes` not announced); with the whole condition removed (`Rivers` announced before start); with the running condition removed, four tests in `tests/test_orders.py` fail.
 - Deviations: none. Left undone: none.
+
+### Task 3: The salon's limits
+- Done: `set_token_cap`/`set_max_agents` in `store/salon.py`; `SetTokenCap`/`SetMaxAgents` orders, `_awake`, refusals and `settings_changed()` without an announcement; six toasts; `salon.max_agents` label and help; `set_token_cap`/`set_max_agents` on `SalonService`.
+- Tests: `test_the_limits_change` (with `SetTokenCap`/`SetMaxAgents` added to `test_a_closed_salon_refuses_every_move`), `test_the_limits_as_typed`; `test_refused_fields_store_nothing` expects `"Agent limit must be from 2 to 20."`.
+- Commit: `Let the Chair change a salon's limits`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (890 passed); 198 settings unchanged.
+- RF 4: fails with `<=` made `<` for the cap; with `<` made `<=` for the agent limit; with `_awake` counting the snoozed.
+- RF 5: fails with the salon condition removed from `set_token_cap` (other salon's cap changed); from `set_max_agents` (other salon's limit changed).
+- Deviations: none. Left undone: none.

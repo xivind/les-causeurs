@@ -11,7 +11,14 @@ from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
 from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.clock import Clock
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Close, Order, OrderResult, apply_order
+from causeurs.engine.orders import (
+    Close,
+    Order,
+    OrderResult,
+    SetMaxAgents,
+    SetTokenCap,
+    apply_order,
+)
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     EventKind,
@@ -353,6 +360,24 @@ class SalonService:
             return self._engine.apply(order)
         recorder = Recorder(salon_id, self._hub, self._clock)
         return apply_order(recorder, order, self._current_options().presets)
+
+    def set_token_cap(self, salon_id: int, text: str) -> OrderResult:
+        """Change the salon's token cap to what the Chair typed."""
+        self._salon(salon_id)
+        try:
+            token_cap = int(check_value("salon.token_cap", text))
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        return self.send(salon_id, SetTokenCap(token_cap))
+
+    def set_max_agents(self, salon_id: int, text: str) -> OrderResult:
+        """Change the salon's agent limit to what the Chair typed."""
+        self._salon(salon_id)
+        try:
+            max_agents = int(check_value("salon.max_agents", text))
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        return self.send(salon_id, SetMaxAgents(max_agents))
 
     def retune(self) -> None:
         """Give the running engine the stored settings, unless its options are fixed."""

@@ -375,6 +375,14 @@ def set_goal(salon_id: int, goal: str) -> None:
     Salon.update(goal=goal).where(Salon.id == salon_id).execute()
 
 
+def set_token_cap(salon_id: int, token_cap: int) -> None:
+    Salon.update(token_cap=token_cap).where(Salon.id == salon_id).execute()
+
+
+def set_max_agents(salon_id: int, max_agents: int) -> None:
+    Salon.update(max_agents=max_agents).where(Salon.id == salon_id).execute()
+
+
 def start_beat(salon_id: int) -> int:
     """Increment the salon's beat and return it."""
     beat = Salon.get_by_id(salon_id).beat + 1
