@@ -267,7 +267,7 @@ async def test_reaching_the_agent_cap_makes_it_spent(
         await r.engine.run_beat()
 
     assert member(salon.id, sally).state == AgentState.SPENT
-    assert r.toasts() == [Toast("warning", "Sally Fisher is spent: its token cap is reached.")]
+    assert r.toasts() == [Toast("warning", "Sally Fisher has reached its token cap.")]
     assert "Agent spent: Sally Fisher in The triangle of meaning" in caplog.text
     assert candidates(cast(salon.id), floor_facts(salon.id, 0), beat=0) == ()
 

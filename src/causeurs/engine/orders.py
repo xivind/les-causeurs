@@ -3,12 +3,16 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from causeurs.actions.message import resolve_mentions
+from causeurs.actions.reactions import is_emoji
+from causeurs.catalog.records import SALON_MIN_AGENTS
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import AgentState, Mode, PauseReason, SalonChange, SalonState
-from causeurs.facts.records import START_ENGAGEMENT, SalonFacts
+from causeurs.facts.records import START_ENGAGEMENT, CastMember, SalonFacts
 from causeurs.modes.preset import ModePreset
+from causeurs.prompts.builder import introduced
+from causeurs.rules.mentions import find_mentions
 from causeurs.store import salon as salon_store
+from causeurs.store.agents import find_member
 from causeurs.texts import toasts
 from causeurs.texts.prompt import MODE_NAMES
 
@@ -39,10 +43,28 @@ class GiveFloor:
 
 
 @dataclass(frozen=True)
+class Invite:
+    agent_id: int
+
+
+@dataclass(frozen=True)
+class Snooze:
+    """Bench an agent in this salon."""
+
+    agent_id: int
+
+
+@dataclass(frozen=True)
+class Wake:
+    """Bring a snoozed agent back."""
+
+    agent_id: int
+
+
+@dataclass(frozen=True)
 class Post:
     text: str
     quote_seq: int | None = None
-    mentions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -60,15 +82,49 @@ class SetGoal:
     goal: str
 
 
-Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode | SetGoal
+@dataclass(frozen=True)
+class SetTokenCap:
+    token_cap: int
+
+
+@dataclass(frozen=True)
+class SetMaxAgents:
+    max_agents: int
+
+
+@dataclass(frozen=True)
+class React:
+    message_seq: int
+    emoji: str
+
+
+Order = (
+    Pause
+    | Close
+    | Leave
+    | Return
+    | GiveFloor
+    | Invite
+    | Snooze
+    | Wake
+    | Post
+    | SetTopic
+    | SetMode
+    | SetGoal
+    | SetTokenCap
+    | SetMaxAgents
+    | React
+)
 
 
 @dataclass(frozen=True)
 class OrderResult:
-    """Whether the order took effect, and the words the Chair sees either way."""
+    """Whether the order took effect, the words the Chair sees either way, and whether an
+    order that took effect deserves a warning."""
 
     ok: bool
     text: str
+    warning: bool = False
 
 
 RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
@@ -80,28 +136,92 @@ def apply_order(
     """Apply one order and say what happened."""
     salon = salon_store.get_salon(recorder.salon_id)
     label = toasts.salon_label(salon)
+    if isinstance(order, (Pause, Close, Leave, Return)):
+        return _salon_move(recorder, salon, label, order)
+    if salon.state == SalonState.CLOSED:
+        return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+    if isinstance(order, (Post, React)) and salon.state not in RUNNING_STATES:
+        return OrderResult(False, toasts.NOBODY_HEARS.format(label=label))
+    return _chair_move(recorder, salon, label, presets, order)
+
+
+def _salon_move(
+    recorder: Recorder, salon: SalonFacts, label: str, order: Pause | Close | Leave | Return
+) -> OrderResult:
     match order:
         case Pause():
-            result = _pause(recorder, salon, label)
+            return _pause(recorder, salon, label)
         case Close():
-            result = _close(recorder, salon, label)
+            return _close(recorder, salon, label)
         case Leave():
-            result = _leave(recorder, salon, label)
+            return _leave(recorder, salon, label)
         case Return():
-            result = _return(recorder, salon, label)
+            return _return(recorder, salon, label)
+    raise AssertionError("unknown order")
+
+
+def _chair_move(
+    recorder: Recorder,
+    salon: SalonFacts,
+    label: str,
+    presets: Mapping[Mode, ModePreset],
+    order: GiveFloor
+    | Invite
+    | Snooze
+    | Wake
+    | Post
+    | SetTopic
+    | SetMode
+    | SetGoal
+    | SetTokenCap
+    | SetMaxAgents
+    | React,
+) -> OrderResult:
+    if isinstance(order, (SetTopic, SetMode, SetGoal, SetTokenCap, SetMaxAgents)):
+        return _setting_move(recorder, salon, label, order)
+    if isinstance(order, (Invite, Snooze, Wake)):
+        return _cast_move(recorder, salon, label, order)
+    match order:
         case GiveFloor():
-            result = _give_floor(recorder, salon, label, order)
+            return _give_floor(recorder, salon, order)
         case Post():
-            result = _post(recorder, salon, presets, order)
+            return _post(recorder, salon, presets, order)
+        case React():
+            return _react(recorder, order)
+    raise AssertionError("unknown order")
+
+
+def _cast_move(
+    recorder: Recorder, salon: SalonFacts, label: str, order: Invite | Snooze | Wake
+) -> OrderResult:
+    match order:
+        case Invite():
+            return _invite(recorder, salon, label, order)
+        case Snooze():
+            return _snooze(recorder, salon, label, order)
+        case Wake():
+            return _wake(recorder, salon, label, order)
+    raise AssertionError("unknown order")
+
+
+def _setting_move(
+    recorder: Recorder,
+    salon: SalonFacts,
+    label: str,
+    order: SetTopic | SetMode | SetGoal | SetTokenCap | SetMaxAgents,
+) -> OrderResult:
+    match order:
         case SetTopic():
-            result = _set_topic(recorder, salon, order.topic)
+            return _set_topic(recorder, salon, order.topic)
         case SetMode():
-            result = _set_mode(recorder, salon, label, order.mode)
+            return _set_mode(recorder, salon, label, order.mode)
         case SetGoal():
-            result = _set_goal(recorder, salon, order.goal)
-        case _:
-            raise AssertionError("unknown order")
-    return result
+            return _set_goal(recorder, salon, order.goal)
+        case SetTokenCap():
+            return _set_token_cap(recorder, salon, order.token_cap)
+        case SetMaxAgents():
+            return _set_max_agents(recorder, salon, order.max_agents)
+    raise AssertionError("unknown order")
 
 
 def _pause(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
@@ -134,24 +254,83 @@ def _return(recorder: Recorder, salon: SalonFacts, label: str) -> OrderResult:
     return OrderResult(True, toasts.RETURNED.format(label=label))
 
 
-def _give_floor(recorder: Recorder, salon: SalonFacts, label: str, order: GiveFloor) -> OrderResult:
-    if salon.state == SalonState.CLOSED:
-        return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
-    member = next(
-        (
-            member
-            for member in salon_store.cast(recorder.salon_id)
-            if member.agent.id == order.agent_id
-        ),
-        None,
+def _member(salon_id: int, agent_id: int) -> CastMember | None:
+    return next(
+        (member for member in salon_store.cast(salon_id) if member.agent.id == agent_id), None
     )
+
+
+def _refresh_dozing(recorder: Recorder, member: CastMember) -> None:
+    """A dozing agent wakes refreshed; a spent one stays spent."""
+    if member.state == AgentState.DOZING:
+        salon_store.set_engagement(recorder.salon_id, member.agent.id, START_ENGAGEMENT, 0)
+        recorder.set_agent_state(member.agent, AgentState.LISTENING)
+
+
+def _cast_full(salon: SalonFacts, label: str) -> str:
+    return toasts.CAST_FULL.format(label=label, max_agents=salon.max_agents)
+
+
+def _invite(recorder: Recorder, salon: SalonFacts, label: str, order: Invite) -> OrderResult:
+    agent = find_member(order.agent_id)
+    if agent is None:
+        return OrderResult(False, toasts.AGENT_GONE)
+    if _member(recorder.salon_id, agent.id) is not None:
+        return OrderResult(False, toasts.ALREADY_INVITED.format(name=agent.name, label=label))
+    if _awake(recorder.salon_id) >= salon.max_agents:
+        return OrderResult(False, _cast_full(salon, label))
+    recorder.invite(agent)
+    _announce(recorder, salon, SalonChange.INVITED, introduced(agent))
+    return OrderResult(True, toasts.INVITED.format(name=agent.name))
+
+
+def _snooze(recorder: Recorder, salon: SalonFacts, label: str, order: Snooze) -> OrderResult:
+    member = _member(recorder.salon_id, order.agent_id)
+    if member is None:
+        return OrderResult(False, toasts.NOT_IN_THIS_SALON)
+    if member.snoozed:
+        return OrderResult(False, toasts.ALREADY_SNOOZED.format(name=member.agent.name))
+    recorder.set_hand(member.agent, raised=False)
+    if salon.floor_agent_id == member.agent.id:
+        recorder.set_floor(None)
+    recorder.set_snoozed(member.agent, True)
+    _announce(recorder, salon, SalonChange.SNOOZED, member.agent.name)
+    if _awake(recorder.salon_id) < SALON_MIN_AGENTS:
+        return OrderResult(
+            True,
+            toasts.SNOOZED_FEW.format(
+                name=member.agent.name, label=label, minimum=SALON_MIN_AGENTS
+            ),
+            warning=True,
+        )
+    return OrderResult(True, toasts.SNOOZED.format(name=member.agent.name))
+
+
+def _wake(recorder: Recorder, salon: SalonFacts, label: str, order: Wake) -> OrderResult:
+    member = _member(recorder.salon_id, order.agent_id)
+    if member is None:
+        return OrderResult(False, toasts.NOT_IN_THIS_SALON)
+    if not member.snoozed:
+        return OrderResult(False, toasts.NOT_SNOOZED.format(name=member.agent.name))
+    if _awake(recorder.salon_id) >= salon.max_agents:
+        return OrderResult(False, _cast_full(salon, label))
+    last_seq = salon_store.last_seq(recorder.salon_id)
+    salon_store.set_heard(recorder.salon_id, member.agent.id, last_seq)
+    salon_store.set_turn(recorder.salon_id, member.agent.id, last_seq)
+    _refresh_dozing(recorder, member)
+    recorder.set_snoozed(member.agent, False)
+    _announce(recorder, salon, SalonChange.WOKEN, member.agent.name)
+    return OrderResult(True, toasts.WOKEN.format(name=member.agent.name))
+
+
+def _give_floor(recorder: Recorder, salon: SalonFacts, order: GiveFloor) -> OrderResult:
+    member = _member(recorder.salon_id, order.agent_id)
     if member is None or member.snoozed:
         return OrderResult(False, toasts.NOT_IN_THIS_SALON)
     if salon_store.agent_tokens(recorder.salon_id, member.agent.id) >= member.agent.token_cap:
         return OrderResult(False, toasts.FLOOR_SPENT.format(name=member.agent.name))
-    if member.state == AgentState.DOZING:
-        salon_store.set_engagement(recorder.salon_id, member.agent.id, START_ENGAGEMENT, 0)
-    if member.state in (AgentState.DOZING, AgentState.SPENT):
+    _refresh_dozing(recorder, member)
+    if member.state == AgentState.SPENT:
         recorder.set_agent_state(member.agent, AgentState.LISTENING)
     recorder.set_floor(order.agent_id)
     return OrderResult(True, toasts.FLOOR_GIVEN.format(name=member.agent.name))
@@ -174,7 +353,8 @@ def _post(
     cast = tuple(
         member.agent for member in salon_store.cast(recorder.salon_id) if not member.snoozed
     )
-    found = resolve_mentions(order.mentions, cast, None)
+    named = {agent_id for span in find_mentions(text, cast) for agent_id in span.agent_ids}
+    found = [agent for agent in cast if agent.id in named]
     recorder.post_message(
         None,
         text,
@@ -188,12 +368,25 @@ def _post(
     return OrderResult(True, toasts.POSTED)
 
 
+def _announce(recorder: Recorder, salon: SalonFacts, change: SalonChange, value: str) -> None:
+    """Tell the agents of a change; before the salon has started there is nobody to tell."""
+    if (
+        salon.state in RUNNING_STATES
+        or salon.beat > 0
+        or salon_store.last_seq(recorder.salon_id) > 0
+    ):
+        recorder.salon_change(change, value)
+
+
 def _set_topic(recorder: Recorder, salon: SalonFacts, topic: str) -> OrderResult:
     topic = topic.strip()
     if topic == salon.topic:
         return OrderResult(False, toasts.TOPIC_SAME)
     salon_store.set_topic(recorder.salon_id, topic)
-    recorder.salon_change(SalonChange.TOPIC, topic)
+    recorder.settings_changed()
+    _announce(recorder, salon, SalonChange.TOPIC, topic)
+    if not topic:
+        return OrderResult(True, toasts.TOPIC_CLEARED_RESULT)
     return OrderResult(True, toasts.TOPIC_SET)
 
 
@@ -201,7 +394,8 @@ def _set_mode(recorder: Recorder, salon: SalonFacts, label: str, mode: Mode) -> 
     if mode == salon.mode:
         return OrderResult(False, toasts.MODE_SAME.format(label=label, mode=MODE_NAMES[mode]))
     salon_store.set_mode(recorder.salon_id, mode)
-    recorder.salon_change(SalonChange.MODE, mode.value)
+    recorder.settings_changed()
+    _announce(recorder, salon, SalonChange.MODE, mode.value)
     return OrderResult(True, toasts.MODE_SET.format(mode=MODE_NAMES[mode]))
 
 
@@ -210,7 +404,48 @@ def _set_goal(recorder: Recorder, salon: SalonFacts, goal: str) -> OrderResult:
     if goal == salon.goal:
         return OrderResult(False, toasts.GOAL_SAME)
     salon_store.set_goal(recorder.salon_id, goal)
-    recorder.salon_change(SalonChange.GOAL, goal)
+    recorder.settings_changed()
+    _announce(recorder, salon, SalonChange.GOAL, goal)
     if not goal:
         return OrderResult(True, toasts.GOAL_CLEARED_RESULT)
     return OrderResult(True, toasts.GOAL_SET)
+
+
+def _awake(salon_id: int) -> int:
+    """How many of the cast are not snoozed: what the salon's agent limit counts."""
+    return sum(1 for member in salon_store.cast(salon_id) if not member.snoozed)
+
+
+def _set_token_cap(recorder: Recorder, salon: SalonFacts, token_cap: int) -> OrderResult:
+    label = toasts.salon_label(salon)
+    if token_cap == salon.token_cap:
+        return OrderResult(False, toasts.TOKEN_CAP_SAME.format(label=label))
+    spent = salon_store.salon_tokens(recorder.salon_id)
+    if token_cap <= spent:
+        return OrderResult(False, toasts.TOKEN_CAP_SPENT.format(label=label, tokens=f"{spent:,}"))
+    salon_store.set_token_cap(recorder.salon_id, token_cap)
+    recorder.settings_changed()
+    return OrderResult(True, toasts.TOKEN_CAP_SET.format(label=label, cap=f"{token_cap:,}"))
+
+
+def _set_max_agents(recorder: Recorder, salon: SalonFacts, max_agents: int) -> OrderResult:
+    label = toasts.salon_label(salon)
+    if max_agents == salon.max_agents:
+        return OrderResult(False, toasts.MAX_AGENTS_SAME.format(label=label))
+    count = _awake(recorder.salon_id)
+    if max_agents < count:
+        return OrderResult(False, toasts.MAX_AGENTS_FEWER.format(label=label, count=count))
+    salon_store.set_max_agents(recorder.salon_id, max_agents)
+    recorder.settings_changed()
+    return OrderResult(True, toasts.MAX_AGENTS_SET.format(label=label, max_agents=max_agents))
+
+
+def _react(recorder: Recorder, order: React) -> OrderResult:
+    emoji = order.emoji.strip()
+    if salon_store.find_message(recorder.salon_id, order.message_seq) is None:
+        return OrderResult(False, toasts.MESSAGE_UNKNOWN)
+    if not is_emoji(emoji):
+        return OrderResult(False, toasts.NOT_AN_EMOJI)
+    if not recorder.add_reaction(order.message_seq, None, emoji):
+        return OrderResult(False, toasts.ALREADY_REACTED.format(emoji=emoji))
+    return OrderResult(True, toasts.REACTED)

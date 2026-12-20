@@ -8,31 +8,48 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
 
 from causeurs.catalog.values import format_value
-from causeurs.engine.orders import RUNNING_STATES, GiveFloor, Leave, OrderResult, Pause, Return
+from causeurs.engine.orders import (
+    RUNNING_STATES,
+    GiveFloor,
+    Invite,
+    Leave,
+    OrderResult,
+    Pause,
+    Post,
+    React,
+    Return,
+    SetGoal,
+    SetMode,
+    SetTopic,
+    Snooze,
+    Wake,
+)
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.prompt import MODE_NAMES
-from causeurs.web.live import EVERY_PART, SEATS, STATES, parts_of, salon_context
+from causeurs.web.live import (
+    EVERY_PART,
+    MAX_AGENTS,
+    MODE_LINES,
+    SEATS,
+    STATE,
+    STATES,
+    TOKEN_CAP,
+    TOKENS,
+    limits,
+    parts_of,
+    salon_context,
+)
 from causeurs.web.render import page, toast_header
 
 router = APIRouter()
 
 NOT_FOUND = "No salon here: it may have been deleted."
 FORM_FIELDS = ("topic", "goal", "mode", "max_agents", "token_cap")
-SETTING_KEYS = {"max_agents": "salon.max_agents", "token_cap": "salon.token_cap"}
+SETTING_KEYS = {"max_agents": MAX_AGENTS, "token_cap": TOKEN_CAP}
+YES, NO = "yes", "no"
 OVERVIEW = "overview"
-
-MODE_LINES: Mapping[Mode, tuple[str, str]] = {
-    Mode.BABYLON: ("flame", "Everyone talks: big bursts, jabs allowed. Chaos, on purpose."),
-    Mode.FREE_FLOOR: ("messages-square", "Whoever is provoked speaks; bursts of up to three."),
-    Mode.TOWN_HALL: ("landmark", "One main speaker at a time; hands set the order."),
-    Mode.MONTAIGNE: (
-        "feather",
-        "Frank, in good faith, and self-governing. A good hunt, not a verdict.",
-    ),
-    Mode.CHAIR_LED: ("armchair", "Strictly one at a time, in your order."),
-}
 
 
 def _salons(request: Request) -> SalonService:
@@ -69,16 +86,14 @@ def _overview(request: Request, open_archive: bool = False) -> dict[str, Any]:
 
 
 def _defaults(request: Request) -> dict[str, dict[str, str]]:
-    """For Most agents and the token cap: the stored default, as the form writes it, and help."""
+    """For the agent limit and the token cap: the stored default as the form writes it, and help."""
     entries = {entry.spec.key: entry for entry in request.app.state.parts.settings.entries()}
     found: dict[str, dict[str, str]] = {}
     for field, key in SETTING_KEYS.items():
         entry = entries[key]
-        spec = entry.spec
-        limits = f"{format_value(spec.minimum)} to {format_value(spec.maximum)}"
         found[field] = {
             "value": str(entry.value),
-            "help": f"{limits}. Default {format_value(entry.value)}.",
+            "help": f"{limits(key)}. Default {format_value(entry.value)}.",
             "label": entry.label,
         }
     return found
@@ -181,7 +196,14 @@ def _parts(
     """The salon page's changed parts, each drawn in its place, and a toast that says what
     happened."""
     body = parts_of(_salons(request).view(salon_id), parts)
-    return HTMLResponse(body, headers=toast_header("ok", result.text))
+    return HTMLResponse(body, headers=_said(result))
+
+
+def _said(result: OrderResult) -> dict[str, str]:
+    """The toast of an order that took effect: a warning when it deserves one, still done."""
+    if result.warning:
+        return toast_header("warning", result.text, title="Done")
+    return toast_header("ok", result.text)
 
 
 @router.put("/salons/{salon_id}/state", response_class=HTMLResponse)
@@ -209,6 +231,88 @@ async def give_floor(request: Request, salon_id: int) -> Response:
         return Response(status_code=422)
     result = _salons(request).send(salon_id, GiveFloor(int(agent_id)))
     return _parts(request, salon_id, (SEATS,), result) if result.ok else _refused(result)
+
+
+@router.post("/salons/{salon_id}/messages")
+async def post_message(request: Request, salon_id: int) -> Response:
+    """The Chair speaks. The message shows itself in the conversation, so it has no toast."""
+    form = await request.form()
+    quote = str(form.get("quote", ""))
+    if quote and not quote.isdecimal():
+        return Response(status_code=422)
+    order = Post(str(form.get("text", "")), int(quote) if quote else None)
+    result = _salons(request).send(salon_id, order)
+    return Response(status_code=204) if result.ok else _refused(result)
+
+
+@router.post("/salons/{salon_id}/messages/{seq}/reactions")
+async def react(request: Request, salon_id: int, seq: int) -> Response:
+    """The Chair reacts. The reaction shows itself under the message, so it has no toast."""
+    emoji = str((await request.form()).get("emoji", ""))
+    result = _salons(request).send(salon_id, React(seq, emoji))
+    return Response(status_code=204) if result.ok else _refused(result)
+
+
+def _change(service: SalonService, salon_id: int, name: str, value: str) -> OrderResult | None:
+    """Change one setting of the salon; None when there is no such setting or mode."""
+    match name:
+        case "topic":
+            return service.send(salon_id, SetTopic(value))
+        case "goal":
+            return service.send(salon_id, SetGoal(value))
+        case "mode" if value in {mode.value for mode in Mode}:
+            return service.send(salon_id, SetMode(Mode(value)))
+        case "max_agents":
+            return service.set_max_agents(salon_id, value)
+        case "token_cap":
+            return service.set_token_cap(salon_id, value)
+    return None
+
+
+@router.put("/salons/{salon_id}/settings/{name}", response_class=HTMLResponse)
+async def change_setting(request: Request, salon_id: int, name: str) -> Response:
+    """Save one field of the Salon settings. The answer is the field as it stands, with what was
+    typed and why it was refused, or with the other parts of the page that the change touches."""
+    value = " ".join(str((await request.form()).get("value", "")).split())
+    service = _salons(request)
+    result = _change(service, salon_id, name, value)
+    if result is None:
+        return Response(status_code=422)
+    view = service.view(salon_id)
+    if result.ok:
+        body = parts_of(view, (STATE, TOKENS, SEATS), field=name)
+        return HTMLResponse(body, headers=_said(result))
+    body = parts_of(view, (), field=name, typed=value, refusal=result.text)
+    return HTMLResponse(body, headers=toast_header("warning", result.text))
+
+
+@router.get("/salons/{salon_id}/cast", response_class=HTMLResponse)
+async def invitable(request: Request, salon_id: int) -> Response:
+    """Whom the Chair may invite, for the menu beside the Side bar's heading."""
+    service = _salons(request)
+    agents = service.invitable(salon_id)
+    context = {**salon_context(service.view(salon_id)), "invitable": agents}
+    return page(request, "_salon_invite.html", context)
+
+
+@router.post("/salons/{salon_id}/cast", response_class=HTMLResponse)
+async def invite(request: Request, salon_id: int) -> Response:
+    agent_id = str((await request.form()).get("agent_id", ""))
+    if not agent_id.isdecimal():
+        return Response(status_code=422)
+    result = _salons(request).send(salon_id, Invite(int(agent_id)))
+    return _parts(request, salon_id, EVERY_PART, result) if result.ok else _refused(result)
+
+
+@router.put("/salons/{salon_id}/cast/{agent_id}", response_class=HTMLResponse)
+async def snooze(request: Request, salon_id: int, agent_id: int) -> Response:
+    """Snooze an agent of the salon, or wake it."""
+    snoozed = str((await request.form()).get("snoozed", ""))
+    if snoozed not in (YES, NO):
+        return Response(status_code=422)
+    order = Snooze(agent_id) if snoozed == YES else Wake(agent_id)
+    result = _salons(request).send(salon_id, order)
+    return _parts(request, salon_id, EVERY_PART, result) if result.ok else _refused(result)
 
 
 @router.delete("/salons/{salon_id}", response_class=HTMLResponse)

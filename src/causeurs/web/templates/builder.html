@@ -27,6 +27,7 @@
 <div class="builder-head hue-{{ values.hue }}" data-hue-target>
   <span class="avatar lg title" aria-hidden="true">{{ values.name | initials }}</span>
   <div class="builder-who">
+    {% if back %}<a href="{{ back }}" class="small back">{{ icon("arrow-left", "ico-sm") }}Back to the salon</a>{% endif %}
     {% if agent %}
     <h1 class="salon-title voice">{{ agent.name }}</h1>
     <p class="body muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</p>
@@ -37,8 +38,8 @@
   </div>
   <div class="builder-actions">
     {% if agent %}
-    <a href="/agents/{{ agent.id }}/log" class="btn">{{ icon("history") }}Evolution log</a>
-    <button type="button" class="btn" hx-post="/agents/{{ agent.id }}/copies" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("copy") }}Duplicate</button>
+    <a href="/agents/{{ agent.id }}/log{{ came_from }}" class="btn">{{ icon("history") }}Evolution log</a>
+    <button type="button" class="btn" hx-post="/agents/{{ agent.id }}/copies{{ came_from }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("copy") }}Duplicate</button>
     <button type="button" class="btn btn-danger" hx-delete="/agents/{{ agent.id }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
             hx-confirm="{{ agent.name }} and its evolution log will be gone for good. An agent that has been in a salon cannot be deleted." data-confirm-title="Delete {{ agent.name }}?" data-confirm-label="Delete agent">{{ icon("trash-2") }}Delete</button>
     <button type="submit" form="builder" class="btn btn-primary">Save agent</button>
@@ -58,7 +59,7 @@
     <a href="#tech">Tech</a>
   </nav>
   <form id="builder" class="builder-grid"
-        {% if agent %}hx-put="/agents/{{ agent.id }}"{% else %}hx-post="/agents"{% endif %}
+        {% if agent %}hx-put="/agents/{{ agent.id }}{{ came_from }}"{% else %}hx-post="/agents"{% endif %}
         hx-target="#main" hx-select="#main" hx-swap="outerHTML">
     <div class="builder-col">
       <section id="basics" class="panel">
@@ -66,7 +67,7 @@
         {% if name_lock and not errors.name %}
         <div>
           <label class="field-label heading" for="f-name">{{ labels.name }}</label>
-          <input id="f-name" name="name" class="field body" value="{{ values.name }}" readonly aria-describedby="name-lock">
+          <span class="locked"><input id="f-name" name="name" class="field body" value="{{ values.name }}" readonly aria-describedby="name-lock">{{ icon("lock") }}</span>
           <p id="name-lock" class="help small">{{ name_lock }}</p>
         </div>
         {% else %}{{ text_field("name") }}{% endif %}

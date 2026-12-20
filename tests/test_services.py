@@ -623,7 +623,7 @@ def test_refused_fields_store_nothing(db: SqliteDatabase) -> None:
         None,
         {
             "mode": "Pick a mode.",
-            "max_agents": "Most agents must be from 2 to 20.",
+            "max_agents": "Agent limit must be from 2 to 20.",
             "token_cap": "Salon token cap must be a whole number.",
         },
     )

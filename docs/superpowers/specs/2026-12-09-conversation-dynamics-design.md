@@ -193,7 +193,7 @@ Which problems each mode acts on is in the modes table. A problem a mode does no
 
 ### What the Director does with them
 
-Both bonuses look at the reports on the last beat's messages, as @-mentions do.
+Both bonuses look at the reports on the last beat's messages. An @-mention waits longer: until the named agent has had a turn in which it could read it (settled 2026-12-20; before, it counted for one pick and was lost when the agent had just spoken or was writing).
 
 - **Right of reply:** an agent that reported *challenged* on any of them gets `challenge_bonus` (high in Montaigne).
 - **The minority bonus:** an agent that reported *disagree* on a message where the disagreeing listeners were fewer than half gets `minority_bonus` (Moscovici: a consistent minority moves the majority). While an episode of *agreeing too early* lasts, the bonus is multiplied by `early_agreement_factor`.

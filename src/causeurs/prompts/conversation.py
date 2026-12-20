@@ -1,6 +1,7 @@
 """Renders the salon's events as the conversation, which only ever grows at the end."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from causeurs.facts.enums import EventKind, Mode, SalonChange
 from causeurs.facts.records import SalonEventFacts
@@ -12,6 +13,7 @@ from causeurs.texts.prompt import (
     EARLIER_OMITTED,
     GOAL_CLEARED,
     MODE_TEXTS,
+    TOPIC_CLEARED,
 )
 
 
@@ -38,15 +40,21 @@ def render_entry(event: SalonEventFacts, settings: PromptSettings) -> str:
             f"{data['author_name']} reacted {data['emoji']} to "
             f'#{data["message_seq"]} {data["message_author"]}: "{quote}"'
         )
-    change = SalonChange(data["change"])
+    return _render_change(SalonChange(data["change"]), data)
+
+
+def _render_change(change: SalonChange, data: Mapping[str, Any]) -> str:
     text = CHANGE_TEXTS[change]
     if change == SalonChange.TOPIC:
-        return text.format(value=data["value"])
+        value = str(data["value"])
+        return text.format(value=value) if value else TOPIC_CLEARED
     if change == SalonChange.MODE:
         return text.format(mode_text=MODE_TEXTS[Mode(data["value"])])
     if change == SalonChange.GOAL:
         value = str(data["value"])
         return text.format(value=value) if value else GOAL_CLEARED
+    if change in (SalonChange.INVITED, SalonChange.SNOOZED, SalonChange.WOKEN):
+        return text.format(value=data["value"])
     return text
 
 

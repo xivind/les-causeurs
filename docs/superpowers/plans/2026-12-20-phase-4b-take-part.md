@@ -34,7 +34,7 @@ Every task's requirements include these. Values are exact.
 - **An agent invited late, or woken from snooze, reads what everyone else reads:** the conversation from the stretch's start, as part of its first call, at most about 7,000 tokens. It makes no calls to catch up. Today a woken agent would first listen to the last five messages it missed.
 - It usually speaks next, since the Director counts the messages it has not spoken in. Kept: it works as an entrance.
 - **The agent limit counts the agents awake.** The setting called *Most agents* until now is renamed *Agent limit* wherever the Chair sees it; in the code it stays `max_agents`. Inviting past it, or waking one past it, is refused until the Chair raises it, in the same place as the token cap.
-- **Every one of these moves works in a paused salon;** none calls a model until it resumes. A closed salon refuses them all.
+- **Every one of these moves works in a paused salon;** none calls a model until it resumes. (Changed after the owner's run: posting and reacting need a running salon.) A closed salon refuses them all.
 - **One Salon settings panel**, opened from More: topic, goal, mode, agent limit, token cap. The cast is handled in the Side bar.
 - **An agent snoozed while it writes finishes that message**, then rests. Its hand goes down, and a floor given to it is taken back.
 - **A reaction cannot be taken back:** the agents may have read it.
@@ -396,3 +396,82 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The Chair reacts
+- Done: migration step 6 (`STEP_6_SQL`, `_step_6`, `SCHEMA_VERSION` 6), nullable `Reaction.author`, `Salon.stretch_cast`, Chair reactions in `store/salon.py` and `store/views.py`, `React` order and its toasts, recorder signature.
+- Tests: `test_step_6_keeps_reactions_and_lets_the_chair_react`; `test_the_chair_reacts` (running and paused); the four named migration tests' version numbers and `test_a_newer_database_is_refused` changed as planned.
+- Commit: `Let the Chair react`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (866 passed); `test_migrating_an_empty_database_matches_the_tables` unchanged and passing.
+- RF 1: fails with the `INSERT … SELECT` removed from step 6 (old reaction lost); fails with the null comparison replaced by `Reaction.author == -1` (duplicate Chair reaction accepted); fails with the outer join made inner (Chair's reaction missing from the view).
+- Deviations: none. Left undone: none.
+
+### Task 2: The Chair's moves, closed and not yet started
+- Done: `rules/mentions.py` (`MentionSpan`, `find_mentions`); closed-salon refusal in `apply_order`, dispatch split into `_salon_move`/`_chair_move`; `_post` reads text mentions and named mentions once in cast order; `_announce` and `settings_changed`; empty topic clears with `TOPIC_CLEARED_RESULT`; `TOPIC_CLEARED` in `render_entry`.
+- Tests: `test_a_closed_salon_refuses_every_move`, `test_before_the_start_nothing_is_announced`, `test_the_topic_is_cleared`, `test_mentions_are_read_from_the_text`, `test_find_mentions`, `test_a_cleared_topic_is_said_as_such`.
+- Commit: `Refuse moves in a closed salon and read mentions from the text`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (886 passed); `tests/test_orders.py` and `test_send_without_an_engine_uses_the_store` pass unchanged.
+- RF 2: fails with the closed check removed (all six moves accepted; `test_the_floor_is_not_given_in_a_closed_salon` fails).
+- RF 3: fails with the beat condition removed (`Seas` not announced); with the message condition removed (`Lakes` not announced); with the whole condition removed (`Rivers` announced before start); with the running condition removed, four tests in `tests/test_orders.py` fail.
+- Deviations: none. Left undone: none.
+
+### Task 3: The salon's limits
+- Done: `set_token_cap`/`set_max_agents` in `store/salon.py`; `SetTokenCap`/`SetMaxAgents` orders, `_awake`, refusals and `settings_changed()` without an announcement; six toasts; `salon.max_agents` label and help; `set_token_cap`/`set_max_agents` on `SalonService`.
+- Tests: `test_the_limits_change` (with `SetTokenCap`/`SetMaxAgents` added to `test_a_closed_salon_refuses_every_move`), `test_the_limits_as_typed`; `test_refused_fields_store_nothing` expects `"Agent limit must be from 2 to 20."`.
+- Commit: `Let the Chair change a salon's limits`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (890 passed); 198 settings unchanged.
+- RF 4: fails with `<=` made `<` for the cap; with `<` made `<=` for the agent limit; with `_awake` counting the snoozed.
+- RF 5: fails with the salon condition removed from `set_token_cap` (other salon's cap changed); from `set_max_agents` (other salon's limit changed).
+- Deviations: none. Left undone: none.
+
+### Task 4: Invite, snooze, wake
+- Done: `SalonChange` gains `INVITED`, `SNOOZED`, `WOKEN`; `CHANGE_TEXTS` and `_render_change`; `introduced` used by `salon_section`; `set_snoozed`; `Recorder.invite`/`set_snoozed`; `Invite`/`Snooze`/`Wake`, `OrderResult.warning`, `_member`/`_refresh_dozing` shared with `_give_floor`; `SalonService.invitable`; nine toasts.
+- Tests: `test_the_chair_invites`, `test_invitations_refused`, `test_the_chair_snoozes_and_wakes`, `test_a_dozing_agent_wakes_refreshed`, `test_a_spent_agent_wakes_still_spent`, `test_snoozing_another_keeps_the_floor`, `test_whom_the_chair_may_invite`, `test_cast_changes_are_entries`; `Invite`/`Snooze(99)`/`Wake(99)` added to the closed-salon and before-start tests.
+- Commit: `Invite, snooze and wake agents in a salon`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (901 passed); `tests/test_prompt.py` unchanged.
+- RF 4: fails with the cast check removed from `Invite` (full salon refusal returned first); from `Wake` (woke into a full salon); with `>=` made `>` (invited past the limit).
+- RF 5: fails with the salon condition removed from `set_snoozed` (other salon's agent snoozed too).
+- RF 7: fails with `set_heard` removed from `_wake` (woken agent's `heard_seq` stayed 0).
+- Also proven: hand not lowered fails; floor not cleared fails; floor cleared whoever has it fails `test_snoozing_another_keeps_the_floor`; a spent agent woken to listening fails `test_a_spent_agent_wakes_still_spent`.
+- Deviations: extracted `_render_change` from `render_entry` to satisfy PLR0911 (behaviour unchanged). Left undone: none.
+
+### Task 5: The cast changes, the prompts do not break
+- Done: `Stretch.cast_ids` stored in `stretch_cast` (`salon_facts`, `set_stretch`); `_stretch` shared by the jump and `refresh_stretch`; `_others` used by the three `PromptInput`s; `make_salon` sets `stretch_cast` by default.
+- Tests: `test_a_cast_change_leaves_every_prompt_growing_at_the_end`, `test_a_new_stretch_names_the_cast_as_it_is`, `test_a_jump_names_the_cast_as_it_is`, `test_an_invited_agent_reads_everything_and_catches_up_on_nothing`, `test_a_woken_agent_catches_up_on_nothing` in `tests/test_cast_changes.py`.
+- Commit: `Keep every cached prompt when the cast changes`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (906 passed); `tests/test_prompt_growth.py` unchanged.
+- RF 6: fails with `_others` reading the cast not snoozed, as today (system message changes); with the snoozed included in a new stretch (Tom named after refresh); with the cast left out at the jump (`cast_ids` empty).
+- RF 7: fails with `set_heard` removed from `_wake` (first call is a listen); with the invitation's `heard_seq` left 0 (first call is a listen).
+- Deviations: none. Left undone: none.
+
+### Task 6: A snoozed agent rests
+- Done: seven guards: snoozed check inside the slot in `_turn` and `_burst_out`; `run_beat` drops a snoozed cut-in (no mark, no interjection, busy released, not returned); `_heard` returns no outburst target for a snoozed member after `_engage`; `_kick` skips snoozed first; `store.set_hand` refuses raising a snoozed agent's hand; `store.set_heard` never lowers `heard_seq`.
+- Tests: `ActingClient` and nine tests in `tests/test_cast_changes.py`: `test_an_agent_snoozed_before_its_call_starts_makes_none`, `test_an_agent_snoozed_while_writing_finishes_and_rests`, `test_an_agent_snoozed_before_it_cuts_in_stays_silent`, `test_an_agent_snoozed_while_listening_does_not_burst_out`, `test_an_outburst_waiting_for_a_slot_is_dropped_when_snoozed`, `test_a_snoozed_dozing_agent_is_not_woken_by_words`, `test_a_mention_of_an_agent_snoozed_meanwhile_raises_no_hand`, `test_everyone_snoozed_makes_no_calls_and_ends`, `test_hearing_is_never_taken_back`.
+- Commit: `Let a snoozed agent rest`.
+- Check: first run exit=1 (ruff format in `tests/test_cast_changes.py`); formatted, reran `./causeurs.sh check; echo "exit=$?"` → exit=0 (915 passed).
+- RF 8, one guard removed at a time, each fails its test: `_turn` check; `_burst_out` check; `run_beat` filter (and the busy release apart); `_heard` snoozed check; `_kick` snoozed skip; `set_hand` snoozed refusal (both hand tests fail).
+- RF 7: `set_heard` monotonic condition removed → `test_hearing_is_never_taken_back` fails (two listen calls).
+- Deviations: none. Left undone: none.
+
+### The review of Tasks 1 to 6 (the reviewer)
+- `1f16b93`, caches cleared: exit=0 (915 passed). Exact texts, docstrings, SQL and planned tests compared by script: all as planned. Every Review Focus guard broken again: each fails its test.
+- One fault, the plan's: Task 2 asked for a pattern that ignores case and a lookup by `casefold()`. The two differ on the Turkish İ and dotless i, so "@ipek" for İpek raised `KeyError`. Names are now compared the way the pattern does.
+- One leftover, the plan's: `Post.mentions`, kept "as today" in Task 2 although the text is read. Removed, with the second name matching in `_post` and the Chair's special case in `resolve_mentions`.
+- Tests added for guards the plan had not named: a mention in the text raises the hand in Chair-led; a new agent limit and a waking reach the screens; waking leaves other salons alone; a new stretch takes the topic, the goal and the mode; an outburst after a cast change keeps the cached prompt; a snoozed agent is not mentioned.
+
+### The screens (the reviewer)
+- Built as listed, from six sketches the owner approved, with one change asked for: three bold dots after the five emoji, in place of a box with the word "Other". Also asked for: what is locked looks locked (the agent's name is the one locked field today).
+- Tests: `tests/test_taking_part_web.py`, additions to `tests/test_live.py`, the six routes in `GATED`. Twenty-four guards of the screens broken one at a time: each fails a test. The notice of a pause at the cap stays until the salon resumes, also once the cap is raised: the engine pauses when the next call would not fit, so the tokens used do not tell whether there is room.
+- Found in the browser and fixed: Bootstrap takes Escape in anything with its `dropdown-menu` class, so the new menus have a class of their own (a test keeps them apart). From phase 4a: the browser keeps a page that was left, with its stream open, for about fifteen seconds, and opens six connections at most; after a few salons in a row a reaction waited that long. A page now closes its stream when it is left.
+- Looked at with a fake model, at desktop width and 390px, light and dark: posting, replying, @-names, reacting, inviting, snoozing, each setting saved and refused, the cap raised, a salon running and one closing while its page is open.
+- Seen once and not explained: the first reply ever tried was sent without its quote. Six more tries, the same steps among them, kept it. To watch for on the host.
+- Needs the owner: the list "On the host" above, and a real phone's keyboard (there Enter makes a new line and the button sends).
+
+### After the owner's run on the host (the reviewer)
+- Ten remarks, all settled in this phase (listed in the roadmap). Two go against the plan: posting and reacting need a running salon, and the Wake button is under the seat, not in its menu.
+- Reactions: the listen prompt says most messages need none, and `run.reaction_rest` (4, editable, *Messages between reactions*) holds whatever the model does: an agent reacts again only after letting that many messages pass, and never twice to one message. An agent reacted to a message while listening and once more while speaking; that is gone too. Fewer reactions also shorten every prompt, since each is a line of the conversation.
+- `MessageView` is unchanged: the markdown is drawn in `web/live.py` from our own few tags, after escaping.
+- Tests changed because the rule did: the ones that posted in a paused salon now run it first; `199` settings; the words *reached its token cap*.
+- The two token checks, on the host: an agent invited late read 3,878 tokens in its first call and made no others; one woken from snooze made one listen call for each new message and none for the three it missed. The others' cache hits varied from call to call, before the invitation too: the prompts only grow at the end (a test pins it), so this is the provider's side.
+- The owner's second run: a tagged agent neither answered nor reacted. A fault from phase 2b's settled decision 5 (a mention counts for the next pick only). In Free floor, five agents, 60 runs with a fake model, the tagged agent spoke within three beats in 23% of the runs when it had just spoken and in 16% when it was writing; now 95% and 93%. Migration step 7 adds `invitation.turn_seq`.
+- Reactions now follow the agent's own report on the message (`rules/reactions.py`), and the listen prompt asks a named agent to show that it heard.
+- Needs the owner: how often agents react with real models, and whether a tagged agent answers.

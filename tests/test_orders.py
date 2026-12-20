@@ -174,7 +174,7 @@ def test_the_floor_is_not_given_to_a_spent_agent(db: SqliteDatabase) -> None:
 
     result, _ = apply_to(salon, GiveFloor(tom.id))
 
-    assert result == OrderResult(False, "Tom Berg is spent: raise the agent's token cap first.")
+    assert result == OrderResult(False, "Tom Berg has reached its token cap. Raise it first.")
     assert get_salon(salon.id).floor_agent_id is None
 
 
@@ -220,7 +220,7 @@ def test_post_keeps_the_quote_and_resolves_mentions(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom)
     apply_to(salon, Post("A first line."))
 
-    result, _ = apply_to(salon, Post("As @Tom said.", quote_seq=1, mentions=("Tom",)))
+    result, _ = apply_to(salon, Post("As @Tom said.", quote_seq=1))
 
     assert result == OrderResult(True, "Your message is posted.")
     message = Message.get(Message.seq == 2)
@@ -242,7 +242,7 @@ def test_post_raises_hands_in_chair_led(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom, mode=Mode.CHAIR_LED.value)
 
-    apply_to(salon, Post("What do you think, @Tom?", mentions=("Tom",)))
+    apply_to(salon, Post("What do you think, @Tom?"))
 
     assert get_salon(salon.id).state is SalonState.RUNNING
     assert next(member for member in cast(salon.id) if member.agent.id == tom.id).hand_raised_at

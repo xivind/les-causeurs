@@ -86,6 +86,7 @@ from causeurs.store.salon import (
     set_state,
     set_stretch,
     set_topic,
+    set_turn,
     start_beat,
     states,
 )
@@ -613,14 +614,19 @@ def test_reports_come_by_message_then_agent(db: SqliteDatabase) -> None:
     ]
 
 
-def test_floor_facts_hold_only_the_last_beats_mentions_and_reports(db: SqliteDatabase) -> None:
+def test_floor_facts_hold_the_unread_mentions_and_the_last_beats_reports(
+    db: SqliteDatabase,
+) -> None:
     sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
     tom = create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
     salon_id = a_salon()
     invite(salon_id, sally.id)
     invite(salon_id, tom.id)
+    other_id = a_salon()
+    invite(other_id, tom.id)
+    add_message(other_id, NewMessage(None, "Elsewhere", None, (tom.id,), 1, T0))
     add_message(salon_id, NewMessage(sally, "One", None, (tom.id,), 1, T0))
-    add_message(salon_id, NewMessage(tom, "Two", None, (sally.id,), 2, T0))
+    add_message(salon_id, NewMessage(tom, "Two", None, (sally.id, tom.id), 2, T0))
 
     def report(message_seq: int, agent_id: int) -> ReportFacts:
         return ReportFacts(
@@ -641,8 +647,13 @@ def test_floor_facts_hold_only_the_last_beats_mentions_and_reports(db: SqliteDat
 
     assert facts.total_messages == 2
     assert facts.last_seq == {sally.id: 1, tom.id: 2}
-    assert facts.mentions == (MentionFacts(sally.id, 2, tom.id, 1),)
+    second = (MentionFacts(sally.id, 2, tom.id, 2), MentionFacts(tom.id, 2, tom.id, 2))
+    assert facts.mentions == (MentionFacts(tom.id, 1, sally.id, 1), *second)
     assert facts.reports == (report(2, sally.id),)
+    set_turn(salon_id, tom.id, 2)
+    assert len(floor_facts(salon_id, beat=3).mentions) == 3
+    set_turn(salon_id, sally.id, 1)
+    assert floor_facts(salon_id, beat=3).mentions == second
 
 
 def test_reasoning_tokens_are_stored_not_added(db: SqliteDatabase) -> None:

@@ -99,23 +99,23 @@ Listeners: relevances 5,5,5,5, relevance-noise 3, challenge-chance 0.8, servile-
 Agents: politeness 5,5,5,5, contrarianism 5,5,5,5, mention-names 1
 
 Agent      Intensity  Messages
-Agent 1            1        27
-Agent 2            4        33
-Agent 3            7        29
-Agent 4           10        39
+Agent 1            1        33
+Agent 2            4        29
+Agent 3            7        35
+Agent 4           10        31
 
 Bursts: 8 of 120 beats (7%)
-Longest silence: 7 beats (Agent 1)
+Longest silence: 7 beats (Agent 4)
 Spoke in two beats running: 0 times
-Busiest to quietest: 1.44
-Listen calls: 407
+Busiest to quietest: 1.21
+Listen calls: 415
 Dozed off: 0 times
 Sharpened ears: 0 times
 Interjections: 0
-Outbursts: 15
-Named spoke next: 18 of 21 beats with a mention
-Phases: opening 3, exploring 0, debate 140, converging 0
-Episodes: early agreement 0, circling 0, scattering 1, over ceiling 0
+Outbursts: 17
+Named spoke next: 28 of 31 beats with a mention
+Phases: opening 3, exploring 0, debate 142, converging 0
+Episodes: early agreement 0, circling 0, scattering 0, over ceiling 0
 Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),
@@ -149,23 +149,23 @@ Agents: politeness 2,5,8,2,5, contrarianism 8,5,3,9,5, mention-names 1
 
 Agent      Intensity  Messages
 Agent 1            1        54
-Agent 2            3        24
+Agent 2            3        28
 Agent 3            5        24
-Agent 4            7        52
-Agent 5           10        28
+Agent 4            7        50
+Agent 5           10        29
 
-Bursts: 57 of 60 beats (95%)
-Longest silence: 3 beats (Agent 2)
-Spoke in two beats running: 95 times
+Bursts: 58 of 60 beats (97%)
+Longest silence: 5 beats (Agent 3)
+Spoke in two beats running: 92 times
 Busiest to quietest: 2.25
-Listen calls: 456
+Listen calls: 472
 Dozed off: 0 times
 Sharpened ears: 0 times
-Interjections: 99
-Outbursts: 13
-Named spoke next: 33 of 43 beats with a mention
-Phases: opening 4, exploring 0, debate 191, converging 0
-Episodes: early agreement 0, circling 0, scattering 1, over ceiling 0
+Interjections: 94
+Outbursts: 18
+Named spoke next: 30 of 38 beats with a mention
+Phases: opening 4, exploring 0, debate 199, converging 0
+Episodes: early agreement 0, circling 0, scattering 2, over ceiling 0
 Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0
 """,  # noqa: E501  # the exact report text
     ),

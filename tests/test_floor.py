@@ -78,6 +78,7 @@ def member(  # noqa: PLR0913  # a builder, one parameter per field it can set
     hand_raised_at: datetime | None = None,
     last_picked_beat: int = 0,
     engagement: float = START_ENGAGEMENT,
+    turn_seq: int = 0,
 ) -> CastMember:
     return CastMember(
         agent=agent_facts(agent_id, intensity=intensity),
@@ -86,6 +87,7 @@ def member(  # noqa: PLR0913  # a builder, one parameter per field it can set
         hand_raised_at=hand_raised_at,
         last_picked_beat=last_picked_beat,
         engagement=engagement,
+        turn_seq=turn_seq,
     )
 
 
@@ -402,15 +404,18 @@ def test_candidates_match_phase_1_count_waiting_mentions_and_who_just_spoke() ->
     assert by_id[3].hand_raised_at == T0
 
 
-def test_candidates_match_phase_1_a_mention_is_answered_once_the_agent_speaks() -> None:
-    cast = (member(1), member(2))
+@pytest.mark.parametrize(("turn_seq", "waits"), [(0, True), (1, False), (2, False)])
+def test_a_mention_waits_until_the_agent_had_a_turn_in_which_it_read_it(
+    turn_seq: int, waits: bool
+) -> None:
+    cast = (member(1), member(2, turn_seq=turn_seq))
     facts = FloorFacts(
         total_messages=2, last_seq={1: 1, 2: 2}, mentions=(MentionFacts(2, 1, 1, 1),)
     )
 
     by_id = {c.agent_id: c for c in candidates(cast, facts, beat=0)}
 
-    assert by_id[2].mentioned is False
+    assert by_id[2].mentioned is waits
     assert by_id[2].waited == 0
     assert by_id[1].waited == 1
 

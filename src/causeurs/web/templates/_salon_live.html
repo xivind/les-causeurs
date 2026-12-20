@@ -3,6 +3,14 @@
 {% from "_salon_parts.html" import state_badge, mode_tag, tokens with context %}
 {% macro swap() -%}{% if oob %} hx-swap-oob="true"{% endif %}{%- endmacro %}
 
+{% macro title() -%}
+<h1 id="salon-title" class="salon-title"{{ swap() }}>{{ label }}</h1>
+{%- endmacro %}
+
+{% macro side_open() -%}
+<button type="button" id="side-open" class="btn btn-quiet side-open"{{ swap() }} data-bs-toggle="offcanvas" data-bs-target="#side" aria-controls="side" aria-label="In the salon: {{ view.seats | length }} agents">{{ icon("users-round") }}{{ view.seats | length }}</button>
+{%- endmacro %}
+
 {% macro state_line() -%}
 <div id="salon-state" class="salon-meta small muted"{{ swap() }}>
   {% if started or salon.state is not sameas SalonState.PAUSED %}{{ state_badge(salon.state) }}{% else %}<span class="tag small">Not started</span>{% endif %}
@@ -11,8 +19,14 @@
 </div>
 {%- endmacro %}
 
+{# The tokens used, beside the cap's field: they go on counting while the panel is open. #}
+{% macro used(alone=true) -%}
+<span id="salon-used" class="num"{% if alone %}{{ swap() }}{% endif %}>{{ "{:,}".format(view.summary.tokens) }} used.</span>
+{%- endmacro %}
+
 {% macro meter() -%}
 <div id="salon-tokens" class="salon-tokens"{{ swap() }}>{{ tokens(view.summary) }}</div>
+{% if oob and open %}{{ used() }}{% endif %}
 {%- endmacro %}
 
 {% macro move(state, word, glyph, kind="") -%}
@@ -34,6 +48,7 @@
     <ul class="dropdown-menu dropdown-menu-end body" aria-labelledby="move-more">
       {% if salon.state is sameas SalonState.RUNNING %}{{ menu_move("running_unattended", "Leave", "log-out") }}{% endif %}
       {% if salon.state is sameas SalonState.RUNNING_UNATTENDED %}{{ menu_move("running", "Return", "log-in") }}{% endif %}
+      {% if open %}<li><button type="button" class="dropdown-item" data-bs-toggle="offcanvas" data-bs-target="#settings" aria-controls="settings">{{ icon("sliders-horizontal") }}Salon settings</button></li>{% endif %}
       {% if running or salon.state is sameas SalonState.PAUSED %}
       <li><button type="button" class="dropdown-item item-danger" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "closed"}' hx-swap="none"
                   hx-confirm="Nobody speaks in “{{ label }}” again. If you may want to continue it, pause it instead. Reopening a closed salon comes in a later version." data-confirm-title="Close this salon?" data-confirm-label="Close salon">{{ icon("door-closed") }}Close</button></li>
@@ -50,7 +65,7 @@
 {% macro notice() -%}
 <div id="salon-notice"{{ swap() }}>
   {% if pause_text and paused_by_chair %}<p class="notice notice-own small">{{ icon("pause", "ico-sm") }}{{ pause_text }}</p>
-  {% elif pause_text %}<p class="notice notice-needs-you small">{{ icon("triangle-alert", "ico-sm") }}{{ pause_text }}</p>{% endif %}
+  {% elif pause_text %}<p class="notice notice-needs-you small">{{ icon("triangle-alert", "ico-sm") }}<span>{{ pause_text }}</span>{% if raises_cap %}<button type="button" class="btn small" data-bs-toggle="offcanvas" data-bs-target="#settings" data-focus="v-token_cap" aria-controls="settings">Raise the cap</button>{% endif %}</p>{% endif %}
   {% if salon.state is sameas SalonState.CLOSED %}<p class="notice small">{{ icon("door-closed", "ico-sm") }}Closed: nobody speaks here again.</p>{% endif %}
   {% if salon.state is sameas SalonState.ARCHIVED %}<p class="notice small">{{ icon("archive", "ico-sm") }}Archived: read-only. Restore it to make it closed again.</p>{% endif %}
 </div>
@@ -70,11 +85,66 @@
 </div>
 {%- endmacro %}
 
+{# The message box: locked unless the salon runs. It is drawn again only when the salon ends; a
+   pause locks the one shown (see app.js), so what is being written stays. #}
+{% macro say() -%}
+<div id="say" class="say" data-open="{{ "yes" if open else "no" }}"{{ swap() }}>
+  {% if open %}
+  <div id="say-names" class="pop pop-menu say-names" role="listbox" aria-label="Mention" hidden></div>
+  <form id="say-form" hx-post="/salons/{{ salon.id }}/messages" hx-swap="none" hx-sync="this:drop">
+    <fieldset id="say-box" class="say-box"{% if not running %} disabled{% endif %}>
+    <div class="say-reply small" hidden>
+      <div><b></b><p></p></div>
+      <button type="button" class="btn btn-icon btn-quiet" data-drop-reply aria-label="Drop the reply">{{ icon("x") }}</button>
+    </div>
+    <input type="hidden" name="quote">
+    <div class="say-line">
+      <label class="visually-hidden" for="say-text">Message to the salon</label>
+      <textarea id="say-text" name="text" class="plain-field message" rows="1" placeholder="{% if running %}Write to the salon. @ to mention.{% elif started %}Resume the salon to write.{% else %}Start the salon to write.{% endif %}" aria-controls="say-names" aria-autocomplete="list"></textarea>
+      <button type="submit" class="btn btn-primary btn-icon" aria-label="Send">{{ icon("send-horizontal") }}</button>
+      <span class="say-lock">{{ icon("lock") }}</span>
+    </div>
+    </fieldset>
+  </form>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# The Salon settings: one row per field, each saved and drawn again by itself. "refusal" is why
+   the field that was sent was refused; it then keeps what was typed, unless that says the same. #}
+{% macro setting(name, alone=false) -%}
+{% set typed_here = refusal and name == field and typed != stored[name] %}
+{% set value = typed if typed_here else stored[name] %}
+{% set marks %}id="v-{{ name }}" name="value" class="field body{% if name in ("topic", "goal") %} area{% elif name != "mode" %} num{% endif %}{% if typed_here %} bad{% endif %}" hx-put="/salons/{{ salon.id }}/settings/{{ name }}"{% if typed_here %} aria-invalid="true"{% endif %} aria-describedby="set-{{ name }}-help"{% endset %}
+<div id="set-{{ name }}" class="salon-field"{% if not alone %}{{ swap() }}{% endif %} hx-target="this" hx-swap="outerHTML" hx-sync="this:replace">
+  <label class="field-label heading" for="v-{{ name }}">{{ {"topic": "Topic", "goal": "Goal", "mode": "Mode", "max_agents": agent_limit, "token_cap": cap_label}[name] }}</label>
+  {% if name == "mode" %}
+  <span class="select"><select {{ marks }}>{% for mode in mode_lines %}<option value="{{ mode.value }}"{% if mode.value == value %} selected{% endif %}>{{ mode_names[mode] }}</option>{% endfor %}</select>{{ icon("chevron-down") }}</span>
+  {% elif name in ("topic", "goal") %}
+  <textarea {{ marks }} rows="2">{{ value }}</textarea>
+  {% else %}
+  <input {{ marks }} inputmode="numeric" autocomplete="off" value="{{ value }}">
+  {% endif %}
+  {% if typed_here %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ refusal }}</span></p>{% endif %}
+  <p id="set-{{ name }}-help" class="help small">
+    {%- if name == "mode" %}{{ mode_lines[salon.mode][1] }}
+    {%- elif name == "max_agents" %}{{ awake }} present now, without the snoozed. {{ agent_limits }}.
+    {%- elif name == "token_cap" %}{{ used(alone=false) }} {{ cap_limits }}.
+    {%- else %}Optional. Leave it empty to clear it.{% endif -%}
+  </p>
+</div>
+{%- endmacro %}
+
+{% macro settings() -%}
+{% for name in stored %}{{ setting(name) }}{% endfor %}
+{%- endmacro %}
+
 {% macro seat_row(seat, alone=false) -%}
 {% set agent = seat.member.agent %}
-{% set look, glyph, word = seat_look(seat.member) if running else ("", "", "") %}
-<li id="seat-{{ agent.id }}" class="seat {{ look }}{% if raised_id == agent.id %} rising{% endif %}"{% if alone %}{{ swap() }}{% endif %}>
-  <a class="seat-who hue-{{ agent.hue }}" href="/agents/{{ agent.id }}">
+{% set look, glyph, word = seat_look(seat, running) %}
+{% set snoozed, spent = seat.member.snoozed, at_cap(seat) %}
+<li id="seat-{{ agent.id }}" class="seat {{ look }}{% if raised_id == agent.id %} rising{% endif %}"{% if not snoozed and not spent %} data-names="{{ agent.name }}" data-role="{{ agent.profile.role }}"{% endif %}{% if alone %}{{ swap() }}{% endif %}>
+  <a class="seat-who hue-{{ agent.hue }}" href="/agents/{{ agent.id }}?salon={{ salon.id }}">
     <span class="avatar small" aria-hidden="true">{{ agent.name | initials }}</span>
     <span class="seat-words">
       <span class="voice-name voice">{{ agent.name }}</span>
@@ -86,9 +156,12 @@
     <span title="Listening tokens"><span class="visually-hidden">Listening tokens: </span>{{ icon("ear", "ico-sm") }}{{ seat.tokens[UsageKind.LISTENING] | short }}</span>
     <span title="Speaking tokens"><span class="visually-hidden">Speaking tokens: </span>{{ icon("message-square", "ico-sm") }}{{ seat.tokens[UsageKind.SPEAKING] | short }}</span>
   </span>
-  {% if view.gives_floor and (running or salon.state is sameas SalonState.PAUSED) and not seat.member.snoozed %}
-  <span class="seat-floor">
-    {% if salon.floor_agent_id == agent.id %}<span class="tag tag-changed small">{{ icon("mic-vocal", "ico-sm") }}Has the floor next</span>
+  {% if open %}<button type="button" class="btn btn-quiet seat-more" id="more-{{ agent.id }}" popovertarget="seat-menu" data-of="{{ agent.id }}" data-snoozed="{{ "yes" if snoozed else "no" }}" aria-label="More on {{ agent.name }}">{{ icon("chevron-down", "ico-sm") }}</button>{% endif %}
+  {% if open and (snoozed or spent or view.gives_floor) %}
+  <span class="seat-act">
+    {% if snoozed %}<button type="button" class="btn btn-quiet small" id="wake-{{ agent.id }}" hx-put="/salons/{{ salon.id }}/cast/{{ agent.id }}" hx-vals='{"snoozed": "no"}' hx-swap="none" aria-label="Wake {{ agent.name }}">{{ icon("sun", "ico-sm") }}Wake agent</button>
+    {% elif spent %}<a class="btn btn-quiet small" href="/agents/{{ agent.id }}?salon={{ salon.id }}#f-token_cap" aria-label="Raise the cap of {{ agent.name }}">{{ icon("battery-low", "ico-sm") }}Raise the cap</a>
+    {% elif salon.floor_agent_id == agent.id %}<span class="tag tag-changed small">{{ icon("mic-vocal", "ico-sm") }}Has the floor next</span>
     {% else %}<button type="button" class="btn btn-quiet small" id="floor-{{ agent.id }}" hx-put="/salons/{{ salon.id }}/floor" hx-vals='{"agent_id": "{{ agent.id }}"}' hx-swap="none" aria-label="Give the floor to {{ agent.name }}">{{ icon("mic-vocal", "ico-sm") }}Give the floor</button>{% endif %}
   </span>
   {% endif %}
@@ -97,7 +170,7 @@
 
 {% macro seats() -%}
 <div id="seats"{{ swap() }}>
-  <h3 class="label muted seats-title">IN THE SALON</h3>
+  <div class="seats-head"><h3 class="label muted seats-title">IN THE SALON</h3>{% if open %}<button type="button" class="btn btn-quiet small invite-open" id="invite-open" popovertarget="invite" data-fetch="/salons/{{ salon.id }}/cast">{{ icon("plus", "ico-sm") }}Invite</button>{% endif %}</div>
   <ul class="seat-list">{% for seat in view.seats %}{{ seat_row(seat) }}{% endfor %}</ul>
   <h3 class="label muted seats-title">ALSO HERE</h3>
   <ul class="seat-list">

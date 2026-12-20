@@ -292,12 +292,57 @@ def _step_5(db: SqliteDatabase) -> None:
         )
 
 
+STEP_6_SQL: tuple[str, ...] = (
+    (
+        'CREATE TABLE "reaction_new" ("id" INTEGER NOT NULL PRIMARY KEY, '
+        '"message_id" INTEGER NOT NULL, "author_id" INTEGER, '
+        '"emoji" VARCHAR(255) NOT NULL, "created_at" TEXT NOT NULL, '
+        'FOREIGN KEY ("message_id") REFERENCES "message" ("id") ON DELETE CASCADE, '
+        'FOREIGN KEY ("author_id") REFERENCES "agent" ("id"))'
+    ),
+    (
+        'INSERT INTO "reaction_new" ("id", "message_id", "author_id", "emoji", "created_at") '
+        'SELECT "id", "message_id", "author_id", "emoji", "created_at" FROM "reaction"'
+    ),
+    ('DROP TABLE "reaction"'),
+    ('ALTER TABLE "reaction_new" RENAME TO "reaction"'),
+    ('CREATE INDEX "reaction_message_id" ON "reaction" ("message_id")'),
+    ('CREATE INDEX "reaction_author_id" ON "reaction" ("author_id")'),
+    (
+        'CREATE UNIQUE INDEX "reaction_message_id_author_id_emoji" ON "reaction" '
+        '("message_id", "author_id", "emoji")'
+    ),
+)
+
+
+def _step_6(db: SqliteDatabase) -> None:
+    for statement in STEP_6_SQL:
+        _execute(db, statement)
+    migrator = SqliteMigrator(db)
+    run_operations(migrator.add_column("salon", "stretch_cast", TextField(default="[]")))
+
+
+STEP_7_SQL = (
+    'UPDATE "invitation" SET "turn_seq" = COALESCE((SELECT MAX("seq") FROM "message" '
+    'WHERE "message"."salon_id" = "invitation"."salon_id"), 0)'
+)
+
+
+def _step_7(db: SqliteDatabase) -> None:
+    """Every agent has read its salon so far: no old mention comes back to life."""
+    migrator = SqliteMigrator(db)
+    run_operations(migrator.add_column("invitation", "turn_seq", IntegerField(default=0)))
+    _execute(db, STEP_7_SQL)
+
+
 STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
     _step_1,
     _step_2,
     _step_3,
     _step_4,
     _step_5,
+    _step_6,
+    _step_7,
 )
 SCHEMA_VERSION = len(STEPS)
 

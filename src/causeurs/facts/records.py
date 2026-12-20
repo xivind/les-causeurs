@@ -115,6 +115,7 @@ class Stretch:
     mode: Mode
     chair_present: bool
     goal: str = ""
+    cast_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ class CastMember:
     engagement: float = START_ENGAGEMENT
     low_streak: int = 0
     heard_seq: int = 0
+    turn_seq: int = 0
 
 
 @dataclass(frozen=True)

@@ -39,6 +39,12 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Model timeout",
         "Seconds a model call may take before it fails; a timeout is retried once.",
     ),
+    "run.reaction_rest": SettingText(
+        "Messages between reactions",
+        "How many messages an agent lets pass between its reactions: fewer when a message matters "
+        "to it, more when it does not, and none when it is named or challenged. At 0 it may react "
+        "to every message, once.",
+    ),
     "prompt.quote_max_chars": SettingText(
         "Quote length", "How many characters of a message a quote or a reaction shows."
     ),
@@ -130,8 +136,8 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Salon token cap", "The most tokens a new salon may spend; every salon has one."
     ),
     "salon.max_agents": SettingText(
-        "Most agents",
-        "The largest cast a new salon takes; each agent adds a listen call to every message.",
+        "Agent limit",
+        "The most agents awake in a new salon; each one adds a listen call to every message.",
     ),
     "guard.model": SettingText(
         "Guard model",

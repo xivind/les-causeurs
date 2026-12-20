@@ -1,5 +1,6 @@
 """Builders for test data. Import with `from factories import ...`."""
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,6 +28,7 @@ def make_salon(*agents: Agent, **fields: Any) -> Salon:
     values.setdefault("stretch_topic", values["topic"])
     values.setdefault("stretch_mode", values.get("mode", Mode.FREE_FLOOR.value))
     values.setdefault("stretch_chair_present", values["state"] == SalonState.RUNNING.value)
+    values.setdefault("stretch_cast", json.dumps([agent.id for agent in agents]))
     salon = Salon.create(**values)
     for agent in agents:
         Invitation.create(salon=salon, agent=agent)

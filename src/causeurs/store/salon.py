@@ -67,6 +67,7 @@ class Salon(BaseModel):
     goal = TextField(default="")
     stretch_goal = TextField(default="")
     max_agents = IntegerField(default=SALON_MAX_AGENTS)
+    stretch_cast = TextField(default="[]")
 
 
 class Invitation(BaseModel):
@@ -79,6 +80,7 @@ class Invitation(BaseModel):
     engagement = FloatField(default=START_ENGAGEMENT)
     low_streak = IntegerField(default=0)
     heard_seq = IntegerField(default=0)
+    turn_seq = IntegerField(default=0)
 
     class Meta:
         indexes = ((("salon", "agent"), True),)
@@ -105,7 +107,7 @@ class Mention(BaseModel):
 
 class Reaction(BaseModel):
     message = ForeignKeyField(Message, on_delete="CASCADE")
-    author = ForeignKeyField(Agent)
+    author = ForeignKeyField(Agent, null=True)
     emoji = CharField()
     created_at = UtcDateTimeField()
 
@@ -210,6 +212,7 @@ def salon_facts(salon: Salon) -> SalonFacts:
             mode=Mode(salon.stretch_mode),
             chair_present=salon.stretch_chair_present,
             goal=salon.stretch_goal,
+            cast_ids=tuple(type_cast(list[int], json.loads(salon.stretch_cast))),
         ),
         goal=salon.goal,
     )
@@ -367,11 +370,20 @@ def set_stretch(salon_id: int, stretch: Stretch) -> None:
         stretch_mode=stretch.mode.value,
         stretch_chair_present=stretch.chair_present,
         stretch_goal=stretch.goal,
+        stretch_cast=json.dumps(list(stretch.cast_ids)),
     ).where(Salon.id == salon_id).execute()
 
 
 def set_goal(salon_id: int, goal: str) -> None:
     Salon.update(goal=goal).where(Salon.id == salon_id).execute()
+
+
+def set_token_cap(salon_id: int, token_cap: int) -> None:
+    Salon.update(token_cap=token_cap).where(Salon.id == salon_id).execute()
+
+
+def set_max_agents(salon_id: int, max_agents: int) -> None:
+    Salon.update(max_agents=max_agents).where(Salon.id == salon_id).execute()
 
 
 def start_beat(salon_id: int) -> int:
@@ -399,6 +411,7 @@ def cast(salon_id: int) -> list[CastMember]:
             engagement=row.engagement,
             low_streak=row.low_streak,
             heard_seq=row.heard_seq,
+            turn_seq=row.turn_seq,
         )
         for row in rows
     ]
@@ -406,7 +419,7 @@ def cast(salon_id: int) -> list[CastMember]:
 
 def floor_facts(salon_id: int, beat: int) -> FloorFacts:
     """What the floor rules read: the message count and each agent's last seq over all
-    messages, but the mentions and reports of the last beat only."""
+    messages, the mentions someone may not have answered yet, and the last beat's reports."""
     total = Message.select().where(Message.salon == salon_id).count()
     last_rows = type_cast(
         Iterable[tuple[int, int]],
@@ -415,11 +428,14 @@ def floor_facts(salon_id: int, beat: int) -> FloorFacts:
         .group_by(Message.author)
         .tuples(),
     )
+    read_by_all = (
+        Invitation.select(fn.MIN(Invitation.turn_seq)).where(Invitation.salon == salon_id).scalar()
+    )
     mention_rows = type_cast(
         Iterable[tuple[int, int, int | None, int]],
         Mention.select(Mention.agent, Message.seq, Message.author, Message.id)
         .join(Message, on=(Mention.message == Message.id))
-        .where((Message.salon == salon_id) & (Message.beat == beat))
+        .where((Message.salon == salon_id) & (Message.seq > (read_by_all or 0)))
         .tuples(),
     )
     named: dict[int, int] = {}
@@ -469,14 +485,32 @@ def set_engagement(salon_id: int, agent_id: int, engagement: float, low_streak: 
 
 
 def set_heard(salon_id: int, agent_id: int, seq: int) -> None:
+    """Note what the agent has heard; what it has heard is never taken back."""
     Invitation.update(heard_seq=seq).where(
+        (Invitation.salon == salon_id)
+        & (Invitation.agent == agent_id)
+        & (Invitation.heard_seq < seq)
+    ).execute()
+
+
+def set_turn(salon_id: int, agent_id: int, seq: int) -> None:
+    """Note the newest message the agent had read when it last had its turn to speak."""
+    Invitation.update(turn_seq=seq).where(
+        (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
+    ).execute()
+
+
+def set_snoozed(salon_id: int, agent_id: int, snoozed: bool) -> None:
+    Invitation.update(snoozed=snoozed).where(
         (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
     ).execute()
 
 
 def set_hand(salon_id: int, agent_id: int, raised_at: datetime | None) -> bool:
-    """Set the hand; False when it was already up or already down."""
+    """Set the hand; False when nothing changed. A snoozed agent's hand stays down."""
     invitation = Invitation.get((Invitation.salon == salon_id) & (Invitation.agent == agent_id))
+    if raised_at is not None and invitation.snoozed:
+        return False
     if (invitation.hand_raised_at is not None) == (raised_at is not None):
         return False
     Invitation.update(hand_raised_at=raised_at).where(Invitation.id == invitation.id).execute()
@@ -580,29 +614,44 @@ def last_seq(salon_id: int) -> int:
 def add_reaction(
     salon_id: int,
     message_seq: int,
-    author: AgentFacts,
+    author: AgentFacts | None,
     emoji: str,
     now: datetime,
 ) -> SalonEventFacts | None:
     """Store a reaction and its event; None when the author already gave that emoji."""
     message = Message.get((Message.salon == salon_id) & (Message.seq == message_seq))
+    by_author = Reaction.author.is_null() if author is None else Reaction.author == author.id
     existing = Reaction.get_or_none(
-        (Reaction.message == message) & (Reaction.author == author.id) & (Reaction.emoji == emoji)
+        (Reaction.message == message) & by_author & (Reaction.emoji == emoji)
     )
     if existing is not None:
         return None
+    author_id = author.id if author is not None else None
+    name = author.name if author is not None else CHAIR_NAME
     with database.atomic():
-        Reaction.create(message=message, author=author.id, emoji=emoji, created_at=now)
+        Reaction.create(message=message, author=author_id, emoji=emoji, created_at=now)
         data = {
             "message_seq": message_seq,
             "message_author": author_name(message),
             "message_text": message.text,
-            "author_id": author.id,
-            "author_name": author.name,
+            "author_id": author_id,
+            "author_name": name,
             "emoji": emoji,
         }
         event = _add_event(salon_id, EventKind.REACTION, data, now)
     return event_facts(event)
+
+
+def reacted_seqs(salon_id: int, agent_id: int) -> set[int]:
+    """The numbers of the messages the agent has reacted to."""
+    rows = type_cast(
+        Iterable[tuple[int]],
+        Reaction.select(Message.seq)
+        .join(Message, on=(Reaction.message == Message.id))
+        .where((Message.salon == salon_id) & (Reaction.author == agent_id))
+        .tuples(),
+    )
+    return {seq for (seq,) in rows}
 
 
 def add_salon_change(

@@ -11,6 +11,7 @@ from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
 from causeurs.facts.records import AgentFacts, Blueprint, FieldValue
 from causeurs.services.agents import AgentNotFound, AgentService, ModelChoices
+from causeurs.services.salons import SalonNotFound
 from causeurs.texts.agents import EFFORT_LABELS, FIELD_LABELS, TECH_HELP, TRAIT_ENDS
 from causeurs.web.render import page, toast_header
 
@@ -24,6 +25,20 @@ NOT_FOUND = "No agent here: it may have been deleted."
 def _agents(request: Request) -> AgentService:
     service: AgentService = request.app.state.parts.agents
     return service
+
+
+def _came_from(request: Request) -> dict[str, str]:
+    """The way back to the salon an agent was opened from, and what its pages add to their
+    addresses to keep it; both empty when it was not, or the salon is gone."""
+    nowhere = {"back": "", "came_from": ""}
+    salon_id = request.query_params.get("salon", "")
+    if not salon_id.isdecimal():
+        return nowhere
+    try:
+        salon = request.app.state.parts.salons.summary(int(salon_id)).salon
+    except SalonNotFound:
+        return nowhere
+    return {"back": f"/salons/{salon.id}", "came_from": f"?salon={salon.id}"}
 
 
 def _text(value: FieldValue) -> str:
@@ -75,6 +90,7 @@ def _builder(
         "traits": [(field, *TRAIT_ENDS[field]) for field in TRAITS],
         "efforts": EFFORT_LABELS,
         "tech": _tech_help(request),
+        **_came_from(request),
         "name_lock": _agents(request).name_lock(agent.id) if agent else None,
         "nav": "agents",
     }
@@ -156,7 +172,8 @@ async def duplicate_agent(request: Request, agent_id: int) -> Response:
     assert result.agent is not None  # a duplicate is always stored
     models = await service.available_models()
     context = _builder(request, result.agent, _texts(blueprint_of(result.agent)), models)
-    headers = {**toast_header("ok", result.message), "HX-Push-Url": f"/agents/{result.agent.id}"}
+    address = f"/agents/{result.agent.id}{context['came_from']}"
+    headers = {**toast_header("ok", result.message), "HX-Push-Url": address}
     return page(request, "builder.html", context, headers=headers)
 
 
@@ -173,7 +190,8 @@ def delete_agent(request: Request, agent_id: int) -> Response:
     return page(request, "agents.html", context, headers=headers)
 
 
-def _log_context(service: AgentService, agent_id: int, by: str) -> dict[str, Any]:
+def _log_context(request: Request, agent_id: int, by: str) -> dict[str, Any]:
+    service = _agents(request)
     current = _member(service, agent_id)
     records = service.evolution_log(agent_id)
     shown = {
@@ -188,19 +206,19 @@ def _log_context(service: AgentService, agent_id: int, by: str) -> dict[str, Any
         "labels": FIELD_LABELS,
         "efforts": EFFORT_LABELS,
         "kinds": ChangeKind,
+        **_came_from(request),
         "nav": "agents",
     }
 
 
 @router.get("/agents/{agent_id}/log", response_class=HTMLResponse)
 def evolution_log(request: Request, agent_id: int, by: str = "all") -> Response:
-    return page(request, "log.html", _log_context(_agents(request), agent_id, by))
+    return page(request, "log.html", _log_context(request, agent_id, by))
 
 
 @router.post("/agents/{agent_id}/reset", response_class=HTMLResponse)
 def reset_agent(request: Request, agent_id: int) -> Response:
-    service = _agents(request)
-    result = service.reset(agent_id)
-    context = _log_context(service, agent_id, "all")
+    result = _agents(request).reset(agent_id)
+    context = _log_context(request, agent_id, "all")
     header = toast_header("ok" if result.ok else "warning", result.text)
     return page(request, "log.html", context, headers=header)

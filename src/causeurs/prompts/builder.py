@@ -167,6 +167,13 @@ def assumptions_section(agent: AgentFacts) -> str | None:
     return "\n".join(lines)
 
 
+def introduced(agent: AgentFacts) -> str:
+    """The agent as the others know it: its name, and its role when it has one."""
+    if agent.profile.role:
+        return f"{agent.name} ({agent.profile.role})"
+    return agent.name
+
+
 def salon_section(prompt: PromptInput) -> str:
     """The salon as it stood when the stretch began; changes arrive as conversation entries."""
     stretch = prompt.salon.stretch
@@ -177,10 +184,7 @@ def salon_section(prompt: PromptInput) -> str:
     lines.append(f"Mode: {MODE_TEXTS[stretch.mode]}")
     lines.append(CHAIR_PRESENT if stretch.chair_present else CHAIR_LEFT)
     if prompt.others:
-        names = ", ".join(
-            f"{other.name} ({other.profile.role})" if other.profile.role else other.name
-            for other in prompt.others
-        )
+        names = ", ".join(introduced(other) for other in prompt.others)
         lines.append(IN_THE_SALON.format(names=names))
     else:
         lines.append(ALONE)

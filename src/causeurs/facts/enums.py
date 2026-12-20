@@ -104,6 +104,9 @@ class SalonChange(StrEnum):
     TOPIC = "topic"
     MODE = "mode"
     GOAL = "goal"
+    INVITED = "invited"
+    SNOOZED = "snoozed"
+    WOKEN = "woken"
 
 
 class StreamKind(StrEnum):

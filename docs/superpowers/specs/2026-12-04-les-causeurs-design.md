@@ -70,7 +70,7 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 - A salon is in one of these states:
   - **Running** — the Chair is in the salon.
   - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps. Leaving is a button: closing the browser tab changes nothing.
-  - **Paused** — no activity; resumes where it stopped. The salon's page says why it paused, or that the Chair paused it.
+  - **Paused** — no activity; resumes where it stopped. Nobody speaks or reacts, the Chair included (settled 2026-12-20, phase 4b); settings and the cast can be changed. The salon's page says why it paused, or that the Chair paused it.
   - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*). A closed salon stays in the overview and is kept.
   - **Archived** — a closed salon filed away: out of the overview, read-only. Only a closed salon can be archived; restoring it makes it closed again.
 - **Deleting** a salon, after a confirm, removes everything specific to it: transcript, Workspace, boards, streams and counters. What its agents carry stays with them: their memory, and their logged changes (no longer linked to the salon).
@@ -149,7 +149,7 @@ Each salon has both, shared by everyone in it.
 ### Messages, typing and reactions
 
 - While agents compose, each shows a typing icon in the Side bar, and above the input field the salon shows "X is typing…" or "X, Y and 3 more are typing…", with an animation of our own (not the usual three dots). The Chair and Rapporteur show the same way.
-- Anyone can react to a message with any emoji — shown on the message, without interrupting the beat. The agents see a reaction where it happened in the conversation, quoting the start of the message it belongs to.
+- Anyone can react to a message with any emoji — shown on the message, without interrupting the beat. Not every message earns one: an agent lets a few messages pass between its reactions (a setting), fewer the more a message matters to it, and none when the message names or challenges it (settled 2026-12-20, phase 4b). The agents see a reaction where it happened in the conversation, quoting the start of the message it belongs to.
 - A reply can quote a message, as in Teams, or refer to it in text ("As for what X said…").
 - A message can be emoji only; then the emoji is shown larger.
 
@@ -159,7 +159,7 @@ Two forces decide, and the pick is fair over time:
 
 - **Who wants the floor** — intensity raises it; contrarianism raises it when the last message contradicts one of the agent's positions; low politeness lowers the bar for jumping in uninvited; the longer an agent has been silent, the more it wants in.
 - **Who is addressed** — an agent is addressed when it is named, when someone disputes one of its positions or assumptions, or when its role or motivation is touched. Curiosity widens what counts as "about me" (tangents, questions); contrarianism makes an opposing claim count.
-- **@-mentions** — anyone can address an agent directly with @name. The mode alone sets how much an @-mention weighs (below); the Chair's weighs exactly like an agent's.
+- **@-mentions** — anyone can address an agent directly with @name. The mode alone sets how much an @-mention weighs (below); the Chair's weighs exactly like an agent's. An @-mention waits until the named agent has had a turn in which it could read it: one that has just spoken, or is writing, answers a little later instead of never (settled 2026-12-20, phase 4b).
 
 The **Director** — the part of the app that hands out the floor — weighs all of this. After each message, every awake agent judges, as it listens, how relevant the message is to it and whether it challenges it; a rule set weighs those judgements with traits, waiting time, hands, @-mentions and the mode, and gives more weight to an agent who was challenged (the right of reply) or who disagrees with the majority. A dozing agent is woken by rules: being named or quoted, or a message that shares words with its role, positions, motivation or assumptions. A decision model may later join as judge (architecture decision 9).
 
@@ -180,7 +180,7 @@ Intensity sets how forcefully it speaks; Verbosity how long.
 Five points from chaos to the most order, set by the Chair and changeable while the salon runs (the change takes effect at the next beat, and the agents see it). Each mode is a **preset in global settings**: its Director settings and its prompt norms. A salon only chooses a mode; it never changes one, and editing a mode changes it for every salon that uses it. The modes differ along two lines, not one: how turns are structured, and how strictly the thread is kept. The details, mode by mode, are in the conversation dynamics spec (`2026-12-09-conversation-dynamics-design.md`).
 
 - **Babylon** — everyone talks: big bursts, several interjections at once; hands and @-mentions weigh little. The topic and goal are there for whoever wants them, and personal jabs are allowed. Chaos, on purpose.
-- **Free floor** — the engine picks freely from whoever is provoked; bursts of up to three, one interjection at a time, outbursts; raised hands are hints; an @-mention all but ensures the named agent speaks next.
+- **Free floor** — the engine picks freely from whoever is provoked; bursts of up to three, one interjection at a time, outbursts; raised hands are hints; an @-mention all but ensures the named agent speaks next, or soon after when it has just spoken.
 - **Town hall** — one main speaker at a time, in a fixed order: an @-mention first, then the earliest raised hand, then the highest score; a floor the Chair has given beats all three. Outbursts allowed, no interjections.
 - **Montaigne** — conversation in its purest form, as Michel de Montaigne described it in *Of the art of conference* (*Essais* III.8): no chair, the salon governs itself. Frank and in good faith — contradiction welcomed, the thread followed, conceding honourable, reasons over rank — rather than merely polite. One voice at a time, a strong right of reply, quick repartees; no hand queue, no interjections. It aims at a good hunt, not a verdict. Its twelve rules, derived from the essay, are in the dynamics spec.
 - **Chair-led** — strictly one at a time, in the Chair's order; hands are a waiting list the Chair draws from; an @-mention raises the named agent's hand, which the agent may lower to decline. Agents' states still show in the Side bar, but nobody speaks until the Chair gives the floor.
@@ -218,7 +218,7 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 - **Searching** — a search call is in flight (deferred).
 - **Dozing** — disengaged, not a candidate.
 - **Snoozed** — benched by the user in this salon.
-- **Spent** — has reached its own cap; takes no part until the cap is raised.
+- **Spent** — has reached its own cap; takes no part until the cap is raised. The screen says *Cap reached*.
 
 ### The salon dashboard
 

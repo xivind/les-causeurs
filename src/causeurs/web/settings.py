@@ -17,8 +17,8 @@ from causeurs.services.settings import SettingsService
 from causeurs.texts.agents import EFFORT_LABELS
 from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.settings import GUARD_MODEL_EMPTY, SETTING_TEXTS
+from causeurs.web.live import MODE_LINES
 from causeurs.web.render import page, toast_header
-from causeurs.web.salons import MODE_LINES
 
 router = APIRouter()
 
@@ -26,6 +26,7 @@ NOT_FOUND = "No such settings here."
 MODES = "modes"
 RAPPORTEUR = "rapporteur"
 GUARD_MODEL = "guard.model"
+REACTION_REST = "run.reaction_rest"
 CEILING = "glasl_ceiling"
 FLOOR_READ_ONLY = ("floor_rule", "mention_raises_hand")
 ARC_EDITABLE = (CEILING, "patience")
@@ -238,8 +239,9 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
         "models": [Panel("The guard", _rows(having(GUARD_MODEL)))],
         RAPPORTEUR: [Panel("Its model", [_rapporteur_row(request)])],
         "calls": [
-            Panel("Calls", _rows(having("run."))),
+            Panel("Calls", _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
             Panel("Lengths", _rows(having("prompt.", "guard.max_tokens"))),
+            Panel("Reactions", _rows(having(REACTION_REST))),
         ],
         "agents": [Panel("Every new agent", _rows(having("agent.")))],
         "salons": [Panel("Every new salon", _rows(having("salon.")))],

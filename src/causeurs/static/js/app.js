@@ -1,6 +1,7 @@
 /* Les Causeurs: the little the pages need beyond htmx. No library, no build step.
    Toasts (decision 4), the confirm dialog, the builder's sliders, colour and defaults, local times,
-   the new salon's line on listen calls, the settings' questions and tabs, and the live salon page. */
+   the new salon's line on listen calls, the settings' questions and tabs, and the live
+   salon page with its message box and its menus. */
 (function () {
   "use strict";
 
@@ -20,7 +21,7 @@
   }
 
   /* A toast: text only, never markup, so nothing in it can become HTML. */
-  function showToast(kind, text) {
+  function showToast(kind, text, title) {
     if (!TITLES[kind]) kind = "error";
     var card = document.createElement("div");
     card.className = "toast-card toast-" + kind;
@@ -28,7 +29,7 @@
     var head = document.createElement("div");
     head.className = "toast-head";
     head.appendChild(iconFor(kind));
-    head.appendChild(document.createTextNode(TITLES[kind]));
+    head.appendChild(document.createTextNode(title || TITLES[kind]));
     var close = document.createElement("button");
     close.type = "button";
     close.className = "x";
@@ -54,7 +55,7 @@
   }
 
   document.addEventListener("toast", function (event) {
-    showToast(event.detail.kind, event.detail.text);
+    showToast(event.detail.kind, event.detail.text, event.detail.title);
   });
 
   /* The confirm dialog: go runs only when its button is pressed, never on Cancel or Escape. */
@@ -175,16 +176,22 @@
      extension opens a fresh connection after a refused one, the browser sends no Last-Event-ID, so
      the number goes in the URL; without it, messages would show twice. */
   function live() { return document.getElementById("live"); }
+  var source = null;
   htmx.createEventSource = function (url) {
     var page = live();
     var after = page ? page.dataset.last : "0";
-    var source = new EventSource(url.split("?")[0] + "?after=" + after);
+    source = new EventSource(url.split("?")[0] + "?after=" + after);
     source.addEventListener("toast", function (event) {
       var toast = JSON.parse(event.data);
       showToast(toast.kind, toast.text);
     });
     return source;
   };
+  /* A page that is left closes its stream at once. The browser may keep the page for the back
+     button, and its stream with it, and it opens only a few connections to one host: the next
+     page's requests would wait for one. A page that comes back is loaded again. */
+  window.addEventListener("pagehide", function () { if (source) source.close(); });
+  window.addEventListener("pageshow", function (event) { if (event.persisted && source) location.reload(); });
 
   /* New messages scroll into view only for a reader who is at the end. Whether they are is known
      from their last scroll, not from where the list stands now: a notice above it or the typing
@@ -221,6 +228,233 @@
     if (event.target.closest(".to-end")) toEnd();
   });
 
+  /* What floats beside the button that opens it: the emoji, the invitations, an agent's menu. Each
+     is in the page once, outside what the stream draws again, so that it stays open. "of" in its
+     requests stands for the message or the agent it was opened on. */
+  var GAP = 8;
+  function place(pop, opener) {
+    var at = opener.getBoundingClientRect();
+    var menu = pop.classList.contains("pop-menu");
+    var left = menu ? at.right - pop.offsetWidth : at.left;
+    var above = at.top - pop.offsetHeight - GAP;
+    var below = at.bottom + GAP;
+    var fits = below + pop.offsetHeight + GAP <= window.innerHeight;
+    pop.style.left = Math.max(GAP, Math.min(left, window.innerWidth - pop.offsetWidth - GAP)) + "px";
+    pop.style.top = Math.max(GAP, (menu && fits) || above < GAP ? below : above) + "px";
+  }
+  function show(pop, id) {
+    var opener = document.getElementById(id);
+    if (!opener) return;
+    pop.dataset.by = id;
+    if (!pop.matches(":popover-open")) pop.showPopover();
+    place(pop, opener);
+    var first = pop.querySelector("button:not([hidden]), a");
+    if (first) first.focus();
+  }
+  function anyEmoji(pop, wanted) {
+    pop.querySelector("[data-few]").hidden = wanted;
+    pop.querySelector("[data-any]").hidden = !wanted;
+    if (wanted) pop.querySelector("input").value = "";
+    if (wanted) pop.querySelector("input").focus();
+  }
+  document.addEventListener("click", function (event) {
+    var opener = event.target.closest("[popovertarget]");
+    if (!opener) return;
+    event.preventDefault();
+    var pop = document.getElementById(opener.getAttribute("popovertarget"));
+    if (!pop) return;
+    if (pop.matches(":popover-open") && pop.dataset.by === opener.id) {
+      pop.hidePopover();
+      return;
+    }
+    pop.dataset.of = opener.dataset.of || "";
+    if (opener.dataset.fetch) {
+      htmx.ajax("GET", opener.dataset.fetch, { target: pop, swap: "innerHTML" }).then(function () { show(pop, opener.id); });
+      return;
+    }
+    if (pop.id === "react") anyEmoji(pop, false);
+    var snooze = pop.querySelector("[data-snooze]");
+    if (snooze) {
+      snooze.hidden = opener.dataset.snoozed === "yes";
+      pop.querySelector("a").href = opener.closest(".seat").querySelector(".seat-who").href;
+    }
+    show(pop, opener.id);
+  });
+  document.addEventListener("click", function (event) {
+    var pop = event.target.closest("#react");
+    if (!pop) return;
+    if (event.target.closest("[data-any-emoji]")) {
+      anyEmoji(pop, true);
+      place(pop, document.getElementById(pop.dataset.by) || pop);
+    }
+    if (event.target.closest("[data-few-emoji]")) {
+      anyEmoji(pop, false);
+      place(pop, document.getElementById(pop.dataset.by) || pop);
+    }
+  });
+  document.addEventListener("htmx:configRequest", function (event) {
+    var pop = event.detail.elt.closest("[popover]");
+    if (pop) event.detail.path = event.detail.path.replace("/of", "/" + pop.dataset.of);
+  });
+
+  /* The message box. Enter sends, except where the keyboard is on the screen: there it makes a new
+     line, as Shift+Enter does everywhere, and the button sends. */
+  var names = [];
+  var picked = 0;
+  var sent = { text: "", quote: "" };
+  function box() { return document.getElementById("say-text"); }
+  function grow() {
+    var text = box();
+    text.style.height = "auto";
+    text.style.height = text.scrollHeight + "px";
+  }
+  function dropReply() {
+    var form = document.getElementById("say-form");
+    form.elements.quote.value = "";
+    form.querySelector(".say-reply").hidden = true;
+  }
+  document.addEventListener("click", function (event) {
+    if (event.target.closest("[data-drop-reply]")) {
+      dropReply();
+      box().focus();
+    }
+    var button = event.target.closest("[data-reply]");
+    var form = document.getElementById("say-form");
+    if (!button || !form) return;
+    var message = button.closest(".msg");
+    var reply = form.querySelector(".say-reply");
+    var hue = message.className.match(/\bhue-[a-z]+\b/);
+    reply.className = "say-reply small" + (hue ? " " + hue[0] : "");
+    reply.querySelector("b").textContent = button.getAttribute("aria-label");
+    reply.querySelector("p").textContent = message.querySelector(".message, .emoji, .remark").textContent;
+    form.elements.quote.value = button.dataset.reply;
+    reply.hidden = false;
+    box().focus();
+  });
+
+  /* Whether the server did what was asked: a refusal leaves the page as it is, and says so. What is
+     written, or picked to reply to, while a message is on its way is for the next one. */
+  function done(detail) { return detail.successful && !detail.xhr.getResponseHeader("HX-Reswap"); }
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    if (event.detail.elt.id === "say-form") sent = { text: box().value, quote: event.detail.elt.elements.quote.value };
+  });
+  document.addEventListener("htmx:afterRequest", function (event) {
+    if (!done(event.detail)) return;
+    var pop = event.detail.elt.closest("[popover]");
+    if (pop && pop.matches(":popover-open")) pop.hidePopover();
+    if (event.detail.elt.id !== "say-form") return;
+    var text = box();
+    if (text.value.indexOf(sent.text) === 0) text.value = text.value.slice(sent.text.length);
+    if (event.detail.elt.elements.quote.value === sent.quote) dropReply();
+    grow();
+    toEnd();
+  });
+
+  /* Typing @ offers the agents who can answer, read from the Side bar: not the snoozed, nor those
+     out of tokens. */
+  function asked() {
+    var text = box();
+    var found = text.value.slice(0, text.selectionStart).match(/(?:^|[^\p{L}\p{N}_])@([^@\n]*)$/u);
+    return found ? found[1].toLowerCase() : null;
+  }
+  function closeNames() {
+    names = [];
+    document.getElementById("say-names").hidden = true;
+    box().removeAttribute("aria-activedescendant");
+  }
+  function mark(index) {
+    picked = (index + names.length) % names.length;
+    document.querySelectorAll("#say-names [role=option]").forEach(function (option, at) {
+      option.setAttribute("aria-selected", at === picked ? "true" : "false");
+      if (at === picked) option.scrollIntoView({ block: "nearest" });
+    });
+    box().setAttribute("aria-activedescendant", "say-name-" + picked);
+  }
+  function offerNames() {
+    var typed = asked();
+    if (typed === null) return closeNames();
+    var seats = Array.from(document.querySelectorAll("#seats [data-names]")).filter(function (seat) {
+      var name = seat.dataset.names.toLowerCase();
+      return name.indexOf(typed) === 0 || name.split(" ").some(function (word) { return word.indexOf(typed) === 0; });
+    });
+    if (!seats.length) return closeNames();
+    var list = document.getElementById("say-names");
+    list.textContent = "";
+    names = seats.map(function (seat, index) {
+      var option = document.createElement("div");
+      option.id = "say-name-" + index;
+      option.className = "dropdown-item person " + seat.querySelector(".seat-who").className.replace("seat-who", "");
+      option.setAttribute("role", "option");
+      var avatar = seat.querySelector(".avatar").cloneNode(true);
+      avatar.classList.add("sm");
+      var words = document.createElement("span");
+      words.className = "person-words";
+      var name = document.createElement("span");
+      name.className = "voice-name voice";
+      name.textContent = seat.dataset.names;
+      var role = document.createElement("span");
+      role.className = "small muted";
+      role.textContent = seat.dataset.role;
+      words.append(name, role);
+      option.append(avatar, words);
+      list.append(option);
+      return seat.dataset.names;
+    });
+    list.hidden = false;
+    mark(0);
+  }
+  function pick(index) {
+    var text = box();
+    var end = text.selectionStart;
+    var start = text.value.slice(0, end).lastIndexOf("@");
+    text.setRangeText("@" + names[index] + " ", start, end, "end");
+    closeNames();
+    grow();
+    text.focus();
+  }
+  document.addEventListener("input", function (event) {
+    if (event.target.id !== "say-text") return;
+    grow();
+    offerNames();
+  });
+  document.addEventListener("mousedown", function (event) {
+    if (event.target.closest("#say-names")) event.preventDefault();
+  });
+  document.addEventListener("click", function (event) {
+    var option = event.target.closest("#say-names [role=option]");
+    if (option) pick(Array.from(option.parentNode.children).indexOf(option));
+  });
+  document.addEventListener("focusout", function (event) {
+    if (event.target.id === "say-text" && names.length) closeNames();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.isComposing) return;
+    if (event.key === "Enter" && event.target.matches(".salon-field textarea")) {
+      event.preventDefault();
+      event.target.blur();
+      return;
+    }
+    if (event.target.id !== "say-text") return;
+    if (names.length && ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].indexOf(event.key) >= 0) {
+      event.preventDefault();
+      if (event.key === "ArrowDown") mark(picked + 1);
+      else if (event.key === "ArrowUp") mark(picked - 1);
+      else if (event.key === "Escape") closeNames();
+      else pick(picked);
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && !window.matchMedia("(pointer: coarse)").matches) {
+      event.preventDefault();
+      event.target.form.requestSubmit();
+    }
+  });
+
+  /* A button that opens a panel for one field's sake puts the cursor there. */
+  document.addEventListener("shown.bs.offcanvas", function (event) {
+    var wanted = event.relatedTarget && event.relatedTarget.dataset.focus;
+    if (wanted) document.getElementById(wanted).select();
+  });
+
   function lost(shown) {
     var line = document.querySelector(".lost");
     if (line) line.hidden = !shown;
@@ -240,10 +474,29 @@
 
   document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); });
   /* A part drawn again: one that is the same stays, so its movement and the focus go on; a new one
-     has its times put right before it is seen. */
+     has its times put right before it is seen. The message box stays until the salon ends, locked
+     while nobody would hear, and a field of the Salon settings as long as the cursor is in it. */
+  function lockBox(fresh) {
+    var wanted = fresh.querySelector("#say-box");
+    if (!wanted) return;
+    document.getElementById("say-box").disabled = wanted.disabled;
+    box().placeholder = wanted.querySelector("textarea").placeholder;
+    if (wanted.disabled) closeNames();
+  }
   document.addEventListener("htmx:oobBeforeSwap", function (event) {
-    if (event.detail.target.isEqualNode(event.detail.fragment.firstElementChild)) event.detail.shouldSwap = false;
+    var shown = event.detail.target;
+    var fresh = event.detail.fragment.firstElementChild;
+    if (shown.isEqualNode(fresh)) event.detail.shouldSwap = false;
+    if (shown.id === "say" && shown.dataset.open === fresh.dataset.open) {
+      event.detail.shouldSwap = false;
+      lockBox(fresh);
+    }
+    if (shown.matches(".salon-field") && shown.contains(document.activeElement)) event.detail.shouldSwap = false;
   });
-  document.addEventListener("htmx:oobAfterSwap", function () { localTimes(document); });
+  document.addEventListener("htmx:oobAfterSwap", function () {
+    localTimes(document);
+    var title = document.getElementById("salon-title");
+    if (title) document.title = title.textContent + " · Les Causeurs";
+  });
   document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); });
 })();

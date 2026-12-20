@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
-from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, Tuning
+from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, REACTION_REST, Tuning
 from causeurs.clock import Clock
 from causeurs.engine.ceiling import CallPriority, PriorityCeiling
 from causeurs.engine.orders import Order, OrderResult, apply_order
@@ -128,6 +128,7 @@ class EngineOptions:
     engagement: EngagementSettings = field(default_factory=EngagementSettings)
     guard: GuardSettings = field(default_factory=GuardSettings)
     arc: ArcSettings = field(default_factory=ArcSettings)
+    reaction_rest: int = REACTION_REST
 
     @classmethod
     def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
@@ -140,6 +141,7 @@ class EngineOptions:
             engagement=tuning.engagement,
             guard=tuning.guard,
             arc=tuning.arc,
+            reaction_rest=tuning.run.reaction_rest,
         )
 
 
@@ -201,16 +203,7 @@ class SalonEngine:
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         jump = jump_start(events, self.options.prompt)
         if jump is not None and jump != salon.stretch.start_seq:
-            salon_store.set_stretch(
-                self.salon_id,
-                Stretch(
-                    jump,
-                    salon.topic,
-                    salon.mode,
-                    salon.state is SalonState.RUNNING,
-                    salon.goal,
-                ),
-            )
+            salon_store.set_stretch(self.salon_id, self._stretch(salon, jump))
             salon = get_salon(self.salon_id)
             events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         preset = self.options.presets[salon.mode]
@@ -238,7 +231,13 @@ class SalonEngine:
             for message in salon_store.messages_after(self.salon_id, before)
             if message.author_id in picked
         ]
-        interjecting = [get_agent(agent_id) for agent_id in cutting_in]
+        interjecting: list[AgentFacts] = []
+        for agent_id in cutting_in:
+            member = self._member(agent_id)
+            if member is None or member.snoozed:
+                self._busy.discard(agent_id)
+                continue
+            interjecting.append(member.agent)
         if not landed:
             for agent in interjecting:
                 self._busy.discard(agent.id)
@@ -248,7 +247,7 @@ class SalonEngine:
             self.recorder.mark_picked(agent, beat)
             self.recorder.interjected(agent, max(landed), beat)
         await self._speak_all([self._speak(agent, beat, preset, landed) for agent in interjecting])
-        return picked + cutting_in
+        return picked + [agent.id for agent in interjecting]
 
     async def _speak_all(self, turns: Sequence[Awaitable[None]]) -> None:
         """Wait for every speaking call, then raise the first error, if any."""
@@ -347,7 +346,7 @@ class SalonEngine:
             PromptInput(
                 agent,
                 salon,
-                others=tuple(other for other in cast if other.id != agent.id),
+                others=self._others(salon, agent),
                 events=tuple(events),
                 hand_raised=hand_raised,
                 glasl_ceiling=self.options.presets[salon.mode].arc.glasl_ceiling,
@@ -359,8 +358,16 @@ class SalonEngine:
             turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
             cut_in_on=cut_in_on,
         )
-        ctx = ActionContext(self.recorder, salon, preset.mention_raises_hand, cast, agent, beat)
-        await self._turn(request, ctx)
+        ctx = ActionContext(
+            self.recorder,
+            salon,
+            preset.mention_raises_hand,
+            cast,
+            agent,
+            beat,
+            self.options.reaction_rest,
+        )
+        await self._turn(request, ctx, salon_store.last_seq(self.salon_id))
 
     def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
         """The rule the agent's last message broke, until the agent has spoken since."""
@@ -380,25 +387,43 @@ class SalonEngine:
             return None
         return GuardCategory(category)
 
+    def _stretch(self, salon: SalonFacts, start_seq: int) -> Stretch:
+        """The stretch as the salon is now, with the ids of the cast awake when it began."""
+        awake = tuple(
+            member.agent.id for member in salon_store.cast(self.salon_id) if not member.snoozed
+        )
+        return Stretch(
+            start_seq,
+            salon.topic,
+            salon.mode,
+            salon.state is SalonState.RUNNING,
+            salon.goal,
+            awake,
+        )
+
+    def _others(self, salon: SalonFacts, agent: AgentFacts) -> tuple[AgentFacts, ...]:
+        """The rest of the cast as the stretch began: later changes are in the conversation."""
+        return tuple(
+            member.agent
+            for member in salon_store.cast(self.salon_id)
+            if member.agent.id in salon.stretch.cast_ids and member.agent.id != agent.id
+        )
+
     def refresh_stretch(self) -> None:
         """Bring the salon section up to date, keeping the conversation's start."""
         salon = get_salon(self.salon_id)
-        salon_store.set_stretch(
-            self.salon_id,
-            Stretch(
-                salon.stretch.start_seq,
-                salon.topic,
-                salon.mode,
-                salon.state is SalonState.RUNNING,
-                salon.goal,
-            ),
-        )
+        salon_store.set_stretch(self.salon_id, self._stretch(salon, salon.stretch.start_seq))
 
-    async def _turn(self, request: ChatRequest, ctx: ActionContext) -> None:
+    async def _turn(self, request: ChatRequest, ctx: ActionContext, read_seq: int) -> None:
+        """Make the speaking call and store its reply; the request holds messages to read_seq."""
         agent = ctx.agent
         try:
             self.recorder.set_agent_state(agent, AgentState.COMPOSING)
             async with self._ceiling.slot(CallPriority.SPEAKING):
+                member = self._member(agent.id)
+                if member is not None and member.snoozed:
+                    self.recorder.set_agent_state(agent, self._awake_state(agent.id))
+                    return
                 speaking = reservation(request)
                 guard = self._guard_part(agent.max_tokens)
                 if not self._may_start(speaking + guard):
@@ -409,6 +434,7 @@ class SalonEngine:
                 seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
+                salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(agent, outcome, agent.max_tokens, guard)
             self._land(ctx, outcome, agent.max_tokens, TURN_TEXTS, withheld)
         finally:
@@ -531,7 +557,7 @@ class SalonEngine:
         if not self._running():
             return
         for member in salon_store.cast(self.salon_id):
-            if member.agent.id in self._busy:
+            if member.snoozed or member.agent.id in self._busy:
                 continue
             current: CastMember | None = member
             if member.state == AgentState.DOZING:
@@ -621,6 +647,7 @@ class SalonEngine:
                 tuple(member.agent for member in members),
                 agent,
                 salon.beat,
+                self.options.reaction_rest,
                 heard=tuple(seqs),
             )
             apply_reply(ctx, outcome.reply, UsageKind.LISTENING)
@@ -679,7 +706,11 @@ class SalonEngine:
             return None
         self._engage(member, seqs)
         member = self._member(agent.id)
-        if member is None or member.state in (AgentState.SPENT, AgentState.DOZING):
+        if (
+            member is None
+            or member.snoozed
+            or member.state in (AgentState.SPENT, AgentState.DOZING)
+        ):
             return None
         return self._outburst_target(member, seqs)
 
@@ -709,7 +740,12 @@ class SalonEngine:
         self.recorder.set_agent_state(agent, AgentState.COMPOSING)
         try:
             async with self._ceiling.slot(CallPriority.SPEAKING):
+                member = self._member(agent.id)
+                if member is not None and member.snoozed:
+                    self.recorder.set_agent_state(agent, self._awake_state(agent.id))
+                    return
                 request = self._outburst_request(agent, seq)
+                read_seq = salon_store.last_seq(self.salon_id)
                 speaking = reservation(request)
                 guard = self._guard_part(self.options.prompt.outburst_max_tokens)
                 if not self._may_start(speaking + guard):
@@ -720,6 +756,7 @@ class SalonEngine:
                 seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
+                salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(
                     agent, outcome, self.options.prompt.outburst_max_tokens, guard
                 )
@@ -732,6 +769,7 @@ class SalonEngine:
                 tuple(member.agent for member in members),
                 agent,
                 salon.beat,
+                self.options.reaction_rest,
             )
             self._land(
                 ctx,
@@ -747,13 +785,12 @@ class SalonEngine:
         """The outburst prompt: the salon as it is now, ending with the provoking message."""
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
-        members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         member = self._member(agent.id)
         return build_outburst_request(
             PromptInput(
                 agent,
                 salon,
-                others=tuple(other.agent for other in members if other.agent.id != agent.id),
+                others=self._others(salon, agent),
                 events=tuple(events),
                 hand_raised=member is not None and member.hand_raised_at is not None,
                 glasl_ceiling=self.options.presets[salon.mode].arc.glasl_ceiling,
@@ -805,7 +842,6 @@ class SalonEngine:
         """The listening prompt: the salon as it is now, ending with the messages heard."""
         salon = get_salon(self.salon_id)
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
-        members = [member for member in salon_store.cast(self.salon_id) if not member.snoozed]
         heard = [
             message
             for message in salon_store.messages_after(self.salon_id, member.heard_seq)
@@ -815,7 +851,7 @@ class SalonEngine:
             PromptInput(
                 member.agent,
                 salon,
-                others=tuple(other.agent for other in members if other.agent.id != member.agent.id),
+                others=self._others(salon, member.agent),
                 events=tuple(events),
                 hand_raised=member.hand_raised_at is not None,
                 glasl_ceiling=self.options.presets[salon.mode].arc.glasl_ceiling,

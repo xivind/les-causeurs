@@ -54,7 +54,7 @@ class Recorder:
         self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
         return message
 
-    def add_reaction(self, message_seq: int, author: AgentFacts, emoji: str) -> bool:
+    def add_reaction(self, message_seq: int, author: AgentFacts | None, emoji: str) -> bool:
         event = salon_store.add_reaction(
             self.salon_id, message_seq, author, emoji, self.clock.now()
         )
@@ -66,6 +66,30 @@ class Recorder:
     def salon_change(self, change: SalonChange, value: str) -> None:
         event = salon_store.add_salon_change(self.salon_id, change, value, self.clock.now())
         self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
+
+    def settings_changed(self) -> None:
+        """Tell the screens that the salon's topic, goal, mode or limits are new."""
+        self.hub.publish(StatusUpdate(self.salon_id, "settings", {}))
+
+    def invite(self, agent: AgentFacts) -> None:
+        """The agent joins the cast; it has heard everything already said."""
+        salon_store.invite(self.salon_id, agent.id)
+        self._cast_changed(agent, SalonChange.INVITED)
+
+    def set_snoozed(self, agent: AgentFacts, snoozed: bool) -> None:
+        """Bench the agent in this salon, or bring it back."""
+        salon_store.set_snoozed(self.salon_id, agent.id, snoozed)
+        change = SalonChange.SNOOZED if snoozed else SalonChange.WOKEN
+        self._cast_changed(agent, change)
+
+    def _cast_changed(self, agent: AgentFacts, change: SalonChange) -> None:
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "cast",
+                {"agent_id": agent.id, "agent_name": agent.name, "change": change.value},
+            )
+        )
 
     def set_hand(self, agent: AgentFacts, raised: bool) -> None:
         now = self.clock.now()

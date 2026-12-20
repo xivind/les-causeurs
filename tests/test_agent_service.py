@@ -65,6 +65,14 @@ HANA = Blueprint(
 )
 
 
+def welcome(parts: Parts, salon_id: int) -> bool:
+    """The Chair speaks in the salon, which then is paused again."""
+    set_state(salon_id, SalonState.RUNNING)
+    posted = parts.salons.send(salon_id, Post("Welcome.")).ok
+    set_state(salon_id, SalonState.PAUSED)
+    return posted
+
+
 def rig(
     model_list: Sequence[str] | ModelCallError = ("test-model",),
 ) -> tuple[Parts, FakeClock]:
@@ -379,7 +387,7 @@ def test_the_name_is_locked_while_a_salon_with_messages_is_open() -> None:
 
     assert parts.agents.name_lock(hana.agent.id) is None
 
-    assert parts.salons.send(salon.id, Post("Welcome.")).ok
+    assert welcome(parts, salon.id)
 
     locked = "The name is locked while Rivers is open: its messages carry it. Close it first."
     assert parts.agents.name_lock(hana.agent.id) == locked
@@ -416,7 +424,7 @@ def test_an_agent_outside_the_open_salon_is_not_locked() -> None:
     assert tom.agent is not None
     assert ida.agent is not None
     salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [hana.agent.id, tom.agent.id])
-    assert parts.salons.send(salon.id, Post("Welcome.")).ok
+    assert welcome(parts, salon.id)
 
     assert parts.agents.name_lock(ida.agent.id) is None
     assert parts.agents.save(ida.agent.id, {**HANA_FIELDS, "name": "Ida Sato"}).ok
@@ -431,8 +439,8 @@ def test_the_name_lock_names_the_first_open_salon_by_id() -> None:
     assert tom.agent is not None
     first = parts.salons.create_salon("First topic", Mode.FREE_FLOOR, [hana.agent.id])
     second = parts.salons.create_salon("Second topic", Mode.FREE_FLOOR, [hana.agent.id])
-    assert parts.salons.send(first.id, Post("Welcome.")).ok
-    assert parts.salons.send(second.id, Post("Welcome.")).ok
+    assert welcome(parts, first.id)
+    assert welcome(parts, second.id)
 
     assert parts.agents.name_lock(hana.agent.id) == (
         "The name is locked while First topic is open: its messages carry it. Close it first."
@@ -446,7 +454,7 @@ def test_a_taken_name_wins_over_the_name_lock() -> None:
     assert hana.agent is not None
     assert tom.agent is not None
     salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [hana.agent.id, tom.agent.id])
-    assert parts.salons.send(salon.id, Post("Welcome.")).ok
+    assert welcome(parts, salon.id)
 
     result = parts.agents.save(hana.agent.id, {**HANA_FIELDS, "name": "Tom Berg"})
 
@@ -467,7 +475,7 @@ def test_a_reset_that_would_rename_is_refused_while_the_name_is_locked() -> None
     salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [hana.agent.id, tom.agent.id])
     assert parts.agents.save(hana.agent.id, {**HANA_FIELDS, "name": "Hana Sato"}).ok
     assert parts.agents.save(tom.agent.id, {"politeness": "2"}).ok
-    assert parts.salons.send(salon.id, Post("Welcome.")).ok
+    assert welcome(parts, salon.id)
 
     assert parts.agents.reset(hana.agent.id) == OrderResult(
         False, "Hana Sato is not reset: the first record has another name. Close Rivers first."

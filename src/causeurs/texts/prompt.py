@@ -41,7 +41,9 @@ line, "repeats" if it says again what was already said, "ignores" if it talks pa
 - tone: "calm", "sharp", "personal" (aimed at a person, not a view), "humiliating" or \
 "threatening".
 Your reports are private: no one else ever sees them. Agreeing is not politeness here; \
-report what you think. You may also react with an emoji, or raise or lower your hand."""
+report what you think. You may also raise or lower your hand, or react with an \
+emoji when a message truly strikes you; most messages need no reaction. When a message \
+names you, show that you heard it: react to it, or raise your hand to answer."""
 LISTEN_TURN = (
     "You are listening, {name}. New: {heard}. "
     "Reply with the listening JSON object, one report for each new message."
@@ -129,6 +131,7 @@ CHAIR_LEFT = "The Chair has left; the salon carries on without them."
 NO_TOPIC = "No topic has been set. Pick one together, or follow where the talk goes."
 GOAL_LINE = "Goal: {goal}"
 GOAL_CLEARED = "(The Chair cleared the goal.)"
+TOPIC_CLEARED = "(The Chair cleared the topic.)"
 EARLIER_OMITTED = "(Earlier messages are not shown.)"
 NOBODY_YET = "No one has spoken yet."
 IN_THE_SALON = "In the salon: {names}, and you."
@@ -151,4 +154,7 @@ CHANGE_TEXTS = {
     SalonChange.TOPIC: "(The Chair set the topic: {value})",
     SalonChange.MODE: "(The Chair changed the mode. {mode_text})",
     SalonChange.GOAL: "(The Chair set the goal: {value})",
+    SalonChange.INVITED: "(The Chair invited {value}.)",
+    SalonChange.SNOOZED: "({value} is sitting out for now.)",
+    SalonChange.WOKEN: "({value} is back.)",
 }

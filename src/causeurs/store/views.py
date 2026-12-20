@@ -115,16 +115,18 @@ def _message_views(salon_id: int) -> dict[int, MessageView]:
         mentions.setdefault(message_id, []).append(agent_id)
     reactions: dict[int, dict[str, list[str]]] = {}
     for message_id, emoji, name in type_cast(
-        Iterable[tuple[int, str, str]],
+        Iterable[tuple[int, str, str | None]],
         Reaction.select(Reaction.message, Reaction.emoji, Agent.name)
         .join(Message, on=(Reaction.message == Message.id))
         .switch(Reaction)
-        .join(Agent, on=(Reaction.author == Agent.id))
+        .join(Agent, JOIN.LEFT_OUTER, on=(Reaction.author == Agent.id))
         .where(Message.salon == salon_id)
         .order_by(Reaction.id)
         .tuples(),
     ):
-        reactions.setdefault(message_id, {}).setdefault(emoji, []).append(name)
+        reactions.setdefault(message_id, {}).setdefault(emoji, []).append(
+            CHAIR_NAME if name is None else name
+        )
     facts_by_seq = {
         row.seq: MessageFacts(
             seq=row.seq,
