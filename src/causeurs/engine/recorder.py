@@ -9,6 +9,7 @@ from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
     GuardCategory,
+    Limit,
     PauseReason,
     Problem,
     SalonChange,
@@ -66,6 +67,17 @@ class Recorder:
     def salon_change(self, change: SalonChange, value: str) -> None:
         event = salon_store.add_salon_change(self.salon_id, change, value, self.clock.now())
         self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
+
+    def limit_changed(self, limit: Limit, before: int, after: int) -> None:
+        """A limit the Chair changed: an entry of the salon's own, then the screens are told."""
+        streams.add_entry(
+            self.salon_id,
+            None,
+            StreamKind.LIMIT,
+            {"limit": limit.value, "before": before, "after": after},
+            self.clock.now(),
+        )
+        self.settings_changed()
 
     def settings_changed(self) -> None:
         """Tell the screens that the salon's topic, goal, mode or limits are new."""

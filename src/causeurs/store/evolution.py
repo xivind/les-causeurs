@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
 
@@ -52,10 +53,18 @@ def _values(blueprint: Blueprint) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class _Stamp:
+    """When a record was written, and the salon it was written from."""
+
+    now: datetime
+    salon_id: int | None
+
+
 def _record(
     agent_id: int,
     kind: ChangeKind,
-    now: datetime,
+    stamp: _Stamp,
     change: FieldChange | None = None,
     snapshot: Mapping[str, FieldValue] | None = None,
 ) -> None:
@@ -68,9 +77,9 @@ def _record(
         after=None if change is None else json.dumps(change.after, ensure_ascii=False),
         snapshot=json.dumps(snapshot or {}, ensure_ascii=False),
         author=ChangeAuthor.YOU.value,
-        salon=None,
+        salon=stamp.salon_id,
         reason="",
-        created_at=now,
+        created_at=stamp.now,
     )
 
 
@@ -78,7 +87,9 @@ def add_agent(blueprint: Blueprint, now: datetime) -> AgentFacts:
     """Store a new member and its first record, in one transaction."""
     with database.atomic():
         agent = Agent.create(**_values(blueprint), kind=AgentKind.MEMBER.value, created_at=now)
-        _record(agent.id, ChangeKind.CREATED, now, snapshot=blueprint_values(blueprint))
+        _record(
+            agent.id, ChangeKind.CREATED, _Stamp(now, None), snapshot=blueprint_values(blueprint)
+        )
     return agent_facts(agent)
 
 
@@ -87,20 +98,28 @@ def update_agent(
     blueprint: Blueprint,
     changes: Sequence[FieldChange],
     now: datetime,
+    salon_id: int | None = None,
 ) -> AgentFacts:
     """Store the blueprint and one CHANGED record per change, in one transaction."""
     with database.atomic():
         Agent.update(**_values(blueprint)).where(Agent.id == agent_id).execute()
         for change in changes:
-            _record(agent_id, ChangeKind.CHANGED, now, change=change)
+            _record(agent_id, ChangeKind.CHANGED, _Stamp(now, salon_id), change=change)
     return get_agent(agent_id)
 
 
-def reset_agent(agent_id: int, blueprint: Blueprint, now: datetime) -> AgentFacts:
+def reset_agent(
+    agent_id: int, blueprint: Blueprint, now: datetime, salon_id: int | None = None
+) -> AgentFacts:
     """Store the blueprint and a RESET record with its snapshot, in one transaction."""
     with database.atomic():
         Agent.update(**_values(blueprint)).where(Agent.id == agent_id).execute()
-        _record(agent_id, ChangeKind.RESET, now, snapshot=blueprint_values(blueprint))
+        _record(
+            agent_id,
+            ChangeKind.RESET,
+            _Stamp(now, salon_id),
+            snapshot=blueprint_values(blueprint),
+        )
     return get_agent(agent_id)
 
 

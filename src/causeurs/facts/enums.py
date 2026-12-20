@@ -127,6 +127,12 @@ class StreamKind(StrEnum):
     PHASE = "phase"
     PROBLEM = "problem"
     REMARK = "remark"
+    LIMIT = "limit"
+
+
+class Limit(StrEnum):
+    TOKEN_CAP = "token_cap"
+    MAX_AGENTS = "max_agents"
 
 
 class Stance(StrEnum):

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from causeurs.actions.reactions import is_emoji
 from causeurs.catalog.records import SALON_MIN_AGENTS
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import AgentState, Mode, PauseReason, SalonChange, SalonState
+from causeurs.facts.enums import AgentState, Limit, Mode, PauseReason, SalonChange, SalonState
 from causeurs.facts.records import START_ENGAGEMENT, CastMember, SalonFacts
 from causeurs.modes.preset import ModePreset
 from causeurs.prompts.builder import introduced
@@ -424,7 +424,7 @@ def _set_token_cap(recorder: Recorder, salon: SalonFacts, token_cap: int) -> Ord
     if token_cap <= spent:
         return OrderResult(False, toasts.TOKEN_CAP_SPENT.format(label=label, tokens=f"{spent:,}"))
     salon_store.set_token_cap(recorder.salon_id, token_cap)
-    recorder.settings_changed()
+    recorder.limit_changed(Limit.TOKEN_CAP, salon.token_cap, token_cap)
     return OrderResult(True, toasts.TOKEN_CAP_SET.format(label=label, cap=f"{token_cap:,}"))
 
 
@@ -436,7 +436,7 @@ def _set_max_agents(recorder: Recorder, salon: SalonFacts, max_agents: int) -> O
     if max_agents < count:
         return OrderResult(False, toasts.MAX_AGENTS_FEWER.format(label=label, count=count))
     salon_store.set_max_agents(recorder.salon_id, max_agents)
-    recorder.settings_changed()
+    recorder.limit_changed(Limit.MAX_AGENTS, salon.max_agents, max_agents)
     return OrderResult(True, toasts.MAX_AGENTS_SET.format(label=label, max_agents=max_agents))
 
 

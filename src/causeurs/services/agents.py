@@ -127,7 +127,9 @@ class AgentService:
         logger.info("Agent created: %s", facts.name)
         return AgentResult(True, toasts.AGENT_CREATED.format(name=facts.name), facts)
 
-    def save(self, agent_id: int, fields: Mapping[str, str]) -> AgentResult:
+    def save(
+        self, agent_id: int, fields: Mapping[str, str], salon_id: int | None = None
+    ) -> AgentResult:
         """Store the changed fields of a member, one record per field, unless one is refused."""
         current = self._member(agent_id)
         blueprint, errors = apply_fields(blueprint_of(current), fields)
@@ -141,7 +143,9 @@ class AgentService:
         changes = blueprint_changes(blueprint_of(current), blueprint)
         if not changes:
             return AgentResult(True, toasts.AGENT_UNCHANGED.format(name=current.name), current)
-        facts = evolution_store.update_agent(agent_id, blueprint, changes, self._clock.now())
+        facts = evolution_store.update_agent(
+            agent_id, blueprint, changes, self._clock.now(), salon_id
+        )
         logger.info("Agent saved: %s (%d changes)", facts.name, len(changes))
         template = (
             toasts.AGENT_SAVED_LIVE
@@ -157,7 +161,7 @@ class AgentService:
             return None
         return toasts.NAME_LOCKED.format(label=toasts.salon_label(salon))
 
-    def reset(self, agent_id: int) -> OrderResult:
+    def reset(self, agent_id: int, salon_id: int | None = None) -> OrderResult:
         """Return the member to the blueprint of its first record."""
         current = self._member(agent_id)
         first = evolution_store.first_blueprint(agent_id)
@@ -172,7 +176,7 @@ class AgentService:
                         name=current.name, label=toasts.salon_label(salon)
                     ),
                 )
-        facts = evolution_store.reset_agent(agent_id, first, self._clock.now())
+        facts = evolution_store.reset_agent(agent_id, first, self._clock.now(), salon_id)
         logger.info("Agent reset: %s", facts.name)
         return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
 

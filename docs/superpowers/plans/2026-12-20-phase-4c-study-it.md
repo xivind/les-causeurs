@@ -439,3 +439,13 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The Chair's changes are remembered
+
+- Done: `StreamKind.LIMIT` and `Limit`; `Recorder.limit_changed` stores the salon-level `LIMIT` entry then calls `settings_changed`; `_set_token_cap` and `_set_max_agents` call it; `_Stamp` and `salon_id` on `update_agent`/`reset_agent`; `AgentService.save` and `reset` take and pass `salon_id`.
+- Tests: `test_a_limit_change_is_remembered`, `test_an_edit_remembers_its_salon` in `tests/test_dashboard.py` (saw them fail first).
+- Reviewer's amendment 1 (Whisper, Phase 4c: plan amendment 1): tests/test_facts.py::test_new_enum_values now pins the last four StreamKind values.
+- Commit: `Remember the Chair's limit changes, and where an edit was made`.
+- Check: first run exit=1 (`tests/test_facts.py::test_new_enum_values` pinned the last three `StreamKind` values); after amendment 1, `./causeurs.sh check; echo "exit=$?"` → exit=0.
+- RF 5: fails with the limit entry written after `settings_changed`; fails with the entry left out.
+- Deviations: none. Left undone: none.
