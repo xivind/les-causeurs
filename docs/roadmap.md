@@ -239,7 +239,7 @@ Split with the owner (2026-12-19). One salon page for every state: the conversat
 The owner's wish (2026-12-20). Once 4c is merged, the code is read against the architecture's principles and decisions 1 to 17, before phase 5 adds more. Done by the builder, to spare the reviewer's tokens; the reviewer checks what it finds, not the whole code.
 
 - **Rules a test can check become tests.** Each table read and written only by its owner in `store/` (decision 15; no test holds this today). No real clock, sleep or random source outside `wiring` and the clock and random modules (hard rule 4). More where a rule turns out checkable.
-- **The rest is read**, one principle and decision at a time, and written as a list of findings, each with its file and line and the rule it breaks. One is known already: the conversation's lines for the Chair's changes (`CHANGE_TEXTS`, `CLEARED_TEXTS`) live in `web/live.py`, though decision 15 puts every text in `texts/`.
+- **The rest is read**, one principle and decision at a time, and written as a list of findings, each with its file and line and the rule it breaks. One is known already: the conversation's lines for the Chair's changes (`CHANGE_TEXTS`, `CLEARED_TEXTS`) live in `web/live.py`, though decision 15 puts every text in `texts/`. Another: `cast()` and `author_name()` in `store/salon.py` read the agents owner's `Agent` table.
 - The reviewer checks each finding; the owner goes through the list: fix, leave (with the reason written down), or move to *Later*. Fixes get a plan of their own if they need one. No features.
 
 ### Phase 5 — The Rapporteur, memory and endings

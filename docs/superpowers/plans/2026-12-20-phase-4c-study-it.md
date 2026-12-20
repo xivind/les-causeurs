@@ -37,6 +37,7 @@ Every task's requirements include these. Values are exact.
 - **The Salon stream** shows what happened, never what was said: messages, replies and mentions, reactions, withheld and overlong messages; agents beginning to write, listening closely, reaching their cap, raising a hand, dozing and waking, cutting in, bursting out, being moved; the Chair's changes to the salon, the floor, the limits and the cast's settings; the salon starting, pausing and closing; phases, problems and the Rapporteur's remarks. Left out: reasoning, failed reports, refused reasoning, going back to listening, lowered hands, unmoved reports.
 - **"Updated memory"** comes with memory, in phase 5. **An agent changing itself** (phase 5) will need its own line then; the evolution log already holds it.
 - **Filters:** All, Messages, States, Changes, Status. "Changes" stays, not "Evolution": it holds the Chair's changes to the salon too.
+- **An edit to an agent shows in every salon the agent sits in** (it applies in all of them), **and says which salon it was made from** when that is another one: the context may explain why. The evolution log stores that salon from now on.
 - **Live while open,** the newest 100 lines first, "Earlier" for more; closed salons the same way.
 - **The architecture check** after 4c, done by the builder (roadmap, *Between 4c and 5*).
 
@@ -44,8 +45,8 @@ Every task's requirements include these. Values are exact.
 
 1. Every line ends with a full stop, so the existing texts for phases, problems and withheld messages are reused, not copied without one.
 2. Disagreement is shown as a number like heat, and as none while fewer listeners take sides than the arc's `sides_min`: below it the number means nothing (dynamics spec).
-3. The Glasl stage names are the spec's, the second written out as "Debate and polemics" so it is not taken for the phase *Debate*.
-4. The cast's changes shown are those made from the salon's first Start to its close, to any agent in its cast. An agent in two salons shows the change in both: it applies in both.
+3. The Glasl stage names are the spec's, the second written out as "Debate and polemics" so it is not taken for the phase *Debate*. That is the stage's English heading in the summary of the model Glasl reviewed (mediate.com, "Debates and polemics"); Glasl's German has *Debatte, Polemik*.
+4. The cast's changes shown are those made from the salon's first Start to its close, to any agent in its cast. An edit made from the agents list, not from a salon, names no salon. An edit before this phase has no salon stored and names none.
 5. Free-text fields (role, company, knowledge, positions, motivation, assumptions) are named without their values; every other field shows from and to.
 6. A reaction's emoji is left out: it was chosen by a model.
 7. The Rapporteur's message has no line of its own: its remark has one.
@@ -90,24 +91,26 @@ On throwaway code over simulated salons (seed 3, six agents):
 
 ---
 
-### Task 1: The limits are remembered
+### Task 1: The Chair's changes are remembered
 
 **Files:**
-- Modify: `src/causeurs/facts/enums.py`, `src/causeurs/engine/recorder.py`, `src/causeurs/engine/orders.py`
+- Modify: `src/causeurs/facts/enums.py`, `src/causeurs/engine/recorder.py`, `src/causeurs/engine/orders.py`, `src/causeurs/store/evolution.py`, `src/causeurs/services/agents.py`
 - Test: `tests/test_dashboard.py` (new)
 
 **Interfaces:**
 - `facts/enums.py`: `StreamKind.LIMIT = "limit"`, last in the enum. New, after `StreamKind`: `class Limit(StrEnum)` with `TOKEN_CAP = "token_cap"` and `MAX_AGENTS = "max_agents"`.
 - `engine/recorder.py`, before `settings_changed`: `limit_changed(self, limit: Limit, before: int, after: int) -> None`, docstring `A limit the Chair changed: an entry of the salon's own, then the screens are told.` It writes a salon-level entry (no agent) of kind `LIMIT` with data `{"limit": limit.value, "before": before, "after": after}` at the clock's time, then calls `settings_changed()`.
 - `engine/orders.py`: `_set_token_cap` and `_set_max_agents` call `recorder.limit_changed(...)` with the old value from the salon and the new one, in place of `recorder.settings_changed()`. Nothing else changes; no salon event.
+- **The salon an edit came from.** `store/evolution.py`: `update_agent(agent_id, blueprint, changes, now, salon_id: int | None = None)` and `reset_agent(agent_id, blueprint, now, salon_id: int | None = None)` store `salon_id` in each record they write (today always None). `_record` has five parameters already: its `now` becomes `stamp: _Stamp`, a private frozen dataclass of `now: datetime` and `salon_id: int | None`. `add_agent` stores None. `services/agents.py`: `save(self, agent_id: int, fields: Mapping[str, str], salon_id: int | None = None) -> AgentResult` and `reset(self, agent_id: int, salon_id: int | None = None) -> OrderResult` pass it on. The route gives only a salon it has found (the agent page's `?salon=`); the service does not check it.
 
 - [ ] **Step 1: Write the test** in `tests/test_dashboard.py`:
   - `test_a_limit_change_is_remembered` (RF 5): a salon of Sally, Tom and Ida (cap 500,000, limit 6), a `FakeClock`. `SetTokenCap(600_000)` then `SetMaxAgents(4)` through `apply_order`, the clock advanced 5 seconds between them. `streams.entries_of_kind(salon_id, StreamKind.LIMIT)` gives exactly two entries, `agent_id` None, data `{"limit": "token_cap", "before": 500000, "after": 600000}` at the start time and `{"limit": "max_agents", "before": 6, "after": 4}` 5 seconds later. The status updates are `("settings", {})` twice, as before. `salon_store.events_from(salon_id, 1)` is empty. A refused change (`SetTokenCap(600_000)` again) adds no entry.
-  - Write-first: a hub subscriber that, on the `settings` update, reads `entries_of_kind(..., StreamKind.LIMIT)` finds the entry already there.
-- [ ] **Step 2: Run** it. Expected: FAIL (`StreamKind` has no `LIMIT`).
+  - Write-first: a `Hub` subclass defined in this test file (as `CheckingHub` in `tests/test_recorder.py`; tests do not import each other) whose `publish`, on a `StatusUpdate` of kind `settings`, asserts that `entries_of_kind(salon_id, StreamKind.LIMIT)` already holds the entry. A subscriber's queue would read too late to prove anything.
+  - `test_an_edit_remembers_its_salon`: Sally in a salon; `agents.save(sally, fields with politeness 4, salon_id)` stores one change with that `salon_id`; `agents.save` without it, and `add_agent`, store None; `agents.reset(sally, salon_id)` stores a `RESET` with that `salon_id`. `changes(sally)` gives them in order. The existing tests of `save` and `reset` pass unchanged.
+- [ ] **Step 2: Run** them. Expected: FAIL (`StreamKind` has no `LIMIT`).
 - [ ] **Step 3: Write the code.**
 - [ ] **Step 4: Run** `./causeurs.sh check`. Expected: exit 0. Prove, logged: RF 5 (the entry written after `settings_changed`; the entry left out).
-- [ ] **Step 5: Commit** `git commit -m "Remember the Chair's changes to a salon's limits"`.
+- [ ] **Step 5: Commit** `git commit -m "Remember the Chair's limit changes, and where an edit was made"`.
 
 ---
 
@@ -145,7 +148,7 @@ class SalonFigures:
     token_cap: int
 ```
 
-- `store/salon.py`, after `salon_tokens`: `usage_totals(salon_id: int) -> UsageTotals` (zeros for a salon without calls) and `message_count(salon_id: int) -> int`.
+- `store/salon.py`, after `salon_tokens`: `usage_totals(salon_id: int) -> UsageTotals` (zeros for a salon without calls), `message_count(salon_id: int) -> int`, and `last_reported_stage(salon_id: int) -> int | None`, docstring `The stage of the last message the listeners reported on; None before any.`
 - `texts/arc.py`, after `PROBLEM_ENDED`:
 
 ```python
@@ -159,12 +162,12 @@ GLASL_STAGES: Mapping[int, str] = {
 }
 ```
 
-- `services/salons.py`, after `agent_tokens_by_kind`: `figures(self, salon_id: int) -> SalonFigures`, docstring `The dashboard's figures; SalonNotFound when no salon has the id.` From `salon_store.last_state`: phase, heat, stage, and disagreement, which is None when that state's `taking_sides` is below `self._current_options().arc.sides_min`. `ceiling` is `self._current_options().presets[salon.mode].arc.glasl_ceiling`. Tokens total is `usage.prompt_tokens + usage.completion_tokens`, the same sum as `salon_tokens`.
+- `services/salons.py`, after `agent_tokens_by_kind`: `figures(self, salon_id: int) -> SalonFigures`, docstring `The dashboard's figures; SalonNotFound when no salon has the id.` From `salon_store.last_state`: phase, heat, stage, and disagreement, which is None when that state's `taking_sides` is below `self._current_options().arc.sides_min`. `ceiling` is `self._current_options().presets[salon.mode].arc.glasl_ceiling`. The total is not a field: the screen sums `usage.prompt_tokens + usage.completion_tokens`, the same sum as `salon_tokens`. **`stage`** is the stage of the last state whose `stage` is above 0 (`salon_store.last_reported_stage`), None when there is none: a message nobody reported on stores 0 (`rules.arc.stage`).
 
 - [ ] **Step 1: Write the tests** in `tests/test_dashboard.py`:
   - `test_the_figures_of_a_new_salon`: a salon of three, Free floor, nothing said. `SalonFigures(phase=None, heat=None, disagreement=None, stage=None, ceiling=4, messages=0, usage=UsageTotals(0, 0, 0, 0), token_cap=500_000)`.
-  - `test_the_figures_as_stored`: one Chair message and two agent messages; usage recorded for 3 calls (prompts 1,000, 2,000 and 500; cached 0, 1,200 and 0; completions 100, 200 and 50, one of them a guard call); two arc states stored, the last `phase=DEBATE, taking_sides=0.6, disagreement=0.7, heat=0.42, stage=2`. Expected: phase `DEBATE`, heat `0.42`, disagreement `0.7`, stage 2, messages 3, `UsageTotals(3, 3_500, 1_200, 350)`; and `prompt_tokens + completion_tokens == service.salon_tokens(salon_id)`. Another salon's calls and messages are not counted.
-  - `test_the_figures_follow_the_settings` (RF 6): the same salon, last state `taking_sides=0.4`. With default settings disagreement is None (0.4 below 0.5). After `settings.save("arc.sides_min", "0.3")` and `settings.save("mode.free_floor.glasl_ceiling", "5")`, the same `figures` call gives disagreement `0.7` and ceiling 5.
+  - `test_the_figures_as_stored`: one Chair message and two agent messages; usage recorded for 3 calls (prompts 1,000, 2,000 and 500; cached 0, 1,200 and 0; completions 100, 200 and 50, one of them a guard call); three arc states stored, the second `stage=2`, the last `phase=DEBATE, taking_sides=0.6, disagreement=0.7, heat=0.42, stage=0` (nobody reported on it). Expected: phase `DEBATE`, heat `0.42`, disagreement `0.7`, stage 2, messages 3, `UsageTotals(3, 3_500, 1_200, 350)`; and `prompt_tokens + completion_tokens == service.salon_tokens(salon_id)`. Another salon's calls and messages are not counted.
+  - `test_the_figures_follow_the_settings` (RF 6), with parts from `build_in_memory(...)` **without** `options`, so the service reads the stored settings: the same salon, last state `taking_sides=0.4`. With default settings disagreement is None (0.4 below 0.5). After `settings.save("arc.sides_min", "0.3")` and `settings.save("mode.free_floor.glasl_ceiling", "5")`, the same `figures` call gives disagreement `0.7` and ceiling 5.
   - An unknown salon raises `SalonNotFound`.
 - [ ] **Step 2: Run** them. Expected: FAIL (no `figures`).
 - [ ] **Step 3: Write the code.**
@@ -177,7 +180,7 @@ GLASL_STAGES: Mapping[int, str] = {
 
 **Files:**
 - Modify: `src/causeurs/facts/records.py`, `src/causeurs/store/streams.py`, `src/causeurs/store/salon.py`, `src/causeurs/store/evolution.py`, `src/causeurs/store/migrations.py`
-- Test: `tests/test_stream_rows.py` (new); `tests/test_migrations.py` only if it pins the version number (then it expects 8)
+- Test: `tests/test_stream_rows.py` (new), `tests/test_migrations.py`
 
 **Interfaces:**
 - `facts/records.py`, after `StreamEntryFacts`:
@@ -209,8 +212,8 @@ class TimedEvent:
 ```
 
 - Three functions, one per owner, each returning at most `limit` rows beyond the bound: **newest first when `bound` is None or `bound.older`, oldest first otherwise**, ordered by (`created_at`, `id`). "Beyond" means `(created_at, id) < (at, row_id)` when older, `>` when newer, as a tuple compares: an equal `created_at` falls back to the id.
-  - `store/streams.py`: `entries_beyond(salon_id: int, kinds: Collection[StreamKind], bound: RowBound | None, limit: int) -> list[TimedEntry]`; only entries of those kinds.
-  - `store/salon.py`, after `events_from`: `events_beyond(salon_id: int, bound: RowBound | None, limit: int) -> list[TimedEvent]`. And `message_authors(salon_id: int, seqs: Collection[int]) -> dict[int, str]`: the author's name of each message with one of those numbers.
+  - `store/streams.py`: `entries_beyond(salon_id: int, kinds: Collection[StreamKind], bound: RowBound | None, limit: int) -> list[TimedEntry]`; only entries of those kinds. And `timed_entries_of_kind(salon_id: int, kind: StreamKind) -> list[TimedEntry]`, oldest first: the salon's state changes are few and read whole.
+  - `store/salon.py`, after `events_from`: `events_beyond(salon_id: int, bound: RowBound | None, limit: int) -> list[TimedEvent]`. And `message_authors(salon_id: int, seqs: Collection[int]) -> dict[int, int | None]`: each message with one of those numbers to its author's agent id, None for the Chair. It reads `Message` only, never `Agent`: the service turns ids into names through `agent_names()` and `CHAIR_NAME`. (`cast()` and `author_name()` already join `Agent`; that is for the architecture check after 4c, not this phase.)
   - `store/evolution.py`, after `changes`: `changes_beyond(agent_ids: Collection[int], since: datetime, until: datetime | None, bound: RowBound | None, limit: int) -> list[ChangeFacts]`; only rows of those agents with `since <= created_at`, and `created_at <= until` when `until` is given.
 - **Step 8:** the three indexes, as Peewee writes them, frozen as text, and the same indexes declared in each table's `Meta.indexes` (`(("salon", "created_at", "id"), False)`; `(("agent", "created_at", "id"), False)` for `AgentChange`), so a fresh database and a migrated one match:
 
@@ -227,9 +230,9 @@ STEP_8_SQL = (
 - [ ] **Step 1: Write the tests** in `tests/test_stream_rows.py`, every row written at **one instant** of a `FakeClock` unless a test says otherwise:
   - `test_entries_beyond_page_through_ties` (RF 2): 7 entries in salon A (kinds `STATE`, `HAND`, `REPORT` mixed), 2 in salon B. `entries_beyond(A, {STATE, HAND, REPORT}, None, 3)` gives the 3 newest ids, newest first; repeating with `RowBound(t, last_id, older=True)` gives the next 3, then 1, then `[]`: all 7 once. Forwards from `RowBound(t, 0, older=False)` gives them oldest first, all 7 once. With kinds `{HAND}` only the hand entries come. None of B's entries ever comes (RF 3).
   - `test_events_beyond_page_through_ties` (RF 2, RF 3): the same over 5 salon events (messages and a reaction) in A and 1 in B; `created_at` and `event.seq` as stored.
-  - `test_changes_beyond_keep_to_the_cast_and_the_time` (RF 3): agents Sally, Tom and Ida; changes to each at 10:00, 11:00 (two, same instant) and 13:00. `changes_beyond({Sally, Tom}, 10:30, 12:00, None, 10)` gives the two at 11:00 of Sally and Tom only, newest id first; `until=None` adds the 13:00 ones of Sally and Tom; paging by 1 from those works through the tie.
-  - `test_message_authors`: three messages (the Chair, Sally, Tom) → `{1: "The Chair", 2: "Sally Fisher", 3: "Tom ..."}` for seqs `{1, 2, 3}`, and `{}` for `{9}`.
-  - `tests/test_migrations.py`: the existing tests pass with step 8 (the empty-database match and running the migrations twice). Add `test_step_8_adds_the_indexes`: after migrating, `sqlite_master` holds the three index names.
+  - `test_changes_beyond_keep_to_the_cast_and_the_time` (RF 3): agents Sally Fisher, Tom Baker and Ida Lund, one change each at 10:00, one each at 11:00 (all three at the same instant) and one each at 13:00: nine rows. `changes_beyond({sally, tom}, 10:30, 12:00, None, 10)` gives Sally's and Tom's 11:00 changes only, newest id first; with `until=None` it gives their four from 11:00 and 13:00; paging those four by 1 gives each once.
+  - `test_message_authors`: three messages, by the Chair, Sally and Tom → `{1: None, 2: sally.id, 3: tom.id}` for seqs `{1, 2, 3}`, and `{}` for `{9}`.
+  - `tests/test_migrations.py`, **existing tests change** in these places only: the six `assert migrate(db) == 7` become `== 8`; `test_a_newer_database_is_refused` inserts version 9 and expects `"The database is at schema version 9, newer than this app (8). Use a newer version of the app."`. Add `test_step_8_adds_the_indexes`: after migrating, `sqlite_master` holds the three index names.
 - [ ] **Step 2: Run** them. Expected: FAIL (no such functions).
 - [ ] **Step 3: Write the code.**
 - [ ] **Step 4: Run** `./causeurs.sh check`. Expected: exit 0. Prove, logged: RF 2 (the id comparison at an equal time made `<=` in each of the three); RF 3 (the salon condition in each of the two; the agent and each time condition in `changes_beyond`).
@@ -285,19 +288,21 @@ class LineContext:
 
     names: Mapping[int, str]
     authors: Mapping[int, str]
-    started_at: datetime | None
+    started_row_id: int | None
     previous_states: Mapping[int, SalonState | None]
+    salon_id: int
+    salon_labels: Mapping[int, str]
 ```
 
-  `names` is `agent_names()` (built-ins included); `authors` maps a message's number to its author's name; `started_at` is the time of the salon's first `SALON_STATE` entry with state `running`; `previous_states` maps each `SALON_STATE` entry's row id to the state of the entry before it (None for the first).
+  `names` is `agent_names()` (built-ins included); `authors` maps a message's number to its author's name; `started_row_id` is the row id of the salon's first `SALON_STATE` entry with state `running` or `running_unattended` (None before the first Start); `previous_states` maps each `SALON_STATE` entry's row id to the state of the entry before it (None for the first); `salon_id` is the salon whose stream it is; `salon_labels` maps the other salons the changes name to `salon_label(salon)`.
 
 - `services/stream_lines.py`, docstring `The Salon stream's lines: one stored row to one line in the app's own words, or none.`:
   - `event_line(timed: TimedEvent, context: LineContext) -> StreamLine | None`
   - `entry_line(timed: TimedEntry, context: LineContext) -> StreamLine | None`
   - `change_line(change: ChangeFacts, context: LineContext) -> StreamLine | None`
   
-  Each line's cursor is (its time, its source, its row id). Each name an agent's name fills is a `NameSpan`, in order, with the agent's id: from the row's id where it has one, else the id in `names` whose name it is (a name no agent has gets no span). The Chair is "You" as the subject and "you" otherwise (a name equal to `CHAIR_NAME`); it gets no span. Names in a list are joined "A", "A and B", "A, B and C".
-- `texts/stream.py`, docstring `The Salon stream's lines: what happened, never what was said.` Every template below, as a constant named as its key in upper case. Numbers with thousands commas. Existing texts reused, never copied: `PHASE_LINE`, `PHASE_NAMES`, `PROBLEM_BEGAN`, `PROBLEM_ENDED`, `PROBLEM_STATES` (`texts/arc.py`); `MESSAGE_WITHHELD`, `GUARD_FAILED` (`texts/toasts.py`) with `GUARD_RULE_NAMES` (`texts/guard.py`); `MODE_NAMES` (`texts/prompt.py`); `FIELD_LABELS`, `EFFORT_LABELS` (`texts/agents.py`).
+  Each line's cursor is (its time, its source, its row id). To stay within the ruff limits, dispatch by kind through a mapping of small private functions, one per kind or change. Each name an agent's name fills is a `NameSpan`, in order, with the agent's id: from the row's id where it has one, else the id in `names` whose name it is (a name no agent has gets no span). The Chair is "You" as the subject and "you" otherwise (a name equal to `CHAIR_NAME`); it gets no span. Names in a list are joined "A", "A and B", "A, B and C".
+- `texts/stream.py`, docstring `The Salon stream's lines: what happened, never what was said.` Every **new** template below, as a constant named as its key in upper case; numbers with thousands commas. The existing texts the table names are not copied or aliased there: `stream_lines.py` imports them from their own modules: `PHASE_LINE`, `PHASE_NAMES`, `PROBLEM_BEGAN`, `PROBLEM_ENDED`, `PROBLEM_STATES` (`texts/arc.py`); `MESSAGE_WITHHELD`, `GUARD_FAILED` (`texts/toasts.py`) with `GUARD_RULE_NAMES` (`texts/guard.py`); `MODE_NAMES` (`texts/prompt.py`); `FIELD_LABELS`, `EFFORT_LABELS` (`texts/agents.py`).
 
 | Key | Group | From | Line |
 |---|---|---|---|
@@ -310,7 +315,6 @@ class LineContext:
 | `GUARD_FAILED` | messages | `WITHHELD` entry, category None | `GUARD_FAILED` |
 | `TOO_LONG` | messages | `TOO_LONG` entry | `{name} skipped a turn: over the max length.` |
 | `BEGAN_WRITING` | states | `STATE` composing | `{name} began writing.` |
-| `LISTENING_CLOSELY` | states | `STATE` sharpening_ears | `{name} started listening closely.` |
 | `CAP_REACHED` | states | `STATE` spent | `{name} reached their token cap.` |
 | `RAISED_HAND` | states | `HAND` raised | `{name} raised a hand.` |
 | `DOZED` | states | `DOZED` entry | `{name} dozed off.` |
@@ -323,17 +327,21 @@ class LineContext:
 | `TOPIC` / `TOPIC_CLEARED` | changes | `TOPIC`, value set / empty | `You changed the topic.` / `You cleared the topic.` |
 | `GOAL` / `GOAL_CLEARED` | changes | `GOAL`, value set / empty | `You changed the goal.` / `You cleared the goal.` |
 | `MODE` | changes | `MODE` | `You changed the mode to {mode}.` (`MODE_NAMES`) |
-| `INVITED` | changes | `INVITED` | `You invited {name}.` (the event's value: the name and the role the Chair gave) |
+| `INVITED` | changes | `INVITED` | `You invited {name}.` (the name only: the event's value is `introduced(agent)`, the name and the role; `{name}` is the longest name in `names` that starts the value, and the role is never shown) |
 | `SNOOZED` | changes | `SNOOZED` | `You snoozed {name}.` |
 | `WOKEN` | changes | `WOKEN` | `You woke {name}.` |
 | `FLOOR` | changes | `FLOOR` with an agent | `You gave the floor to {name}.` |
 | `TOKEN_CAP` | changes | `LIMIT` token_cap | `You changed the token cap from {before} to {after}.` |
 | `AGENT_LIMIT` | changes | `LIMIT` max_agents | `You changed the agent limit from {before} to {after}.` |
-| `AGENT_CHANGED` | changes | change `CHANGED` by you, other fields | `You changed {name}'s {field} from {before} to {after}.` |
+| `AGENT_CHANGED` | changes | change `CHANGED` by you, other fields, from this salon or none | `You changed {name}'s {field} from {before} to {after}.` |
 | `AGENT_TEXT_CHANGED` | changes | change `CHANGED` by you, a free-text field | `You changed {name}'s {field}.` |
 | `AGENT_RESET` | changes | change `RESET` by you | `You reset {name}.` |
-| `STARTED` | status | `SALON_STATE` running, at `started_at` | `You started the salon.` |
-| `RESUMED` | status | `SALON_STATE` running, later, previous not running_unattended | `You resumed the salon.` |
+| `AGENT_CHANGED_ELSEWHERE` | changes | as `AGENT_CHANGED`, made from another salon | `In {salon}, you changed {name}'s {field} from {before} to {after}.` |
+| `AGENT_TEXT_CHANGED_ELSEWHERE` | changes | as `AGENT_TEXT_CHANGED`, from another salon | `In {salon}, you changed {name}'s {field}.` |
+| `AGENT_RESET_ELSEWHERE` | changes | as `AGENT_RESET`, from another salon | `In {salon}, you reset {name}.` |
+| `STARTED` | status | `SALON_STATE` running, the row `started_row_id` | `You started the salon.` |
+| `STARTED_UNATTENDED` | status | `SALON_STATE` running_unattended, the row `started_row_id` | `You started the salon and left it to run on its own.` |
+| `RESUMED` | status | `SALON_STATE` running or running_unattended, a later row, previous paused | `You resumed the salon.` (leaving or coming back at the same time has its own line, from its event) |
 | `PAUSED` | status | `SALON_STATE` paused, reason chair | `You paused the salon.` |
 | `PAUSED_BECAUSE` | status | `SALON_STATE` paused, another reason | `The salon paused: {reason}.` |
 | `PAUSED_PLAIN` | status | `SALON_STATE` paused, no reason | `The salon paused.` |
@@ -346,14 +354,14 @@ class LineContext:
   - `{field}` is the label from `FIELD_LABELS` in lower case. Free-text fields: `FREE_TEXT_FIELDS = frozenset({"role", "company", "knowledge", "positions", "motivation", "assumptions"})`, in `texts/stream.py`. `reasoning_effort` values through `EFFORT_LABELS`; whole numbers with commas; anything else as stored.
   - `PAUSE_REASONS: Mapping[PauseReason, str]` for `{reason}`: `SALON_CAP` "its token cap is reached", `BUDGET` "the model endpoint says the budget is spent", `ERROR` "something went wrong", `RESTART` "the app restarted while it was running", `BEATS_DONE` "its beats are done".
   - `REMARK_ABOUT: Mapping[Problem, str]`: `EARLY_AGREEMENT` "early agreement", `CIRCLING` "the circling", `SCATTERING` "the scattering", `OVER_CEILING` "going past the Glasl ceiling".
-  - **None** (no line) for: a message by the Rapporteur; `REASONING`, `NO_REPORT`, `REASONING_REFUSED`; `STATE` listening or dozing (dozing has its `DOZED` line); `HAND` lowered; `FLOOR` with no agent; `REPORT` not moved; `SALON_STATE` running after running_unattended (the Chair's return has its line), running_unattended, archived; a change `CREATED`, or by an agent (phase 5 gives that its line).
+  - **None** (no line) for: a message by the Rapporteur; `REASONING`, `NO_REPORT`, `REASONING_REFUSED`; `STATE` listening or dozing (dozing has its `DOZED` line); `HAND` lowered; `FLOOR` with no agent; `REPORT` not moved; `SALON_STATE` running after running_unattended, or running_unattended after running (leaving and returning have their lines); `STATE` sharpening_ears (nothing sets it yet); a change `CREATED`, or by an agent (phase 5 gives that its line).
 
 - [ ] **Step 1: Write the tests** in `tests/test_stream_lines.py`, building rows as facts (no database), with `names = {1: "Hana Okafor", 2: "Carl Mendes", 3: "Jonas Berg", 9: "The Rapporteur"}`:
-  - `test_every_line_as_worded`: one case per key in the table, parametrized, each asserting the exact text and group; the key's own text checked for every `LineKey` member, so a key without a case fails. Among them: a message by Hana quoting the Chair and mentioning Carl and Jonas → `"Hana Okafor replied to you, mentioning Carl Mendes and Jonas Berg."`; a Chair's message mentioning Carl → `"You sent a message, mentioning Carl Mendes."`; the Chair reacting to Hana → `"You reacted to a message from Hana Okafor."`; `LIMIT` 500000 to 600000 → `"You changed the token cap from 500,000 to 600,000."`; Jonas's politeness 6 to 4 → `"You changed Jonas Berg's politeness from 6 to 4."`; his reasoning effort `model_default` to `high` → `"You changed Jonas Berg's reasoning effort from Model default to High."`; a withheld message of category hate → `"A message from Carl Mendes was withheld (guardrail: hate)."`; a paused state at the cap → `"The salon paused: its token cap is reached."`; an invitation of value `"Carl Mendes (historian)"` → `"You invited Carl Mendes (historian)."`.
-  - `test_names_are_marked`: in `"Hana Okafor replied to you, mentioning Carl Mendes and Jonas Berg."` the spans are exactly `(0, 11, 1)`, `(39, 50, 2)` and `(55, 65, 3)`; "you" has none. In the invitation above, one span over "Carl Mendes" with id 2.
-  - `test_no_line_carries_what_was_written` (RF 1): rows holding the sentinel `"SECRET-7"` wherever a row holds text: a message's text and quote text, a reaction's message text and emoji (`"SECRET-7"` as the emoji), a withheld and an overlong entry's text, a reasoning entry, a topic and a goal change's value, a change of `positions` from `"SECRET-7"` to `"SECRET-7 too"`. No line's text contains `"SECRET-7"`.
+  - `test_every_line_as_worded`: one case per key in the table, parametrized, each asserting the exact text and group; the key's own text checked for every `LineKey` member, so a key without a case fails. Among them: a message by Hana quoting the Chair and mentioning Carl and Jonas → `"Hana Okafor replied to you, mentioning Carl Mendes and Jonas Berg."`; a Chair's message mentioning Carl → `"You sent a message, mentioning Carl Mendes."`; the Chair reacting to Hana → `"You reacted to a message from Hana Okafor."`; `LIMIT` 500000 to 600000 → `"You changed the token cap from 500,000 to 600,000."`; Jonas's politeness 6 to 4 → `"You changed Jonas Berg's politeness from 6 to 4."`; his reasoning effort `model_default` to `high` → `"You changed Jonas Berg's reasoning effort from Model default to High."`; his politeness changed from salon 7, labelled `"The triangle of meaning"`, seen in salon 3 → `"In The triangle of meaning, you changed Jonas Berg's politeness from 6 to 4."`, and seen in salon 7 itself → the line without "In …"; a withheld message of category hate → `"A message from Carl Mendes was withheld (guardrail: hate)."`; a paused state at the cap → `"The salon paused: its token cap is reached."`; an invitation of value `"Carl Mendes (historian)"` → `"You invited Carl Mendes."`.
+  - `test_names_are_marked`: in `"Hana Okafor replied to you, mentioning Carl Mendes and Jonas Berg."` the spans are exactly `(0, 11, 1)`, `(39, 50, 2)` and `(55, 65, 3)`; "you" has none. In the invitation above, one span `(12, 23, 2)`.
+  - `test_no_line_carries_what_was_written` (RF 1): rows holding the sentinel `"SECRET-7"` wherever a row holds text: a message's text and quote text, a reaction's message text and emoji (`"SECRET-7"` as the emoji), a withheld and an overlong entry's text, a reasoning entry, a topic and a goal change's value, an invitation of value `"Carl Mendes (SECRET-7)"`, a change of `positions` from `"SECRET-7"` to `"SECRET-7 too"`. No line's text contains `"SECRET-7"`.
   - `test_what_is_left_out` (RF 4): each row in the **None** list above gives `None`, parametrized.
-  - `test_the_salon_starts_once`: `SALON_STATE` running at `started_at` → `STARTED`; running later after paused → `RESUMED`; running after running_unattended → None.
+  - `test_the_salon_starts_once`: two `SALON_STATE` rows at **the same instant**, ids 5 and 6, `started_row_id=5`: row 5 running → `STARTED`; row 6 running after paused → `RESUMED`. Row 5 running_unattended → `STARTED_UNATTENDED`; running after running_unattended → None.
 - [ ] **Step 2: Run** them. Expected: FAIL (no such module).
 - [ ] **Step 3: Write the code.**
 - [ ] **Step 4: Run** `./causeurs.sh check`. Expected: exit 0. Prove, logged: RF 1 (the free-text check removed, so positions show their values; a message's text put in `SENT`); RF 4 (each of the `REPORT` not moved, `STATE` listening and Rapporteur message branches removed, one at a time).
@@ -385,23 +393,23 @@ class StreamPage:
   - **The order** of the whole stream is by (`at`, `source`, `row_id`) of each line's cursor. A page is the `STREAM_PAGE` lines beyond `cursor` in that order, in the `groups` asked for: the newest ones when `cursor` is None; the next older ones when `older`; the next newer ones otherwise. Lines are always returned newest first. `more` is True when at least one more line lies beyond the page in the same direction.
   - **Each source gets its own bound** from the cursor: its own `row_id` when it is the cursor's source; `MAX_ROW_ID` when it comes before the cursor's source in `LineSource` order; `0` when it comes after. Both directions use the same rule, so rows of the same instant from other sources fall on the right side.
   - **Rows that make no line, or a line of a group not asked for, are skipped**, and the source is read on in batches of `STREAM_PAGE` until it has given enough lines or ends. The stream entries are asked only for the kinds that can make a line.
-  - **The cast's changes:** of the agents in the cast (`salon_store.cast`, snoozed ones included), from `started_at` to the time of the salon's `SALON_STATE` closed entry (none while open); none before the first Start.
-  - `LineContext`: `agent_names()`; `authors` from `message_authors` for the moved reports in the batch; `started_at` and `previous_states` from the salon's `SALON_STATE` entries.
+  - **The cast's changes:** of the agents in the cast (`salon_store.cast`, snoozed ones included), from the first Start's time to the time of the salon's `SALON_STATE` closed entry (none while open); none before the first Start.
+  - `LineContext`: `agent_names()`; `authors` from `message_authors` for the moved reports in the batch, each id through `agent_names()`, None as `CHAIR_NAME`; `started_row_id` and the evolution window's start (that row's time) from `timed_entries_of_kind(salon_id, SALON_STATE)`; `previous_states` from the same rows; `salon_labels` from `salon_store.find_salon` for each other salon a change names (a salon deleted since has its `salon_id` set to None by the store, so it names none).
 - `services/salons.py`, after `figures`:
   - `stream(self, salon_id: int, groups: Collection[LineGroup], before: StreamCursor | None = None) -> StreamPage`, docstring `The Salon stream's newest lines, or the ones older than a line shown; SalonNotFound when no salon has the id.`
   - `stream_since(self, salon_id: int, groups: Collection[LineGroup], after: StreamCursor) -> StreamPage`, docstring `The lines newer than the newest one shown; when more is True the page should start over.`
 
-- [ ] **Step 1: Write the tests** in `tests/test_salon_stream.py`, on a salon run by the engine with `FakeModelClient` and `FakeClock` (a few beats, two hands, a mention, a reaction, an invitation, a cap change, an agent edited while paused, a close), plus a second salon sharing one agent:
+- [ ] **Step 1: Write the tests** in `tests/test_salon_stream.py`. No engine runs: a helper `write_history(parts, clock, close: bool)` writes rows through `Recorder` and the stores, the `FakeClock` advanced 1 second before each row unless a test says not to. Salon A has Hana Okafor, Carl Mendes and Jonas Berg; salon B has Jonas and Eva Lindqvist. In order: A running; Hana composing; Hana's message mentioning Carl; Carl's hand raised; Carl's report moved on message 1; the Chair's reaction to message 1; Jonas listening and a reasoning entry (no lines); B running; `limit_changed(TOKEN_CAP, 500_000, 600_000)` in A; A paused by the Chair; `agents.save(jonas, politeness 4, salon_id=A)`; A running; a `PHASE` entry; B closed; then, when `close`, A closed. The parts come from `build_in_memory`.
   - `test_the_whole_stream_once` (RF 2): `stream` with every group, then `before` the last line of each page until `more` is False: every line once, newest first, and the same lines as a single page with `STREAM_PAGE` patched to 1,000. `STREAM_PAGE` patched to 3, the same holds.
-  - `test_ties_across_sources` (RF 2): the clock never advanced, so every row shares one instant; paging by 3 backwards and forwards gives each line once, and in one instant the event lines stand before the change lines, before the entry lines.
-  - `test_new_lines_since`: the cursor of the newest line; then a hand raised and a message posted; `stream_since` gives exactly those lines, newest first, `more` False. With 4 new lines and `STREAM_PAGE` patched to 3, `more` is True.
+  - `test_ties_across_sources` (RF 2): `write_history` with the clock never advanced, so every row shares one instant; paging by 3 backwards and forwards gives each line once, and in one instant the event lines stand before the change lines, before the entry lines.
+  - `test_new_lines_since`: `write_history(close=False)`; the cursor of A's newest line; then Hana's hand raised and Carl's message; `stream_since` gives exactly `"Carl Mendes sent a message."` and `"Hana Okafor raised a hand."`, in that order, `more` False. With `STREAM_PAGE` patched to 1, `more` is True.
   - `test_a_filter_shows_its_group` (RF 4): with `{LineGroup.CHANGES}` only changes come, and paging through gives every change once; with `{MESSAGES, STATUS}` no state line comes.
-  - `test_two_salons_apart` (RF 3): the shared agent's entries appear only in the salon they were written in; its evolution change made while both were open appears in both; a change made before the second salon's first Start, or after its close, does not appear there.
+  - `test_two_salons_apart` (RF 3): the shared agent's entries appear only in the salon they were written in; the edit to Jonas made from A appears in A as `"You changed Jonas Berg's politeness from 5 to 4."` and in B as `"In <A's label>, you changed Jonas Berg's politeness from 5 to 4."`; two more edits to Jonas written for this test, one before B's first Start and one after its close, appear in A but not in B.
   - `test_a_closed_salon_has_its_stream`: after close, `stream` still gives every line, the last one `"You closed the salon."`.
   - An unknown salon raises `SalonNotFound`, for both methods.
 - [ ] **Step 2: Run** them. Expected: FAIL (no such module).
 - [ ] **Step 3: Write the code.**
-- [ ] **Step 4: Run** `./causeurs.sh check`. Expected: exit 0. Prove, logged: RF 2 (the other sources' bound made always `0`; made always `MAX_ROW_ID`); RF 3 (the `until` of the closed entry dropped; `started_at` dropped); RF 4 (the group check removed).
+- [ ] **Step 4: Run** `./causeurs.sh check`. Expected: exit 0. Prove, logged: RF 2 (the other sources' bound made always `0`; made always `MAX_ROW_ID`); RF 3 (the `until` of the closed entry dropped; the window's start dropped); RF 4 (the group check removed).
 - [ ] **Step 5: Commit** `git commit -m "Merge the Salon stream and page it"`.
 
 ---
@@ -421,9 +429,10 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - **The tiles** as settled: Tokens across the full width with the Side bar's colours by share of the cap (accent below 75%, `warning` from 75%, `error` from 90%); Glasl's text in `ok-text`, `warning-text` or `error-text` by the ceiling, with "ceiling 4" under it; "62% cached" under Tokens in; a tile with nothing measured yet shows a dash. Nothing below the tiles.
 - **The stream:** the filter chips; each line its time (`HH:MM:SS`), its icon (by key; states with the style guide's state icons) and its text, names in their agent's hue from the spans; newest at the top; Earlier at the bottom.
 - **Live:** while the panel is open, each item the page's stream receives asks for the lines since the newest shown and the figures; `more` True starts the list over. Closed, it asks for nothing.
+- **The agent page** passes the salon it was opened from (`?salon=`, already resolved there) to `save` and `reset`.
 - **The cursor in a URL** is the line's time, source and row id, read back by the route; a malformed one is a 400.
 - **Web tests:** the routes behind the gate (`GATED`); two salons apart; a line with a name holding `<` escaped; a closed salon's stream. Browser checks by the reviewer, then the owner, at phone and desktop widths, in both themes.
-- **Docs:** the style guide (the panel, the tiles, the urgency list adding the Glasl tile and the Tokens tile); the dynamics spec (*What the Salon stream shows*: the dashboard shows the figures as they are now, not over time, until the map); the design's examples in they/them; the roadmap (*Now*, 4c done).
+- **Docs:** the style guide (the panel, the tiles, the urgency list adding the Glasl tile and the Tokens tile); the dynamics spec (*What the Salon stream shows*: the dashboard shows the figures as they are now, not over time, until the map; *The Glasl ceiling*: stage 2 as "debate and polemics", with the summary Glasl reviewed in the sources); the design's examples in they/them; the roadmap (*Now*, 4c done).
 - **On the host (the owner):** the container on the real database (migration step 8), a salon with real models, the dashboard open while it runs: the tiles move, the stream keeps up, a filter, Earlier, a closed salon's stream; the cache share against the calls' cached tokens.
 
 ---
