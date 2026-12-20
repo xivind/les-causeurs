@@ -51,7 +51,7 @@ def send(salon: Salon, order: Order) -> tuple[OrderResult, RecordingHub]:
     return apply_order(recorder, order, PRESETS), hub
 
 
-@pytest.mark.parametrize("state", [SalonState.RUNNING, SalonState.PAUSED])
+@pytest.mark.parametrize("state", [SalonState.RUNNING, SalonState.RUNNING_UNATTENDED])
 def test_the_chair_reacts(db: SqliteDatabase, state: SalonState) -> None:
     sally = make_agent("Sally Fisher")
     first = make_salon(sally, state=state.value)
@@ -83,6 +83,21 @@ def test_the_chair_reacts(db: SqliteDatabase, state: SalonState) -> None:
     assert send(first, React(9, "yes"))[0] == OrderResult(
         False, "That message is not in this salon."
     )
+
+
+@pytest.mark.parametrize("order", [Post("Anyone?"), Post(""), React(1, "👏")])
+def test_nothing_is_said_in_a_paused_salon(db: SqliteDatabase, order: Order) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    add_message(salon.id, NewMessage(agent_facts(sally), "Words.", None, (), 0, T0))
+
+    result, hub = send(salon, order)
+
+    assert result == OrderResult(
+        False, "The triangle of meaning is not running. Start or resume it first."
+    )
+    assert hub.published == []
+    assert len(events_from(salon.id, 1)) == 1
 
 
 @pytest.mark.parametrize(
@@ -131,8 +146,8 @@ def test_before_the_start_nothing_is_announced(db: SqliteDatabase) -> None:
         assert hub.published
     assert events_from(salon.id, 1) == []
 
-    send(salon, Post("Welcome."))
-    send(salon, SetTopic("Lakes"))
+    add_message(salon.id, NewMessage(agent_facts(sally), "Welcome.", None, (), 0, T0))
+    assert send(salon, SetTopic("Lakes"))[0].ok
     assert [
         dict(event.data)
         for event in events_from(salon.id, 1)

@@ -323,6 +323,9 @@ a:hover { color: var(--accent-fill-hover); }
   .salon-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
+/* A field that an address points at comes to rest under the header, its label in view. */
+.builder-grid .field { scroll-margin-top: calc(var(--touch-target) * 3); }
+
 /* The salon page: the whole window. Its own bar takes the place of the app's header; the
    conversation scrolls by itself, with the Side bar beside it (a panel from the right on a phone). */
 body:has(.salon-page) .top { display: none; }
@@ -389,11 +392,15 @@ body:has(.salon-page) .top { display: none; }
 .bubble:has(+ .under:not(.bare)) { padding-bottom: var(--space-5); }
 .mine { flex-direction: row-reverse; }
 .mine .avatar { display: none; }
-.mine .msg-text { align-items: flex-end; }
+.mine .msg-text { flex: 0 1 auto; max-width: max(70%, calc(var(--space-12) * 14)); align-items: flex-end; }
+.mine .under { align-self: flex-start; }
 .mine .bubble { border-color: transparent; border-radius: var(--radius-lg) var(--radius-sm) var(--radius-lg) var(--radius-lg); background: var(--accent-tint); }
 .msg:target .bubble { border-color: var(--accent); }
 .msg header { display: flex; align-items: baseline; gap: 0 var(--space-2); flex-wrap: wrap; }
-.msg p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg p, .msg li { white-space: pre-wrap; overflow-wrap: anywhere; }
+.message > * + * { margin-top: var(--space-2); }
+.message :is(ul, ol) { padding-left: var(--space-6); }
+.message li + li { margin-top: var(--space-1); }
 .msg-remark { color: var(--ink-muted); }
 .msg-remark .voice-name { color: var(--ink); }
 .avatar.house { background: var(--surface-raised); color: var(--ink-muted); box-shadow: none; }
@@ -415,8 +422,8 @@ button.reaction:hover { border-color: var(--control-border); color: var(--ink); 
 .act:hover { border-color: var(--control-border); }
 .act, button.reaction { position: relative; }
 .act::after, button.reaction::after { content: ""; position: absolute; inset: calc((var(--badge-height) - var(--touch-target)) / 2) 0; }
-.live:has(#say[data-open="no"]) .act { visibility: hidden; }
-.live:has(#say[data-open="no"]) button.reaction { pointer-events: none; }
+.live:not(:has(#say-box:enabled)) .act { visibility: hidden; }
+.live:not(:has(#say-box:enabled)) button.reaction { pointer-events: none; }
 .mention { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--hue-tint, var(--surface-raised)); color: var(--hue, var(--ink)); font-weight: 600; }
 @media (hover: hover) and (width >= 768px) {
   .act { opacity: 0; transition: opacity var(--duration-quick) var(--ease-standard); }
@@ -445,8 +452,13 @@ button.reaction:hover { border-color: var(--control-border); color: var(--ink); 
    the box. */
 .say { position: relative; padding: 0 var(--space-4) var(--space-4); }
 .say[data-open="no"] { padding: 0; }
-.say-box { border: var(--hairline) solid var(--control-border); border-radius: var(--radius-lg); background: var(--surface); }
+.say-box { min-width: 0; padding: 0; border: var(--hairline) solid var(--control-border); border-radius: var(--radius-lg); background: var(--surface); }
 .say-box:focus-within { outline: var(--ring) solid var(--focus-ring); outline-offset: calc(var(--hairline) * -1); border-color: transparent; }
+.say-lock { display: none; align-items: center; justify-content: center; width: var(--touch-target); height: var(--touch-target); }
+.say-box:disabled { border-color: var(--line); background: var(--surface-raised); color: var(--ink-muted); cursor: not-allowed; }
+.say-box:disabled .plain-field { color: inherit; cursor: not-allowed; }
+.say-box:disabled .btn { display: none; }
+.say-box:disabled .say-lock { display: flex; }
 .say-line { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); }
 .plain-field { flex: 1; min-width: 0; padding: calc((var(--touch-target) - var(--space-6)) / 2) 0; border: 0; background: none; color: var(--ink); resize: none; }
 .plain-field::placeholder { color: var(--ink-muted); }
@@ -504,14 +516,14 @@ button.reaction:hover { border-color: var(--control-border); color: var(--ink); 
 .seats-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--touch-target); }
 .invite-open { --bs-btn-padding-x: var(--space-3); --bs-btn-color: var(--accent); --bs-btn-hover-color: var(--accent-fill-hover); }
 .seat-more { --bs-btn-padding-x: 0; width: calc(var(--space-6) + var(--space-1)); }
-.seat { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 var(--space-2); align-items: center; padding: var(--space-1) var(--space-3); border-radius: var(--radius-md); }
+.seat { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 var(--space-1); align-items: center; padding: var(--space-1) var(--space-3); border-radius: var(--radius-md); }
 .seat-who { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--touch-target); text-decoration: none; }
 .seat-words { display: flex; flex-direction: column; min-width: 0; }
 .seat-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.seat-who:hover .voice-name { text-decoration: underline; }
 .seat-state { display: flex; align-items: center; gap: var(--space-1); color: var(--st, var(--ink-muted)); }
-.seat-floor { grid-column: 1 / -1; display: flex; align-items: center; min-height: var(--touch-target); padding-left: calc(var(--avatar-md) + var(--space-3)); }
-.seat-floor .btn { --bs-btn-padding-x: 0; --bs-btn-color: var(--accent); --bs-btn-hover-color: var(--accent-fill-hover); --bs-btn-hover-bg: transparent; --bs-btn-active-bg: transparent; }
+.seat-act { grid-column: 1 / -1; display: flex; align-items: center; min-height: var(--touch-target); padding-left: calc(var(--avatar-md) + var(--space-3)); }
+.seat-act .btn { --bs-btn-padding-x: 0; --bs-btn-color: var(--accent); --bs-btn-hover-color: var(--accent-fill-hover); --bs-btn-hover-bg: transparent; --bs-btn-active-bg: transparent; }
 .counters { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink-muted); }
 .counters > span { display: flex; align-items: center; gap: var(--space-1); }
 .st-composing { --st: var(--state-composing); }

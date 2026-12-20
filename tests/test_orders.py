@@ -174,7 +174,7 @@ def test_the_floor_is_not_given_to_a_spent_agent(db: SqliteDatabase) -> None:
 
     result, _ = apply_to(salon, GiveFloor(tom.id))
 
-    assert result == OrderResult(False, "Tom Berg is spent: raise the agent's token cap first.")
+    assert result == OrderResult(False, "Tom Berg has reached its token cap. Raise it first.")
     assert get_salon(salon.id).floor_agent_id is None
 
 

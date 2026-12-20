@@ -8,7 +8,7 @@
 <div class="builder-head hue-{{ agent.hue }}">
   <span class="avatar lg title" aria-hidden="true">{{ agent.name | initials }}</span>
   <div class="builder-who">
-    <a href="/agents/{{ agent.id }}" class="small back">{{ icon("arrow-left", "ico-sm") }}{{ agent.name }}</a>
+    <a href="/agents/{{ agent.id }}{{ came_from }}" class="small back">{{ icon("arrow-left", "ico-sm") }}{{ agent.name }}</a>
     <h1 class="title">Evolution log</h1>
   </div>
 </div>
@@ -18,9 +18,9 @@
     <div class="log-top">
       <p class="small muted">Every change, by {{ first }} or by you, newest first. {{ first }} may change anything but its name and its Tech, and says why.</p>
       <nav class="filters" aria-label="Filter the records">
-        <a href="?by=all" class="filter"{% if by == "all" %} aria-current="true"{% endif %}>All</a>
-        <a href="?by=agent" class="filter"{% if by == "agent" %} aria-current="true"{% endif %}>By {{ first }}</a>
-        <a href="?by=you" class="filter"{% if by == "you" %} aria-current="true"{% endif %}>By you</a>
+        <a href="{{ came_from + "&" if came_from else "?" }}by=all" class="filter"{% if by == "all" %} aria-current="true"{% endif %}>All</a>
+        <a href="{{ came_from + "&" if came_from else "?" }}by=agent" class="filter"{% if by == "agent" %} aria-current="true"{% endif %}>By {{ first }}</a>
+        <a href="{{ came_from + "&" if came_from else "?" }}by=you" class="filter"{% if by == "you" %} aria-current="true"{% endif %}>By you</a>
       </nav>
     </div>
     {% if records %}
@@ -61,7 +61,7 @@
   <section class="panel">
     <h2 class="heading panel-title">{{ icon("rotate-ccw") }}Reset {{ first }}</h2>
     <p class="small muted">Every field goes back to the first record. The reset is logged as a new record, so nothing is lost.</p>
-    <button type="button" class="btn btn-danger" hx-post="/agents/{{ agent.id }}/reset" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+    <button type="button" class="btn btn-danger" hx-post="/agents/{{ agent.id }}/reset{{ came_from }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
             hx-confirm="Every field of {{ agent.name }} goes back to the first record." data-confirm-title="Reset {{ first }}?" data-confirm-label="Reset">{{ icon("rotate-ccw") }}Reset to the first record</button>
   </section>
 </div>

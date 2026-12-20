@@ -475,7 +475,7 @@ async def test_a_listener_reaching_its_cap_is_spent(db: SqliteDatabase) -> None:
     await r.engine.run_beat()
 
     assert member(salon.id, tom).state == AgentState.SPENT
-    assert Toast("warning", "Tom Berg is spent: its token cap is reached.") in r.toasts()
+    assert Toast("warning", "Tom Berg has reached its token cap.") in r.toasts()
     assert Message.select().where(Message.author == tom).count() == 0
 
 

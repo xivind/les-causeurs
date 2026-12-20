@@ -77,8 +77,9 @@ def part(page: str, wanted: str) -> str:
 
 
 def test_a_message_is_posted_with_its_quote_and_without_a_toast(
-    chair: TestClient, salon_id: int, agents: list[int]
+    parts: Parts, chair: TestClient, salon_id: int, agents: list[int]
 ) -> None:
+    recorder(parts, salon_id).set_salon_state(SalonState.RUNNING)
     other = f"/salons/{salon_id}/messages"
     answer = chair.post(other, data={"text": " Says who, @Hana? ", "quote": "1"})
 
@@ -93,7 +94,10 @@ def test_a_message_is_posted_with_its_quote_and_without_a_toast(
     assert 'href="#m-1"' in part(page, "m-2")
 
 
-def test_an_empty_message_is_refused_and_leaves_the_page(chair: TestClient, salon_id: int) -> None:
+def test_an_empty_message_is_refused_and_leaves_the_page(
+    parts: Parts, chair: TestClient, salon_id: int
+) -> None:
+    recorder(parts, salon_id).set_salon_state(SalonState.RUNNING)
     answer = chair.post(f"/salons/{salon_id}/messages", data={"text": "  \n "})
 
     assert toast(answer) == {"kind": "warning", "text": "Write a message first."}
@@ -105,6 +109,7 @@ def test_an_empty_message_is_refused_and_leaves_the_page(chair: TestClient, salo
 def test_the_chairs_reaction_is_marked_and_given_once(
     parts: Parts, chair: TestClient, salon_id: int, agents: list[int]
 ) -> None:
+    recorder(parts, salon_id).set_salon_state(SalonState.RUNNING)
     recorder(parts, salon_id).add_reaction(1, get_agent(agents[1]), "🤔")
     url = f"/salons/{salon_id}/messages/1/reactions"
 
@@ -121,6 +126,36 @@ def test_the_chairs_reaction_is_marked_and_given_once(
     shown = dict(re.findall(r'class="(reaction(?: own)?)".*?</span>(\w+)</', reactions, re.S))
     assert shown == {"reaction": "Tom", "reaction own": "You"}
     assert reactions.count("<button") == 1
+
+
+def test_the_box_is_locked_unless_the_salon_runs(
+    parts: Parts, chair: TestClient, salon_id: int, agents: list[int]
+) -> None:
+    """Locked, not gone: what is being written stays through a pause."""
+    url = f"/salons/{salon_id}"
+    write = recorder(parts, salon_id)
+    fresh = parts.salons.create_salon("Seas", Mode.BABYLON, agents[:2]).id
+
+    def box(page: str) -> tuple[bool, str]:
+        shown = part(page, "say-box")
+        hint = re.search(r'placeholder="([^"]*)"', shown)
+        assert hint is not None
+        return " disabled" in shown[: shown.index(">")], hint[1]
+
+    assert box(chair.get(f"/salons/{fresh}").text) == (True, "Start the salon to write.")
+    for reason in PauseReason:
+        write.set_salon_state(SalonState.PAUSED, reason)
+        assert box(chair.get(url).text) == (True, "Resume the salon to write."), reason
+    for state in (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED):
+        write.set_salon_state(state)
+        assert box(chair.get(url).text) == (False, "Write to the salon. @ to mention."), state
+    write.set_salon_state(SalonState.PAUSED)
+    refused = chair.post(f"{url}/messages", data={"text": "Hello"})
+    assert toast(refused) == {
+        "kind": "warning",
+        "text": "Rivers is not running. Start or resume it first.",
+    }
+    assert refused.headers["HX-Reswap"] == "none"
 
 
 @pytest.mark.parametrize("state", ENDED)
@@ -210,13 +245,20 @@ def test_whom_to_invite(chair: TestClient, parts: Parts, salon_id: int, agents: 
     menu = chair.get(url).text
     assert "Ida Holm" in menu
     assert "Tom Berg" not in menu
-    assert "2 of at most 6 awake. The newcomer reads the conversation so far" in menu
+    assert (
+        "2 of at most 6 agents present in the salon. The newcomer reads the conversation so far"
+        in menu
+    )
 
     answer = chair.post(url, data={"agent_id": str(agents[2])})
 
     assert toast(answer) == {"kind": "ok", "text": "Ida Holm is invited."}
     assert f'id="seat-{agents[2]}"' in part(answer.text, "seats")
     assert [member.agent.id for member in cast(salon_id)] == agents
+    chair.put(f"{url}/{agents[2]}", data={"snoozed": "yes"})
+    assert parts.agents.add({"name": "Eva Lind", "role": "Poet", "model": "model-a"}).ok
+    assert "2 of at most 6 agents present in the salon, and 1 snoozed." in chair.get(url).text
+    assert chair.delete(f"/agents/{agents[2] + 1}").status_code == 200
     assert "All your agents are in this salon." in chair.get(url).text
     assert chair.post(url, data={"agent_id": "x"}).status_code == 422
 
@@ -231,10 +273,26 @@ def test_nobody_is_offered_when_the_salon_is_full(
     refused = chair.post(url, data={"agent_id": str(agents[2])})
 
     assert "Ida Holm" not in menu
-    assert "2 of at most 2 awake: snooze one, or raise the agent limit" in menu
+    assert (
+        "2 of at most 2 agents present in the salon. Snooze one, or raise the agent limit" in menu
+    )
     assert toast(refused)["kind"] == "warning"
     assert refused.headers["HX-Reswap"] == "none"
     assert len(cast(salon_id)) == 2
+
+
+def test_waking_is_offered_also_where_nobody_gives_the_floor(
+    parts: Parts, chair: TestClient, agents: list[int]
+) -> None:
+    hana, tom, _ = agents
+    salon_id = parts.salons.create_salon("Seas", Mode.BABYLON, [hana, tom]).id
+    chair.put(f"/salons/{salon_id}/cast/{tom}", data={"snoozed": "yes"})
+
+    page = chair.get(f"/salons/{salon_id}").text
+    recorder(parts, salon_id).set_salon_state(SalonState.CLOSED)
+
+    assert re.findall(r'id="wake-(\d+)"', page) == [str(tom)]
+    assert 'id="wake-' not in chair.get(f"/salons/{salon_id}").text
 
 
 def test_snoozing_and_waking(chair: TestClient, salon_id: int, agents: list[int]) -> None:
@@ -248,15 +306,70 @@ def test_snoozing_and_waking(chair: TestClient, salon_id: int, agents: list[int]
     assert toast(snoozed)["kind"] == "warning"
     assert toast(snoozed)["title"] == "Done"
     assert toast(again) == {"kind": "warning", "text": "Tom Berg is already snoozed."}
-    assert "data-awake" not in seat
-    assert 'data-awake="Hana Sato"' in part(snoozed.text, f"seat-{hana}")[:400]
+    assert "data-names" not in seat
+    assert 'data-names="Hana Sato"' in part(snoozed.text, f"seat-{hana}")[:400]
     assert 'data-snoozed="yes"' in part(snoozed.text, f"more-{tom}")[:200]
+    assert 'hx-vals=\'{"snoozed": "no"}\'' in part(snoozed.text, f"wake-{tom}")[:200]
+    assert f'id="wake-{hana}"' not in snoozed.text
+    assert f'id="floor-{tom}"' not in snoozed.text
 
     woken = chair.put(url, data={"snoozed": "no"})
 
     assert toast(woken) == {"kind": "ok", "text": "Tom Berg is awake again."}
-    assert 'data-awake="Tom Berg"' in part(woken.text, f"seat-{tom}")[:400]
+    assert 'data-names="Tom Berg"' in part(woken.text, f"seat-{tom}")[:400]
     assert chair.put(url, data={"snoozed": "perhaps"}).status_code == 422
+
+
+@pytest.mark.parametrize("mode", [Mode.CHAIR_LED, Mode.BABYLON])
+def test_an_agent_out_of_tokens_says_so_and_is_not_named(
+    parts: Parts, chair: TestClient, agents: list[int], mode: Mode
+) -> None:
+    """In every state: what it can still be given is a higher cap."""
+    hana, tom, _ = agents
+    salon_id = parts.salons.create_salon("Seas", mode, [hana, tom]).id
+    record_usage(salon_id, NewUsage(tom, UsageKind.LISTENING, get_agent(tom).token_cap, 0, 0, T0))
+    raise_cap = f'href="/agents/{tom}?salon={salon_id}#f-token_cap"'
+    write = recorder(parts, salon_id)
+    for state in SalonState:
+        write.set_salon_state(state)
+        page = chair.get(f"/salons/{salon_id}").text
+        seats = part(page, "seats")
+        assert seats.count("Cap reached") == 1, state
+        assert "Cap reached" in part(page, f"seat-{tom}"), state
+        assert re.findall(r'data-names="([^"]*)"', seats) == ["Hana Sato"], state
+        assert (raise_cap in page) == (state not in ENDED), state
+        assert f'id="floor-{tom}"' not in page, state
+
+
+def test_the_way_back_to_the_salon(
+    parts: Parts, chair: TestClient, salon_id: int, agents: list[int]
+) -> None:
+    hana = agents[0]
+    back = f'<a href="/salons/{salon_id}" class="small back">'
+    came = f"/agents/{hana}?salon={salon_id}"
+    assert f'class="seat-who hue-{get_agent(hana).hue}" href="{came}"' in (
+        chair.get(f"/salons/{salon_id}").text
+    )
+
+    opened = chair.get(came).text
+    saved = chair.put(came, data={"role": "Poet"})
+    log = chair.get(f"/agents/{hana}/log?salon={salon_id}&by=you").text
+    reset = chair.post(f"/agents/{hana}/reset?salon={salon_id}").text
+    copied = chair.post(f"/agents/{hana}/copies?salon={salon_id}")
+
+    for page in (opened, saved.text, copied.text):
+        assert back in page
+    for wanted in (f'hx-put="{came}"', f"/log?salon={salon_id}", f"/copies?salon={salon_id}"):
+        assert wanted in opened
+    for page in (log, reset):
+        assert f'<a href="{came}" class="small back">' in page
+        assert f'href="?salon={salon_id}&amp;by=agent"' in page
+        assert f'hx-post="/agents/{hana}/reset?salon={salon_id}"' in page
+    assert copied.headers["HX-Push-Url"].endswith(f"?salon={salon_id}")
+    for elsewhere in ("", "?salon=99", "?salon=x", "?salon=//evil"):
+        page = chair.get(f"/agents/{hana}{elsewhere}").text
+        assert "Back to the salon" not in page
+        assert f'hx-put="/agents/{hana}"' in page
 
 
 def test_an_unknown_salon_takes_no_part(chair: TestClient) -> None:

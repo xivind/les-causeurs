@@ -273,11 +273,11 @@
       return;
     }
     if (pop.id === "react") anyEmoji(pop, false);
-    pop.querySelectorAll("[data-for-snoozed]").forEach(function (item) {
-      item.hidden = item.dataset.forSnoozed !== opener.dataset.snoozed;
-    });
-    var link = pop.querySelector("a");
-    if (link) link.href = "/agents/" + pop.dataset.of;
+    var snooze = pop.querySelector("[data-snooze]");
+    if (snooze) {
+      snooze.hidden = opener.dataset.snoozed === "yes";
+      pop.querySelector("a").href = opener.closest(".seat").querySelector(".seat-who").href;
+    }
     show(pop, opener.id);
   });
   document.addEventListener("click", function (event) {
@@ -350,9 +350,8 @@
     toEnd();
   });
 
-  /* Typing @ offers the agents awake, read from the Side bar. A first name is enough for the
-     salon to know whom it means, unless two share it. */
-  function firstName(name) { return name.split(" ")[0]; }
+  /* Typing @ offers the agents who can answer, read from the Side bar: not the snoozed, nor those
+     out of tokens. */
   function asked() {
     var text = box();
     var found = text.value.slice(0, text.selectionStart).match(/(?:^|[^\p{L}\p{N}_])@([^@\n]*)$/u);
@@ -374,8 +373,8 @@
   function offerNames() {
     var typed = asked();
     if (typed === null) return closeNames();
-    var seats = Array.from(document.querySelectorAll("#seats [data-awake]")).filter(function (seat) {
-      var name = seat.dataset.awake.toLowerCase();
+    var seats = Array.from(document.querySelectorAll("#seats [data-names]")).filter(function (seat) {
+      var name = seat.dataset.names.toLowerCase();
       return name.indexOf(typed) === 0 || name.split(" ").some(function (word) { return word.indexOf(typed) === 0; });
     });
     if (!seats.length) return closeNames();
@@ -392,27 +391,23 @@
       words.className = "person-words";
       var name = document.createElement("span");
       name.className = "voice-name voice";
-      name.textContent = seat.dataset.awake;
+      name.textContent = seat.dataset.names;
       var role = document.createElement("span");
       role.className = "small muted";
       role.textContent = seat.dataset.role;
       words.append(name, role);
       option.append(avatar, words);
       list.append(option);
-      return seat.dataset.awake;
+      return seat.dataset.names;
     });
     list.hidden = false;
     mark(0);
   }
   function pick(index) {
-    var name = names[index];
-    var same = Array.from(document.querySelectorAll("#seats a.seat-who .voice-name")).filter(function (other) {
-      return firstName(other.textContent).toLowerCase() === firstName(name).toLowerCase();
-    });
     var text = box();
     var end = text.selectionStart;
     var start = text.value.slice(0, end).lastIndexOf("@");
-    text.setRangeText("@" + (same.length > 1 ? name : firstName(name)) + " ", start, end, "end");
+    text.setRangeText("@" + names[index] + " ", start, end, "end");
     closeNames();
     grow();
     text.focus();
@@ -479,13 +474,23 @@
 
   document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); });
   /* A part drawn again: one that is the same stays, so its movement and the focus go on; a new one
-     has its times put right before it is seen. The message box stays until the salon ends, and a
-     field of the Salon settings as long as the cursor is in it. */
+     has its times put right before it is seen. The message box stays until the salon ends, locked
+     while nobody would hear, and a field of the Salon settings as long as the cursor is in it. */
+  function lockBox(fresh) {
+    var wanted = fresh.querySelector("#say-box");
+    if (!wanted) return;
+    document.getElementById("say-box").disabled = wanted.disabled;
+    box().placeholder = wanted.querySelector("textarea").placeholder;
+    if (wanted.disabled) closeNames();
+  }
   document.addEventListener("htmx:oobBeforeSwap", function (event) {
     var shown = event.detail.target;
     var fresh = event.detail.fragment.firstElementChild;
     if (shown.isEqualNode(fresh)) event.detail.shouldSwap = false;
-    if (shown.id === "say" && shown.dataset.open === fresh.dataset.open) event.detail.shouldSwap = false;
+    if (shown.id === "say" && shown.dataset.open === fresh.dataset.open) {
+      event.detail.shouldSwap = false;
+      lockBox(fresh);
+    }
     if (shown.matches(".salon-field") && shown.contains(document.activeElement)) event.detail.shouldSwap = false;
   });
   document.addEventListener("htmx:oobAfterSwap", function () {

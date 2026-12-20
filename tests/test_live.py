@@ -32,7 +32,7 @@ from causeurs.store import init_db
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import NewUsage, get_salon, record_usage, set_agent_state
 from causeurs.web.app import create_app
-from causeurs.web.live import change_text, said, seat_look, stream
+from causeurs.web.live import change_text, message_body, said, seat_look, stream
 from causeurs.web.render import short
 from causeurs.wiring import Parts, build_in_memory
 
@@ -400,16 +400,27 @@ def test_a_locked_name_is_read_only(parts: Parts, chair: TestClient) -> None:
 
 def test_a_seat_says_what_matters_most(parts: Parts) -> None:
     salon_id, _, _ = a_salon(parts)
-    member = replace(parts.salons.seats(salon_id)[0].member, hand_raised_at=T0)
+    seat = parts.salons.seats(salon_id)[0]
+    cap = seat.member.agent.token_cap
 
-    def word(state: AgentState, snoozed: bool = False) -> str:
-        return seat_look(replace(member, state=state, snoozed=snoozed))[2]
+    def word(
+        state: AgentState, snoozed: bool = False, used: int = cap - 1, running: bool = True
+    ) -> str:
+        member = replace(seat.member, hand_raised_at=T0, state=state, snoozed=snoozed)
+        tokens = {**seat.tokens, UsageKind.LISTENING: used - 1, UsageKind.SPEAKING: 1}
+        return seat_look(replace(seat, member=member, tokens=tokens), running)[2]
 
     assert word(AgentState.LISTENING) == "Hand up"
     assert word(AgentState.SHARPENING_EARS) == "Hand up"
     assert word(AgentState.COMPOSING) == "Composing"
     assert word(AgentState.DOZING) == "Dozing"
     assert word(AgentState.LISTENING, snoozed=True) == "Snoozed"
+    assert word(AgentState.LISTENING, used=cap) == "Cap reached"
+    assert word(AgentState.SPENT, used=cap, snoozed=True) == "Snoozed"
+    for state in AgentState:
+        assert word(state, running=False) == ""
+        assert word(state, running=False, used=cap) == "Cap reached"
+        assert word(state, running=False, snoozed=True) == "Snoozed"
 
 
 @pytest.mark.parametrize(
@@ -456,5 +467,49 @@ def test_mentions_and_italics_in_what_is_said(parts: Parts) -> None:
     assert shown("*Ask @Hana*") == f"<em>Ask {at_hana}</em>"
     assert shown("@tom berg?") == '<span class="mention hue-ochre">@tom berg</span>?'
     assert shown("@Tom?") == '<span class="mention">@Tom</span>?'
-    assert shown("@Ida 2*3*4 * a * **b** *c") == "@Ida 2*3*4 * a * **b** *c"
+    assert shown("@Ida 2*3*4 * a * ** b ** *c") == "@Ida 2*3*4 * a * ** b ** *c"
     assert shown("*<i>* & @Hana") == f"<em>&lt;i&gt;</em> &amp; {at_hana}"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("**Yes**, _no_, __so__", "<strong>Yes</strong>, <em>no</em>, <strong>so</strong>"),
+        ("**a *b* c**", "<strong>a <em>b</em> c</strong>"),
+        ("*a **b** c*", "<em>a <strong>b</strong> c</em>"),
+        ("***Both***", "<strong><em>Both</em></strong>"),
+        ("snake_case_name and a_b", "snake_case_name and a_b"),
+        ("**<b>x</b>**", "<strong>&lt;b&gt;x&lt;/b&gt;</strong>"),
+        ("*one\ntwo*", "*one\ntwo*"),
+        ("**open and *shut*", "**open and <em>shut</em>"),
+    ],
+)
+def test_emphasis(text: str, expected: str) -> None:
+    assert str(said(text, [])) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("One.\n\nTwo.", "<p>One.\n\nTwo.</p>"),
+        ("- one\n- *two*", "<ul><li>one</li>\n<li><em>two</em></li></ul>"),
+        ("* one\n• two", "<ul><li>one</li>\n<li>two</li></ul>"),
+        ("1. one\n\n2. two", '<ol start="1"><li>one</li>\n<li>two</li></ol>'),
+        ("So:\n\n3) three\nDone.", '<p>So:</p>\n<ol start="3"><li>three</li></ol>\n<p>Done.</p>'),
+        ("- <img src=x>", "<ul><li>&lt;img src=x&gt;</li></ul>"),
+        ("- - -", "<ul><li>- -</li></ul>"),
+        ("-no\n1789. A year\n*loud* start", "<p>-no\n1789. A year\n<em>loud</em> start</p>"),
+        ("<script>1</script>", "<p>&lt;script&gt;1&lt;/script&gt;</p>"),
+    ],
+)
+def test_a_message_has_paragraphs_and_lists(text: str, expected: str) -> None:
+    assert str(message_body(text, [])) == expected
+
+
+def test_a_list_names_agents_in_their_hue(parts: Parts) -> None:
+    _, hana_id, _ = a_salon(parts)
+    hana = replace(get_agent(hana_id), hue=Hue.TEAL)
+
+    assert str(message_body("- ask @Hana Sato", [hana])) == (
+        '<ul><li>ask <span class="mention hue-teal">@Hana Sato</span></li></ul>'
+    )

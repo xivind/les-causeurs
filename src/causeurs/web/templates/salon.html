@@ -33,9 +33,8 @@
       {% if open %}
       <div id="invite" class="pop pop-menu pop-invite body" popover role="group" aria-label="Invite"></div>
       <div id="seat-menu" class="pop pop-menu body" popover role="group" aria-label="Agent">
-        <button type="button" class="dropdown-item" data-for-snoozed="no" hx-put="/salons/{{ salon.id }}/cast/of" hx-vals='{"snoozed": "yes"}' hx-swap="none">{{ icon("bell-off") }}Snooze</button>
-        <button type="button" class="dropdown-item" data-for-snoozed="yes" hx-put="/salons/{{ salon.id }}/cast/of" hx-vals='{"snoozed": "no"}' hx-swap="none">{{ icon("sun") }}Wake</button>
-        <a class="dropdown-item" href="/agents/of">{{ icon("user-round") }}Open agent</a>
+        <button type="button" class="dropdown-item" data-snooze hx-put="/salons/{{ salon.id }}/cast/of" hx-vals='{"snoozed": "yes"}' hx-swap="none">{{ icon("bell-off") }}Snooze</button>
+        <a class="dropdown-item" href="/agents">{{ icon("user-round") }}Open agent</a>
       </div>
       {% endif %}
     </aside>

@@ -9,7 +9,9 @@
 {% endfor %}
 {% endif %}
 <p class="pop-note small muted">
-  {% if full %}{{ awake }} of at most {{ salon.max_agents }} awake: snooze one, or raise the agent limit in Salon settings.
+  {% set resting = view.seats | length - awake %}
+  {% set count %}{{ awake }} of at most {{ salon.max_agents }} agents present in the salon{% if resting %}, and {{ resting }} snoozed{% endif %}{% endset %}
+  {% if full %}{{ count }}. Snooze one, or raise the agent limit in Salon settings.
   {% elif not invitable %}All your agents are in this salon.
-  {% else %}{{ awake }} of at most {{ salon.max_agents }} awake.{% if view.conversation %} The newcomer reads the conversation so far with its first call.{% endif %}{% endif %}
+  {% else %}{{ count }}.{% if view.conversation %} The newcomer reads the conversation so far with its first call.{% endif %}{% endif %}
 </p>

@@ -1,6 +1,7 @@
 {# One line of the conversation: a message, the Rapporteur's remark, or a change to the salon.
    "arriving" moves it in; "again" draws a message in the place of the one shown. Under a message:
-   its reactions, and while the salon is open, Reply and React. #}
+   its reactions, and until the salon is closed, Reply and React: they show while it runs, as the
+   message box is open then (see app.css). #}
 {% from "_salon_parts.html" import moment with context %}
 {% macro who(message) -%}
 {% if message.author_kind is sameas AuthorKind.CHAIR %}You{% elif message.author_kind is sameas AuthorKind.RAPPORTEUR %}Rapporteur{% else %}{{ message.author_name }}{% endif %}
@@ -25,7 +26,7 @@
     {% else %}
     <div class="bubble">
       {% if entry.quote %}{% set quoted = agents.get(entry.quote.author_id) %}<a class="quote small{% if quoted %} hue-{{ quoted.hue }}{% endif %}" href="#m-{{ entry.quote.seq }}"><b{% if quoted %} class="voice"{% endif %}>{{ who(entry.quote) }}</b><q>{{ said(entry.quote.text) }}</q></a>{% endif %}
-      <p class="{{ "emoji" if entry.emoji_only else "message" }}">{{ said(message.text) }}</p>
+      {% if entry.emoji_only %}<p class="emoji">{{ message.text }}</p>{% else %}<div class="message">{{ message_body(message.text) }}</div>{% endif %}
     </div>
     {% endif %}
     {% if open or entry.reactions %}

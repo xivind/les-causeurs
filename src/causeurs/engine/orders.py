@@ -140,6 +140,8 @@ def apply_order(
         return _salon_move(recorder, salon, label, order)
     if salon.state == SalonState.CLOSED:
         return OrderResult(False, toasts.SALON_CLOSED.format(label=label))
+    if isinstance(order, (Post, React)) and salon.state not in RUNNING_STATES:
+        return OrderResult(False, toasts.NOBODY_HEARS.format(label=label))
     return _chair_move(recorder, salon, label, presets, order)
 
 

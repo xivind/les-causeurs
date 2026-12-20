@@ -3,10 +3,11 @@
 import asyncio
 import json
 import re
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
+from itertools import groupby
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -25,7 +26,7 @@ from causeurs.facts.enums import (
     SalonState,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, CastMember, ChangeView, SalonView
+from causeurs.facts.records import AgentFacts, ChangeView, SalonView, Seat
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.rules.mentions import find_mentions
 from causeurs.services.salons import SalonService
@@ -65,13 +66,15 @@ MODE_LINES: Mapping[Mode, tuple[str, str]] = {
     ),
     Mode.CHAIR_LED: ("armchair", "Strictly one at a time, in your order."),
 }
+CAP_REACHED = ("st-spent", "battery-low", "Cap reached")
 SEAT_LOOKS: Mapping[AgentState, tuple[str, str, str]] = {
     AgentState.LISTENING: ("", "", "Listening"),
     AgentState.COMPOSING: ("st-composing", "pen-line", "Composing"),
     AgentState.SHARPENING_EARS: ("st-ears", "ear", "Sharpening ears"),
     AgentState.DOZING: ("st-dozing", "moon", "Dozing"),
-    AgentState.SPENT: ("st-spent", "battery-low", "Spent"),
+    AgentState.SPENT: CAP_REACHED,
 }
+NOTHING = ("", "", "")
 HAND_UP = ("st-hand", "hand", "Hand up")
 SNOOZED = ("st-snoozed", "bell-off", "Snoozed")
 HAND_SHOWS = (AgentState.LISTENING, AgentState.SHARPENING_EARS)
@@ -89,14 +92,32 @@ CLEARED_TEXTS: Mapping[SalonChange, str] = {
     SalonChange.TOPIC: "The topic was cleared.",
     SalonChange.GOAL: "The goal was cleared.",
 }
-ITALIC = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]*)(?<!\s)\*(?![\w*])")
+EMPHASIS = re.compile(r"(?<![\w*])(\*{1,3}|_{1,2})(?=[^\s*_])(.+?)(?<![\s*_])\1(?![\w*])")
+EMPHASIS_TAGS: Mapping[int, tuple[str, str]] = {
+    1: ("<em>", "</em>"),
+    2: ("<strong>", "</strong>"),
+    3: ("<strong><em>", "</em></strong>"),
+}
+LIST_ITEM = re.compile(r"\s*(?:[-*•]|(\d{1,3})[.)])\s+(?=\S)")
 
 
-def seat_look(member: CastMember) -> tuple[str, str, str]:
-    """A seat's class, icon and word: what the agent does now. A raised hand goes before
-    listening, never before composing or resting."""
+def at_cap(seat: Seat) -> bool:
+    """Whether the agent has used up its tokens in this salon: it takes no part until its cap is
+    raised."""
+    return sum(seat.tokens.values()) >= seat.member.agent.token_cap
+
+
+def seat_look(seat: Seat, running: bool) -> tuple[str, str, str]:
+    """A seat's class, icon and word. Snoozed and out of tokens hold in every state of the salon;
+    what the agent does now shows while it runs. A raised hand goes before listening, never before
+    composing or resting."""
+    member = seat.member
     if member.snoozed:
         return SNOOZED
+    if at_cap(seat):
+        return CAP_REACHED
+    if not running:
+        return NOTHING
     if member.hand_raised_at is not None and member.state in HAND_SHOWS:
         return HAND_UP
     return SEAT_LOOKS[member.state]
@@ -110,23 +131,61 @@ def change_text(change: ChangeView) -> str:
     return CHANGE_TEXTS[change.change].format(value=value)
 
 
+def _emphasis(text: str, start: int, end: int) -> Iterator[tuple[int, int, Markup]]:
+    """The marks around *italic* and **bold** words, as the tags that take their place. Emphasis
+    inside emphasis is found within it, so no two ever cross."""
+    for match in EMPHASIS.finditer(text, start, end):
+        opens, closes = EMPHASIS_TAGS[len(match[1])]
+        yield match.start(), match.start(2), Markup(opens)
+        yield from _emphasis(text, match.start(2), match.end(2))
+        yield match.end(2), match.end(), Markup(closes)
+
+
 def said(text: str, agents: Sequence[AgentFacts]) -> Markup:
-    """What someone said: escaped, each @mention in its agent's hue and each *word* in italics.
-    A first name that two agents share takes neither's hue."""
+    """What someone said, as one run of text: escaped, each @mention in its agent's hue, *italic*
+    and **bold** set so. A first name that two agents share takes neither's hue."""
     hues = {agent.id: agent.hue for agent in agents}
     marks: list[tuple[int, int, Markup]] = []
     for span in find_mentions(text, agents):
         hue = f" hue-{hues[span.agent_ids[0]]}" if len(span.agent_ids) == 1 else ""
         marks.append((span.start, span.start, Markup(f'<span class="mention{hue}">')))
         marks.append((span.end, span.end, Markup("</span>")))
-    for match in ITALIC.finditer(text):
-        marks.append((match.start(), match.start() + 1, Markup("<em>")))
-        marks.append((match.end() - 1, match.end(), Markup("</em>")))
+    marks.extend(_emphasis(text, 0, len(text)))
     shown, at = Markup(), 0
     for start, end, tag in sorted(marks):
         shown += escape(text[at:start]) + tag
         at = end
     return shown + escape(text[at:])
+
+
+def _part_of(line: str) -> str:
+    """The element a line of a message belongs in: a list's, or a paragraph."""
+    item = LIST_ITEM.match(line)
+    if item is None:
+        return "p"
+    return "ol" if item[1] else "ul"
+
+
+def message_body(text: str, agents: Sequence[AgentFacts]) -> Markup:
+    """A whole message: its paragraphs, bullet lists and numbered lists. Only these are drawn;
+    anything else a model writes stays text."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not any(LIST_ITEM.match(line) for line in lines):
+        return Markup("<p>{}</p>").format(said(text, agents))
+    parts = []
+    for tag, group in groupby(lines, key=_part_of):
+        own = list(group)
+        if tag == "p":
+            parts.append(Markup("<p>{}</p>").format(said("\n".join(own), agents)))
+            continue
+        first = LIST_ITEM.match(own[0])
+        start = f' start="{int(first[1])}"' if first and first[1] else ""
+        items = Markup("\n").join(
+            Markup("<li>{}</li>").format(said(LIST_ITEM.sub("", line, count=1), agents))
+            for line in own
+        )
+        parts.append(Markup(f"<{tag}{start}>") + items + Markup(f"</{tag}>"))
+    return Markup("\n").join(parts)
 
 
 def called(name: str) -> str:
@@ -150,6 +209,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
     composing = [
         seat.member.agent for seat in view.seats if seat.member.state is AgentState.COMPOSING
     ]
+    agents = [seat.member.agent for seat in view.seats]
     paused = salon.state is SalonState.PAUSED and view.pause_reason is not None
     return {
         "pause_text": PAUSE_TEXTS.get(view.pause_reason) if paused and view.pause_reason else None,
@@ -177,10 +237,12 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "reactions": REACTIONS,
         "chair_name": CHAIR_NAME,
         "mode_lines": MODE_LINES,
-        "agents": {seat.member.agent.id: seat.member.agent for seat in view.seats},
-        "said": partial(said, agents=[seat.member.agent for seat in view.seats]),
+        "agents": {agent.id: agent for agent in agents},
+        "said": partial(said, agents=agents),
+        "message_body": partial(message_body, agents=agents),
         "called": called,
         "seat_look": seat_look,
+        "at_cap": at_cap,
         "change_text": change_text,
         "states": STATES,
         "running_states": RUNNING_STATES,

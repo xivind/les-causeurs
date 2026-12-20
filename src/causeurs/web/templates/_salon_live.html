@@ -85,13 +85,14 @@
 </div>
 {%- endmacro %}
 
-{# The message box. It is drawn again only when the salon ends (see app.js): what is being written
-   stays through everything else. #}
+{# The message box: locked unless the salon runs. It is drawn again only when the salon ends; a
+   pause locks the one shown (see app.js), so what is being written stays. #}
 {% macro say() -%}
 <div id="say" class="say" data-open="{{ "yes" if open else "no" }}"{{ swap() }}>
   {% if open %}
   <div id="say-names" class="pop pop-menu say-names" role="listbox" aria-label="Mention" hidden></div>
-  <form id="say-form" class="say-box" hx-post="/salons/{{ salon.id }}/messages" hx-swap="none" hx-sync="this:drop">
+  <form id="say-form" hx-post="/salons/{{ salon.id }}/messages" hx-swap="none" hx-sync="this:drop">
+    <fieldset id="say-box" class="say-box"{% if not running %} disabled{% endif %}>
     <div class="say-reply small" hidden>
       <div><b></b><p></p></div>
       <button type="button" class="btn btn-icon btn-quiet" data-drop-reply aria-label="Drop the reply">{{ icon("x") }}</button>
@@ -99,9 +100,11 @@
     <input type="hidden" name="quote">
     <div class="say-line">
       <label class="visually-hidden" for="say-text">Message to the salon</label>
-      <textarea id="say-text" name="text" class="plain-field message" rows="1" placeholder="Write to the salon. @ to mention." aria-controls="say-names" aria-autocomplete="list"></textarea>
+      <textarea id="say-text" name="text" class="plain-field message" rows="1" placeholder="{% if running %}Write to the salon. @ to mention.{% elif started %}Resume the salon to write.{% else %}Start the salon to write.{% endif %}" aria-controls="say-names" aria-autocomplete="list"></textarea>
       <button type="submit" class="btn btn-primary btn-icon" aria-label="Send">{{ icon("send-horizontal") }}</button>
+      <span class="say-lock">{{ icon("lock") }}</span>
     </div>
+    </fieldset>
   </form>
   {% endif %}
 </div>
@@ -125,7 +128,7 @@
   {% if typed_here %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ refusal }}</span></p>{% endif %}
   <p id="set-{{ name }}-help" class="help small">
     {%- if name == "mode" %}{{ mode_lines[salon.mode][1] }}
-    {%- elif name == "max_agents" %}{{ awake }} awake now. {{ agent_limits }}.
+    {%- elif name == "max_agents" %}{{ awake }} present now, without the snoozed. {{ agent_limits }}.
     {%- elif name == "token_cap" %}{{ used(alone=false) }} {{ cap_limits }}.
     {%- else %}Optional. Leave it empty to clear it.{% endif -%}
   </p>
@@ -138,9 +141,10 @@
 
 {% macro seat_row(seat, alone=false) -%}
 {% set agent = seat.member.agent %}
-{% set look, glyph, word = seat_look(seat.member) if running or seat.member.snoozed else ("", "", "") %}
-<li id="seat-{{ agent.id }}" class="seat {{ look }}{% if raised_id == agent.id %} rising{% endif %}"{% if not seat.member.snoozed %} data-awake="{{ agent.name }}" data-role="{{ agent.profile.role }}"{% endif %}{% if alone %}{{ swap() }}{% endif %}>
-  <a class="seat-who hue-{{ agent.hue }}" href="/agents/{{ agent.id }}">
+{% set look, glyph, word = seat_look(seat, running) %}
+{% set snoozed, spent = seat.member.snoozed, at_cap(seat) %}
+<li id="seat-{{ agent.id }}" class="seat {{ look }}{% if raised_id == agent.id %} rising{% endif %}"{% if not snoozed and not spent %} data-names="{{ agent.name }}" data-role="{{ agent.profile.role }}"{% endif %}{% if alone %}{{ swap() }}{% endif %}>
+  <a class="seat-who hue-{{ agent.hue }}" href="/agents/{{ agent.id }}?salon={{ salon.id }}">
     <span class="avatar small" aria-hidden="true">{{ agent.name | initials }}</span>
     <span class="seat-words">
       <span class="voice-name voice">{{ agent.name }}</span>
@@ -152,10 +156,12 @@
     <span title="Listening tokens"><span class="visually-hidden">Listening tokens: </span>{{ icon("ear", "ico-sm") }}{{ seat.tokens[UsageKind.LISTENING] | short }}</span>
     <span title="Speaking tokens"><span class="visually-hidden">Speaking tokens: </span>{{ icon("message-square", "ico-sm") }}{{ seat.tokens[UsageKind.SPEAKING] | short }}</span>
   </span>
-  {% if open %}<button type="button" class="btn btn-quiet seat-more" id="more-{{ agent.id }}" popovertarget="seat-menu" data-of="{{ agent.id }}" data-snoozed="{{ "yes" if seat.member.snoozed else "no" }}" aria-label="More on {{ agent.name }}">{{ icon("chevron-down", "ico-sm") }}</button>{% endif %}
-  {% if view.gives_floor and (running or salon.state is sameas SalonState.PAUSED) and not seat.member.snoozed %}
-  <span class="seat-floor">
-    {% if salon.floor_agent_id == agent.id %}<span class="tag tag-changed small">{{ icon("mic-vocal", "ico-sm") }}Has the floor next</span>
+  {% if open %}<button type="button" class="btn btn-quiet seat-more" id="more-{{ agent.id }}" popovertarget="seat-menu" data-of="{{ agent.id }}" data-snoozed="{{ "yes" if snoozed else "no" }}" aria-label="More on {{ agent.name }}">{{ icon("chevron-down", "ico-sm") }}</button>{% endif %}
+  {% if open and (snoozed or spent or view.gives_floor) %}
+  <span class="seat-act">
+    {% if snoozed %}<button type="button" class="btn btn-quiet small" id="wake-{{ agent.id }}" hx-put="/salons/{{ salon.id }}/cast/{{ agent.id }}" hx-vals='{"snoozed": "no"}' hx-swap="none" aria-label="Wake {{ agent.name }}">{{ icon("sun", "ico-sm") }}Wake agent</button>
+    {% elif spent %}<a class="btn btn-quiet small" href="/agents/{{ agent.id }}?salon={{ salon.id }}#f-token_cap" aria-label="Raise the cap of {{ agent.name }}">{{ icon("battery-low", "ico-sm") }}Raise the cap</a>
+    {% elif salon.floor_agent_id == agent.id %}<span class="tag tag-changed small">{{ icon("mic-vocal", "ico-sm") }}Has the floor next</span>
     {% else %}<button type="button" class="btn btn-quiet small" id="floor-{{ agent.id }}" hx-put="/salons/{{ salon.id }}/floor" hx-vals='{"agent_id": "{{ agent.id }}"}' hx-swap="none" aria-label="Give the floor to {{ agent.name }}">{{ icon("mic-vocal", "ico-sm") }}Give the floor</button>{% endif %}
   </span>
   {% endif %}
