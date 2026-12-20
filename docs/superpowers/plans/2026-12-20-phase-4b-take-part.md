@@ -451,3 +451,9 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 8, one guard removed at a time, each fails its test: `_turn` check; `_burst_out` check; `run_beat` filter (and the busy release apart); `_heard` snoozed check; `_kick` snoozed skip; `set_hand` snoozed refusal (both hand tests fail).
 - RF 7: `set_heard` monotonic condition removed → `test_hearing_is_never_taken_back` fails (two listen calls).
 - Deviations: none. Left undone: none.
+
+### The review of Tasks 1 to 6 (the reviewer)
+- `1f16b93`, caches cleared: exit=0 (915 passed). Exact texts, docstrings, SQL and planned tests compared by script: all as planned. Every Review Focus guard broken again: each fails its test.
+- One fault, the plan's: Task 2 asked for a pattern that ignores case and a lookup by `casefold()`. The two differ on the Turkish İ and dotless i, so "@ipek" for İpek raised `KeyError`. Names are now compared the way the pattern does.
+- One leftover, the plan's: `Post.mentions`, kept "as today" in Task 2 although the text is read. Removed, with the second name matching in `_post` and the Chair's special case in `resolve_mentions`.
+- Tests added for guards the plan had not named: a mention in the text raises the hand in Chair-led; a new agent limit and a waking reach the screens; waking leaves other salons alone; a new stretch takes the topic, the goal and the mode; an outburst after a cast change keeps the cached prompt; a snoozed agent is not mentioned.

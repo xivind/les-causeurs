@@ -257,6 +257,18 @@ Split with the owner (2026-12-19). One salon page for every state: the conversat
 - Greetings on entry, agents with the same name, the landing page's animation.
 - Performance on the Raspberry Pi with a full salon.
 
+### Phase 8 — The final review
+
+The owner's wish (2026-12-20). The whole app read as one, by a fresh session with no plan in hand, once every other phase is merged. Each phase removes its own leftovers (`docs/working-method.md`); this one finds what no single phase could see.
+
+- **Legacy:** code, settings, texts, styles, icons and dependencies nothing uses; two ways of doing one thing; names that no longer say what a thing is.
+- **The documents against the app:** the design, the architecture's decisions, the style guide, the README and CLAUDE.md each say what is true now.
+- **The tests:** guards broken across the whole app, not only a phase's own; tests that repeat each other.
+- **Safety:** every route behind the session, everything a model writes escaped, no secret in a log or in the repository's history, a backup restored on an empty host.
+- **A long run on the host:** a full salon for hours with real models, then the database, the logs and the memory looked at.
+
+It ends with a list the owner goes through: fix, leave (with the reason written down), or move to *Later*. It adds no features.
+
 ### Later — Continuous integration
 
 - A GitHub Actions job: build the container image, call `/health`, run the check. Not needed while the owner's host builds the image; useful for catching a commit that skipped the check, and for other users' images.
