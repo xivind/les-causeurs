@@ -54,7 +54,9 @@ class Director(Protocol):
 
 
 def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tuple[Candidate, ...]:
-    """The members who could speak now, with their waiting, mentions and who just spoke."""
+    """The members who could speak now, with their waiting, mentions and who just spoke.
+
+    A mention waits until the agent has had a turn in which it could read it."""
     found = []
     for member in cast:
         if member.snoozed or member.state in (AgentState.SPENT, AgentState.DOZING):
@@ -63,12 +65,11 @@ def candidates(cast: Sequence[CastMember], facts: FloorFacts, beat: int) -> tupl
         last = facts.last_seq.get(agent.id)
         since = facts.total_messages + 1 if last is None else facts.total_messages - last
         waited = since - sum(1 for seq in facts.remark_seqs if last is None or seq > last)
-        own_last = last or 0
         mention_share = sum(
             1 / mention.named
             for mention in facts.mentions
             if mention.agent_id == agent.id
-            and mention.message_seq > own_last
+            and mention.message_seq > member.turn_seq
             and mention.author_id != agent.id
         )
         own_reports = [report for report in facts.reports if report.agent_id == agent.id]

@@ -322,6 +322,19 @@ def _step_6(db: SqliteDatabase) -> None:
     run_operations(migrator.add_column("salon", "stretch_cast", TextField(default="[]")))
 
 
+STEP_7_SQL = (
+    'UPDATE "invitation" SET "turn_seq" = COALESCE((SELECT MAX("seq") FROM "message" '
+    'WHERE "message"."salon_id" = "invitation"."salon_id"), 0)'
+)
+
+
+def _step_7(db: SqliteDatabase) -> None:
+    """Every agent has read its salon so far: no old mention comes back to life."""
+    migrator = SqliteMigrator(db)
+    run_operations(migrator.add_column("invitation", "turn_seq", IntegerField(default=0)))
+    _execute(db, STEP_7_SQL)
+
+
 STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
     _step_1,
     _step_2,
@@ -329,6 +342,7 @@ STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
     _step_4,
     _step_5,
     _step_6,
+    _step_7,
 )
 SCHEMA_VERSION = len(STEPS)
 

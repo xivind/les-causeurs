@@ -316,6 +316,7 @@ def _wake(recorder: Recorder, salon: SalonFacts, label: str, order: Wake) -> Ord
         return OrderResult(False, _cast_full(salon, label))
     last_seq = salon_store.last_seq(recorder.salon_id)
     salon_store.set_heard(recorder.salon_id, member.agent.id, last_seq)
+    salon_store.set_turn(recorder.salon_id, member.agent.id, last_seq)
     _refresh_dozing(recorder, member)
     recorder.set_snoozed(member.agent, False)
     _announce(recorder, salon, SalonChange.WOKEN, member.agent.name)

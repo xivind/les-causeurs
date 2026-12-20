@@ -414,6 +414,20 @@ async def test_the_set_rest_holds_in_an_outburst(
     assert [row.message.seq for row in Reaction.select().order_by(Reaction.id)] == expected
 
 
+async def test_an_outburst_answers_the_mentions_it_has_read(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = FakeModelClient(
+        ['{"message": "Well, @Tom?", "mentions": ["Tom Berg"]}'],
+        listen_scripts={"Tom Berg": [provoked(1)]},
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
+
+    await r.engine.run(max_beats=1)
+
+    assert member(salon.id, tom).turn_seq == 1
+
+
 async def test_one_outburst_per_beat_in_free_floor(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     tom = make_agent("Tom Berg")

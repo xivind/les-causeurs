@@ -221,6 +221,18 @@ def disagreeing(seq: int, relevance: int = 9) -> str:
     )
 
 
+async def test_a_mention_from_before_the_snooze_does_not_wait(db: SqliteDatabase) -> None:
+    sally, ida = make_agent("Sally Fisher"), make_agent("Ida Holm")
+    salon = make_salon(sally, ida)
+    r = rig(salon, FakeModelClient(), ScriptedDirector([]))
+    assert r.engine.apply(Post("@Ida?")).ok
+    assert r.engine.apply(Snooze(ida.id)).ok
+
+    assert r.engine.apply(Wake(ida.id)).ok
+
+    assert next(m for m in cast(salon.id) if m.agent.id == ida.id).turn_seq == 1
+
+
 async def test_an_agent_snoozed_before_its_call_starts_makes_none(
     db: SqliteDatabase,
 ) -> None:

@@ -8,12 +8,19 @@ from dataclasses import replace
 
 import pytest
 from factories import make_agent, make_salon
-from fakes import EveryoneDirector, FakeClock, FakeModelClient, RecordingHub
+from fakes import (
+    EveryoneDirector,
+    FakeClock,
+    FakeModelClient,
+    RecordingHub,
+    agent_name,
+    is_listen_request,
+)
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import GiveFloor
-from causeurs.facts.chat import ChatRequest
+from causeurs.engine.orders import GiveFloor, Post
+from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode, SalonState, StreamKind
 from causeurs.hub import Toast
 from causeurs.llm.client import ModelCallError
@@ -90,6 +97,52 @@ async def test_a_mentioned_agent_answers_next(db: SqliteDatabase) -> None:
     beats = speakers_by_beat(salon)
     assert beats[1] == [sally.id]
     assert beats[2][0] == ida.id
+
+
+class TaggingClient(FakeModelClient):
+    """The Chair names an agent while that agent's first speaking call is under way."""
+
+    def __init__(self, script: list[str | Exception], name: str) -> None:
+        super().__init__(script)
+        self.engine: SalonEngine | None = None
+        self._name = name
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if self.engine is not None and not is_listen_request(request):
+            engine, self.engine = self.engine, None
+            assert agent_name(request) == self._name
+            assert engine.apply(Post(f"@{self._name}, keep it short")).ok
+        return await super().chat(request)
+
+
+@pytest.mark.parametrize("moment", ["writing", "just spoke"])
+@pytest.mark.parametrize("seed", range(3))
+async def test_a_tag_is_answered_whenever_it_comes(
+    db: SqliteDatabase, seed: int, moment: str
+) -> None:
+    agents = cast_with_intensities(10, 5, 5, 5, 5)
+    salon = make_salon(*agents)
+    client = TaggingClient([], "Agent 0")
+    engine = engine_for(salon, client, RulesDirector(random.Random(seed)))
+    client.engine = engine if moment == "writing" else None
+
+    assert await engine.run_beat() == [agents[0].id]
+    if moment == "just spoke":
+        assert engine.apply(Post("@Agent 0, keep it short")).ok
+    picked = [await engine.run_beat() for _ in range(2)]
+
+    assert any(agents[0].id in beat for beat in picked)
+
+
+async def test_a_turn_that_fails_still_uses_up_the_tag(db: SqliteDatabase) -> None:
+    sally, tom = cast_with_intensities(5, 5)
+    salon = make_salon(sally, tom, mode=Mode.TOWN_HALL.value)
+    client = FakeModelClient([ModelCallError("down")])
+    engine = engine_for(salon, client, RulesDirector(random.Random(0)))
+    assert engine.apply(Post("@Agent 1?")).ok
+
+    assert await engine.run_beat() == [tom.id]
+    assert await engine.run_beat() == [sally.id]
 
 
 @pytest.mark.parametrize("seed", range(2))

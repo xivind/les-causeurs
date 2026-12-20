@@ -80,6 +80,7 @@ class Invitation(BaseModel):
     engagement = FloatField(default=START_ENGAGEMENT)
     low_streak = IntegerField(default=0)
     heard_seq = IntegerField(default=0)
+    turn_seq = IntegerField(default=0)
 
     class Meta:
         indexes = ((("salon", "agent"), True),)
@@ -410,6 +411,7 @@ def cast(salon_id: int) -> list[CastMember]:
             engagement=row.engagement,
             low_streak=row.low_streak,
             heard_seq=row.heard_seq,
+            turn_seq=row.turn_seq,
         )
         for row in rows
     ]
@@ -417,7 +419,7 @@ def cast(salon_id: int) -> list[CastMember]:
 
 def floor_facts(salon_id: int, beat: int) -> FloorFacts:
     """What the floor rules read: the message count and each agent's last seq over all
-    messages, but the mentions and reports of the last beat only."""
+    messages, the mentions someone may not have answered yet, and the last beat's reports."""
     total = Message.select().where(Message.salon == salon_id).count()
     last_rows = type_cast(
         Iterable[tuple[int, int]],
@@ -426,11 +428,14 @@ def floor_facts(salon_id: int, beat: int) -> FloorFacts:
         .group_by(Message.author)
         .tuples(),
     )
+    read_by_all = (
+        Invitation.select(fn.MIN(Invitation.turn_seq)).where(Invitation.salon == salon_id).scalar()
+    )
     mention_rows = type_cast(
         Iterable[tuple[int, int, int | None, int]],
         Mention.select(Mention.agent, Message.seq, Message.author, Message.id)
         .join(Message, on=(Mention.message == Message.id))
-        .where((Message.salon == salon_id) & (Message.beat == beat))
+        .where((Message.salon == salon_id) & (Message.seq > (read_by_all or 0)))
         .tuples(),
     )
     named: dict[int, int] = {}
@@ -485,6 +490,13 @@ def set_heard(salon_id: int, agent_id: int, seq: int) -> None:
         (Invitation.salon == salon_id)
         & (Invitation.agent == agent_id)
         & (Invitation.heard_seq < seq)
+    ).execute()
+
+
+def set_turn(salon_id: int, agent_id: int, seq: int) -> None:
+    """Note the newest message the agent had read when it last had its turn to speak."""
+    Invitation.update(turn_seq=seq).where(
+        (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
     ).execute()
 
 

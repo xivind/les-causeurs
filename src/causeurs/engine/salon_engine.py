@@ -367,7 +367,7 @@ class SalonEngine:
             beat,
             self.options.reaction_rest,
         )
-        await self._turn(request, ctx)
+        await self._turn(request, ctx, salon_store.last_seq(self.salon_id))
 
     def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
         """The rule the agent's last message broke, until the agent has spoken since."""
@@ -414,7 +414,8 @@ class SalonEngine:
         salon = get_salon(self.salon_id)
         salon_store.set_stretch(self.salon_id, self._stretch(salon, salon.stretch.start_seq))
 
-    async def _turn(self, request: ChatRequest, ctx: ActionContext) -> None:
+    async def _turn(self, request: ChatRequest, ctx: ActionContext, read_seq: int) -> None:
+        """Make the speaking call and store its reply; the request holds messages to read_seq."""
         agent = ctx.agent
         try:
             self.recorder.set_agent_state(agent, AgentState.COMPOSING)
@@ -433,6 +434,7 @@ class SalonEngine:
                 seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
+                salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(agent, outcome, agent.max_tokens, guard)
             self._land(ctx, outcome, agent.max_tokens, TURN_TEXTS, withheld)
         finally:
@@ -743,6 +745,7 @@ class SalonEngine:
                     self.recorder.set_agent_state(agent, self._awake_state(agent.id))
                     return
                 request = self._outburst_request(agent, seq)
+                read_seq = salon_store.last_seq(self.salon_id)
                 speaking = reservation(request)
                 guard = self._guard_part(self.options.prompt.outburst_max_tokens)
                 if not self._may_start(speaking + guard):
@@ -753,6 +756,7 @@ class SalonEngine:
                 seconds = (self.deps.clock.now() - started).total_seconds()
                 self._reserved -= speaking
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
+                salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(
                     agent, outcome, self.options.prompt.outburst_max_tokens, guard
                 )
