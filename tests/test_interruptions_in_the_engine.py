@@ -400,15 +400,14 @@ async def test_the_set_rest_holds_in_an_outburst(
         [
             '{"message": "One."}',
             '{"message": "Two."}',
+            '{"message": "Three."}',
             json.dumps({"message": "Ha!", "reactions": reactions}),
         ],
-        listen_scripts={"Tom Berg": ['{"reports": []}', provoked(2)]},
+        listen_scripts={"Tom Berg": ['{"reports": []}', '{"reports": []}', provoked(3)]},
     )
     options = replace(with_director(outburst_max=1), reaction_rest=rest)
 
-    await rig(salon.id, client, ScriptedDirector([[sally.id], [sally.id]]), options).engine.run(
-        max_beats=2
-    )
+    await rig(salon.id, client, ScriptedDirector([[sally.id]] * 3), options).engine.run(max_beats=3)
 
     assert len([item for item in client.requests if is_outburst_request(item)]) == 1
     assert [row.message.seq for row in Reaction.select().order_by(Reaction.id)] == expected

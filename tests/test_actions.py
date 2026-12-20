@@ -14,7 +14,9 @@ from causeurs.facts.records import AgentFacts, CastMember
 from causeurs.modes import PRESETS
 from causeurs.prompts.reply import parse_reply
 from causeurs.store.agents import Agent, get_agent
-from causeurs.store.salon import Mention, Message, Reaction, cast, get_salon, reports
+from causeurs.store.salon import Mention, Message, Reaction, Report, cast, get_salon, reports
+
+LISTENED = UsageKind.LISTENING
 
 
 def setup(mode: Mode = Mode.FREE_FLOOR) -> tuple[int, Agent, Agent, Agent]:
@@ -200,6 +202,74 @@ def test_an_agent_lets_messages_pass_between_its_reactions(db: SqliteDatabase) -
     assert reacted(ida, 2) == [2]
     assert reacted(sally, 10) == [1, 6]
     assert reacted(sally, 7, 7, 8, rest=0) == [1, 6, 7, 8]
+
+
+def hearing(*reports: tuple[int, int, bool], react_to: int) -> str:
+    """A listen reply with those reports (message, relevance, challenged) and one reaction."""
+    plain = {"stance": "neither", "thread": "answers", "moved": False, "tone": "calm"}
+    return json.dumps(
+        {
+            "reports": [
+                {"message": seq, "relevance": relevance, "challenged": challenged, **plain}
+                for seq, relevance, challenged in reports
+            ],
+            "reactions": [{"message": react_to, "emoji": "🤔"}],
+        }
+    )
+
+
+def test_what_a_message_means_to_the_agent_sets_the_wait(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = setup()
+    recorder = Recorder(salon_id, RecordingHub(), FakeClock())
+    for seq in range(1, 8):
+        names = [sally.id] if seq == 3 else [ida.id]
+        recorder.post_message(get_agent(tom.id), "A claim.", None, names, 1)
+
+    def reacts(*heard: tuple[int, int, bool], to: int, call: UsageKind) -> bool:
+        """Whether that reply, after a reaction to message 1 alone, adds one to that message."""
+        Reaction.delete().execute()
+        Report.delete().execute()
+        apply_reply(context(salon_id, sally), parse_reply(reacting(1)))
+        seqs = tuple(seq for seq, _, _ in heard)
+        reply = parse_reply(hearing(*heard, react_to=to))
+        apply_reply(context(salon_id, sally, heard=seqs if call is LISTENED else ()), reply, call)
+        return Reaction.select().count() == 2
+
+    listening, speaking = LISTENED, UsageKind.SPEAKING
+    assert reacts((2, 10, False), to=2, call=listening)
+    assert not reacts((2, 5, False), to=2, call=listening)
+    assert reacts((2, 0, True), to=2, call=listening)
+    assert reacts((3, 0, False), to=3, call=listening)
+    assert reacts(to=3, call=speaking)
+    assert reacts((6, 5, False), to=6, call=listening)
+    assert not reacts((6, 0, False), to=6, call=listening)
+    assert not reacts((2, 10, False), to=2, call=speaking)
+
+
+def test_a_speaking_reply_goes_by_what_the_agent_reported_before(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, ida = setup()
+    for _ in range(2):
+        post(salon_id, tom, "A claim.")
+    for agent, challenged in ((sally, True), (ida, False)):
+        listened = context(salon_id, agent, heard=(2,))
+        apply_reply(listened, parse_reply(hearing((2, 5, challenged), react_to=1)), LISTENED)
+
+    for agent in (sally, ida):
+        apply_reply(context(salon_id, agent), parse_reply(reacting(2)))
+
+    rows = [(row.author, row.message.seq) for row in Reaction.select().order_by(Reaction.id)]
+    assert rows == [(sally, 1), (ida, 1), (sally, 2)]
+
+
+def test_a_named_agent_still_reacts_to_a_message_once(db: SqliteDatabase) -> None:
+    salon_id, sally, tom, _ = setup()
+    recorder = Recorder(salon_id, RecordingHub(), FakeClock())
+    recorder.post_message(get_agent(tom.id), "@Sally?", None, [sally.id], 1)
+
+    for _ in range(2):
+        apply_reply(context(salon_id, sally), parse_reply(reacting(1, 1)))
+
+    assert Reaction.select().count() == 1
 
 
 def test_one_reply_reacts_to_a_message_once(db: SqliteDatabase) -> None:

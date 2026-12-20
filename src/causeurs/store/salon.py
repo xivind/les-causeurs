@@ -642,15 +642,16 @@ def add_reaction(
     return event_facts(event)
 
 
-def last_reacted(salon_id: int, agent_id: int) -> int | None:
-    """The number of the newest message the agent has reacted to."""
-    newest = (
-        Reaction.select(fn.MAX(Message.seq))
+def reacted_seqs(salon_id: int, agent_id: int) -> set[int]:
+    """The numbers of the messages the agent has reacted to."""
+    rows = type_cast(
+        Iterable[tuple[int]],
+        Reaction.select(Message.seq)
         .join(Message, on=(Reaction.message == Message.id))
         .where((Message.salon == salon_id) & (Reaction.author == agent_id))
-        .scalar()
+        .tuples(),
     )
-    return type_cast(int | None, newest)
+    return {seq for (seq,) in rows}
 
 
 def add_salon_change(

@@ -41,8 +41,9 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     ),
     "run.reaction_rest": SettingText(
         "Messages between reactions",
-        "How many messages an agent lets pass after one it reacted to before it reacts again; at "
-        "0 it may react to every message, once.",
+        "How many messages an agent lets pass between its reactions: fewer when a message matters "
+        "to it, more when it does not, and none when it is named or challenged. At 0 it may react "
+        "to every message, once.",
     ),
     "prompt.quote_max_chars": SettingText(
         "Quote length", "How many characters of a message a quote or a reaction shows."
