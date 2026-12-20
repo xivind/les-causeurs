@@ -180,6 +180,8 @@ def test_mentions_are_read_from_the_text(db: SqliteDatabase) -> None:
         ("@Åse!", [("@Åse", 1)]),
         ("@JAN GROß?", [("@JAN GROß", 1)]),
         ("@Ida", [("@Ida", 2)]),
+        ("@İda", [("@İda", 2)]),
+        ("@ipek?", [("@ipek", 1)]),
         ("@Nobody", []),
         ("Eva", []),
     ],
@@ -195,6 +197,7 @@ def test_find_mentions(db: SqliteDatabase, text: str, expected: list[tuple[str, 
             "Jan Groß",
             "Ida",
             "Ida Holm",
+            "İpek Kaya",
         )
     ]
 

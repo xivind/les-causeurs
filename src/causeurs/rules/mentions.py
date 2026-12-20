@@ -16,26 +16,32 @@ class MentionSpan:
     agent_ids: tuple[int, ...]
 
 
+def _names(agent: AgentFacts) -> tuple[str, str]:
+    """The full name and the first name."""
+    return agent.name, agent.name.split(" ", 1)[0]
+
+
+def _same(name: str, found: str) -> bool:
+    """Equal as the pattern below sees it: to casefold(), the Turkish İ is another letter than i."""
+    return re.fullmatch(re.escape(name), found, re.IGNORECASE) is not None
+
+
 def find_mentions(text: str, agents: Sequence[AgentFacts]) -> list[MentionSpan]:
     """Every @ followed by a full name or a first name, ignoring case; a full name goes first."""
-    by_name: dict[str, list[int]] = {}
-    names: set[str] = set()
-    for agent in agents:
-        first = agent.name.split(" ", 1)[0]
-        for name in (agent.name, first):
-            names.add(name)
-            ids = by_name.setdefault(name.casefold(), [])
-            if agent.id not in ids:
-                ids.append(agent.id)
+    names = sorted({name for agent in agents for name in _names(agent)}, key=len, reverse=True)
     if not names:
         return []
-    alternatives = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    alternatives = "|".join(re.escape(name) for name in names)
     pattern = re.compile(rf"(?<!\w)@({alternatives})(?!\w)", re.IGNORECASE)
     return [
         MentionSpan(
             match.start(),
             match.end(),
-            tuple(by_name[match.group(1).casefold()]),
+            tuple(
+                agent.id
+                for agent in agents
+                if any(_same(name, match.group(1)) for name in _names(agent))
+            ),
         )
         for match in pattern.finditer(text)
     ]
