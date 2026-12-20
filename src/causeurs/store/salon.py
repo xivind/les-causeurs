@@ -67,6 +67,7 @@ class Salon(BaseModel):
     goal = TextField(default="")
     stretch_goal = TextField(default="")
     max_agents = IntegerField(default=SALON_MAX_AGENTS)
+    stretch_cast = TextField(default="[]")
 
 
 class Invitation(BaseModel):
@@ -105,7 +106,7 @@ class Mention(BaseModel):
 
 class Reaction(BaseModel):
     message = ForeignKeyField(Message, on_delete="CASCADE")
-    author = ForeignKeyField(Agent)
+    author = ForeignKeyField(Agent, null=True)
     emoji = CharField()
     created_at = UtcDateTimeField()
 
@@ -580,25 +581,28 @@ def last_seq(salon_id: int) -> int:
 def add_reaction(
     salon_id: int,
     message_seq: int,
-    author: AgentFacts,
+    author: AgentFacts | None,
     emoji: str,
     now: datetime,
 ) -> SalonEventFacts | None:
     """Store a reaction and its event; None when the author already gave that emoji."""
     message = Message.get((Message.salon == salon_id) & (Message.seq == message_seq))
+    by_author = Reaction.author.is_null() if author is None else Reaction.author == author.id
     existing = Reaction.get_or_none(
-        (Reaction.message == message) & (Reaction.author == author.id) & (Reaction.emoji == emoji)
+        (Reaction.message == message) & by_author & (Reaction.emoji == emoji)
     )
     if existing is not None:
         return None
+    author_id = author.id if author is not None else None
+    name = author.name if author is not None else CHAIR_NAME
     with database.atomic():
-        Reaction.create(message=message, author=author.id, emoji=emoji, created_at=now)
+        Reaction.create(message=message, author=author_id, emoji=emoji, created_at=now)
         data = {
             "message_seq": message_seq,
             "message_author": author_name(message),
             "message_text": message.text,
-            "author_id": author.id,
-            "author_name": author.name,
+            "author_id": author_id,
+            "author_name": name,
             "emoji": emoji,
         }
         event = _add_event(salon_id, EventKind.REACTION, data, now)

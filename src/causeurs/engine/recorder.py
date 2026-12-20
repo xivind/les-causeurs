@@ -54,7 +54,7 @@ class Recorder:
         self.hub.publish(SalonUpdate(self.salon_id, event.seq, event.kind.value, dict(event.data)))
         return message
 
-    def add_reaction(self, message_seq: int, author: AgentFacts, emoji: str) -> bool:
+    def add_reaction(self, message_seq: int, author: AgentFacts | None, emoji: str) -> bool:
         event = salon_store.add_reaction(
             self.salon_id, message_seq, author, emoji, self.clock.now()
         )

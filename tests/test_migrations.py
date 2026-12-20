@@ -94,13 +94,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (6)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (7)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db)
 
     assert str(info.value) == (
-        "The database is at schema version 6, newer than this app (5). "
+        "The database is at schema version 7, newer than this app (6). "
         "Use a newer version of the app."
     )
 
@@ -214,7 +214,7 @@ def _a_version_2_database() -> SqliteDatabase:
 def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     db = _a_version_2_database()
 
-    assert migrate(db) == 5
+    assert migrate(db) == 6
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
@@ -304,7 +304,7 @@ def _a_version_3_database() -> SqliteDatabase:
 def test_step_4_adds_the_arcstate_table() -> None:
     db = _a_version_3_database()
 
-    assert migrate(db) == 5
+    assert migrate(db) == 6
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert "arcstate" in names
@@ -342,7 +342,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
     db = _a_version_4_database()
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db) == 5
+    assert migrate(db) == 6
 
     assert _fetch(db, "SELECT id, hue FROM agent ORDER BY id") == [
         (1, "rose"), (2, "rose"), (3, "rose"), (9, "ember"),
@@ -373,7 +373,40 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
 def test_step_5_matches_the_blueprint() -> None:
     db = _a_version_4_database()
 
-    assert migrate(db) == 5
+    assert migrate(db) == 6
 
     rows = _fetch(db, "SELECT snapshot FROM agentchange ORDER BY id")
     assert list(json.loads(rows[0][0])) == list(BLUEPRINT_FIELDS)
+
+
+def test_step_6_keeps_reactions_and_lets_the_chair_react() -> None:
+    db = _a_version_4_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:5])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 5)
+        assert migrate(db) == 5
+    now = "2026-12-06T00:00:00.000000+00:00"
+    _run(
+        db,
+        "INSERT INTO message (id, salon_id, seq, author_id, author_kind, text, quote_seq, "
+        f"beat, created_at) VALUES (1, 1, 1, 1, 'agent', 'm1', NULL, 1, '{now}')",
+    )
+    _run(
+        db,
+        "INSERT INTO reaction (id, message_id, author_id, emoji, created_at) "
+        f"VALUES (7, 1, 9, '👏', '{now}')",
+    )
+    db.pragma("foreign_keys", 1)
+
+    assert migrate(db) == 6
+
+    assert _fetch(db, "SELECT * FROM reaction") == [(7, 1, 9, "👏", now)]
+    assert _fetch(db, "SELECT stretch_cast FROM salon") == [("[]",)]
+    _run(
+        db,
+        "INSERT INTO reaction (id, message_id, author_id, emoji, created_at) "
+        f"VALUES (8, 1, NULL, '👍', '{now}')",
+    )
+    assert _fetch(db, "SELECT COUNT(*) FROM reaction") == [(2,)]
+    _run(db, "DELETE FROM message WHERE id = 1")
+    assert _fetch(db, "SELECT COUNT(*) FROM reaction") == [(0,)]

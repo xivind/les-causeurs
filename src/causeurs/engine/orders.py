@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from causeurs.actions.message import resolve_mentions
+from causeurs.actions.reactions import is_emoji
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import AgentState, Mode, PauseReason, SalonChange, SalonState
 from causeurs.facts.records import START_ENGAGEMENT, SalonFacts
@@ -60,7 +61,13 @@ class SetGoal:
     goal: str
 
 
-Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode | SetGoal
+@dataclass(frozen=True)
+class React:
+    message_seq: int
+    emoji: str
+
+
+Order = Pause | Close | Leave | Return | GiveFloor | Post | SetTopic | SetMode | SetGoal | React
 
 
 @dataclass(frozen=True)
@@ -99,6 +106,8 @@ def apply_order(
             result = _set_mode(recorder, salon, label, order.mode)
         case SetGoal():
             result = _set_goal(recorder, salon, order.goal)
+        case React():
+            result = _react(recorder, order)
         case _:
             raise AssertionError("unknown order")
     return result
@@ -214,3 +223,14 @@ def _set_goal(recorder: Recorder, salon: SalonFacts, goal: str) -> OrderResult:
     if not goal:
         return OrderResult(True, toasts.GOAL_CLEARED_RESULT)
     return OrderResult(True, toasts.GOAL_SET)
+
+
+def _react(recorder: Recorder, order: React) -> OrderResult:
+    emoji = order.emoji.strip()
+    if salon_store.find_message(recorder.salon_id, order.message_seq) is None:
+        return OrderResult(False, toasts.MESSAGE_UNKNOWN)
+    if not is_emoji(emoji):
+        return OrderResult(False, toasts.NOT_AN_EMOJI)
+    if not recorder.add_reaction(order.message_seq, None, emoji):
+        return OrderResult(False, toasts.ALREADY_REACTED.format(emoji=emoji))
+    return OrderResult(True, toasts.REACTED)

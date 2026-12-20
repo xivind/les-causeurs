@@ -396,3 +396,11 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The Chair reacts
+- Done: migration step 6 (`STEP_6_SQL`, `_step_6`, `SCHEMA_VERSION` 6), nullable `Reaction.author`, `Salon.stretch_cast`, Chair reactions in `store/salon.py` and `store/views.py`, `React` order and its toasts, recorder signature.
+- Tests: `test_step_6_keeps_reactions_and_lets_the_chair_react`; `test_the_chair_reacts` (running and paused); the four named migration tests' version numbers and `test_a_newer_database_is_refused` changed as planned.
+- Commit: `Let the Chair react`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (866 passed); `test_migrating_an_empty_database_matches_the_tables` unchanged and passing.
+- RF 1: fails with the `INSERT … SELECT` removed from step 6 (old reaction lost); fails with the null comparison replaced by `Reaction.author == -1` (duplicate Chair reaction accepted); fails with the outer join made inner (Chair's reaction missing from the view).
+- Deviations: none. Left undone: none.
