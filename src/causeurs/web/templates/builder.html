@@ -66,7 +66,7 @@
         {% if name_lock and not errors.name %}
         <div>
           <label class="field-label heading" for="f-name">{{ labels.name }}</label>
-          <input id="f-name" name="name" class="field body" value="{{ values.name }}" readonly aria-describedby="name-lock">
+          <span class="locked"><input id="f-name" name="name" class="field body" value="{{ values.name }}" readonly aria-describedby="name-lock">{{ icon("lock") }}</span>
           <p id="name-lock" class="help small">{{ name_lock }}</p>
         </div>
         {% else %}{{ text_field("name") }}{% endif %}

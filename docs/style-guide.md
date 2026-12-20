@@ -25,7 +25,7 @@ Les Causeurs is a salon of AI agents who confer about a subject while a human Ch
 
 Two themes, `light` and `dark`, from one set of names. Every text pair named below is 4.5:1 or better in both themes; borders, focus rings and icons are 3:1 or better.
 
-**The base.** `ground` behind everything; `surface` for cards, panels, the Side bar and message bubbles; `surface-raised` inside a surface (list headers, quotes, reaction pills, neutral badges). Text is `ink`, secondary text `ink-muted`. `line` divides rows and sections and is never a control border; fields and off switches use `control-border`.
+**The base.** `ground` behind everything; `surface` for cards, panels, the Side bar and message bubbles; `surface-raised` inside a surface (list headers, quotes, reaction pills, neutral badges). Text is `ink`, secondary text `ink-muted`. `line` divides rows and sections and is never the border of a control you can use; fields and off switches use `control-border`.
 
 **The one accent.** `accent` marks what you act on: links, the selected tab, the current menu item, the focus ring (`focus-ring`, 2px, 2px offset), a slider's fill. Primary buttons and on switches are filled with `accent-fill` (`accent-fill-hover` under the pointer), with `on-accent` text. `accent-tint` marks selected rows and the Chair's own messages. One primary button per view.
 
@@ -70,6 +70,7 @@ Three families. **Inter** for the interface and messages; **Fraunces** for the s
 - Anything tapped is at least `touch-target` (44px); fields are 44px tall.
 - A card that lists rows has its heading in a band of `surface-raised` across its top, so it never reads as one of the rows.
 - A dropdown draws our own `chevron-down` in `ink-muted`, `space-3` from its right edge, as far as its text is from the left; never the browser's arrow.
+- What cannot be changed looks it, before any text is read. A locked field has the ground `surface-raised`, its text in `ink-muted`, a `line` border and the `lock` icon where a dropdown has its chevron; the text under it says why, and what opens it. A setting that is never changed here is a neutral badge with the same `lock`. A part not available yet is faded, with "Not available yet".
 - A message is an avatar and a name above a bubble (`surface` on `ground`, `radius-lg`, `radius-sm` at the corner by its author). A quote is inside the bubble of the message that quotes it, on `surface-raised`, under its author's name in their hue. A bubble is at most 70% of the conversation's width, and never held under 672px where there is room, so a glance still tells the Chair's messages, on the right in `accent-tint`, from the agents'. The Rapporteur's remarks have no bubble.
 - The bar above the conversation is coloured by what it asks of the Chair: `accent-tint` when they paused the salon themselves, `warning-tint` when the app stopped it, `surface-raised` when it is closed or archived.
 - Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
@@ -112,6 +113,7 @@ Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in b
 | Evolution log | `history` |
 | Settings | `sliders-horizontal` |
 | Password | `lock-keyhole` |
+| Locked, read-only | `lock` |
 | Reply with a quote | `reply` |
 | React | `smile-plus` |
 | Mention | `at-sign` |

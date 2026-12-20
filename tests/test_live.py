@@ -384,7 +384,9 @@ def test_a_locked_name_is_read_only(parts: Parts, chair: TestClient) -> None:
     after = chair.get(f"/agents/{hana}").text
 
     assert "readonly" not in before
+    assert 'class="locked"' not in before
     assert "readonly" in after
+    assert 'class="locked"' in after
     assert "The name is locked while Rivers is open" in after
 
 

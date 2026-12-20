@@ -120,9 +120,10 @@ a:hover { color: var(--accent-fill-hover); }
 .field:focus { outline: var(--ring) solid var(--focus-ring); outline-offset: 0; border-color: var(--accent); }
 .field.bad { border-color: var(--error); }
 .field.area { min-height: calc(var(--touch-target) * 2); padding: var(--space-2) var(--space-3); resize: vertical; }
-.select { position: relative; display: block; color: var(--ink-muted); }
-.select .field { padding-right: calc(var(--space-3) * 2 + var(--icon)); appearance: none; text-overflow: ellipsis; }
-.select .ico { position: absolute; top: calc((var(--touch-target) - var(--icon)) / 2); right: var(--space-3); pointer-events: none; }
+.select, .locked { position: relative; display: block; color: var(--ink-muted); }
+.select .field, .locked .field { padding-right: calc(var(--space-3) * 2 + var(--icon)); appearance: none; text-overflow: ellipsis; }
+.locked .field { border-color: var(--line); background: var(--surface-raised); color: inherit; cursor: not-allowed; }
+.select .ico, .locked .ico { position: absolute; top: calc((var(--touch-target) - var(--icon)) / 2); right: var(--space-3); pointer-events: none; }
 .help { margin-top: var(--space-1); color: var(--ink-muted); }
 .err, .warn { display: flex; gap: var(--space-1); align-items: center; margin-top: var(--space-1); }
 .err { color: var(--error-text); }
