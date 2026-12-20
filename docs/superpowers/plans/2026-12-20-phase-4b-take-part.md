@@ -442,3 +442,12 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 6: fails with `_others` reading the cast not snoozed, as today (system message changes); with the snoozed included in a new stretch (Tom named after refresh); with the cast left out at the jump (`cast_ids` empty).
 - RF 7: fails with `set_heard` removed from `_wake` (first call is a listen); with the invitation's `heard_seq` left 0 (first call is a listen).
 - Deviations: none. Left undone: none.
+
+### Task 6: A snoozed agent rests
+- Done: seven guards: snoozed check inside the slot in `_turn` and `_burst_out`; `run_beat` drops a snoozed cut-in (no mark, no interjection, busy released, not returned); `_heard` returns no outburst target for a snoozed member after `_engage`; `_kick` skips snoozed first; `store.set_hand` refuses raising a snoozed agent's hand; `store.set_heard` never lowers `heard_seq`.
+- Tests: `ActingClient` and nine tests in `tests/test_cast_changes.py`: `test_an_agent_snoozed_before_its_call_starts_makes_none`, `test_an_agent_snoozed_while_writing_finishes_and_rests`, `test_an_agent_snoozed_before_it_cuts_in_stays_silent`, `test_an_agent_snoozed_while_listening_does_not_burst_out`, `test_an_outburst_waiting_for_a_slot_is_dropped_when_snoozed`, `test_a_snoozed_dozing_agent_is_not_woken_by_words`, `test_a_mention_of_an_agent_snoozed_meanwhile_raises_no_hand`, `test_everyone_snoozed_makes_no_calls_and_ends`, `test_hearing_is_never_taken_back`.
+- Commit: `Let a snoozed agent rest`.
+- Check: first run exit=1 (ruff format in `tests/test_cast_changes.py`); formatted, reran `./causeurs.sh check; echo "exit=$?"` → exit=0 (915 passed).
+- RF 8, one guard removed at a time, each fails its test: `_turn` check; `_burst_out` check; `run_beat` filter (and the busy release apart); `_heard` snoozed check; `_kick` snoozed skip; `set_hand` snoozed refusal (both hand tests fail).
+- RF 7: `set_heard` monotonic condition removed → `test_hearing_is_never_taken_back` fails (two listen calls).
+- Deviations: none. Left undone: none.

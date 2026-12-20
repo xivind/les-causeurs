@@ -480,8 +480,11 @@ def set_engagement(salon_id: int, agent_id: int, engagement: float, low_streak: 
 
 
 def set_heard(salon_id: int, agent_id: int, seq: int) -> None:
+    """Note what the agent has heard; what it has heard is never taken back."""
     Invitation.update(heard_seq=seq).where(
-        (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
+        (Invitation.salon == salon_id)
+        & (Invitation.agent == agent_id)
+        & (Invitation.heard_seq < seq)
     ).execute()
 
 
@@ -492,8 +495,10 @@ def set_snoozed(salon_id: int, agent_id: int, snoozed: bool) -> None:
 
 
 def set_hand(salon_id: int, agent_id: int, raised_at: datetime | None) -> bool:
-    """Set the hand; False when it was already up or already down."""
+    """Set the hand; False when nothing changed. A snoozed agent's hand stays down."""
     invitation = Invitation.get((Invitation.salon == salon_id) & (Invitation.agent == agent_id))
+    if raised_at is not None and invitation.snoozed:
+        return False
     if (invitation.hand_raised_at is not None) == (raised_at is not None):
         return False
     Invitation.update(hand_raised_at=raised_at).where(Invitation.id == invitation.id).execute()

@@ -229,7 +229,13 @@ class SalonEngine:
             for message in salon_store.messages_after(self.salon_id, before)
             if message.author_id in picked
         ]
-        interjecting = [get_agent(agent_id) for agent_id in cutting_in]
+        interjecting: list[AgentFacts] = []
+        for agent_id in cutting_in:
+            member = self._member(agent_id)
+            if member is None or member.snoozed:
+                self._busy.discard(agent_id)
+                continue
+            interjecting.append(member.agent)
         if not landed:
             for agent in interjecting:
                 self._busy.discard(agent.id)
@@ -239,7 +245,7 @@ class SalonEngine:
             self.recorder.mark_picked(agent, beat)
             self.recorder.interjected(agent, max(landed), beat)
         await self._speak_all([self._speak(agent, beat, preset, landed) for agent in interjecting])
-        return picked + cutting_in
+        return picked + [agent.id for agent in interjecting]
 
     async def _speak_all(self, turns: Sequence[Awaitable[None]]) -> None:
         """Wait for every speaking call, then raise the first error, if any."""
@@ -403,6 +409,10 @@ class SalonEngine:
         try:
             self.recorder.set_agent_state(agent, AgentState.COMPOSING)
             async with self._ceiling.slot(CallPriority.SPEAKING):
+                member = self._member(agent.id)
+                if member is not None and member.snoozed:
+                    self.recorder.set_agent_state(agent, self._awake_state(agent.id))
+                    return
                 speaking = reservation(request)
                 guard = self._guard_part(agent.max_tokens)
                 if not self._may_start(speaking + guard):
@@ -535,7 +545,7 @@ class SalonEngine:
         if not self._running():
             return
         for member in salon_store.cast(self.salon_id):
-            if member.agent.id in self._busy:
+            if member.snoozed or member.agent.id in self._busy:
                 continue
             current: CastMember | None = member
             if member.state == AgentState.DOZING:
@@ -683,7 +693,11 @@ class SalonEngine:
             return None
         self._engage(member, seqs)
         member = self._member(agent.id)
-        if member is None or member.state in (AgentState.SPENT, AgentState.DOZING):
+        if (
+            member is None
+            or member.snoozed
+            or member.state in (AgentState.SPENT, AgentState.DOZING)
+        ):
             return None
         return self._outburst_target(member, seqs)
 
@@ -713,6 +727,10 @@ class SalonEngine:
         self.recorder.set_agent_state(agent, AgentState.COMPOSING)
         try:
             async with self._ceiling.slot(CallPriority.SPEAKING):
+                member = self._member(agent.id)
+                if member is not None and member.snoozed:
+                    self.recorder.set_agent_state(agent, self._awake_state(agent.id))
+                    return
                 request = self._outburst_request(agent, seq)
                 speaking = reservation(request)
                 guard = self._guard_part(self.options.prompt.outburst_max_tokens)
