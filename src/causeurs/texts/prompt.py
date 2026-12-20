@@ -152,4 +152,7 @@ CHANGE_TEXTS = {
     SalonChange.TOPIC: "(The Chair set the topic: {value})",
     SalonChange.MODE: "(The Chair changed the mode. {mode_text})",
     SalonChange.GOAL: "(The Chair set the goal: {value})",
+    SalonChange.INVITED: "(The Chair invited {value}.)",
+    SalonChange.SNOOZED: "({value} is sitting out for now.)",
+    SalonChange.WOKEN: "({value} is back.)",
 }

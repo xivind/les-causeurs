@@ -483,6 +483,12 @@ def set_heard(salon_id: int, agent_id: int, seq: int) -> None:
     ).execute()
 
 
+def set_snoozed(salon_id: int, agent_id: int, snoozed: bool) -> None:
+    Invitation.update(snoozed=snoozed).where(
+        (Invitation.salon == salon_id) & (Invitation.agent == agent_id)
+    ).execute()
+
+
 def set_hand(salon_id: int, agent_id: int, raised_at: datetime | None) -> bool:
     """Set the hand; False when it was already up or already down."""
     invitation = Invitation.get((Invitation.salon == salon_id) & (Invitation.agent == agent_id))

@@ -7,6 +7,7 @@ from peewee import SqliteDatabase
 
 from causeurs.engine.orders import (
     GiveFloor,
+    Invite,
     Order,
     OrderResult,
     Post,
@@ -16,16 +17,18 @@ from causeurs.engine.orders import (
     SetMode,
     SetTokenCap,
     SetTopic,
+    Snooze,
+    Wake,
     apply_order,
 )
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import EventKind, Mode, SalonState, UsageKind
-from causeurs.facts.records import MessageView, ReactionFacts
+from causeurs.facts.enums import AgentKind, AgentState, EventKind, Mode, SalonState, UsageKind
+from causeurs.facts.records import START_ENGAGEMENT, MessageView, ReactionFacts
 from causeurs.hub import SalonUpdate, StatusUpdate
 from causeurs.modes import PRESETS
 from causeurs.rules.mentions import find_mentions
 from causeurs.services.salons import SalonNotFound, SalonService
-from causeurs.store.agents import agent_facts
+from causeurs.store.agents import agent_facts, built_in
 from causeurs.store.salon import (
     Invitation,
     Message,
@@ -34,6 +37,7 @@ from causeurs.store.salon import (
     Salon,
     add_message,
     add_reaction,
+    cast,
     events_from,
     get_salon,
     message_facts,
@@ -92,10 +96,17 @@ def test_the_chair_reacts(db: SqliteDatabase, state: SalonState) -> None:
         GiveFloor(99),
         SetTokenCap(500_000),
         SetMaxAgents(6),
+        Invite(0),
+        Snooze(99),
+        Wake(99),
     ],
 )
 def test_a_closed_salon_refuses_every_move(db: SqliteDatabase, order: Order) -> None:
-    salon = make_salon(make_agent(), state=SalonState.CLOSED.value)
+    inside = make_agent()
+    outside = make_agent("Tom Berg")
+    salon = make_salon(inside, state=SalonState.CLOSED.value)
+    if isinstance(order, Invite):
+        order = Invite(outside.id)
 
     result, hub = send(salon, order)
 
@@ -105,8 +116,16 @@ def test_a_closed_salon_refuses_every_move(db: SqliteDatabase, order: Order) -> 
 
 
 def test_before_the_start_nothing_is_announced(db: SqliteDatabase) -> None:
-    salon = make_salon(make_agent(), state=SalonState.PAUSED.value)
-    for order in (SetTopic("Rivers"), SetGoal("A map"), SetMode(Mode.MONTAIGNE)):
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    for order in (
+        SetTopic("Rivers"),
+        SetGoal("A map"),
+        SetMode(Mode.MONTAIGNE),
+        Invite(tom.id),
+        Snooze(sally.id),
+        Wake(sally.id),
+    ):
         result, hub = send(salon, order)
         assert result.ok
         assert hub.published
@@ -245,3 +264,158 @@ def test_the_limits_as_typed(db: SqliteDatabase) -> None:
         salons.set_token_cap(99, "lots")
     with pytest.raises(SalonNotFound):
         salons.set_max_agents(99, "lots")
+
+
+def test_the_chair_invites(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    first = make_salon(sally)
+    second = make_salon(sally)
+    add_message(
+        first.id,
+        NewMessage(agent_facts(sally), "Words point at thoughts.", None, (), 0, T0),
+    )
+
+    result, hub = send(first, Invite(tom.id))
+
+    assert result == OrderResult(True, "Tom Berg is invited.")
+    assert next(member for member in cast(first.id) if member.agent.id == tom.id).heard_seq == 1
+    assert [
+        (event.data["change"], event.data["value"])
+        for event in events_from(first.id, 1)
+        if event.kind is EventKind.SALON_CHANGE
+    ] == [("invited", "Tom Berg (semiotician)")]
+    assert [
+        (update.kind, update.payload)
+        for update in hub.published
+        if isinstance(update, StatusUpdate)
+    ] == [("cast", {"agent_id": tom.id, "agent_name": "Tom Berg", "change": "invited"})]
+    assert [member.agent.id for member in cast(second.id)] == [sally.id]
+
+
+def test_invitations_refused(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, max_agents=2)
+
+    assert send(salon, Invite(999))[0] == OrderResult(False, "That agent no longer exists.")
+    assert send(salon, Invite(built_in(AgentKind.RAPPORTEUR).id))[0] == OrderResult(
+        False, "That agent no longer exists."
+    )
+    assert send(salon, Invite(tom.id))[0] == OrderResult(
+        False, "Tom Berg is already in The triangle of meaning."
+    )
+    assert send(salon, Invite(ida.id))[0] == OrderResult(
+        False,
+        "The triangle of meaning takes at most 2 agents awake. "
+        "Raise the agent limit, or snooze one.",
+    )
+    assert [
+        event for event in events_from(salon.id, 1) if event.kind is EventKind.SALON_CHANGE
+    ] == []
+
+    assert send(salon, Snooze(tom.id))[0].ok
+    assert send(salon, Invite(ida.id))[0] == OrderResult(True, "Ida Holm is invited.")
+    assert send(salon, Wake(tom.id))[0] == OrderResult(
+        False,
+        "The triangle of meaning takes at most 2 agents awake. "
+        "Raise the agent limit, or snooze one.",
+    )
+    assert next(member for member in cast(salon.id) if member.agent.id == tom.id).snoozed
+
+
+def test_the_chair_snoozes_and_wakes(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    first = make_salon(sally, tom, ida)
+    second = make_salon(sally, tom, ida)
+    for salon in (first, second):
+        add_message(
+            salon.id,
+            NewMessage(agent_facts(sally), "Words point at thoughts.", None, (), 0, T0),
+        )
+        Invitation.update(hand_raised_at=T0).where(
+            (Invitation.salon == salon.id) & (Invitation.agent == tom.id)
+        ).execute()
+        send(salon, GiveFloor(tom.id))
+
+    result, hub = send(first, Snooze(tom.id))
+
+    assert result == OrderResult(True, "Tom Berg is snoozed.")
+    first_cast = {member.agent.id: member for member in cast(first.id)}
+    assert first_cast[tom.id].snoozed
+    assert first_cast[tom.id].hand_raised_at is None
+    assert get_salon(first.id).floor_agent_id is None
+    assert [update.kind for update in hub.published if isinstance(update, StatusUpdate)] == [
+        "hand",
+        "floor",
+        "cast",
+    ]
+    other_cast = {member.agent.id: member for member in cast(second.id)}
+    assert not other_cast[tom.id].snoozed
+    assert other_cast[tom.id].hand_raised_at is not None
+    assert get_salon(second.id).floor_agent_id == tom.id
+
+    assert send(first, Snooze(tom.id))[0] == OrderResult(False, "Tom Berg is already snoozed.")
+    assert send(first, Snooze(99))[0] == OrderResult(False, "That agent is not in this salon.")
+    assert send(first, Snooze(ida.id))[0] == OrderResult(
+        True,
+        "Ida Holm is snoozed. The triangle of meaning now has fewer than 2 agents awake.",
+        warning=True,
+    )
+    assert send(first, Wake(tom.id))[0] == OrderResult(True, "Tom Berg is awake again.")
+    after_wake = {member.agent.id: member for member in cast(first.id)}
+    assert after_wake[tom.id].heard_seq == 1
+    assert after_wake[ida.id].snoozed
+    assert send(first, Wake(tom.id))[0] == OrderResult(False, "Tom Berg is not snoozed.")
+    assert send(first, Wake(99))[0] == OrderResult(False, "That agent is not in this salon.")
+    assert [
+        (event.data["change"], event.data["value"])
+        for event in events_from(first.id, 1)
+        if event.kind is EventKind.SALON_CHANGE
+    ] == [("snoozed", "Tom Berg"), ("snoozed", "Ida Holm"), ("woken", "Tom Berg")]
+
+
+def test_a_dozing_agent_wakes_refreshed(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    Invitation.update(
+        snoozed=True, state=AgentState.DOZING.value, engagement=0.5, low_streak=3
+    ).where((Invitation.salon == salon.id) & (Invitation.agent == sally.id)).execute()
+
+    assert send(salon, Wake(sally.id))[0].ok
+
+    member = cast(salon.id)[0]
+    assert member.state is AgentState.LISTENING
+    assert (member.engagement, member.low_streak) == (START_ENGAGEMENT, 0)
+
+
+def test_a_spent_agent_wakes_still_spent(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    record_usage(salon.id, NewUsage(sally.id, UsageKind.SPEAKING, sally.token_cap, 0, 0, T0))
+    Invitation.update(snoozed=True, state=AgentState.SPENT.value).where(
+        (Invitation.salon == salon.id) & (Invitation.agent == sally.id)
+    ).execute()
+
+    assert send(salon, Wake(sally.id))[0].ok
+
+    assert cast(salon.id)[0].state is AgentState.SPENT
+
+
+def test_snoozing_another_keeps_the_floor(db: SqliteDatabase) -> None:
+    tom, ida = make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(tom, ida)
+    send(salon, GiveFloor(tom.id))
+
+    assert send(salon, Snooze(ida.id))[0].ok
+
+    assert get_salon(salon.id).floor_agent_id == tom.id
+
+
+def test_whom_the_chair_may_invite(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally)
+    make_salon(tom, ida)
+    salons = SalonService(RecordingHub(), FakeClock(), FakeModelClient(), ScriptedDirector([]))
+
+    assert [agent.name for agent in salons.invitable(salon.id)] == ["Ida Holm", "tom Berg"]
+    with pytest.raises(SalonNotFound):
+        salons.invitable(99)

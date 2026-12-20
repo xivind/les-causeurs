@@ -83,6 +83,19 @@ def test_a_cleared_topic_is_said_as_such() -> None:
     assert render_entry(cleared, SETTINGS) == "(The Chair cleared the topic.)"
 
 
+def test_cast_changes_are_entries() -> None:
+    changes = [
+        SalonEventFacts(seq, EventKind.SALON_CHANGE, {"change": change, "value": "Tom Berg"})
+        for seq, change in enumerate(("invited", "snoozed", "woken"), start=1)
+    ]
+
+    assert [render_entry(change, SETTINGS) for change in changes] == [
+        "(The Chair invited Tom Berg.)",
+        "(Tom Berg is sitting out for now.)",
+        "(Tom Berg is back.)",
+    ]
+
+
 def test_render_conversation_only_appends() -> None:
     events = [
         a_message(1),

@@ -422,3 +422,14 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 4: fails with `<=` made `<` for the cap; with `<` made `<=` for the agent limit; with `_awake` counting the snoozed.
 - RF 5: fails with the salon condition removed from `set_token_cap` (other salon's cap changed); from `set_max_agents` (other salon's limit changed).
 - Deviations: none. Left undone: none.
+
+### Task 4: Invite, snooze, wake
+- Done: `SalonChange` gains `INVITED`, `SNOOZED`, `WOKEN`; `CHANGE_TEXTS` and `_render_change`; `introduced` used by `salon_section`; `set_snoozed`; `Recorder.invite`/`set_snoozed`; `Invite`/`Snooze`/`Wake`, `OrderResult.warning`, `_member`/`_refresh_dozing` shared with `_give_floor`; `SalonService.invitable`; nine toasts.
+- Tests: `test_the_chair_invites`, `test_invitations_refused`, `test_the_chair_snoozes_and_wakes`, `test_a_dozing_agent_wakes_refreshed`, `test_a_spent_agent_wakes_still_spent`, `test_snoozing_another_keeps_the_floor`, `test_whom_the_chair_may_invite`, `test_cast_changes_are_entries`; `Invite`/`Snooze(99)`/`Wake(99)` added to the closed-salon and before-start tests.
+- Commit: `Invite, snooze and wake agents in a salon`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (901 passed); `tests/test_prompt.py` unchanged.
+- RF 4: fails with the cast check removed from `Invite` (full salon refusal returned first); from `Wake` (woke into a full salon); with `>=` made `>` (invited past the limit).
+- RF 5: fails with the salon condition removed from `set_snoozed` (other salon's agent snoozed too).
+- RF 7: fails with `set_heard` removed from `_wake` (woken agent's `heard_seq` stayed 0).
+- Also proven: hand not lowered fails; floor not cleared fails; floor cleared whoever has it fails `test_snoozing_another_keeps_the_floor`; a spent agent woken to listening fails `test_a_spent_agent_wakes_still_spent`.
+- Deviations: extracted `_render_change` from `render_entry` to satisfy PLR0911 (behaviour unchanged). Left undone: none.

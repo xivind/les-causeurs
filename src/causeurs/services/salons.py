@@ -31,6 +31,7 @@ from causeurs.facts.enums import (
     UsageKind,
 )
 from causeurs.facts.records import (
+    AgentFacts,
     ChangeView,
     MessageFacts,
     MessageView,
@@ -47,7 +48,7 @@ from causeurs.services.tuning import current_tuning
 from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
 from causeurs.store import views
-from causeurs.store.agents import find_member
+from causeurs.store.agents import find_member, members
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
 
@@ -360,6 +361,12 @@ class SalonService:
             return self._engine.apply(order)
         recorder = Recorder(salon_id, self._hub, self._clock)
         return apply_order(recorder, order, self._current_options().presets)
+
+    def invitable(self, salon_id: int) -> list[AgentFacts]:
+        """The agents not yet in the salon, by name: whom the Chair may invite."""
+        self._salon(salon_id)
+        present = {member.agent.id for member in salon_store.cast(salon_id)}
+        return [agent for agent in members() if agent.id not in present]
 
     def set_token_cap(self, salon_id: int, text: str) -> OrderResult:
         """Change the salon's token cap to what the Chair typed."""

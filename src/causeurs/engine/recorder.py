@@ -71,6 +71,26 @@ class Recorder:
         """Tell the screens that the salon's topic, goal, mode or limits are new."""
         self.hub.publish(StatusUpdate(self.salon_id, "settings", {}))
 
+    def invite(self, agent: AgentFacts) -> None:
+        """The agent joins the cast; it has heard everything already said."""
+        salon_store.invite(self.salon_id, agent.id)
+        self._cast_changed(agent, SalonChange.INVITED)
+
+    def set_snoozed(self, agent: AgentFacts, snoozed: bool) -> None:
+        """Bench the agent in this salon, or bring it back."""
+        salon_store.set_snoozed(self.salon_id, agent.id, snoozed)
+        change = SalonChange.SNOOZED if snoozed else SalonChange.WOKEN
+        self._cast_changed(agent, change)
+
+    def _cast_changed(self, agent: AgentFacts, change: SalonChange) -> None:
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "cast",
+                {"agent_id": agent.id, "agent_name": agent.name, "change": change.value},
+            )
+        )
+
     def set_hand(self, agent: AgentFacts, raised: bool) -> None:
         now = self.clock.now()
         if not salon_store.set_hand(self.salon_id, agent.id, now if raised else None):
