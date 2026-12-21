@@ -368,3 +368,13 @@ Add `## Duplicates, workarounds and leftovers` last, with three sections in the 
 ## Progress log
 
 The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, each Review Focus proof, any deviation from this plan and why, anything left undone, open questions. Tasks 4 to 6 also give the number of findings they added.
+
+### Task 1: Each table has one owner
+
+- Done: `tests/test_code_rules.py` with the module docstring, `ROOT`, `SRC`, `_sources`, `_where`, `OWNERS`, `NO_OWNER`, `KNOWN_OWNER_BREACHES`, `_owner_breaches`; tests `test_every_store_module_has_an_owner_or_none`, `test_another_owners_table_is_a_breach`, `test_the_tables_keep_their_owners`.
+- Tests: saw `NameError: name '_owner_breaches' is not defined` first; with an empty known list, `test_the_tables_keep_their_owners` failed naming exactly `("store/salon.py", "cast", "Agent")` and `("store/views.py", "_message_views", "Agent")`; with the list filled in, 3 passed.
+- Commit: `Test that each table is read by its owner only`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1125 passed).
+- RF 1: fails with the `ForeignKeyField` skip removed, gaining `("store/salon.py", "Message", "Agent")`; fails with the owner comparison removed, gaining `("store/views.py", "rows", "Message")`; fails with the attribute check outside `store/` removed, missing `("services/y.py", "rows", "Message")`.
+- RF 4: fails with an extra entry in `KNOWN_OWNER_BREACHES` (the `==` comparison catches it).
+- Deviations: the module docstring is wrapped across lines to meet the line length. Left undone: none. Open questions: none.
