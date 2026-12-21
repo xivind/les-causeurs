@@ -443,6 +443,18 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
             ),
             c(
                 _change(
+                    1,
+                    ChangeKind.CHANGED,
+                    field="token_cap",
+                    before=200_000,
+                    after=300_000,
+                    salon_id=3,
+                ),
+                "You changed Jonas Berg's token cap from 200,000 to 300,000.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(
                     2,
                     ChangeKind.CHANGED,
                     field="reasoning_effort",

@@ -190,6 +190,20 @@ def test_message_authors(db: SqliteDatabase) -> None:
     assert message_authors(salon.id, {9}) == {}
 
 
+def test_message_authors_keep_to_their_salon(db: SqliteDatabase) -> None:
+    sally_model = make_agent("Sally Fisher")
+    tom_model = make_agent("Tom Baker")
+    first = make_salon(sally_model, tom_model)
+    second = make_salon(sally_model, tom_model)
+    sally = agent_facts(sally_model)
+    tom = agent_facts(tom_model)
+    add_message(first.id, NewMessage(sally, "Words are labels.", None, (), 1, T0))
+    add_message(second.id, NewMessage(tom, "Rivers run.", None, (), 1, T0))
+
+    assert message_authors(first.id, {1}) == {1: sally.id}
+    assert message_authors(second.id, {1}) == {1: tom.id}
+
+
 def test_timed_entries_of_kind(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)

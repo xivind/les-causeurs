@@ -36,6 +36,7 @@ from causeurs.facts.records import (
 from causeurs.services import salon_stream
 from causeurs.services.salons import SalonNotFound
 from causeurs.store import evolution as evolution_store
+from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.store.agents import get_agent
 from causeurs.wiring import Parts, build_in_memory
@@ -184,6 +185,30 @@ def test_the_whole_stream_once(monkeypatch: pytest.MonkeyPatch) -> None:
     assert keys == sorted(keys, reverse=True)
     assert len(set(keys)) == len(keys)
     assert _texts(paged) == EXPECTED_A
+
+
+def test_a_full_page_has_no_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = FakeClock()
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0))
+    history = write_history(parts, clock, close=True)
+    monkeypatch.setattr(salon_stream, "STREAM_PAGE", len(EXPECTED_A))
+
+    assert parts.salons.stream(history.salon_a.id, ALL_GROUPS).more is False
+    monkeypatch.setattr(salon_stream, "STREAM_PAGE", len(EXPECTED_A) - 1)
+    assert parts.salons.stream(history.salon_a.id, ALL_GROUPS).more is True
+
+
+def test_a_snoozed_agents_edit_shows() -> None:
+    clock = FakeClock()
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0))
+    history = write_history(parts, clock, close=False)
+    salon_store.set_snoozed(history.salon_a.id, history.jonas.id, True)
+    clock.advance(1)
+    assert parts.agents.save(history.jonas.id, {"politeness": "3"}, history.salon_a.id).ok
+
+    newest = parts.salons.stream(history.salon_a.id, ALL_GROUPS).lines[0]
+
+    assert newest.text == "You changed Jonas Berg's politeness from 4 to 3."
 
 
 def test_ties_across_sources(monkeypatch: pytest.MonkeyPatch) -> None:

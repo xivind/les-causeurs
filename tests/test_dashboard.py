@@ -228,6 +228,40 @@ def test_the_figures_follow_the_options() -> None:
     assert parts.salons.figures(salon_id).disagreement == 0.7
 
 
+def test_the_stage_is_the_last_reported_in_the_salon() -> None:
+    clock = FakeClock()
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0))
+    sally = parts.agents.create("Sally Fisher", "test-model")
+    tom = parts.agents.create("Tom Berg", "test-model")
+    salon = parts.salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [sally.id, tom.id]
+    )
+    other = parts.salons.create_salon("Another topic", Mode.FREE_FLOOR, [sally.id, tom.id])
+    add_state(salon.id, _state(1, Phase.OPENING, 1), clock.now())
+    add_state(salon.id, _state(2, Phase.EXPLORING, 3), clock.now())
+    add_state(salon.id, _state(3, Phase.EXPLORING, 0), clock.now())
+    add_state(other.id, _state(4, Phase.DEBATE, 5), clock.now())
+
+    assert parts.salons.figures(salon.id).stage == 3
+
+
+def test_the_disagreement_shows_at_sides_min() -> None:
+    clock = FakeClock()
+    parts = build_in_memory(FakeModelClient(), clock, random.Random(0))
+    sally = parts.agents.create("Sally Fisher", "test-model")
+    tom = parts.agents.create("Tom Berg", "test-model")
+    salon = parts.salons.create_salon(
+        "The triangle of meaning", Mode.FREE_FLOOR, [sally.id, tom.id]
+    )
+    add_state(
+        salon.id,
+        replace(_state(1, Phase.DEBATE, 2), taking_sides=ArcSettings().sides_min, disagreement=0.7),
+        clock.now(),
+    )
+
+    assert parts.salons.figures(salon.id).disagreement == 0.7
+
+
 def test_the_figures_of_an_unknown_salon() -> None:
     parts = build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
 
