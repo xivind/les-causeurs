@@ -1,7 +1,8 @@
 """Rules of the architecture and CLAUDE.md that a scan of the code can check.
 
 A breach the owner has not settled is listed by name, so a new one fails and a fixed one must
-be struck off.
+be struck off. A scan sees how a name is written, not what it holds: after
+`loop = asyncio.get_running_loop()`, `loop.time()` passes unseen.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import ast
 import io
 import re
 import tokenize
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 
 from causeurs.web.render import templates
@@ -110,6 +111,15 @@ def _tables(sources: Mapping[str, str]) -> dict[tuple[str, str], str]:
     return found
 
 
+def _dotted(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        head = _dotted(node.value)
+        return None if head is None else f"{head}.{node.attr}"
+    return None
+
+
 def _store_module_path(module: str) -> str | None:
     prefix = "causeurs.store."
     if not module.startswith(prefix):
@@ -123,6 +133,12 @@ def _import_bindings(
     table_bindings: dict[str, tuple[str, str]] = {}
     module_bindings: dict[str, str] = {}
     for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                target = _store_module_path(alias.name)
+                if target in store_modules:
+                    module_bindings[alias.asname or alias.name] = target
+            continue
         if not isinstance(node, ast.ImportFrom) or node.module is None:
             continue
         if node.module == "causeurs.store":
@@ -160,13 +176,13 @@ def _owned_use(
 ) -> tuple[str, str, str] | None:
     table_bindings, module_bindings = bindings
     own_owner = OWNERS[path]
-    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+    if isinstance(node, ast.Name):
         binding = table_bindings.get(node.id)
         if binding is not None and tables[binding] != own_owner:
             return (path, _where(node, parents), binding[1])
         return None
-    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-        module_path = module_bindings.get(node.value.id)
+    if isinstance(node, ast.Attribute):
+        module_path = module_bindings.get(_dotted(node.value) or "")
         if module_path is None:
             return None
         key = (module_path, node.attr)
@@ -203,9 +219,9 @@ def _outside_breaches(
     found = {(path, "<import>", table_name) for _, table_name in bindings[0].values()}
     module_bindings = bindings[1]
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Attribute) or not isinstance(node.value, ast.Name):
+        if not isinstance(node, ast.Attribute):
             continue
-        module_path = module_bindings.get(node.value.id)
+        module_path = module_bindings.get(_dotted(node.value) or "")
         if module_path is not None and (module_path, node.attr) in tables:
             found.add((path, _where(node, parents), node.attr))
     return found
@@ -213,11 +229,7 @@ def _outside_breaches(
 
 def _owner_breaches(sources: Mapping[str, str]) -> set[tuple[str, str, str]]:
     tables = _tables(sources)
-    store_modules = {
-        key
-        for key in sources
-        if key.startswith("store/") and key.endswith(".py") and key != "store/__init__.py"
-    }
+    store_modules = {key for key in sources if key.startswith("store/")}
     breaches: set[tuple[str, str, str]] = set()
     for path, text in sources.items():
         if path in NO_OWNER:
@@ -226,7 +238,7 @@ def _owner_breaches(sources: Mapping[str, str]) -> set[tuple[str, str, str]]:
         bindings = _import_bindings(tree, tables, store_modules)
         if path in OWNERS:
             breaches |= _owned_breaches(path, tree, parents, tables, bindings)
-        elif not path.startswith("store/"):
+        else:
             breaches |= _outside_breaches(path, tree, parents, tables, bindings)
     return breaches
 
@@ -267,6 +279,34 @@ def test_another_owners_table_is_a_breach() -> None:
     }
 
 
+def test_an_owner_reads_its_own_tables_through_its_module() -> None:
+    sources = {
+        "store/salon.py": "class Message(BaseModel):\n    text = CharField()\n",
+        "store/views.py": (
+            "from causeurs.store import salon\n\ndef rows():\n    return salon.Message.select()\n"
+        ),
+    }
+    assert _owner_breaches(sources) == set()
+
+
+def test_a_plain_import_of_an_owner_is_seen() -> None:
+    sources = {
+        "store/salon.py": "class Message(BaseModel):\n    text = CharField()\n",
+        "services/z.py": (
+            "import causeurs.store.salon as s\n"
+            "import causeurs.store.salon\n\n"
+            "def one():\n"
+            "    return s.Message.get()\n\n"
+            "def two():\n"
+            "    return causeurs.store.salon.Message.get()\n"
+        ),
+    }
+    assert _owner_breaches(sources) == {
+        ("services/z.py", "one", "Message"),
+        ("services/z.py", "two", "Message"),
+    }
+
+
 def test_the_tables_keep_their_owners() -> None:
     assert _owner_breaches(_sources(SRC, SRC)) == KNOWN_OWNER_BREACHES
 
@@ -295,6 +335,36 @@ def test_a_real_clock_or_chance_is_a_breach() -> None:
     }
 
 
+def test_aliases_and_from_imports_of_the_clock_are_seen() -> None:
+    code = (
+        "import datetime\n"
+        "import datetime as dt\n"
+        "import random as r\n"
+        "from asyncio import sleep\n"
+        "from os import urandom\n"
+        "from datetime import datetime as moment\n\n"
+        "def a():\n"
+        "    return datetime.datetime.now()\n\n"
+        "def b():\n"
+        "    return dt.date.today()\n\n"
+        "def c():\n"
+        "    return r.random()\n\n"
+        "def d():\n"
+        "    return moment.now()\n\n"
+        "class K:\n"
+        "    def e(self):\n"
+        "        return self.random.choice([1])\n"
+    )
+    assert _clock_breaches({"services/w.py": code}) == {
+        ("services/w.py", "<module>", "from asyncio import sleep"),
+        ("services/w.py", "<module>", "from os import urandom"),
+        ("services/w.py", "a", "datetime.now"),
+        ("services/w.py", "b", "date.today"),
+        ("services/w.py", "c", "random.random"),
+        ("services/w.py", "d", "datetime.now"),
+    }
+
+
 def test_time_and_chance_are_injected() -> None:
     assert _clock_breaches(_sources(SRC, SRC)) == KNOWN_CLOCK_BREACHES
 
@@ -307,28 +377,55 @@ def _clock_import_breaches(
         if isinstance(node, ast.Import):
             if any(alias.name == "time" for alias in node.names):
                 found.add((path, _where(node, parents), "import time"))
-        elif (
-            isinstance(node, ast.ImportFrom)
-            and node.module is not None
-            and node.module in NO_FROM_IMPORT
-        ):
-            found.add((path, _where(node, parents), f"from {node.module} import"))
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            if node.module in NO_FROM_IMPORT:
+                found.add((path, _where(node, parents), f"from {node.module} import"))
+                continue
+            for alias in node.names:
+                if (node.module, alias.name) in CLOCK_CALLS:
+                    what = f"from {node.module} import {alias.name}"
+                    found.add((path, _where(node, parents), what))
     return found
+
+
+def _aliases(tree: ast.Module) -> dict[str, str]:
+    """Local names for modules, and for datetime's classes, imported under another name."""
+    found: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) or (
+            isinstance(node, ast.ImportFrom) and node.module == "datetime"
+        ):
+            found |= {alias.asname: alias.name for alias in node.names if alias.asname}
+    return found
+
+
+def _call_target(node: ast.Call, aliases: Mapping[str, str]) -> tuple[str, str] | None:
+    """The (module or class, function) a call names, when it is one the clock rule covers."""
+    if not isinstance(node.func, ast.Attribute):
+        return None
+    value, attr = node.func.value, node.func.attr
+    if isinstance(value, ast.Name):
+        name = aliases.get(value.id, value.id)
+        covered = (name, attr) in CLOCK_CALLS or name in CHANCE_MODULES
+    elif isinstance(value, ast.Attribute):
+        name = value.attr
+        covered = (name, attr) in CLOCK_CALLS
+    else:
+        return None
+    return (name, attr) if covered else None
 
 
 def _clock_call_breaches(
     path: str, tree: ast.Module, parents: Mapping[ast.AST, ast.AST]
 ) -> set[tuple[str, str, str]]:
+    aliases = _aliases(tree)
     found: set[tuple[str, str, str]] = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        if not isinstance(node.func, ast.Attribute) or not isinstance(node.func.value, ast.Name):
-            continue
-        name = node.func.value.id
-        attr = node.func.attr
-        if (name, attr) in CLOCK_CALLS or name in CHANCE_MODULES:
-            found.add((path, _where(node, parents), f"{name}.{attr}"))
+        target = _call_target(node, aliases)
+        if target is not None:
+            found.add((path, _where(node, parents), f"{target[0]}.{target[1]}"))
     return found
 
 
@@ -367,6 +464,33 @@ def test_every_command_runs_as_python_m() -> None:
         path.read_text(encoding="utf-8") for path in sorted((ROOT / "tests").glob("test_*.py"))
     ]
     assert _command_breaches(commands, tests) == KNOWN_COMMAND_BREACHES
+
+
+def test_a_command_needs_its_main_block_and_its_test() -> None:
+    commands = {
+        "cli/__init__.py": "",
+        "cli/a.py": 'if __name__ == "__main__":\n    main()\n',
+        "cli/b.py": (
+            'if MODE == "fast":\n    pass\n\n'
+            'def f():\n    if __name__ == "__main__":\n        pass\n'
+        ),
+        "cli/c.py": 'if "__main__" == __name__:\n    main()\n',
+    }
+    tests = ['run(["-m", "causeurs.cli.a"])', 'run(["-m", "causeurs.cli.b"])', "causeurs.cli.c"]
+    assert _command_breaches(commands, tests) == {
+        ("cli/b.py", "no __main__ block"),
+        ("cli/c.py", "no python -m test"),
+    }
+
+
+def test_markup_calls_are_counted() -> None:
+    sources = {
+        "web/a.py": "from markupsafe import Markup\nx = Markup('<b>')\ny = Markup('<i>')\n",
+        "web/b.py": "import markupsafe\nx = markupsafe.Markup('<b>')\n",
+        "web/c.py": "from markupsafe import Markup as M\nx = M('<b>')\n",
+        "web/d.py": "x = 1\n",
+    }
+    assert _markup_counts(sources) == {"web/a.py": 2, "web/b.py": 1, "web/c.py": 1}
 
 
 def test_one_uvicorn_worker() -> None:
@@ -447,11 +571,11 @@ def _command_breaches(commands: Mapping[str, str], tests: Iterable[str]) -> set[
     return found
 
 
-def _is_markup_call(node: ast.AST) -> bool:
+def _is_markup_call(node: ast.AST, names: Collection[str]) -> bool:
     if not isinstance(node, ast.Call):
         return False
     if isinstance(node.func, ast.Name):
-        return node.func.id == "Markup"
+        return node.func.id in names
     if isinstance(node.func, ast.Attribute):
         return node.func.attr == "Markup"
     return False
@@ -461,7 +585,14 @@ def _markup_counts(sources: Mapping[str, str]) -> dict[str, int]:
     counts: dict[str, int] = {}
     for path, text in sources.items():
         tree = ast.parse(text)
-        count = sum(1 for node in ast.walk(tree) if _is_markup_call(node))
+        names = {"Markup"} | {
+            alias.asname
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+            if alias.name == "Markup" and alias.asname
+        }
+        count = sum(1 for node in ast.walk(tree) if _is_markup_call(node, names))
         if count:
             counts[path] = count
     return counts
