@@ -368,3 +368,61 @@ Add `## Duplicates, workarounds and leftovers` last, with three sections in the 
 ## Progress log
 
 The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, each Review Focus proof, any deviation from this plan and why, anything left undone, open questions. Tasks 4 to 6 also give the number of findings they added.
+
+### Task 1: Each table has one owner
+
+- Done: `tests/test_code_rules.py` with the module docstring, `ROOT`, `SRC`, `_sources`, `_where`, `OWNERS`, `NO_OWNER`, `KNOWN_OWNER_BREACHES`, `_owner_breaches`; tests `test_every_store_module_has_an_owner_or_none`, `test_another_owners_table_is_a_breach`, `test_the_tables_keep_their_owners`.
+- Tests: saw `NameError: name '_owner_breaches' is not defined` first; with an empty known list, `test_the_tables_keep_their_owners` failed naming exactly `("store/salon.py", "cast", "Agent")` and `("store/views.py", "_message_views", "Agent")`; with the list filled in, 3 passed.
+- Commit: `Test that each table is read by its owner only`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1125 passed).
+- RF 1: fails with the `ForeignKeyField` skip removed, gaining `("store/salon.py", "Message", "Agent")`; fails with the owner comparison removed, gaining `("store/views.py", "rows", "Message")`; fails with the attribute check outside `store/` removed, missing `("services/y.py", "rows", "Message")`.
+- RF 4: fails with an extra entry in `KNOWN_OWNER_BREACHES` (the `==` comparison catches it).
+- Deviations: the module docstring is wrapped across lines to meet the line length. Left undone: none. Open questions: none.
+
+### Task 2: Time and chance are injected
+
+- Done: `CLOCK_FREE`, `CLOCK_CALLS`, `CHANCE_MODULES`, `NO_FROM_IMPORT`, `KNOWN_CLOCK_BREACHES`; `_clock_import_breaches`, `_clock_call_breaches`, `_clock_breaches`; tests `test_a_real_clock_or_chance_is_a_breach`, `test_time_and_chance_are_injected`.
+- Tests: saw `NameError: name '_clock_breaches' is not defined` first; with an empty known list, `test_time_and_chance_are_injected` failed naming exactly `("store/migrations.py", "_step_3", "datetime.now")` and `("web/live.py", "_next", "asyncio.wait_for")`; with the list filled in, 5 passed.
+- Commit: `Test that time and chance are injected`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1127 passed).
+- RF 2: fails with the `cli/` skip removed, gaining `("cli/y.py", "now", "datetime.now")`, `("cli/y.py", "wait", "asyncio.sleep")` and `("cli/y.py", "make", "random.Random")`; fails with `CHANCE_MODULES` emptied, missing `("engine/x.py", "make", "random.Random")`.
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 3: Four rules of CLAUDE.md
+
+- Done: `DIRECTIVE`, `REASON`, `KNOWN_COMMAND_BREACHES`, `MARKUP_READ`; `_comment_breaches`, `_is_main_guard`, `_command_breaches`, `_is_markup_call`, `_markup_counts`; tests `test_a_silenced_check_needs_its_reason`, `test_every_silenced_check_says_why`, `test_every_command_runs_as_python_m`, `test_one_uvicorn_worker`, `test_raw_html_only_where_it_was_read`.
+- Tests: saw `NameError` for the new functions first; with an empty known list, `test_every_command_runs_as_python_m` failed naming exactly `("cli/design.py", "no __main__ block")` and `("cli/design.py", "no python -m test")`; with the list filled in, 10 passed.
+- Commit: `Test four rules of CLAUDE.md`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- RF 3: fails with `REASON` searched in the whole comment, missing `a.py` and `d.py`; fails with each line searched with `DIRECTIVE` instead of the comment tokens, gaining `e.py` (and reporting whole lines for `a.py` and `d.py`).
+- Worker test: fails with `"--workers", "1"` changed to `"2"` in the Dockerfile. Raw HTML test: fails with one `Markup(` added in `web/live.py` (count 13 against 12). Both files restored; `git status` clean under `src/` and the Dockerfile.
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 4: The findings, principles 1 to 8
+
+- Done: `docs/architecture-check.md` with the header, the eight principles in order and the Constraints (`Private by default`), each with `Read:`; 6 findings added (F1–F6).
+- Findings: F1 `pyproject.toml:11` (`jinja2` unplanned), F2 `pyproject.toml:73` (`shellcheck-py` unplanned), F3 `src/causeurs/engine/salon_engine.py:148` (more than one concern), F4 `src/causeurs/cli/simulate.py:94` (more than one concern, unsure), F5 `src/causeurs/store/migrations.py:214` (`datetime.now`, listed in `KNOWN_CLOCK_BREACHES`), F6 `src/causeurs/web/live.py:327` (`asyncio.wait_for`, listed in `KNOWN_CLOCK_BREACHES`).
+- Long modules under principle 6: `engine/salon_engine.py` (994), `store/salon.py` (931), `services/stream_lines.py` (571), `cli/simulate.py` (528), `cli/design.py` (523).
+- Commit: `Read the code against the principles`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 5: The findings, decisions 1 to 17
+
+- Done: `docs/architecture-check.md` with `## Decisions` and all seventeen sections in order, each with `Read:`; 39 findings added (F7–F45).
+- Decision 3 lists all 40 routes with method, path and line; F8 and F9 are the two reset routes.
+- Decision 15: known texts, the three `NOT_FOUND` as F23, `cast` and `_message_views` as F42–F43, `author_name` as F44, `MODE_NAMES` as F31, plus other words of that kind found (F10–F41).
+- Decision 16: `_step_2` as F45. Decision 11 reads only the avatar initials helper.
+- Commit: `Read the code against the decisions`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 6: Duplicates, workarounds and leftovers
+
+- Done: `docs/architecture-check.md` with `## Duplicates, workarounds and leftovers` and its three sections, each with `Read:`; 11 findings added (F46–F56).
+- Duplicates (F46–F51): four `RUNNING_STATES` copies; two `TRAIT_SCALE` copies; `_agents`/`_service`/`_salons` accessors; three case-folding validators; schema-version queries in `store/__init__.py` and `store/migrations.py`; repeated test helpers (unsure).
+- Workarounds (F52–F53): `cli/tokens.py:189` inner `scan` import; `cli/design.py`'s two `KNOWN_COMMAND_BREACHES` as one finding, a helper among the commands.
+- Leftovers (F54–F56): `SalonService.running_salon_id`, `create_agent`, `ALL_TABLES` (tests only). `.showing` in `app.css` kept: Bootstrap's offcanvas adds it.
+- Commit: `List duplicates, workarounds and leftovers`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- Deviations: none. Left undone: none. Open questions: none.
