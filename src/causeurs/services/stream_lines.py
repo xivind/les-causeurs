@@ -213,9 +213,12 @@ def _mode_change(data: Mapping[str, Any], context: LineContext) -> _Made:
 
 
 def _invited_change(data: Mapping[str, Any], context: LineContext) -> _Made:
+    """The name alone: the longest agent's name the value holds, else what precedes the role."""
     value: str = data["value"]
-    matches = [name for name in context.names.values() if value.startswith(name)]
-    name = max(matches, key=len) if matches else value
+    matches = [
+        name for name in context.names.values() if value == name or value.startswith(f"{name} (")
+    ]
+    name = max(matches, key=len) if matches else value.split(" (", 1)[0]
     return _made(
         LineKey.INVITED, LineGroup.CHANGES, texts.INVITED, {"name": _name_atom(context, name)}
     )

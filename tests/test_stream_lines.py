@@ -385,7 +385,16 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 ),
                 "You invited Carl Mendes.",
                 LineGroup.CHANGES,
-            )
+            ),
+            c(
+                _event(
+                    1,
+                    EventKind.SALON_CHANGE,
+                    _salon_change(SalonChange.INVITED, "Carlo Mendes (historian)"),
+                ),
+                "You invited Carlo Mendes.",
+                LineGroup.CHANGES,
+            ),
         ],
         LineKey.SNOOZED: [
             c(
@@ -658,6 +667,11 @@ def test_no_line_carries_what_was_written() -> None:
         _event(7, EventKind.SALON_CHANGE, _salon_change(SalonChange.GOAL, secret)),
         _event(
             8, EventKind.SALON_CHANGE, _salon_change(SalonChange.INVITED, f"Carl Mendes ({secret})")
+        ),
+        _event(
+            10,
+            EventKind.SALON_CHANGE,
+            _salon_change(SalonChange.INVITED, f"Carlo Mendes ({secret})"),
         ),
         _change(
             9,
