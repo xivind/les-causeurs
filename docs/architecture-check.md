@@ -21,9 +21,9 @@ Nothing found.
 Read: every module under `src/` for code that repeats the standard library or a declared dependency, and `pyproject.toml` against the dependencies the plans name.
 
 - **F1** `pyproject.toml:11` — `jinja2` is a dependency that no plan in `docs/superpowers/plans/` names. Hard rule 11.
-  Owner:
+  Owner: leave. Jinja2 is in the architecture's baseline and renders every page; no plan named it because it came with the baseline.
 - **F2** `pyproject.toml:73` — `shellcheck-py` is a dev dependency that no plan in `docs/superpowers/plans/` names; the plans name only the `shellcheck` command. Hard rule 11.
-  Owner:
+  Owner: leave. It is how `uv sync` installs the shellcheck that decision 13 puts in the check; it came with the repository's set-up.
 
 ### Principle 4. Behaviour is rules and values, not machinery
 
@@ -48,18 +48,18 @@ Read: every module under `src/` for more than one concern, and every module over
 - `src/causeurs/cli/design.py` (523 lines): the design scan for values outside the tokens.
 
 - **F3** `src/causeurs/engine/salon_engine.py:148` — `SalonEngine` holds the beat loop, speaking turns and guards, listening loops, outbursts, arc measurement, rapporteur remarks, and cap and budget control. That is more than one concern in one module.
-  Owner:
+  Owner: fix, in a plan of its own before phase 5 (*The engine split* in the roadmap): the behaviour stays, the golden test does not move.
 - **F4** `src/causeurs/cli/simulate.py:94` — the module holds a stand-in model client, floor statistics, argument parsing, the simulation run and report formatting. That is more than one concern in one module. (unsure)
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 ### Principle 7. Test-first, and testable by design
 
 Read: every public function and module under `src/` against the tests, and every real clock, sleep or random source outside the entry points.
 
 - **F5** `src/causeurs/store/migrations.py:214` — `_step_3` calls `datetime.now` on the real clock outside the entry points. Listed in `KNOWN_CLOCK_BREACHES`.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F6** `src/causeurs/web/live.py:327` — `_next` waits with `asyncio.wait_for` on real time outside the entry points. Listed in `KNOWN_CLOCK_BREACHES`.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 ### Principle 8. The GUI follows the design profile
 
@@ -88,7 +88,7 @@ Nothing found.
 Read: every module under `src/` for anything written to disk other than the database and the backup.
 
 - **F7** `src/causeurs/cli/tokens.py:185` — the `css` command writes the generated `tokens.css` to disk, which is neither the database nor a backup. (unsure)
-  Owner:
+  Owner: leave. `tokens.css` is a source file the developer's command writes from `tokens.json`, not the app's data, which is what decision 2 is about.
 
 ### Decision 3. The live salon: htmx and server-sent events
 
@@ -136,9 +136,9 @@ Read: every route under `web/` for its method and path, listed here; and the rep
 - `GET /apple-touch-icon.png` (`web/app.py:43`)
 
 - **F8** `src/causeurs/web/agents.py:226` — `POST /agents/{agent_id}/reset` names an action instead of a thing and uses POST where PUT, PATCH or DELETE belongs. Decision 3.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F9** `src/causeurs/web/settings.py:334` — `POST /settings/modes/{mode}/reset` names an action instead of a thing and uses POST where PUT, PATCH or DELETE belongs. Decision 3.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 ### Decision 4. Admin feedback is toasts, kept apart from the salon
 
@@ -215,75 +215,75 @@ Read: everything under `src/` for words shown that sit in Python outside `texts/
 - `store/streams.py` `StreamEntry` → `Agent`, `Salon`
 
 - **F10** `src/causeurs/web/live.py:52` — `STATES` holds the state names the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F11** `src/causeurs/web/live.py:59` — `MODE_LINES` holds the mode names and lines the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F12** `src/causeurs/web/live.py:69` — `CAP_REACHED` holds the words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F13** `src/causeurs/web/live.py:70` — the words in `SEAT_LOOKS` are the state names the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F14** `src/causeurs/web/live.py:78` — `HAND_UP` holds the words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F15** `src/causeurs/web/live.py:79` — `SNOOZED` holds the words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F16** `src/causeurs/web/live.py:81` — `CHANGE_TEXTS` holds the change lines the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F17** `src/causeurs/web/live.py:91` — `CLEARED_TEXTS` holds the change lines the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F18** `src/causeurs/web/live.py:193` — `called` returns `"You"`, a word the user sees in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F19** `src/causeurs/web/live.py:202` — `limits` builds the phrase `"{low} to {high}"` the user sees in form help and setting hints, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F20** `src/causeurs/web/live.py:220` — the fallback salon label `f"Salon {salon.id}"` is a word the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F21** `src/causeurs/web/settings.py:33` — `FLOOR_RULES` holds the floor rule names the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F22** `src/causeurs/web/settings.py:80` — the titles and lines in `SECTIONS` are words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F23** `src/causeurs/web/settings.py:25` — the three `NOT_FOUND` messages (`web/settings.py:25`, `web/agents.py:22`, `web/salons.py:48`) are messages the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F24** `src/causeurs/web/settings.py:127` — more words the user sees sit in Python outside `texts/`: `"All settings"` (:127), the hints in `_hint` (:151–155), the Rapporteur row's label and explanation (:195–197), the mode panels' titles and notes (:219–224) and the section panels' titles (:239–248). Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F25** `src/causeurs/web/agents.py:115` — `"All agents"` is a label the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F26** `src/causeurs/web/salons.py:125` — `"All salons"` (:125) and the toast title `"Done"` (:205) are words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F27** `src/causeurs/web/salons.py:96` — the form help `f"{limits(key)}. Default {value}."` is words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F28** `src/causeurs/web/session.py:13` — `WRONG_PASSWORD` is a message the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F29** `src/causeurs/services/stream_lines.py:123` — `_name_atom` writes `"You"` and `"you"` for the Chair, words the user sees in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F30** `src/causeurs/web/app.py:27` — the app title `"Les Causeurs"` is a title in Python outside `texts/`; the templates carry the same name as their own fixed words. (unsure)
-  Owner:
+  Owner: fix. Not seen by anyone, since the API documentation pages are off: the title is a leftover, and goes.
 - **F31** `src/causeurs/cli/simulate.py:50` — `MODE_NAMES` holds mode names the user sees, in Python outside `texts/`; it is a second copy of `texts/prompt.py:121`, with different capitalisation. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F32** `src/causeurs/cli/simulate.py:307` — the argparse help (:307–338), the `"Simulation"` salon topic (:414) and the report headings and labels (:464, :469, :474, :479–516) are words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F33** `src/causeurs/cli/demo.py:32` — the demo's topic and personas (:32–66), argparse help (:69–81), printed lines (:121–187, :232–240, :254) and `"Stopped."` (:259) are words the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F34** `src/causeurs/prompts/builder.py:116` — the section headings, labels and trait names (:116–120, :126–134, :142, :151, :180–184) are words an agent sees, in Python outside `texts/`; the trait names repeat `texts/agents.py`'s labels and `texts/prompt.py`'s `TRAIT_TEXTS` keys. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F35** `src/causeurs/prompts/reply.py:10` — `REPAIR_TEXT` is a message an agent sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F36** `src/causeurs/prompts/conversation.py:35` — the quoting and reaction words at :35 and :40 are words an agent sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F37** `src/causeurs/services/backup.py:19` — the error message `no database at {path}` is a message the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F38** `src/causeurs/cli/backup.py:25` — the error prefix `causeurs backup: ` is a word the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F39** `src/causeurs/settings.py:36` — the startup error messages at :36, :39, :42, :45 and :48 are messages the user sees, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F40** `src/causeurs/store/migrations.py:385` — the `MigrationError` messages at :385, :395 and :407 are messages the user sees at startup, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F41** `src/causeurs/llm/client.py:130` — the `ModelCallError` messages `"timed out"` (:130, :163), `f"HTTP {status}"` (:132, :167, :175) and `f"connection failed ({reason})"` (:136, :179) are shown to the user as the reason in `MODELS_UNAVAILABLE`, in Python outside `texts/`. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F42** `src/causeurs/store/salon.py:399` — `cast` joins and reads the agents owner's `Agent` table from the salon owner. Listed in `KNOWN_OWNER_BREACHES`.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F43** `src/causeurs/store/views.py:99` — `_message_views` joins and reads the agents owner's `Agent` table from the salon owner. Listed in `KNOWN_OWNER_BREACHES`.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F44** `src/causeurs/store/salon.py:253` — `author_name` reads `Agent` through `message.author`, another owner's table. Decision 15.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 Nothing found for write first, then publish, or for kinds.
 
@@ -292,7 +292,7 @@ Nothing found for write first, then publish, or for kinds.
 Read: `store/migrations.py` for a step that uses the table classes instead of frozen SQL or `playhouse.migrate`.
 
 - **F45** `src/causeurs/store/migrations.py:168` — `_step_2` queries through the table classes `Invitation` and `Message` (:182–186), imported at the top of the module, which change with the code instead of frozen SQL or `playhouse.migrate`. Decision 16.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 ### Decision 17. Orders to the running engine
 
@@ -307,34 +307,40 @@ Nothing found.
 Read: every module under `src/` and `tests/` for two ways of doing one thing, the same value, text, query or helper written in two places, and two names for one thing.
 
 - **F46** `src/causeurs/engine/orders.py:130` — `RUNNING_STATES` is written out four times with the same value: `engine/orders.py:130`, `engine/salon_engine.py:99`, `services/salons.py:61` and `services/agents.py:36`. A new running state or a changed one must be edited in all four, and one copy can fall behind while the others move on.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F47** `src/causeurs/rules/floor.py:13` — `TRAIT_SCALE = 10` is declared again in `rules/engagement.py:10`. The two modules scale traits by the same constant, so a change to one leaves the other's arithmetic on the old scale.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F48** `src/causeurs/web/agents.py:25` — the `_agents` accessor is copied identically in `web/agents.py:25`, `web/salons.py:60` and `web/settings.py:135`, and `web/dashboard.py:181`'s `_service` is the same accessor as `web/salons.py:55`'s `_salons`. Four copies of how a route reaches a service could drift if that path changes.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F49** `src/causeurs/prompts/guard.py:65` — `_ignores_case` is copied as `_enum_ignores_case` and `_hand_ignores_case` in `prompts/reply.py:35` and `:54`. The same before-validator is written three times, so a change to how model output is folded to case has to be made in three places.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F50** `src/causeurs/store/__init__.py:25` — `_file_version` repeats the `sqlite_master` and `schemaversion` queries of `store/migrations.py:368` and `:376` on its own connection. There are two ways to read the schema version from a file, and a change to how it is stored could be made in one and not the other.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F51** `tests/test_actions.py:29` — the `member` lookup helper is copied into seven test modules (`test_actions.py:29`, `test_cast_changes.py:61`, `test_engine.py:79`, `test_guard.py:161`, `test_interruptions_in_the_engine.py:60`, `test_listening.py:73`, `test_recorder.py:73`), and local fixtures such as `the_parts`, `rig`, `toasts` and `recorder` repeat across test modules. Copies can drift and leave tests setting up different worlds. (unsure)
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 ### Workarounds
 
 Read: every module under `src/` and `tests/` for imports inside functions, special cases for one caller, casts and silenced checks that hide a design problem, and comments saying *for now*, *TODO*, *hack*, *workaround*, *temporary* or *until*.
 
 - **F52** `src/causeurs/cli/tokens.py:189` — `main` imports `scan` from `cli/design.py` inside the function because `cli/design.py:7` imports `tokens` at its top. The import cycle is dodged by hiding the dependency inside the function, where nothing at module level shows that the two modules depend on each other.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F53** `src/causeurs/cli/design.py:1` — the design scan is the helper behind `python -m causeurs.cli.tokens scan`, not a command, but it sits in `cli/` among the commands with no `__main__` block and no `python -m` test, the two entries of `KNOWN_COMMAND_BREACHES`. A helper living in the commands' package keeps the rule that every module there runs as `python -m` from holding.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 
 ### Leftovers
 
 Read: every public name, field, constant, enum value, setting, CSS class and template under `src/` against its uses in `src/`, and `fakes.py` and `factories.py` against the tests.
 
 - **F54** `src/causeurs/services/salons.py:396` — `SalonService.running_salon_id` is used only by tests; nothing in `src/` calls it. It can fall out of step with how the service actually reports a running engine.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F55** `src/causeurs/store/agents.py:71` — `create_agent` is used only by tests; production creates agents through `AgentService.create` and `evolution_store.add_agent`. The store function writes no evolution change and can drift from the real creation path.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
 - **F56** `src/causeurs/store/schema.py:21` — `ALL_TABLES` is used only by `tests/test_migrations.py`; nothing in `src/` creates tables from it. The list of models must be kept by hand beside the migrations, which build the schema from frozen SQL.
-  Owner:
+  Owner: fix (*The architecture fixes* in the roadmap).
+
+## The review (2026-12-21)
+
+The reviewer checked the findings against the code: F1, F2, F7 and F30 are no breach of a rule, the rest are real; no breach the reviewer looked for was missing. The owner settled every finding the same day: all fixed, except F1, F2 and F7, left for the reasons written under them, since they have no practical effect and add no legacy.
+
+The scans themselves were strengthened in review, in `tests/test_code_rules.py`: made-up cases now prove the owner check on a table reached through its module, the `__main__` check and `Markup` called as an attribute; and the scans now see a store module imported with plain `import`, a clock function imported by name (`from asyncio import sleep`), a module or `datetime`'s classes imported under another name, `datetime.datetime.now()`, and `Markup` imported under another name. What a scan still cannot see is written in the module's docstring.
