@@ -1,0 +1,12 @@
+{# The salon dashboard's insides, asked for each time the panel opens. #}
+<div id="dash-map" class="dash-tab" role="tabpanel" aria-labelledby="tab-map">
+  <div id="dash-figures">{% include "_dashboard_figures.html" %}</div>
+</div>
+<div id="dash-stream" class="dash-tab" role="tabpanel" aria-labelledby="tab-stream" hidden>
+  <div class="filters" role="group" aria-label="Show">
+    {% for value, word in (("", "All"), ("messages", "Messages"), ("states", "States"), ("changes", "Changes"), ("status", "Status")) %}
+    <button type="button" class="filter" data-groups="{{ value }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ word }}</button>
+    {% endfor %}
+  </div>
+  <ol id="stream-lines" class="stream-lines" aria-label="Salon stream" data-groups="" hx-sync="this:replace">{% include "_dashboard_lines.html" %}</ol>
+</div>

@@ -49,6 +49,7 @@
       {% if salon.state is sameas SalonState.RUNNING %}{{ menu_move("running_unattended", "Leave", "log-out") }}{% endif %}
       {% if salon.state is sameas SalonState.RUNNING_UNATTENDED %}{{ menu_move("running", "Return", "log-in") }}{% endif %}
       {% if open %}<li><button type="button" class="dropdown-item" data-bs-toggle="offcanvas" data-bs-target="#settings" aria-controls="settings">{{ icon("sliders-horizontal") }}Salon settings</button></li>{% endif %}
+      <li><button type="button" class="dropdown-item" data-bs-toggle="offcanvas" data-bs-target="#dashboard" aria-controls="dashboard">{{ icon("chart-scatter") }}Salon dashboard</button></li>
       {% if running or salon.state is sameas SalonState.PAUSED %}
       <li><button type="button" class="dropdown-item item-danger" hx-put="/salons/{{ salon.id }}/state" hx-vals='{"state": "closed"}' hx-swap="none"
                   hx-confirm="Nobody speaks in “{{ label }}” again. If you may want to continue it, pause it instead. Reopening a closed salon comes in a later version." data-confirm-title="Close this salon?" data-confirm-label="Close salon">{{ icon("door-closed") }}Close</button></li>

@@ -115,6 +115,10 @@
       if (isNaN(when)) return;
       var now = new Date();
       var clock = two(when.getHours()) + ":" + two(when.getMinutes());
+      if (el.hasAttribute("data-clock")) {
+        el.textContent = clock + ":" + two(when.getSeconds());
+        return;
+      }
       var today = when.toDateString() === now.toDateString();
       el.textContent = today ? clock : when.getDate() + " " + MONTHS[when.getMonth()] + " " + when.getFullYear() + " " + clock;
     });
@@ -454,6 +458,78 @@
     var wanted = event.relatedTarget && event.relatedTarget.dataset.focus;
     if (wanted) document.getElementById(wanted).select();
   });
+
+  /* The salon dashboard. Its insides are asked for each time it opens; while it is open, each
+     item of the page's stream asks, at most once a second, for the figures and for the lines
+     newer than the newest shown. When more came than a page holds, the server sends the newest
+     page in the list's place. Closed, it asks for nothing. */
+  var PACE = 1000;
+  var asking = false;
+  var askAgain = false;
+  var soon = null;
+  function dashboard() { return document.getElementById("dashboard"); }
+  function streamLines() { return document.getElementById("stream-lines"); }
+  function showTab() {
+    var selected = document.querySelector('#dashboard [role="tab"][aria-selected="true"]');
+    document.querySelectorAll("#dashboard .dash-tab").forEach(function (pane) {
+      pane.hidden = !selected || pane.id !== selected.dataset.dashTab;
+    });
+  }
+  function linesUrl(list, extra) {
+    return dashboard().dataset.base + "/stream?groups=" + encodeURIComponent(list.dataset.groups) + (extra || "");
+  }
+  function refresh() {
+    var panel = dashboard();
+    var list = streamLines();
+    if (!panel || !panel.classList.contains("show") || !list) return;
+    if (asking) {
+      askAgain = true;
+      return;
+    }
+    asking = true;
+    var newest = list.querySelector("[data-cursor]");
+    Promise.all([
+      htmx.ajax("GET", panel.dataset.base + "/figures", { target: "#dash-figures", swap: "innerHTML" }),
+      htmx.ajax("GET", linesUrl(list, newest ? "&after=" + newest.dataset.cursor : ""), { source: list, target: list, swap: newest ? "afterbegin" : "innerHTML" })
+    ]).finally(function () {
+      asking = false;
+      if (askAgain) {
+        askAgain = false;
+        later();
+      }
+    });
+  }
+  function later() {
+    if (soon) return;
+    soon = setTimeout(function () {
+      soon = null;
+      refresh();
+    }, PACE);
+  }
+  document.addEventListener("show.bs.offcanvas", function (event) {
+    var panel = event.target;
+    if (panel.id !== "dashboard") return;
+    htmx.ajax("GET", panel.dataset.base + "/dashboard", { target: "#dashboard-body", swap: "innerHTML" }).then(showTab);
+  });
+  document.addEventListener("click", function (event) {
+    var tab = event.target.closest("#dashboard [role=tab]");
+    if (tab) {
+      tab.parentNode.querySelectorAll("[role=tab]").forEach(function (each) {
+        each.setAttribute("aria-selected", each === tab ? "true" : "false");
+      });
+      showTab();
+      return;
+    }
+    var filter = event.target.closest("#dashboard .filter");
+    var list = streamLines();
+    if (!filter || !list) return;
+    filter.parentNode.querySelectorAll(".filter").forEach(function (each) {
+      each.setAttribute("aria-pressed", each === filter ? "true" : "false");
+    });
+    list.dataset.groups = filter.dataset.groups;
+    htmx.ajax("GET", linesUrl(list), { source: list, target: list, swap: "innerHTML" });
+  });
+  document.addEventListener("htmx:sseMessage", later);
 
   function lost(shown) {
     var line = document.querySelector(".lost");

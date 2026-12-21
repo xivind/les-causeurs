@@ -1,0 +1,17 @@
+{# The salon's figures as they are now; a dash where nothing has been measured yet. #}
+{% set f = figures %}
+<ul class="figures">
+  <li class="figure"><span class="small muted">Phase</span><span class="heading">{{ phase_name or "—" }}</span></li>
+  <li class="figure"><span class="small muted">Heat</span><span class="title num">{{ "%.2f" | format(f.heat) if f.heat is not none else "—" }}</span></li>
+  <li class="figure"><span class="small muted">Disagreement</span><span class="title num">{{ "%.2f" | format(f.disagreement) if f.disagreement is not none else "—" }}</span></li>
+  <li class="figure"><span class="small muted">Glasl</span><span class="heading {{ glasl_class }}">{% if f.stage %}{{ f.stage }} · {{ stage_name }}{% else %}—{% endif %}</span><span class="small muted num">ceiling {{ f.ceiling }}</span></li>
+  <li class="figure"><span class="small muted">Messages</span><span class="title num">{{ "{:,}".format(f.messages) }}</span></li>
+  <li class="figure"><span class="small muted">Calls</span><span class="title num">{{ "{:,}".format(f.usage.calls) }}</span></li>
+  <li class="figure"><span class="small muted">Tokens in</span><span class="title num">{{ "{:,}".format(f.usage.prompt_tokens) }}</span>{% if cached is not none %}<span class="small muted num">{{ cached }}% cached</span>{% endif %}</li>
+  <li class="figure"><span class="small muted">Tokens out</span><span class="title num">{{ "{:,}".format(f.usage.completion_tokens) }}</span></li>
+  <li class="figure figure-wide">
+    <span class="figure-top"><span class="small muted">Tokens</span><span class="small muted num">{{ percent }}% of the cap</span></span>
+    <span class="title num">{{ "{:,}".format(total) }} <span class="body muted">of {{ "{:,}".format(f.token_cap) }}</span></span>
+    <span class="spend-track" aria-hidden="true"><span class="spend-fill {{ share_class }}" style="--share: {{ share }}"></span></span>
+  </li>
+</ul>

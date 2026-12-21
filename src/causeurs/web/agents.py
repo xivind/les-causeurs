@@ -11,7 +11,7 @@ from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
 from causeurs.facts.records import AgentFacts, Blueprint, FieldValue
 from causeurs.services.agents import AgentNotFound, AgentService, ModelChoices
-from causeurs.services.salons import SalonNotFound
+from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.agents import EFFORT_LABELS, FIELD_LABELS, TECH_HELP, TRAIT_ENDS
 from causeurs.web.render import page, toast_header
 
@@ -27,18 +27,25 @@ def _agents(request: Request) -> AgentService:
     return service
 
 
+def _salon_from(request: Request) -> int | None:
+    """The salon an agent was opened from; None when it was not, or the salon is gone."""
+    salon_id = request.query_params.get("salon", "")
+    if not salon_id.isdecimal():
+        return None
+    salons: SalonService = request.app.state.parts.salons
+    try:
+        return salons.summary(int(salon_id)).salon.id
+    except SalonNotFound:
+        return None
+
+
 def _came_from(request: Request) -> dict[str, str]:
     """The way back to the salon an agent was opened from, and what its pages add to their
     addresses to keep it; both empty when it was not, or the salon is gone."""
-    nowhere = {"back": "", "came_from": ""}
-    salon_id = request.query_params.get("salon", "")
-    if not salon_id.isdecimal():
-        return nowhere
-    try:
-        salon = request.app.state.parts.salons.summary(int(salon_id)).salon
-    except SalonNotFound:
-        return nowhere
-    return {"back": f"/salons/{salon.id}", "came_from": f"?salon={salon.id}"}
+    salon_id = _salon_from(request)
+    if salon_id is None:
+        return {"back": "", "came_from": ""}
+    return {"back": f"/salons/{salon_id}", "came_from": f"?salon={salon_id}"}
 
 
 def _text(value: FieldValue) -> str:
@@ -152,7 +159,7 @@ async def agent(request: Request, agent_id: int) -> Response:
 async def save_agent(request: Request, agent_id: int) -> Response:
     service = _agents(request)
     fields = _form(await request.form())
-    result = service.save(agent_id, fields)
+    result = service.save(agent_id, fields, _salon_from(request))
     models = await service.available_models()
     if not result.ok or result.agent is None:
         current = _member(service, agent_id)
@@ -218,7 +225,7 @@ def evolution_log(request: Request, agent_id: int, by: str = "all") -> Response:
 
 @router.post("/agents/{agent_id}/reset", response_class=HTMLResponse)
 def reset_agent(request: Request, agent_id: int) -> Response:
-    result = _agents(request).reset(agent_id)
+    result = _agents(request).reset(agent_id, _salon_from(request))
     context = _log_context(request, agent_id, "all")
     header = toast_header("ok" if result.ok else "warning", result.text)
     return page(request, "log.html", context, headers=header)

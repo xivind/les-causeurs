@@ -33,7 +33,7 @@ TEXT_PAIRS: list[tuple[str, str]] = [
     ("accent", "ground"),
     ("accent", "accent-tint"),
     *[(f"{u}-text", f"{u}-tint") for u in URGENCIES],
-    *[(f"{u}-text", bg) for u in ("warning", "error") for bg in ("surface", "ground")],
+    *[(f"{u}-text", bg) for u in URGENCIES for bg in ("surface", "ground")],
     ("danger", "surface"),
     ("toast-ink", "toast"),
     ("toast-muted", "toast"),
