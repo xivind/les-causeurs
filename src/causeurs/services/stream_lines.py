@@ -146,11 +146,7 @@ def _message_event(data: Mapping[str, Any], context: LineContext) -> _Made | Non
     if data["author_kind"] == AuthorKind.RAPPORTEUR.value:
         return None
     author = _name_atom(context, data["author_name"], data["author_id"], subject=True)
-    mentions = tuple(
-        _agent_atom(context, agent_id)
-        for agent_id in data["mention_ids"]
-        if agent_id in context.names
-    )
+    mentions = tuple(_agent_atom(context, agent_id) for agent_id in data["mention_ids"])
     if data["quote_seq"] is not None:
         quoted = _name_atom(context, data["quote_author"])
         if mentions:

@@ -167,8 +167,6 @@ def changes_beyond(
     limit: int,
 ) -> list[ChangeFacts]:
     """The cast's changes within the window and beyond the bound, a page at a time."""
-    if not agent_ids:
-        return []
     query = AgentChange.select().where(
         AgentChange.agent.in_(list(agent_ids)) & (AgentChange.created_at >= since)
     )

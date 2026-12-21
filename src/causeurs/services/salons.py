@@ -5,7 +5,6 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 
 from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
 from causeurs.catalog.values import SettingRefused, check_value
@@ -82,14 +81,6 @@ def _pause_reason(salon_id: int) -> PauseReason | None:
         return None
     reason = entries[-1].data.get("reason")
     return None if reason is None else PauseReason(str(reason))
-
-
-def _closed_at(salon_id: int) -> datetime | None:
-    """When the salon was last closed, or None when it never was."""
-    for entry in reversed(entries_of_kind(salon_id, StreamKind.SALON_STATE)):
-        if entry.data.get("state") == SalonState.CLOSED.value:
-            return entry.created_at
-    return None
 
 
 def _check_cast(agent_ids: Sequence[str], max_agents: int | None) -> tuple[list[int], str | None]:
@@ -316,7 +307,7 @@ class SalonService:
             cast=tuple(member.agent for member in salon_store.cast(salon.id)),
             tokens=salon_store.salon_tokens(salon.id),
             last_activity=salon_store.last_activity(salon.id),
-            closed_at=_closed_at(salon.id),
+            closed_at=salon_stream.salon_states(salon.id).closed_at,
         )
 
     def _summaries(self, salons: Sequence[SalonFacts]) -> list[SalonSummary]:

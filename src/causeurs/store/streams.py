@@ -64,8 +64,6 @@ def entries_beyond(
     limit: int,
 ) -> list[TimedEntry]:
     """The salon's entries of those kinds beyond the bound, a page at a time."""
-    if not kinds:
-        return []
     query = StreamEntry.select().where(
         (StreamEntry.salon == salon_id) & StreamEntry.kind.in_([kind.value for kind in kinds])
     )

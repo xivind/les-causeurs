@@ -26,7 +26,7 @@ STREAM_PAGE = 100
 
 
 @dataclass(frozen=True)
-class _SalonStates:
+class SalonStates:
     """The salon's states, and what the stream reads from them."""
 
     started_row_id: int | None
@@ -35,7 +35,8 @@ class _SalonStates:
     previous: Mapping[int, SalonState | None]
 
 
-def _salon_states(salon_id: int) -> _SalonStates:
+def salon_states(salon_id: int) -> SalonStates:
+    """The salon's first Start, its last close, and the state before each state entry."""
     entries = streams.timed_entries_of_kind(salon_id, StreamKind.SALON_STATE)
     previous: dict[int, SalonState | None] = {}
     started_row_id: int | None = None
@@ -51,13 +52,13 @@ def _salon_states(salon_id: int) -> _SalonStates:
         if state is SalonState.CLOSED:
             closed_at = timed.entry.created_at
         prior = state
-    return _SalonStates(started_row_id, started_at, closed_at, previous)
+    return SalonStates(started_row_id, started_at, closed_at, previous)
 
 
 class _Context:
     """The line context as the batches are read: authors and labels fetched on demand."""
 
-    def __init__(self, salon_id: int, states: _SalonStates) -> None:
+    def __init__(self, salon_id: int, states: SalonStates) -> None:
         self.salon_id = salon_id
         self.names = agent_store.agent_names()
         self.started_row_id = states.started_row_id
@@ -189,7 +190,7 @@ def stream_page(
 ) -> StreamPage:
     """A page of the Salon stream in the order (at, source, row_id), newest first."""
     backward = cursor is None or older
-    states = _salon_states(salon_id)
+    states = salon_states(salon_id)
     context = _Context(salon_id, states)
 
     def fetch_events(bound: RowBound | None, limit: int) -> list[_Row]:
