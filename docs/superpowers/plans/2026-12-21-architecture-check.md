@@ -406,3 +406,13 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Commit: `Read the code against the principles`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 5: The findings, decisions 1 to 17
+
+- Done: `docs/architecture-check.md` with `## Decisions` and all seventeen sections in order, each with `Read:`; 39 findings added (F7–F45).
+- Decision 3 lists all 40 routes with method, path and line; F8 and F9 are the two reset routes.
+- Decision 15: known texts, the three `NOT_FOUND` as F23, `cast` and `_message_views` as F42–F43, `author_name` as F44, `MODE_NAMES` as F31, plus other words of that kind found (F10–F41).
+- Decision 16: `_step_2` as F45. Decision 11 reads only the avatar initials helper.
+- Commit: `Read the code against the decisions`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- Deviations: none. Left undone: none. Open questions: none.

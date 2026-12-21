@@ -74,3 +74,228 @@ Nothing found.
 Read: `docker-compose.yml`, `causeurs.sh`, `web/`, `engine/`, `services/` and `llm/` for the bind address, the routes open without the password, what goes to a model, and every `logger.` call.
 
 Nothing found.
+
+## Decisions
+
+### Decision 1. The engine runs in the web process
+
+Read: `services/`, `engine/`, `wiring.py` and `web/app.py` for an engine built anywhere but the salon service, and for a way to run two salons at once.
+
+Nothing found.
+
+### Decision 2. Persistence: SQLite with Peewee
+
+Read: every module under `src/` for anything written to disk other than the database and the backup.
+
+- **F7** `src/causeurs/cli/tokens.py:185` — the `css` command writes the generated `tokens.css` to disk, which is neither the database nor a backup. (unsure)
+  Owner:
+
+### Decision 3. The live salon: htmx and server-sent events
+
+Read: every route under `web/` for its method and path, listed here; and the repository for a Node or build step (hard rule 12).
+
+- `GET /` (`web/session.py:45`)
+- `POST /session` (`web/session.py:52`)
+- `DELETE /session` (`web/session.py:69`)
+- `GET /agents` (`web/agents.py:119`)
+- `GET /agents/new` (`web/agents.py:124`)
+- `POST /agents` (`web/agents.py:132`)
+- `GET /agents/{agent_id}` (`web/agents.py:148`)
+- `PUT /agents/{agent_id}` (`web/agents.py:158`)
+- `POST /agents/{agent_id}/copies` (`web/agents.py:175`)
+- `DELETE /agents/{agent_id}` (`web/agents.py:187`)
+- `GET /agents/{agent_id}/log` (`web/agents.py:221`)
+- `POST /agents/{agent_id}/reset` (`web/agents.py:226`)
+- `GET /salons` (`web/salons.py:136`)
+- `GET /salons/new` (`web/salons.py:141`)
+- `POST /salons` (`web/salons.py:154`)
+- `GET /salons/{salon_id}` (`web/salons.py:169`)
+- `PUT /salons/{salon_id}/state` (`web/salons.py:209`)
+- `PUT /salons/{salon_id}/floor` (`web/salons.py:226`)
+- `POST /salons/{salon_id}/messages` (`web/salons.py:236`)
+- `POST /salons/{salon_id}/messages/{seq}/reactions` (`web/salons.py:248`)
+- `PUT /salons/{salon_id}/settings/{name}` (`web/salons.py:272`)
+- `GET /salons/{salon_id}/cast` (`web/salons.py:289`)
+- `POST /salons/{salon_id}/cast` (`web/salons.py:298`)
+- `PUT /salons/{salon_id}/cast/{agent_id}` (`web/salons.py:307`)
+- `DELETE /salons/{salon_id}` (`web/salons.py:318`)
+- `GET /salons/{salon_id}/dashboard` (`web/dashboard.py:206`)
+- `GET /salons/{salon_id}/figures` (`web/dashboard.py:219`)
+- `GET /salons/{salon_id}/stream` (`web/dashboard.py:226`)
+- `GET /salons/{salon_id}/events` (`web/live.py:353`)
+- `GET /settings` (`web/settings.py:319`)
+- `GET /settings/modes` (`web/settings.py:324`)
+- `GET /settings/modes/{mode}` (`web/settings.py:329`)
+- `POST /settings/modes/{mode}/reset` (`web/settings.py:334`)
+- `GET /settings/{section}` (`web/settings.py:342`)
+- `PUT /settings/rapporteur/model` (`web/settings.py:349`)
+- `PUT /settings/values/{key}` (`web/settings.py:358`)
+- `DELETE /settings/values/{key}` (`web/settings.py:378`)
+- `GET /health` (`web/app.py:35`)
+- `GET /favicon.svg` (`web/app.py:39`)
+- `GET /apple-touch-icon.png` (`web/app.py:43`)
+
+- **F8** `src/causeurs/web/agents.py:226` — `POST /agents/{agent_id}/reset` names an action instead of a thing and uses POST where PUT, PATCH or DELETE belongs. Decision 3.
+  Owner:
+- **F9** `src/causeurs/web/settings.py:334` — `POST /settings/modes/{mode}/reset` names an action instead of a thing and uses POST where PUT, PATCH or DELETE belongs. Decision 3.
+  Owner:
+
+### Decision 4. Admin feedback is toasts, kept apart from the salon
+
+Read: `engine/recorder.py`, `services/`, `texts/toasts.py` and `services/stream_lines.py` for a salon event that carries admin feedback, and for a toast or Salon stream line that carries what a model or the Chair wrote.
+
+Nothing found.
+
+### Decision 5. Bootstrap, Lucide icons, design tokens
+
+Read: `web/` and its templates for an emoji in the interface other than the reactions.
+
+Nothing found.
+
+### Decision 6. Model calls
+
+Read: `llm/`, `engine/`, `services/` and `prompts/` for a model call made other than through the one client, a retry outside its rule, a price, cost or currency (hard rule 9), every `logger.` call, and the prompt order (hard rule 7).
+
+Nothing found.
+
+### Decision 7. An agent acts through one structured reply
+
+Read: `actions/`, `engine/` and `prompts/` for an action's logic or texts outside its module in `actions/`.
+
+Nothing found.
+
+### Decision 8. Agents are independent loops; the beat governs only the floor
+
+Read: `engine/` and `prompts/` for a listen call made otherwise than with the speaking prompt, a listen ending and lowered effort.
+
+Nothing found.
+
+### Decision 9. The Director
+
+Read: `rules/` and `engine/` for a model picking the speaker, the Rapporteur or the auto Chair as a candidate, or a branch on the mode.
+
+Nothing found.
+
+### Decision 10. Models with fixed jobs live in global settings
+
+Read: everything under `src/` for a model name written in the code.
+
+Nothing found.
+
+### Decision 11. Files, drawings and avatars
+
+Read: `web/` for model-written SVG or HTML shown anywhere. Of this decision only the avatar initials helper exists (`web/render.py:43`), which takes initials from an agent's name and shows no model-written SVG; files, documents, the Whiteboard and the Workspace are not built yet.
+
+Nothing found.
+
+### Decision 12. The container
+
+Read: `Dockerfile`, `docker-compose.yml`, `causeurs.sh`, `scripts/lib.sh` and `config/` for the image, the compose file, the health check, the logs and the secrets.
+
+Nothing found.
+
+### Decision 13. Testing and quality
+
+Read: `tests/` for a test that calls a real endpoint without the `live` mark, and for a test that sleeps on real time beyond a yield.
+
+Nothing found.
+
+### Decision 14. Reasoning models
+
+Read: `engine/`, `prompts/` and `services/` for reasoning text sent back in a prompt or shown to another agent.
+
+Nothing found.
+
+### Decision 15. Modules, layers and kinds of agent
+
+Read: everything under `src/` for words shown that sit in Python outside `texts/`, texts written in two places, reads of another owner's table through a foreign key, Peewee rows passed out of `store/`, a publish before its store, and the Rapporteur or auto Chair treated as a member. The foreign keys that cross owners:
+
+- `store/evolution.py` `AgentChange` → `Salon`
+- `store/salon.py` `Invitation`, `Mention`, `Message`, `Reaction`, `Report`, `Salon`, `TokenUsage` → `Agent`
+- `store/streams.py` `StreamEntry` → `Agent`, `Salon`
+
+- **F10** `src/causeurs/web/live.py:52` — `STATES` holds the state names the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F11** `src/causeurs/web/live.py:59` — `MODE_LINES` holds the mode names and lines the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F12** `src/causeurs/web/live.py:69` — `CAP_REACHED` holds the words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F13** `src/causeurs/web/live.py:70` — the words in `SEAT_LOOKS` are the state names the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F14** `src/causeurs/web/live.py:78` — `HAND_UP` holds the words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F15** `src/causeurs/web/live.py:79` — `SNOOZED` holds the words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F16** `src/causeurs/web/live.py:81` — `CHANGE_TEXTS` holds the change lines the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F17** `src/causeurs/web/live.py:91` — `CLEARED_TEXTS` holds the change lines the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F18** `src/causeurs/web/live.py:193` — `called` returns `"You"`, a word the user sees in Python outside `texts/`. Decision 15.
+  Owner:
+- **F19** `src/causeurs/web/live.py:202` — `limits` builds the phrase `"{low} to {high}"` the user sees in form help and setting hints, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F20** `src/causeurs/web/live.py:220` — the fallback salon label `f"Salon {salon.id}"` is a word the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F21** `src/causeurs/web/settings.py:33` — `FLOOR_RULES` holds the floor rule names the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F22** `src/causeurs/web/settings.py:80` — the titles and lines in `SECTIONS` are words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F23** `src/causeurs/web/settings.py:25` — the three `NOT_FOUND` messages (`web/settings.py:25`, `web/agents.py:22`, `web/salons.py:48`) are messages the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F24** `src/causeurs/web/settings.py:127` — more words the user sees sit in Python outside `texts/`: `"All settings"` (:127), the hints in `_hint` (:151–155), the Rapporteur row's label and explanation (:195–197), the mode panels' titles and notes (:219–224) and the section panels' titles (:239–248). Decision 15.
+  Owner:
+- **F25** `src/causeurs/web/agents.py:115` — `"All agents"` is a label the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F26** `src/causeurs/web/salons.py:125` — `"All salons"` (:125) and the toast title `"Done"` (:205) are words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F27** `src/causeurs/web/salons.py:96` — the form help `f"{limits(key)}. Default {value}."` is words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F28** `src/causeurs/web/session.py:13` — `WRONG_PASSWORD` is a message the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F29** `src/causeurs/services/stream_lines.py:123` — `_name_atom` writes `"You"` and `"you"` for the Chair, words the user sees in Python outside `texts/`. Decision 15.
+  Owner:
+- **F30** `src/causeurs/web/app.py:27` — the app title `"Les Causeurs"` is a title in Python outside `texts/`; the templates carry the same name as their own fixed words. (unsure)
+  Owner:
+- **F31** `src/causeurs/cli/simulate.py:50` — `MODE_NAMES` holds mode names the user sees, in Python outside `texts/`; it is a second copy of `texts/prompt.py:121`, with different capitalisation. Decision 15.
+  Owner:
+- **F32** `src/causeurs/cli/simulate.py:307` — the argparse help (:307–338), the `"Simulation"` salon topic (:414) and the report headings and labels (:464, :469, :474, :479–516) are words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F33** `src/causeurs/cli/demo.py:32` — the demo's topic and personas (:32–66), argparse help (:69–81), printed lines (:121–187, :232–240, :254) and `"Stopped."` (:259) are words the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F34** `src/causeurs/prompts/builder.py:116` — the section headings, labels and trait names (:116–120, :126–134, :142, :151, :180–184) are words an agent sees, in Python outside `texts/`; the trait names repeat `texts/agents.py`'s labels and `texts/prompt.py`'s `TRAIT_TEXTS` keys. Decision 15.
+  Owner:
+- **F35** `src/causeurs/prompts/reply.py:10` — `REPAIR_TEXT` is a message an agent sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F36** `src/causeurs/prompts/conversation.py:35` — the quoting and reaction words at :35 and :40 are words an agent sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F37** `src/causeurs/services/backup.py:19` — the error message `no database at {path}` is a message the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F38** `src/causeurs/cli/backup.py:25` — the error prefix `causeurs backup: ` is a word the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F39** `src/causeurs/settings.py:36` — the startup error messages at :36, :39, :42, :45 and :48 are messages the user sees, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F40** `src/causeurs/store/migrations.py:385` — the `MigrationError` messages at :385, :395 and :407 are messages the user sees at startup, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F41** `src/causeurs/llm/client.py:130` — the `ModelCallError` messages `"timed out"` (:130, :163), `f"HTTP {status}"` (:132, :167, :175) and `f"connection failed ({reason})"` (:136, :179) are shown to the user as the reason in `MODELS_UNAVAILABLE`, in Python outside `texts/`. Decision 15.
+  Owner:
+- **F42** `src/causeurs/store/salon.py:399` — `cast` joins and reads the agents owner's `Agent` table from the salon owner. Listed in `KNOWN_OWNER_BREACHES`.
+  Owner:
+- **F43** `src/causeurs/store/views.py:99` — `_message_views` joins and reads the agents owner's `Agent` table from the salon owner. Listed in `KNOWN_OWNER_BREACHES`.
+  Owner:
+- **F44** `src/causeurs/store/salon.py:253` — `author_name` reads `Agent` through `message.author`, another owner's table. Decision 15.
+  Owner:
+
+Nothing found for write first, then publish, or for kinds.
+
+### Decision 16. Migrations
+
+Read: `store/migrations.py` for a step that uses the table classes instead of frozen SQL or `playhouse.migrate`.
+
+- **F45** `src/causeurs/store/migrations.py:168` — `_step_2` queries through the table classes `Invitation` and `Message` (:182–186), imported at the top of the module, which change with the code instead of frozen SQL or `playhouse.migrate`. Decision 16.
+  Owner:
+
+### Decision 17. Orders to the running engine
+
+Read: `services/` and `engine/orders.py` for a service that writes a running salon's state itself instead of sending an order.
+
+Nothing found.
