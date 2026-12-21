@@ -387,3 +387,13 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1127 passed).
 - RF 2: fails with the `cli/` skip removed, gaining `("cli/y.py", "now", "datetime.now")`, `("cli/y.py", "wait", "asyncio.sleep")` and `("cli/y.py", "make", "random.Random")`; fails with `CHANCE_MODULES` emptied, missing `("engine/x.py", "make", "random.Random")`.
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 3: Four rules of CLAUDE.md
+
+- Done: `DIRECTIVE`, `REASON`, `KNOWN_COMMAND_BREACHES`, `MARKUP_READ`; `_comment_breaches`, `_is_main_guard`, `_command_breaches`, `_is_markup_call`, `_markup_counts`; tests `test_a_silenced_check_needs_its_reason`, `test_every_silenced_check_says_why`, `test_every_command_runs_as_python_m`, `test_one_uvicorn_worker`, `test_raw_html_only_where_it_was_read`.
+- Tests: saw `NameError` for the new functions first; with an empty known list, `test_every_command_runs_as_python_m` failed naming exactly `("cli/design.py", "no __main__ block")` and `("cli/design.py", "no python -m test")`; with the list filled in, 10 passed.
+- Commit: `Test four rules of CLAUDE.md`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- RF 3: fails with `REASON` searched in the whole comment, missing `a.py` and `d.py`; fails with each line searched with `DIRECTIVE` instead of the comment tokens, gaining `e.py` (and reporting whole lines for `a.py` and `d.py`).
+- Worker test: fails with `"--workers", "1"` changed to `"2"` in the Dockerfile. Raw HTML test: fails with one `Markup(` added in `web/live.py` (count 13 against 12). Both files restored; `git status` clean under `src/` and the Dockerfile.
+- Deviations: none. Left undone: none. Open questions: none.

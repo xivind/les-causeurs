@@ -7,8 +7,13 @@ be struck off.
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping
+import io
+import re
+import tokenize
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+
+from causeurs.web.render import templates
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "causeurs"
@@ -56,6 +61,12 @@ KNOWN_CLOCK_BREACHES = frozenset(
         ("web/live.py", "_next", "asyncio.wait_for"),
     }
 )
+DIRECTIVE = re.compile(r"#\s*(?:noqa|type:\s*ignore)\b(?:\[[^\]]*\])?(?::\s*[A-Z0-9, ]+)?")
+REASON = re.compile(r"#\s*\w")
+KNOWN_COMMAND_BREACHES = frozenset(
+    {("cli/design.py", "no __main__ block"), ("cli/design.py", "no python -m test")}
+)
+MARKUP_READ: Mapping[str, int] = {"web/render.py": 1, "web/live.py": 12, "web/dashboard.py": 4}
 
 _Bindings = tuple[dict[str, tuple[str, str]], dict[str, str]]
 
@@ -330,3 +341,127 @@ def _clock_breaches(sources: Mapping[str, str]) -> set[tuple[str, str, str]]:
         found |= _clock_import_breaches(path, tree, parents)
         found |= _clock_call_breaches(path, tree, parents)
     return found
+
+
+def test_a_silenced_check_needs_its_reason() -> None:
+    sources = {
+        "a.py": "x = 1  # noqa: E501\n",
+        "b.py": "x = 1  # noqa: E501  # a long URL\n",
+        "c.py": "x = y()  # type: ignore[no-untyped-call]  # Peewee has no hints\n",
+        "d.py": "x = y()  # type: ignore\n",
+        "e.py": 's = "# noqa"\n',
+    }
+    assert _comment_breaches(sources) == {
+        ("a.py", "# noqa: E501"),
+        ("d.py", "# type: ignore"),
+    }
+
+
+def test_every_silenced_check_says_why() -> None:
+    assert _comment_breaches(_sources(SRC, ROOT) | _sources(ROOT / "tests", ROOT)) == set()
+
+
+def test_every_command_runs_as_python_m() -> None:
+    commands = {path: text for path, text in _sources(SRC, SRC).items() if path.startswith("cli/")}
+    tests = [
+        path.read_text(encoding="utf-8") for path in sorted((ROOT / "tests").glob("test_*.py"))
+    ]
+    assert _command_breaches(commands, tests) == KNOWN_COMMAND_BREACHES
+
+
+def test_one_uvicorn_worker() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    script = (ROOT / "causeurs.sh").read_text(encoding="utf-8")
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    lib = (ROOT / "scripts" / "lib.sh").read_text(encoding="utf-8")
+    assert '"--workers", "1"' in dockerfile
+    assert script.count("uv run uvicorn") == 1
+    assert "uvicorn causeurs.web.app:create_app --factory --reload" in script
+    assert "--workers" not in script
+    assert "command:" not in compose
+    for text in (dockerfile, script, compose, lib):
+        assert "WEB_CONCURRENCY" not in text
+
+
+def test_raw_html_only_where_it_was_read() -> None:
+    assert _markup_counts(_sources(SRC, SRC)) == MARKUP_READ
+    template_dir = SRC / "web" / "templates"
+    template_files = [path for path in sorted(template_dir.rglob("*")) if path.is_file()]
+    for path in template_files:
+        assert path.suffix == ".html"
+        text = path.read_text(encoding="utf-8")
+        assert re.search(r"\|\s*safe\b", text) is None
+        assert re.search(r"autoescape\s+false", text) is None
+    autoescape = templates.env.autoescape
+    assert callable(autoescape)
+    assert autoescape("page.html") is True
+
+
+def _comment_breaches(sources: Mapping[str, str]) -> set[tuple[str, str]]:
+    found: set[tuple[str, str]] = set()
+    for path, text in sources.items():
+        tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+        for token in tokens:
+            if token.type != tokenize.COMMENT:
+                continue
+            match = DIRECTIVE.search(token.string)
+            if match is None:
+                continue
+            if REASON.search(token.string[match.end() :]) is None:
+                found.add((path, token.string.strip()))
+    return found
+
+
+def _is_main_guard(node: ast.stmt) -> bool:
+    if not isinstance(node, ast.If) or not isinstance(node.test, ast.Compare):
+        return False
+    test = node.test
+    if len(test.ops) != 1 or not isinstance(test.ops[0], ast.Eq) or len(test.comparators) != 1:
+        return False
+    left, right = test.left, test.comparators[0]
+    return (
+        isinstance(left, ast.Name)
+        and left.id == "__name__"
+        and isinstance(right, ast.Constant)
+        and right.value == "__main__"
+    ) or (
+        isinstance(right, ast.Name)
+        and right.id == "__name__"
+        and isinstance(left, ast.Constant)
+        and left.value == "__main__"
+    )
+
+
+def _command_breaches(commands: Mapping[str, str], tests: Iterable[str]) -> set[tuple[str, str]]:
+    test_texts = list(tests)
+    found: set[tuple[str, str]] = set()
+    for path, text in commands.items():
+        if path == "cli/__init__.py":
+            continue
+        tree = ast.parse(text)
+        if not any(_is_main_guard(node) for node in tree.body):
+            found.add((path, "no __main__ block"))
+        marker = f'"-m", "causeurs.cli.{Path(path).stem}"'
+        if not any(marker in test_text for test_text in test_texts):
+            found.add((path, "no python -m test"))
+    return found
+
+
+def _is_markup_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    if isinstance(node.func, ast.Name):
+        return node.func.id == "Markup"
+    if isinstance(node.func, ast.Attribute):
+        return node.func.attr == "Markup"
+    return False
+
+
+def _markup_counts(sources: Mapping[str, str]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for path, text in sources.items():
+        tree = ast.parse(text)
+        count = sum(1 for node in ast.walk(tree) if _is_markup_call(node))
+        if count:
+            counts[path] = count
+    return counts
