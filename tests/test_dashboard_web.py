@@ -11,14 +11,14 @@ from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import ChangeKind, LineSource, Mode, SalonState
-from causeurs.facts.records import StreamCursor
+from causeurs.facts.enums import ChangeKind, LineSource, Mode, Phase, SalonState
+from causeurs.facts.records import SalonFigures, StreamCursor, UsageTotals
 from causeurs.services import salon_stream
 from causeurs.store import evolution as evolution_store
 from causeurs.store import init_db
 from causeurs.store.agents import get_agent
 from causeurs.web.app import create_app
-from causeurs.web.dashboard import cursor_text, read_cursor, read_groups
+from causeurs.web.dashboard import cursor_text, figures_context, read_cursor, read_groups
 from causeurs.wiring import Parts, build_in_memory
 
 PASSWORD = "open sesame"
@@ -113,6 +113,44 @@ def test_the_figures_show_a_dash_until_measured(chair: TestClient, salon_id: int
     assert page.count("—") == 4
     assert "0 <span" in page
     assert "% cached" not in page
+
+
+def figures(phase: Phase | None, heat: float | None, disagreement: float | None) -> SalonFigures:
+    return SalonFigures(phase, heat, disagreement, None, 4, 0, UsageTotals(0, 0, 0, 0), 1000)
+
+
+@pytest.mark.parametrize(
+    ("phase", "name"),
+    [
+        (Phase.OPENING, "door-open"),
+        (Phase.EXPLORING, "telescope"),
+        (Phase.DEBATE, "scale"),
+        (Phase.CONVERGING, "merge"),
+        (None, None),
+    ],
+)
+def test_each_phase_has_its_icon(phase: Phase | None, name: str | None) -> None:
+    assert figures_context(figures(phase, None, None))["phase_icon"] == name
+
+
+@pytest.mark.parametrize(
+    ("disagreement", "start", "width"),
+    [(0.33, 0.33, 0.17), (0.5, 0.5, 0.0), (0.8, 0.5, 0.3), (0.0, 0.0, 0.5), (1.0, 0.5, 0.5)],
+)
+def test_disagreement_leans_from_the_middle(
+    disagreement: float, start: float, width: float
+) -> None:
+    context = figures_context(figures(Phase.DEBATE, 0.2, disagreement))
+
+    assert context["lean_start"] == pytest.approx(start)
+    assert context["lean_width"] == pytest.approx(width)
+
+
+def test_the_bars_show_only_once_measured(chair: TestClient, salon_id: int) -> None:
+    page = chair.get(f"/salons/{salon_id}/figures").text
+
+    assert "lean-track" not in page
+    assert page.count("spend-track") == 1
 
 
 def test_earlier_gives_the_next_page(

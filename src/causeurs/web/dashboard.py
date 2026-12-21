@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
 from markupsafe import Markup, escape
 
-from causeurs.facts.enums import Hue, LineGroup, LineKey, LineSource
+from causeurs.facts.enums import Hue, LineGroup, LineKey, LineSource, Phase
 from causeurs.facts.records import SalonFigures, StreamCursor, StreamLine, StreamPage
 from causeurs.services.salons import SalonService
 from causeurs.texts.arc import GLASL_STAGES, PHASE_NAMES
@@ -79,6 +79,15 @@ LINE_ICONS: Mapping[LineKey, tuple[str, str]] = {
     LineKey.REMARKED: ("scroll-text", ""),
     LineKey.REMARKED_MIDPOINT: ("scroll-text", ""),
 }
+
+
+PHASE_ICONS: Mapping[Phase, str] = {
+    Phase.OPENING: "door-open",
+    Phase.EXPLORING: "telescope",
+    Phase.DEBATE: "scale",
+    Phase.CONVERGING: "merge",
+}
+EVEN = 0.5
 
 
 def cursor_text(cursor: StreamCursor) -> str:
@@ -152,9 +161,13 @@ def figures_context(figures: SalonFigures) -> dict[str, Any]:
     cached = (
         round(usage.cached_tokens * PERCENT / usage.prompt_tokens) if usage.prompt_tokens else None
     )
+    lean = figures.disagreement if figures.disagreement is not None else EVEN
     return {
         "figures": figures,
         "phase_name": PHASE_NAMES[figures.phase] if figures.phase else None,
+        "phase_icon": PHASE_ICONS[figures.phase] if figures.phase else None,
+        "lean_start": min(lean, EVEN),
+        "lean_width": abs(lean - EVEN),
         "stage_name": GLASL_STAGES.get(figures.stage) if figures.stage else None,
         "glasl_class": _glasl_class(figures.stage, figures.ceiling),
         "total": total,

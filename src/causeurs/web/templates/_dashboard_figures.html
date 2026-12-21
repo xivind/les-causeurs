@@ -1,9 +1,11 @@
 {# The salon's figures as they are now; a dash where nothing has been measured yet. #}
 {% set f = figures %}
 <ul class="figures">
-  <li class="figure"><span class="small muted">Phase</span><span class="heading">{{ phase_name or "—" }}</span></li>
-  <li class="figure"><span class="small muted">Heat</span><span class="title num">{{ "%.2f" | format(f.heat) if f.heat is not none else "—" }}</span></li>
-  <li class="figure"><span class="small muted">Disagreement</span><span class="title num">{{ "%.2f" | format(f.disagreement) if f.disagreement is not none else "—" }}</span></li>
+  <li class="figure"><span class="small muted">Phase</span><span class="heading">{{ phase_name or "—" }}</span>{% if phase_icon %}<span class="muted">{{ icon(phase_icon) }}</span>{% endif %}</li>
+  <li class="figure"><span class="small muted">Heat</span><span class="title num">{{ "%.2f" | format(f.heat) if f.heat is not none else "—" }}</span>
+    {%- if f.heat is not none %}<span class="spend-track" aria-hidden="true"><span class="spend-fill" style="--share: {{ f.heat }}"></span></span>{% endif %}</li>
+  <li class="figure"><span class="small muted">Disagreement</span><span class="title num">{{ "%.2f" | format(f.disagreement) if f.disagreement is not none else "—" }}</span>
+    {%- if f.disagreement is not none %}<span class="lean" aria-hidden="true"><span class="lean-track"><span class="lean-fill" style="--start: {{ lean_start }}; --width: {{ lean_width }}"></span></span><span class="lean-mid"></span></span><span class="lean-ends small muted"><span>Agree</span><span>Disagree</span></span>{% endif %}</li>
   <li class="figure"><span class="small muted">Glasl</span><span class="heading {{ glasl_class }}">{% if f.stage %}{{ f.stage }} · {{ stage_name }}{% else %}—{% endif %}</span><span class="small muted num">ceiling {{ f.ceiling }}</span></li>
   <li class="figure"><span class="small muted">Messages</span><span class="title num">{{ "{:,}".format(f.messages) }}</span></li>
   <li class="figure"><span class="small muted">Calls</span><span class="title num">{{ "{:,}".format(f.usage.calls) }}</span></li>

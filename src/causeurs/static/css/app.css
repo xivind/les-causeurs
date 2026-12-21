@@ -512,6 +512,11 @@ button.reaction:hover { border-color: var(--control-border); color: var(--ink); 
 .figure-top { display: flex; justify-content: space-between; gap: var(--space-2); }
 .figure .spend-track { display: block; margin-top: var(--space-2); }
 .figure .spend-fill { display: block; }
+.lean { position: relative; display: block; margin-top: var(--space-2); }
+.lean-track { position: relative; display: block; height: var(--space-1); border-radius: var(--radius-pill); background: var(--track); overflow: hidden; }
+.lean-fill { position: absolute; top: 0; bottom: 0; left: calc(var(--start) * 100%); width: calc(var(--width) * 100%); background: var(--accent); }
+.lean-mid { position: absolute; left: 50%; top: calc(var(--space-1) * -1); height: calc(var(--space-1) * 3); width: var(--hairline); background: var(--ink-muted); transform: translateX(-50%); }
+.lean-ends { display: flex; justify-content: space-between; gap: var(--space-2); }
 .glasl-ok { color: var(--ok-text); }
 .glasl-warning { color: var(--warning-text); }
 .glasl-error { color: var(--error-text); }
