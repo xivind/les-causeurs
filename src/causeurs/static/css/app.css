@@ -496,6 +496,50 @@ button.reaction:hover { border-color: var(--control-border); color: var(--ink); 
 .side-panel-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6); border-bottom: var(--hairline) solid var(--line); }
 .side-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-5) var(--space-6); }
 
+/* The salon dashboard: a wider panel, its two tabs, the tiles of figures, the Salon stream. */
+.dash-panel { --bs-offcanvas-width: min(100%, var(--dashboard-panel)); }
+.dash-panel .side-panel-head { justify-content: flex-start; gap: var(--space-1); }
+.dash-panel .side-panel-head .d-md-inline-flex { margin-left: auto; }
+.dash-tabs { padding: var(--space-2) var(--space-6) 0; flex: none; }
+.tabs [role="tab"] { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--touch-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: none; color: var(--ink-muted); font-weight: 600; white-space: nowrap; }
+.tabs [role="tab"]:hover { color: var(--ink); background: var(--surface-raised); }
+.tabs [role="tab"]:focus-visible { outline-offset: calc(var(--ring) * -1); }
+.tabs [role="tab"][aria-selected="true"] { color: var(--accent); background: var(--accent-tint); }
+.dash-tab { display: flex; flex-direction: column; gap: var(--space-4); }
+.figures { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.figure { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-4); border: var(--hairline) solid var(--line); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.figure-wide { grid-column: 1 / -1; }
+.figure-top { display: flex; justify-content: space-between; gap: var(--space-2); }
+.figure .spend-track { display: block; margin-top: var(--space-2); }
+.figure .spend-fill { display: block; }
+.lean { position: relative; display: block; margin-top: var(--space-2); }
+.lean-track { position: relative; display: block; height: var(--space-1); border-radius: var(--radius-pill); background: var(--track); overflow: hidden; }
+.lean-fill { position: absolute; top: 0; bottom: 0; left: calc(var(--start) * 100%); width: calc(var(--width) * 100%); background: var(--accent); }
+.lean-mid { position: absolute; left: 50%; top: calc(var(--space-1) * -1); height: calc(var(--space-1) * 3); width: var(--hairline); background: var(--ink-muted); transform: translateX(-50%); }
+.lean-ends { display: flex; justify-content: space-between; gap: var(--space-2); }
+.glasl-ok { color: var(--ok-text); }
+.glasl-warning { color: var(--warning-text); }
+.glasl-error { color: var(--error-text); }
+button.filter { border: 0; }
+.filter[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent); }
+.stream-lines { list-style: none; padding: 0; margin: 0; }
+.stream-line { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--space-3); align-items: start; padding: var(--space-2) 0; border-top: var(--hairline) solid var(--line); }
+.stream-line:first-child { border-top: 0; }
+.stream-line time { padding-top: var(--hairline); }
+.stream-icon { display: flex; align-items: center; height: var(--space-5); color: var(--st, var(--ink-muted)); }
+.line-name { color: var(--hue); font-weight: 600; }
+.stream-earlier { padding-top: var(--space-2); border-top: var(--hairline) solid var(--line); }
+.stream-earlier .btn { --bs-btn-padding-x: 0; --bs-btn-color: var(--accent); --bs-btn-hover-color: var(--accent-fill-hover); --bs-btn-hover-bg: transparent; --bs-btn-active-bg: transparent; display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); }
+.stream-empty { padding: var(--space-3) 0; }
+@media (width < 768px) {
+  .dash-panel .side-panel-head { padding-left: var(--space-2); }
+  .dash-tabs { padding: var(--space-2) var(--space-4) 0; }
+  .dash-panel .side-panel-body { padding: var(--space-4); }
+}
+@media (width >= 768px) {
+  .figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 /* The typing line: a pen stroke that writes itself in each typer's hue in turn. */
 .typing { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target); padding: 0 var(--space-4); color: var(--ink-muted); }
 .typing b { color: var(--ink); font-weight: 600; }

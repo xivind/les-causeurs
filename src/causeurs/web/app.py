@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from causeurs.services.agents import AgentNotFound
 from causeurs.services.salons import SalonNotFound
-from causeurs.web import agents, live, salons, session, settings
+from causeurs.web import agents, dashboard, live, salons, session, settings
 from causeurs.web.render import STATIC
 from causeurs.wiring import Parts, build
 
@@ -48,6 +48,7 @@ def create_app(env: Mapping[str, str] | None = None, parts: Parts | None = None)
     gated = APIRouter(dependencies=[Depends(session.require_session)])
     gated.include_router(salons.router)
     gated.include_router(live.router)
+    gated.include_router(dashboard.router)
     gated.include_router(agents.router)
     gated.include_router(settings.router)
     app.include_router(gated)

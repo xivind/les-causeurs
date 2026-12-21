@@ -58,5 +58,17 @@
     </div>
   </section>
   {% endif %}
+  <section id="dashboard" class="side-panel dash-panel offcanvas offcanvas-end" tabindex="-1" aria-labelledby="dashboard-title" data-base="/salons/{{ salon.id }}">
+    <div class="side-panel-head">
+      <button type="button" class="btn btn-icon btn-quiet d-md-none" data-bs-dismiss="offcanvas" aria-label="Back to the salon">{{ icon("arrow-left") }}</button>
+      <h2 id="dashboard-title" class="heading">Salon dashboard</h2>
+      <button type="button" class="btn btn-icon btn-quiet d-none d-md-inline-flex" data-bs-dismiss="offcanvas" aria-label="Close">{{ icon("x") }}</button>
+    </div>
+    <div class="tabs dash-tabs" role="tablist" aria-label="Salon dashboard">
+      <button type="button" id="tab-map" role="tab" aria-selected="true" aria-controls="dash-map" data-dash-tab="dash-map">{{ icon("chart-scatter") }}Map and statistics</button>
+      <button type="button" id="tab-stream" role="tab" aria-selected="false" aria-controls="dash-stream" data-dash-tab="dash-stream">{{ icon("activity") }}Salon stream</button>
+    </div>
+    <div id="dashboard-body" class="side-panel-body"></div>
+  </section>
 </div>
 {% endblock %}

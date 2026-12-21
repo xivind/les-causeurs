@@ -1,0 +1,17 @@
+{# Lines of the Salon stream, newest first. Below them, Earlier when there are more; above an
+   empty list, a line that says so. Lines newer than those shown come alone, to go on top. #}
+{% for line in page.lines %}
+{% set glyph, look = icons[line.key] %}
+<li class="stream-line" data-cursor="{{ cursor_text(line.cursor) }}">
+  <time class="small muted num" datetime="{{ line.cursor.at.isoformat() }}" data-clock>{{ line.cursor.at.strftime("%H:%M:%S") }}</time>
+  <span class="stream-icon {{ look }}">{{ icon(glyph, "ico-sm") }}</span>
+  <span class="body">{{ line_text(line) }}</span>
+</li>
+{% endfor %}
+{% if not newer %}
+{% if page.more %}
+<li class="stream-earlier"><button type="button" class="btn btn-quiet small" hx-get="/salons/{{ salon_id }}/stream?groups={{ groups }}&amp;before={{ cursor_text(page.lines[-1].cursor) }}" hx-target="closest li" hx-swap="outerHTML">{{ icon("chevron-down", "ico-sm") }}Earlier</button></li>
+{% elif whole and not page.lines %}
+<li class="stream-empty small muted">{{ "Nothing has happened yet." if every_group else "Nothing of this kind yet." }}</li>
+{% endif %}
+{% endif %}

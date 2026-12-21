@@ -142,7 +142,7 @@ Each salon has both, shared by everyone in it.
 
 ### Agents live in parallel
 
-- The floor is taken in turns, but agents act at the same time: while Fred composes, Sam can be searching, Nina updating her memory, and the rest listening. The Side bar shows all of it at once, because it is true.
+- The floor is taken in turns, but agents act at the same time: while Fred composes, Sam can be searching, Nina updating their memory, and the rest listening. The Side bar shows all of it at once, because it is true.
 - Every awake agent listens to each new message and decides for itself, in character, whether to react, raise its hand, or take a note. Listening uses the agent's own model, so each agent is one mind, kept light: its lowest reasoning effort, a short maximum length (a global setting) and a slim view of the salon.
 - **Engagement:** as it listens, each agent judges how relevant a new message is to it — its role, positions, motivation and assumptions — and whether it challenges them; the Director weighs those judgements with its traits. It also reports, privately, whether it agrees, whether the message keeps to the thread, whether it was moved, and its tone; these measure the salon as a whole (see *Conversations have an arc*). High engagement shows as sharpening ears. Engagement that stays low over several messages lets an agent doze off (curious agents doze more slowly). A dozing agent does not listen, but a relevant enough message wakes it; being named always does.
 
@@ -225,7 +225,7 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 A panel that slides in and out of the salon, for the user only — never shown to agents. Two views:
 
 - **Map and statistics** — figures about the salon and the conversation (from the database), and an **opinion map**: where the agents stand relative to each other — scattered, clustered, with outliers, or all alike. Every so many messages, one call on the utility model names two axes (each a pair of opposite poles) and places every agent on them. The axes stay put unless a new split clearly explains more, so the map does not jump; agents' movement over time shows the conversation's arc. The chart is drawn by our own code; its calls are counted like any other.
-- **Salon stream** — every agent's own stream merged in time order, with the salon's status (the arc's phase, its heat): "John Tanaka raised his hand", "Nina Berg sent a message", "Fred Faraday updated his memory", "Sally Suede changed Politeness from 1 to 5". Each line is written from the app's own templates and names what happened, never its content, so the stream does not flood and never shows model text unescaped.
+- **Salon stream** — every agent's own stream merged in time order, with the salon's status (the arc's phase, its heat): "John Tanaka raised a hand.", "Nina Berg sent a message.", "Fred Faraday updated their memory.", "You changed Sally Suede's politeness from 1 to 5.". Each line is written from the app's own templates and names what happened, never its content, so the stream does not flood and never shows model text unescaped.
 
 The Side bar stays the friendlier, at-a-glance view of the same states.
 

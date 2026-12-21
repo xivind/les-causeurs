@@ -2,10 +2,9 @@
 
 import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 
 from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
 from causeurs.catalog.values import SettingRefused, check_value
@@ -22,6 +21,7 @@ from causeurs.engine.orders import (
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     EventKind,
+    LineGroup,
     Mode,
     PauseReason,
     Problem,
@@ -36,14 +36,18 @@ from causeurs.facts.records import (
     MessageFacts,
     MessageView,
     SalonFacts,
+    SalonFigures,
     SalonStateFacts,
     SalonSummary,
     SalonView,
     Seat,
+    StreamCursor,
+    StreamPage,
 )
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
 from causeurs.rules.floor import Director
+from causeurs.services import salon_stream
 from causeurs.services.tuning import current_tuning
 from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
@@ -77,14 +81,6 @@ def _pause_reason(salon_id: int) -> PauseReason | None:
         return None
     reason = entries[-1].data.get("reason")
     return None if reason is None else PauseReason(str(reason))
-
-
-def _closed_at(salon_id: int) -> datetime | None:
-    """When the salon was last closed, or None when it never was."""
-    for entry in reversed(entries_of_kind(salon_id, StreamKind.SALON_STATE)):
-        if entry.data.get("state") == SalonState.CLOSED.value:
-            return entry.created_at
-    return None
 
 
 def _check_cast(agent_ids: Sequence[str], max_agents: int | None) -> tuple[list[int], str | None]:
@@ -311,7 +307,7 @@ class SalonService:
             cast=tuple(member.agent for member in salon_store.cast(salon.id)),
             tokens=salon_store.salon_tokens(salon.id),
             last_activity=salon_store.last_activity(salon.id),
-            closed_at=_closed_at(salon.id),
+            closed_at=salon_stream.salon_states(salon.id).closed_at,
         )
 
     def _summaries(self, salons: Sequence[SalonFacts]) -> list[SalonSummary]:
@@ -438,6 +434,42 @@ class SalonService:
     def agent_tokens_by_kind(self, salon_id: int, agent_id: int) -> dict[UsageKind, int]:
         """The agent's tokens in the salon, split between speaking and listening."""
         return salon_store.agent_tokens_by_kind(salon_id, agent_id)
+
+    def figures(self, salon_id: int) -> SalonFigures:
+        """The dashboard's figures; SalonNotFound when no salon has the id."""
+        salon = self._salon(salon_id)
+        options = self._current_options()
+        state = salon_store.last_state(salon_id)
+        disagreement = None
+        if state is not None and state.taking_sides >= options.arc.sides_min:
+            disagreement = state.disagreement
+        return SalonFigures(
+            phase=None if state is None else state.phase,
+            heat=None if state is None else state.heat,
+            disagreement=disagreement,
+            stage=salon_store.last_reported_stage(salon_id),
+            ceiling=options.presets[salon.mode].arc.glasl_ceiling,
+            messages=salon_store.message_count(salon_id),
+            usage=salon_store.usage_totals(salon_id),
+            token_cap=salon.token_cap,
+        )
+
+    def stream(
+        self,
+        salon_id: int,
+        groups: Collection[LineGroup],
+        before: StreamCursor | None = None,
+    ) -> StreamPage:
+        """The Salon stream's newest lines, or the ones older than a line shown; SalonNotFound when no salon has the id."""  # noqa: E501  # the plan's exact docstring
+        self._salon(salon_id)
+        return salon_stream.stream_page(salon_id, groups, before, older=True)
+
+    def stream_since(
+        self, salon_id: int, groups: Collection[LineGroup], after: StreamCursor
+    ) -> StreamPage:
+        """The lines newer than the newest one shown; when more is True the page should start over."""  # noqa: E501  # the plan's exact docstring
+        self._salon(salon_id)
+        return salon_stream.stream_page(salon_id, groups, after, older=False)
 
     def _deps(self) -> EngineDeps:
         return EngineDeps(self._hub, self._clock, self._client, self._director)

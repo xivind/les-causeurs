@@ -42,10 +42,13 @@ from causeurs.facts.records import (
     MentionFacts,
     MessageFacts,
     ReportFacts,
+    RowBound,
     SalonEventFacts,
     SalonFacts,
     SalonStateFacts,
     Stretch,
+    TimedEvent,
+    UsageTotals,
 )
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
@@ -123,7 +126,7 @@ class SalonEvent(BaseModel):
     created_at = UtcDateTimeField()
 
     class Meta:
-        indexes = ((("salon", "seq"), True),)
+        indexes = ((("salon", "seq"), True), (("salon", "created_at", "id"), False))
 
 
 class TokenUsage(BaseModel):
@@ -673,6 +676,45 @@ def events_from(salon_id: int, start_seq: int) -> list[SalonEventFacts]:
     return [event_facts(row) for row in rows]
 
 
+def events_beyond(salon_id: int, bound: RowBound | None, limit: int) -> list[TimedEvent]:
+    """The salon's events beyond the bound, a page at a time."""
+    query = SalonEvent.select().where(SalonEvent.salon == salon_id)
+    if bound is not None:
+        query = query.where(_event_beyond(bound))
+    newest_first = bound is None or bound.older
+    order = (
+        (SalonEvent.created_at.desc(), SalonEvent.id.desc())
+        if newest_first
+        else (SalonEvent.created_at, SalonEvent.id)
+    )
+    return [
+        TimedEvent(row_id=row.id, created_at=row.created_at, event=event_facts(row))
+        for row in query.order_by(*order).limit(limit)
+    ]
+
+
+def _event_beyond(bound: RowBound) -> Any:
+    """The events strictly on the bound's side of (at, row_id), an equal time falling to the id."""
+    if bound.older:
+        return (SalonEvent.created_at < bound.at) | (
+            (SalonEvent.created_at == bound.at) & (SalonEvent.id < bound.row_id)
+        )
+    return (SalonEvent.created_at > bound.at) | (
+        (SalonEvent.created_at == bound.at) & (SalonEvent.id > bound.row_id)
+    )
+
+
+def message_authors(salon_id: int, seqs: Collection[int]) -> dict[int, int | None]:
+    """Each of those message numbers to its author's agent id, None for the Chair."""
+    rows = type_cast(
+        Iterable[tuple[int, int | None]],
+        Message.select(Message.seq, Message.author)
+        .where((Message.salon == salon_id) & (Message.seq.in_(list(seqs))))
+        .tuples(),
+    )
+    return dict(rows)
+
+
 def add_report(salon_id: int, report: ReportFacts, now: datetime) -> bool:
     """Store the agent's report on a message; False when it already reported on it."""
     existing = Report.get_or_none(
@@ -849,3 +891,41 @@ def salon_tokens(salon_id: int) -> int:
         .scalar()
     )
     return type_cast(int, total) if total is not None else 0
+
+
+def usage_totals(salon_id: int) -> UsageTotals:
+    """Every model call of the salon, summed; zeros for a salon without calls."""
+    rows = type_cast(
+        Iterable[tuple[int, int | None, int | None, int | None]],
+        TokenUsage.select(
+            fn.COUNT(TokenUsage.id),
+            fn.SUM(TokenUsage.prompt_tokens),
+            fn.SUM(TokenUsage.cached_tokens),
+            fn.SUM(TokenUsage.completion_tokens),
+        )
+        .where(TokenUsage.salon == salon_id)
+        .tuples(),
+    )
+    calls, prompt_tokens, cached_tokens, completion_tokens = next(iter(rows))
+    return UsageTotals(
+        calls=calls,
+        prompt_tokens=prompt_tokens or 0,
+        cached_tokens=cached_tokens or 0,
+        completion_tokens=completion_tokens or 0,
+    )
+
+
+def message_count(salon_id: int) -> int:
+    """How many messages the salon holds."""
+    return Message.select().where(Message.salon == salon_id).count()
+
+
+def last_reported_stage(salon_id: int) -> int | None:
+    """The stage of the last message the listeners reported on; None before any."""
+    row = (
+        ArcState.select()
+        .where((ArcState.salon == salon_id) & (ArcState.stage > 0))
+        .order_by(ArcState.message_seq.desc())
+        .first()
+    )
+    return None if row is None else type_cast(int, row.stage)

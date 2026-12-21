@@ -13,6 +13,9 @@ from causeurs.facts.enums import (
     ChangeKind,
     EventKind,
     Hue,
+    LineGroup,
+    LineKey,
+    LineSource,
     Mode,
     PauseReason,
     Phase,
@@ -215,6 +218,78 @@ class StreamEntryFacts:
     created_at: datetime
 
 
+MAX_ROW_ID = 2**63 - 1
+
+
+@dataclass(frozen=True)
+class RowBound:
+    """Rows strictly older, or strictly newer, than (at, row_id), as (created_at, id) compares."""
+
+    at: datetime
+    row_id: int
+    older: bool
+
+
+@dataclass(frozen=True)
+class TimedEntry:
+    row_id: int
+    entry: StreamEntryFacts
+
+
+@dataclass(frozen=True)
+class TimedEvent:
+    row_id: int
+    created_at: datetime
+    event: SalonEventFacts
+
+
+@dataclass(frozen=True)
+class StreamCursor:
+    """Where a line stands in the Salon stream: its time, then its source, then its row."""
+
+    at: datetime
+    source: LineSource
+    row_id: int
+
+
+@dataclass(frozen=True)
+class NameSpan:
+    """An agent's name in a line: text[start:end]."""
+
+    start: int
+    end: int
+    agent_id: int
+
+
+@dataclass(frozen=True)
+class StreamLine:
+    cursor: StreamCursor
+    group: LineGroup
+    key: LineKey
+    text: str
+    names: tuple[NameSpan, ...]
+
+
+@dataclass(frozen=True)
+class StreamPage:
+    """Lines of the Salon stream, newest first; more is True when the source has lines beyond them."""  # noqa: E501  # the plan's exact docstring
+
+    lines: tuple[StreamLine, ...]
+    more: bool
+
+
+@dataclass(frozen=True)
+class LineContext:
+    """What a line needs besides its row: every agent's name, message authors, the salon's states."""  # noqa: E501  # the plan's exact docstring
+
+    names: Mapping[int, str]
+    authors: Mapping[int, str]
+    started_row_id: int | None
+    previous_states: Mapping[int, SalonState | None]
+    salon_id: int
+    salon_labels: Mapping[int, str]
+
+
 @dataclass(frozen=True)
 class EpisodeFacts:
     """A problem that holds; the message it began at; for how many messages it has held."""
@@ -290,3 +365,27 @@ class SalonView:
     seats: tuple[Seat, ...]
     pause_reason: PauseReason | None
     gives_floor: bool
+
+
+@dataclass(frozen=True)
+class UsageTotals:
+    """Every model call of a salon, summed: tokens read, of which cached, and written."""
+
+    calls: int
+    prompt_tokens: int
+    cached_tokens: int
+    completion_tokens: int
+
+
+@dataclass(frozen=True)
+class SalonFigures:
+    """The dashboard's figures, as of one moment; None where no message has been measured yet."""
+
+    phase: Phase | None
+    heat: float | None
+    disagreement: float | None
+    stage: int | None
+    ceiling: int
+    messages: int
+    usage: UsageTotals
+    token_cap: int
