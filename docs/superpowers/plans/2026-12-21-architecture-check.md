@@ -397,3 +397,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - RF 3: fails with `REASON` searched in the whole comment, missing `a.py` and `d.py`; fails with each line searched with `DIRECTIVE` instead of the comment tokens, gaining `e.py` (and reporting whole lines for `a.py` and `d.py`).
 - Worker test: fails with `"--workers", "1"` changed to `"2"` in the Dockerfile. Raw HTML test: fails with one `Markup(` added in `web/live.py` (count 13 against 12). Both files restored; `git status` clean under `src/` and the Dockerfile.
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 4: The findings, principles 1 to 8
+
+- Done: `docs/architecture-check.md` with the header, the eight principles in order and the Constraints (`Private by default`), each with `Read:`; 6 findings added (F1–F6).
+- Findings: F1 `pyproject.toml:11` (`jinja2` unplanned), F2 `pyproject.toml:73` (`shellcheck-py` unplanned), F3 `src/causeurs/engine/salon_engine.py:148` (more than one concern), F4 `src/causeurs/cli/simulate.py:94` (more than one concern, unsure), F5 `src/causeurs/store/migrations.py:214` (`datetime.now`, listed in `KNOWN_CLOCK_BREACHES`), F6 `src/causeurs/web/live.py:327` (`asyncio.wait_for`, listed in `KNOWN_CLOCK_BREACHES`).
+- Long modules under principle 6: `engine/salon_engine.py` (994), `store/salon.py` (931), `services/stream_lines.py` (571), `cli/simulate.py` (528), `cli/design.py` (523).
+- Commit: `Read the code against the principles`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- Deviations: none. Left undone: none. Open questions: none.
