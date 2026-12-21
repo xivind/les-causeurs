@@ -80,7 +80,7 @@ class _Writer:
         last = len(atoms) - 1
         for index, atom in enumerate(atoms):
             if index:
-                self.literal(" and " if index == last else ", ")
+                self.literal(texts.NAMES_LAST_JOIN if index == last else texts.NAMES_JOIN)
             self.atom(atom)
 
     def done(self) -> tuple[str, tuple[NameSpan, ...]]:

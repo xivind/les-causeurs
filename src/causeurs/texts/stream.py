@@ -46,6 +46,9 @@ CLOSED = "You closed the salon."
 REMARKED = "The Rapporteur remarked on {about}."
 REMARKED_MIDPOINT = "The Rapporteur remarked on the halfway point."
 
+NAMES_JOIN = ", "
+NAMES_LAST_JOIN = " and "
+
 FREE_TEXT_FIELDS = frozenset(
     {"role", "company", "knowledge", "positions", "motivation", "assumptions"}
 )
