@@ -33,6 +33,29 @@ NO_OWNER = frozenset(
 KNOWN_OWNER_BREACHES = frozenset(
     {("store/salon.py", "cast", "Agent"), ("store/views.py", "_message_views", "Agent")}
 )
+CLOCK_FREE = frozenset({"wiring.py", "clock.py"})
+CLOCK_CALLS = frozenset(
+    {
+        ("datetime", "now"),
+        ("datetime", "utcnow"),
+        ("datetime", "today"),
+        ("date", "today"),
+        ("asyncio", "sleep"),
+        ("uuid", "uuid1"),
+        ("uuid", "uuid4"),
+        ("os", "urandom"),
+        ("asyncio", "wait_for"),
+        ("asyncio", "timeout"),
+    }
+)
+CHANCE_MODULES = frozenset({"random", "secrets"})
+NO_FROM_IMPORT = frozenset({"time", "random", "secrets", "uuid"})
+KNOWN_CLOCK_BREACHES = frozenset(
+    {
+        ("store/migrations.py", "_step_3", "datetime.now"),
+        ("web/live.py", "_next", "asyncio.wait_for"),
+    }
+)
 
 _Bindings = tuple[dict[str, tuple[str, str]], dict[str, str]]
 
@@ -235,3 +258,75 @@ def test_another_owners_table_is_a_breach() -> None:
 
 def test_the_tables_keep_their_owners() -> None:
     assert _owner_breaches(_sources(SRC, SRC)) == KNOWN_OWNER_BREACHES
+
+
+def test_a_real_clock_or_chance_is_a_breach() -> None:
+    code = (
+        "import asyncio, random\n"
+        "from datetime import UTC, datetime\n\n"
+        "def pick(rng: random.Random) -> datetime:\n"
+        "    return datetime(2026, 1, 1, tzinfo=UTC)\n\n"
+        "def now() -> datetime:\n"
+        "    return datetime.now(UTC)\n\n"
+        "async def wait() -> None:\n"
+        "    await asyncio.sleep(0)\n\n"
+        "def make() -> random.Random:\n"
+        "    return random.Random(3)\n"
+    )
+    assert _clock_breaches({"engine/x.py": code, "wiring.py": code, "cli/y.py": code}) == {
+        ("engine/x.py", "now", "datetime.now"),
+        ("engine/x.py", "wait", "asyncio.sleep"),
+        ("engine/x.py", "make", "random.Random"),
+    }
+    assert _clock_breaches({"rules/z.py": "import time\nfrom uuid import uuid4\n"}) == {
+        ("rules/z.py", "<module>", "import time"),
+        ("rules/z.py", "<module>", "from uuid import"),
+    }
+
+
+def test_time_and_chance_are_injected() -> None:
+    assert _clock_breaches(_sources(SRC, SRC)) == KNOWN_CLOCK_BREACHES
+
+
+def _clock_import_breaches(
+    path: str, tree: ast.Module, parents: Mapping[ast.AST, ast.AST]
+) -> set[tuple[str, str, str]]:
+    found: set[tuple[str, str, str]] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(alias.name == "time" for alias in node.names):
+                found.add((path, _where(node, parents), "import time"))
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module is not None
+            and node.module in NO_FROM_IMPORT
+        ):
+            found.add((path, _where(node, parents), f"from {node.module} import"))
+    return found
+
+
+def _clock_call_breaches(
+    path: str, tree: ast.Module, parents: Mapping[ast.AST, ast.AST]
+) -> set[tuple[str, str, str]]:
+    found: set[tuple[str, str, str]] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not isinstance(node.func, ast.Attribute) or not isinstance(node.func.value, ast.Name):
+            continue
+        name = node.func.value.id
+        attr = node.func.attr
+        if (name, attr) in CLOCK_CALLS or name in CHANCE_MODULES:
+            found.add((path, _where(node, parents), f"{name}.{attr}"))
+    return found
+
+
+def _clock_breaches(sources: Mapping[str, str]) -> set[tuple[str, str, str]]:
+    found: set[tuple[str, str, str]] = set()
+    for path, text in sources.items():
+        if path in CLOCK_FREE or path.startswith("cli/"):
+            continue
+        tree, parents = _parse(text)
+        found |= _clock_import_breaches(path, tree, parents)
+        found |= _clock_call_breaches(path, tree, parents)
+    return found

@@ -378,3 +378,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - RF 1: fails with the `ForeignKeyField` skip removed, gaining `("store/salon.py", "Message", "Agent")`; fails with the owner comparison removed, gaining `("store/views.py", "rows", "Message")`; fails with the attribute check outside `store/` removed, missing `("services/y.py", "rows", "Message")`.
 - RF 4: fails with an extra entry in `KNOWN_OWNER_BREACHES` (the `==` comparison catches it).
 - Deviations: the module docstring is wrapped across lines to meet the line length. Left undone: none. Open questions: none.
+
+### Task 2: Time and chance are injected
+
+- Done: `CLOCK_FREE`, `CLOCK_CALLS`, `CHANCE_MODULES`, `NO_FROM_IMPORT`, `KNOWN_CLOCK_BREACHES`; `_clock_import_breaches`, `_clock_call_breaches`, `_clock_breaches`; tests `test_a_real_clock_or_chance_is_a_breach`, `test_time_and_chance_are_injected`.
+- Tests: saw `NameError: name '_clock_breaches' is not defined` first; with an empty known list, `test_time_and_chance_are_injected` failed naming exactly `("store/migrations.py", "_step_3", "datetime.now")` and `("web/live.py", "_next", "asyncio.wait_for")`; with the list filled in, 5 passed.
+- Commit: `Test that time and chance are injected`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1127 passed).
+- RF 2: fails with the `cli/` skip removed, gaining `("cli/y.py", "now", "datetime.now")`, `("cli/y.py", "wait", "asyncio.sleep")` and `("cli/y.py", "make", "random.Random")`; fails with `CHANCE_MODULES` emptied, missing `("engine/x.py", "make", "random.Random")`.
+- Deviations: none. Left undone: none. Open questions: none.
