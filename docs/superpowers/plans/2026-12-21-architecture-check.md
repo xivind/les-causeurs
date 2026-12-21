@@ -416,3 +416,13 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Commit: `Read the code against the decisions`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 6: Duplicates, workarounds and leftovers
+
+- Done: `docs/architecture-check.md` with `## Duplicates, workarounds and leftovers` and its three sections, each with `Read:`; 11 findings added (F46–F56).
+- Duplicates (F46–F51): four `RUNNING_STATES` copies; two `TRAIT_SCALE` copies; `_agents`/`_service`/`_salons` accessors; three case-folding validators; schema-version queries in `store/__init__.py` and `store/migrations.py`; repeated test helpers (unsure).
+- Workarounds (F52–F53): `cli/tokens.py:189` inner `scan` import; `cli/design.py`'s two `KNOWN_COMMAND_BREACHES` as one finding, a helper among the commands.
+- Leftovers (F54–F56): `SalonService.running_salon_id`, `create_agent`, `ALL_TABLES` (tests only). `.showing` in `app.css` kept: Bootstrap's offcanvas adds it.
+- Commit: `List duplicates, workarounds and leftovers`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1132 passed).
+- Deviations: none. Left undone: none. Open questions: none.

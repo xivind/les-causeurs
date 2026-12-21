@@ -299,3 +299,42 @@ Read: `store/migrations.py` for a step that uses the table classes instead of fr
 Read: `services/` and `engine/orders.py` for a service that writes a running salon's state itself instead of sending an order.
 
 Nothing found.
+
+## Duplicates, workarounds and leftovers
+
+### Duplicates
+
+Read: every module under `src/` and `tests/` for two ways of doing one thing, the same value, text, query or helper written in two places, and two names for one thing.
+
+- **F46** `src/causeurs/engine/orders.py:130` — `RUNNING_STATES` is written out four times with the same value: `engine/orders.py:130`, `engine/salon_engine.py:99`, `services/salons.py:61` and `services/agents.py:36`. A new running state or a changed one must be edited in all four, and one copy can fall behind while the others move on.
+  Owner:
+- **F47** `src/causeurs/rules/floor.py:13` — `TRAIT_SCALE = 10` is declared again in `rules/engagement.py:10`. The two modules scale traits by the same constant, so a change to one leaves the other's arithmetic on the old scale.
+  Owner:
+- **F48** `src/causeurs/web/agents.py:25` — the `_agents` accessor is copied identically in `web/agents.py:25`, `web/salons.py:60` and `web/settings.py:135`, and `web/dashboard.py:181`'s `_service` is the same accessor as `web/salons.py:55`'s `_salons`. Four copies of how a route reaches a service could drift if that path changes.
+  Owner:
+- **F49** `src/causeurs/prompts/guard.py:65` — `_ignores_case` is copied as `_enum_ignores_case` and `_hand_ignores_case` in `prompts/reply.py:35` and `:54`. The same before-validator is written three times, so a change to how model output is folded to case has to be made in three places.
+  Owner:
+- **F50** `src/causeurs/store/__init__.py:25` — `_file_version` repeats the `sqlite_master` and `schemaversion` queries of `store/migrations.py:368` and `:376` on its own connection. There are two ways to read the schema version from a file, and a change to how it is stored could be made in one and not the other.
+  Owner:
+- **F51** `tests/test_actions.py:29` — the `member` lookup helper is copied into seven test modules (`test_actions.py:29`, `test_cast_changes.py:61`, `test_engine.py:79`, `test_guard.py:161`, `test_interruptions_in_the_engine.py:60`, `test_listening.py:73`, `test_recorder.py:73`), and local fixtures such as `the_parts`, `rig`, `toasts` and `recorder` repeat across test modules. Copies can drift and leave tests setting up different worlds. (unsure)
+  Owner:
+
+### Workarounds
+
+Read: every module under `src/` and `tests/` for imports inside functions, special cases for one caller, casts and silenced checks that hide a design problem, and comments saying *for now*, *TODO*, *hack*, *workaround*, *temporary* or *until*.
+
+- **F52** `src/causeurs/cli/tokens.py:189` — `main` imports `scan` from `cli/design.py` inside the function because `cli/design.py:7` imports `tokens` at its top. The import cycle is dodged by hiding the dependency inside the function, where nothing at module level shows that the two modules depend on each other.
+  Owner:
+- **F53** `src/causeurs/cli/design.py:1` — the design scan is the helper behind `python -m causeurs.cli.tokens scan`, not a command, but it sits in `cli/` among the commands with no `__main__` block and no `python -m` test, the two entries of `KNOWN_COMMAND_BREACHES`. A helper living in the commands' package keeps the rule that every module there runs as `python -m` from holding.
+  Owner:
+
+### Leftovers
+
+Read: every public name, field, constant, enum value, setting, CSS class and template under `src/` against its uses in `src/`, and `fakes.py` and `factories.py` against the tests.
+
+- **F54** `src/causeurs/services/salons.py:396` — `SalonService.running_salon_id` is used only by tests; nothing in `src/` calls it. It can fall out of step with how the service actually reports a running engine.
+  Owner:
+- **F55** `src/causeurs/store/agents.py:71` — `create_agent` is used only by tests; production creates agents through `AgentService.create` and `evolution_store.add_agent`. The store function writes no evolution change and can drift from the real creation path.
+  Owner:
+- **F56** `src/causeurs/store/schema.py:21` — `ALL_TABLES` is used only by `tests/test_migrations.py`; nothing in `src/` creates tables from it. The list of models must be kept by hand beside the migrations, which build the schema from frozen SQL.
+  Owner:
