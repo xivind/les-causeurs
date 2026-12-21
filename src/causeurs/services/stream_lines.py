@@ -269,7 +269,32 @@ def _hand_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
 
 
 def _too_long_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
+    if timed.entry.data.get("outburst"):
+        return _named_entry(
+            timed, context, LineKey.OUTBURST_TOO_LONG, LineGroup.MESSAGES, texts.OUTBURST_TOO_LONG
+        )
     return _named_entry(timed, context, LineKey.TOO_LONG, LineGroup.MESSAGES, texts.TOO_LONG)
+
+
+_FAILED_LINES: Mapping[tuple[str, bool], tuple[LineKey, str]] = {
+    ("call", False): (LineKey.CALL_FAILED, toast_texts.CALL_FAILED),
+    ("cut_off", False): (LineKey.CUT_OFF, toast_texts.CUT_OFF),
+    ("invalid", False): (LineKey.REPLY_INVALID, toast_texts.REPLY_INVALID),
+    ("call", True): (LineKey.OUTBURST_CALL_FAILED, toast_texts.OUTBURST_CALL_FAILED),
+    ("cut_off", True): (LineKey.OUTBURST_CUT_OFF, toast_texts.OUTBURST_CUT_OFF),
+    ("invalid", True): (LineKey.OUTBURST_REPLY_INVALID, toast_texts.OUTBURST_REPLY_INVALID),
+}
+
+
+def _failed_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
+    if timed.entry.agent_id is None:
+        return None
+    data = timed.entry.data
+    key, template = _FAILED_LINES[(data["failure"], bool(data["outburst"]))]
+    fields: dict[str, _Field] = {"name": _agent_atom(context, timed.entry.agent_id)}
+    if data["failure"] == "cut_off":
+        fields |= {"tokens": f"{data['tokens']:,}", "reasoning": f"{data['reasoning']:,}"}
+    return _made(key, LineGroup.MESSAGES, template, fields)
 
 
 def _dozed_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
@@ -432,6 +457,7 @@ _ENTRY_LINES: Mapping[StreamKind, _EntryBuilder] = {
     StreamKind.PROBLEM: _problem_entry,
     StreamKind.REMARK: _remark_entry,
     StreamKind.LIMIT: _limit_entry,
+    StreamKind.FAILED: _failed_entry,
 }
 
 ENTRY_KINDS: frozenset[StreamKind] = frozenset(_ENTRY_LINES)

@@ -80,6 +80,12 @@ def member(salon_id: int, agent: Agent) -> CastMember:
     return next(m for m in cast(salon_id) if m.agent.id == agent.id)
 
 
+def failed_entries(salon_id: int, agent: Agent) -> list[dict[str, object]]:
+    return [
+        dict(entry.data) for entry in entries(salon_id, agent.id) if entry.kind == StreamKind.FAILED
+    ]
+
+
 class PausingClient(FakeModelClient):
     """Pauses the salon through the store whenever it is called."""
 
@@ -152,6 +158,9 @@ async def test_a_failed_call_skips_the_turn_with_an_error_toast(
 
     assert Message.select().count() == 0
     assert r.toasts() == [Toast("error", "Sally Fisher skipped a turn: the model call failed.")]
+    assert failed_entries(salon.id, sally) == [
+        {"failure": "call", "outburst": False, "tokens": 0, "reasoning": 0}
+    ]
     assert "Model call failed for Sally Fisher: HTTP 429" in caplog.text
     assert member(salon.id, sally).state == AgentState.LISTENING
     assert agent_tokens(salon.id, sally.id) == 0
@@ -193,6 +202,7 @@ async def test_an_invalid_reply_after_repair_skips_the_turn(
 
     assert Message.select().count() == 0
     assert r.toasts() == [Toast("error", "Sally Fisher skipped a turn: the reply was not valid.")]
+    assert [entry["failure"] for entry in failed_entries(salon.id, sally)] == ["invalid"]
     assert "Invalid reply from Sally Fisher: Invalid JSON" in caplog.text
     assert agent_tokens(salon.id, sally.id) == 240
 
@@ -384,7 +394,7 @@ async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
         (entry.kind, dict(entry.data))
         for entry in entries(salon.id, sally.id)
         if entry.kind == StreamKind.TOO_LONG
-    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 15})]
+    ] == [(StreamKind.TOO_LONG, {"text": "x" * 200, "tokens": 50, "limit": 15, "outburst": False})]
     assert r.toasts() == [
         Toast(
             "warning",
@@ -583,6 +593,9 @@ async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
             "Sally Fisher skipped a turn: the reply was cut off at 400 tokens, "
             "380 of them reasoning.",
         )
+    ]
+    assert failed_entries(salon.id, sally) == [
+        {"failure": "cut_off", "outburst": False, "tokens": 400, "reasoning": 380}
     ]
     assert "Reply cut off for Sally Fisher: 400 tokens, 380 of them reasoning" in caplog.text
 

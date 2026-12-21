@@ -128,6 +128,7 @@ class StreamKind(StrEnum):
     PROBLEM = "problem"
     REMARK = "remark"
     LIMIT = "limit"
+    FAILED = "failed"
 
 
 class Limit(StrEnum):
@@ -159,6 +160,13 @@ class LineKey(StrEnum):
     WITHHELD = "withheld"
     GUARD_FAILED = "guard_failed"
     TOO_LONG = "too_long"
+    OUTBURST_TOO_LONG = "outburst_too_long"
+    CALL_FAILED = "call_failed"
+    CUT_OFF = "cut_off"
+    REPLY_INVALID = "reply_invalid"
+    OUTBURST_CALL_FAILED = "outburst_call_failed"
+    OUTBURST_CUT_OFF = "outburst_cut_off"
+    OUTBURST_REPLY_INVALID = "outburst_reply_invalid"
     CAP_REACHED = "cap_reached"
     RAISED_HAND = "raised_hand"
     DOZED = "dozed"

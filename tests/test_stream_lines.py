@@ -264,6 +264,102 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 _entry(1, StreamKind.TOO_LONG, {"text": "X.", "tokens": 900, "limit": 300}, 3),
                 "Jonas Berg skipped a turn: over the max length.",
                 LineGroup.MESSAGES,
+            ),
+            c(
+                _entry(
+                    1,
+                    StreamKind.TOO_LONG,
+                    {"text": "X.", "tokens": 900, "limit": 300, "outburst": False},
+                    3,
+                ),
+                "Jonas Berg skipped a turn: over the max length.",
+                LineGroup.MESSAGES,
+            ),
+        ],
+        LineKey.OUTBURST_TOO_LONG: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.TOO_LONG,
+                    {"text": "X.", "tokens": 900, "limit": 90, "outburst": True},
+                    3,
+                ),
+                "Jonas Berg's outburst was not shown: over the outburst length.",
+                LineGroup.MESSAGES,
+            )
+        ],
+        LineKey.CALL_FAILED: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.FAILED,
+                    {"failure": "call", "outburst": False, "tokens": 400, "reasoning": 380},
+                    3,
+                ),
+                "Jonas Berg skipped a turn: the model call failed.",
+                LineGroup.MESSAGES,
+            )
+        ],
+        LineKey.CUT_OFF: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.FAILED,
+                    {"failure": "cut_off", "outburst": False, "tokens": 400, "reasoning": 380},
+                    3,
+                ),
+                "Jonas Berg skipped a turn: the reply was cut off at 400 tokens, "
+                "380 of them reasoning.",
+                LineGroup.MESSAGES,
+            )
+        ],
+        LineKey.REPLY_INVALID: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.FAILED,
+                    {"failure": "invalid", "outburst": False, "tokens": 400, "reasoning": 380},
+                    3,
+                ),
+                "Jonas Berg skipped a turn: the reply was not valid.",
+                LineGroup.MESSAGES,
+            )
+        ],
+        LineKey.OUTBURST_CALL_FAILED: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.FAILED,
+                    {"failure": "call", "outburst": True, "tokens": 400, "reasoning": 380},
+                    3,
+                ),
+                "Jonas Berg's outburst was lost: the model call failed.",
+                LineGroup.MESSAGES,
+            )
+        ],
+        LineKey.OUTBURST_CUT_OFF: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.FAILED,
+                    {"failure": "cut_off", "outburst": True, "tokens": 400, "reasoning": 380},
+                    3,
+                ),
+                "Jonas Berg's outburst was lost: the reply was cut off at 400 tokens, "
+                "380 of them reasoning.",
+                LineGroup.MESSAGES,
+            )
+        ],
+        LineKey.OUTBURST_REPLY_INVALID: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.FAILED,
+                    {"failure": "invalid", "outburst": True, "tokens": 400, "reasoning": 380},
+                    3,
+                ),
+                "Jonas Berg's outburst was lost: the reply was not valid.",
+                LineGroup.MESSAGES,
             )
         ],
         LineKey.CAP_REACHED: [

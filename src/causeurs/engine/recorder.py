@@ -280,13 +280,33 @@ class Recorder:
         if salon_store.get_salon(self.salon_id).floor_agent_id == agent.id:
             self.set_floor(None)
 
-    def message_too_long(self, agent: AgentFacts, text: str, tokens: int, limit: int) -> None:
+    def message_too_long(
+        self, agent: AgentFacts, text: str, tokens: int, limit: int, *, outburst: bool
+    ) -> None:
         """Keep an overlong message in the agent's own stream; it never reaches the salon."""
         streams.add_entry(
             self.salon_id,
             agent.id,
             StreamKind.TOO_LONG,
-            {"text": text, "tokens": tokens, "limit": limit},
+            {"text": text, "tokens": tokens, "limit": limit, "outburst": outburst},
+            self.clock.now(),
+        )
+
+    def turn_failed(
+        self,
+        agent: AgentFacts,
+        failure: Literal["call", "invalid", "cut_off"],
+        *,
+        outburst: bool,
+        tokens: int,
+        reasoning: int,
+    ) -> None:
+        """Note in the agent's own stream a turn or outburst lost to its call."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.FAILED,
+            {"failure": failure, "outburst": outburst, "tokens": tokens, "reasoning": reasoning},
             self.clock.now(),
         )
 

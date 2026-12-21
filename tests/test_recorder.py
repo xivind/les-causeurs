@@ -323,11 +323,27 @@ def test_message_too_long_keeps_its_limit(db: SqliteDatabase) -> None:
     salon = make_salon(sally)
     recorder, _, _ = recorder_for(salon)
 
-    recorder.message_too_long(facts(sally), "a line", tokens=75, limit=60)
+    recorder.message_too_long(facts(sally), "a line", tokens=75, limit=60, outburst=True)
 
     assert [dict(entry.data) for entry in entries(salon.id)] == [
-        {"text": "a line", "tokens": 75, "limit": 60}
+        {"text": "a line", "tokens": 75, "limit": 60, "outburst": True}
     ]
+
+
+def test_a_failed_turn_is_noted_in_the_agents_stream(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    recorder, _, hub = recorder_for(salon)
+
+    recorder.turn_failed(facts(sally), "cut_off", outburst=False, tokens=400, reasoning=380)
+
+    assert [(entry.kind, dict(entry.data)) for entry in entries(salon.id, sally.id)] == [
+        (
+            StreamKind.FAILED,
+            {"failure": "cut_off", "outburst": False, "tokens": 400, "reasoning": 380},
+        )
+    ]
+    assert hub.published == []
 
 
 def test_no_report_is_noted(db: SqliteDatabase) -> None:

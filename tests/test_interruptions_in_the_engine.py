@@ -610,7 +610,9 @@ async def test_an_overlong_outburst_is_not_shown(db: SqliteDatabase) -> None:
     assert not [message for message in messages(salon.id) if message.author_id == tom.id]
     too_long = [entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.TOO_LONG]
     tokens = estimate_tokens(text)
-    assert [entry.data for entry in too_long] == [{"text": text, "tokens": tokens, "limit": 90}]
+    assert [entry.data for entry in too_long] == [
+        {"text": text, "tokens": tokens, "limit": 90, "outburst": True}
+    ]
     assert (
         Toast(
             "warning",
@@ -654,6 +656,9 @@ async def test_a_failed_outburst_says_so(db: SqliteDatabase) -> None:
 
     assert Toast("error", "Tom Berg's outburst was lost: the model call failed.") in r.toasts()
     assert not [message for message in messages(salon.id) if message.author_id == tom.id]
+    assert [
+        entry.data for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.FAILED
+    ] == [{"failure": "call", "outburst": True, "tokens": 0, "reasoning": 0}]
 
 
 async def test_a_spent_listener_does_not_burst_out(db: SqliteDatabase) -> None:

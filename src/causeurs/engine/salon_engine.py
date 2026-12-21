@@ -5,6 +5,7 @@ import logging
 import math
 from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Literal
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
 from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, REACTION_REST, Tuning
@@ -89,7 +90,6 @@ from causeurs.texts.toasts import (
     OUTBURST_TEXTS,
     SALON_CAP,
     TURN_TEXTS,
-    LandingTexts,
     salon_label,
     seqs_text,
 )
@@ -436,7 +436,7 @@ class SalonEngine:
                 self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
                 salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(agent, outcome, agent.max_tokens, guard)
-            self._land(ctx, outcome, agent.max_tokens, TURN_TEXTS, withheld)
+            self._land(ctx, outcome, agent.max_tokens, withheld, outburst=False)
         finally:
             self._busy.discard(agent.id)
             self._kick()
@@ -506,16 +506,18 @@ class SalonEngine:
         ctx: ActionContext,
         outcome: ReplyOutcome,
         limit: int,
-        texts: LandingTexts,
-        withheld: _Withheld | None = None,
+        withheld: _Withheld | None,
+        *,
+        outburst: bool,
     ) -> None:
         """Store a reply or say why it was lost, then spend the agent or set it awake."""
         agent = ctx.agent
+        texts = OUTBURST_TEXTS if outburst else TURN_TEXTS
         text = outcome.reply.message if outcome.reply is not None else None
         limit = self._length_limit(limit)
         if text is not None and estimate_tokens(text) > limit:
             tokens = estimate_tokens(text)
-            self.recorder.message_too_long(agent, text, tokens, limit)
+            self.recorder.message_too_long(agent, text, tokens, limit, outburst=outburst)
             logger.info("Message too long from %s: %d tokens, limit %d", agent.name, tokens, limit)
             self.recorder.toast(
                 "warning", texts.too_long.format(name=agent.name, tokens=tokens, limit=limit)
@@ -533,12 +535,14 @@ class SalonEngine:
                 tokens,
                 reasoning,
             )
+            self._turn_failed(agent, "cut_off", outcome, outburst=outburst)
             self.recorder.toast(
                 "warning",
                 texts.cut_off.format(name=agent.name, tokens=tokens, reasoning=reasoning),
             )
         elif outcome.failure == "call":
             logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
+            self._turn_failed(agent, "call", outcome, outburst=outburst)
             self.recorder.toast("error", texts.call_failed.format(name=agent.name))
         elif outcome.failure == "invalid":
             logger.warning(
@@ -546,11 +550,29 @@ class SalonEngine:
                 agent.name,
                 outcome.detail,
             )
+            self._turn_failed(agent, "invalid", outcome, outburst=outburst)
             self.recorder.toast("error", texts.reply_invalid.format(name=agent.name))
         if salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap:
             self._make_spent(agent)
         else:
             self.recorder.set_agent_state(agent, self._awake_state(agent.id))
+
+    def _turn_failed(
+        self,
+        agent: AgentFacts,
+        failure: Literal["call", "invalid", "cut_off"],
+        outcome: ReplyOutcome,
+        *,
+        outburst: bool,
+    ) -> None:
+        usage = outcome.usage
+        self.recorder.turn_failed(
+            agent,
+            failure,
+            outburst=outburst,
+            tokens=usage.completion_tokens,
+            reasoning=usage.reasoning_tokens,
+        )
 
     def _kick(self) -> None:
         """Start a listener for every member who has something new to hear."""
@@ -775,8 +797,8 @@ class SalonEngine:
                 ctx,
                 outcome,
                 self.options.prompt.outburst_max_tokens,
-                OUTBURST_TEXTS,
                 withheld,
+                outburst=True,
             )
         finally:
             self._kick()
