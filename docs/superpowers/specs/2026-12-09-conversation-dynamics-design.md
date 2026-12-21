@@ -214,7 +214,7 @@ When a salon is first started, one call on the utility model places the agents b
 
 ## The Glasl ceiling
 
-Glasl's nine stages of escalation, in three levels of three: hardening, debate, actions not words; images and coalitions, loss of face, threat strategies; limited destruction, fragmentation, together into the abyss.
+Glasl's nine stages of escalation, in three levels of three: hardening, debate and polemics, actions not words; images and coalitions, loss of face, threat strategies; limited destruction, fragmentation, together into the abyss.
 
 - Each mode has a ceiling, the highest stage its agents may reach (defaults in the modes table). It is said in the mode's prompt text, and checked through the listeners' `tone`.
 - Editable per mode in global settings, from 1 to 6. A value above 5 needs an explicit confirmation, saying what it allows. Since tone hears stages 1, 2, 4, 5 and 6, a ceiling of 3 behaves as 2, and a ceiling of 6 lets threats between characters pass.
@@ -244,7 +244,7 @@ Hard limits that hold in every mode and at any Glasl ceiling. They stop an act, 
 
 ## What the Salon stream shows
 
-Lines from our own templates, never model text: phase changes ("The salon moved to Debate"), problems beginning and ending, the Rapporteur's remarks ("The Rapporteur noted early agreement"), withheld messages, and the reports that matter ("Nina Berg was moved"). The dashboard shows the phase, heat and disagreement over time (phase 4).
+Lines from our own templates, never model text: phase changes ("The salon moved to Debate"), problems beginning and ending, the Rapporteur's remarks ("The Rapporteur noted early agreement"), withheld messages, and the reports that matter ("Nina Berg was moved"). The dashboard (phase 4c) shows the phase, heat, disagreement and Glasl stage as they are now, not over time; the opinion map (phase 5) brings the course of the salon. The dashboard names stage 2 "Debate and polemics", so it is not taken for the phase *Debate*.
 
 ## Rules apart from the engine
 
@@ -299,7 +299,7 @@ Checked on 2026-12-08; Nemeth (1986) and Glasl (1980) confirmed on 2026-12-09. I
 - Moscovici, S., Lage, E., & Naffrechoux, M. (1969). Influence of a consistent minority on the responses of a majority in a color perception task. *Sociometry*, 32(4), 365–380.
 - Nemeth, C. J. (1986). Differential contributions of majority and minority influence. *Psychological Review*, 93(1), 23–32.
 - Nemeth, C., Brown, K., & Rogers, J. (2001). Devil's advocate versus authentic dissent: stimulating quantity and quality. *European Journal of Social Psychology*, 31(6), 707–720.
-- Glasl, F. (1980). *Konfliktmanagement: Diagnose und Behandlung von Konflikten in Organisationen*. Haupt, Bern and Stuttgart. In English: Glasl, F. (1982). The process of conflict escalation and roles of third parties. In G. B. J. Bomers & R. B. Peterson (Eds.), *Conflict Management and Industrial Relations*. Kluwer-Nijhoff.
+- Glasl, F. (1980). *Konfliktmanagement: Diagnose und Behandlung von Konflikten in Organisationen*. Haupt, Bern and Stuttgart. In English: Glasl, F. (1982). The process of conflict escalation and roles of third parties. In G. B. J. Bomers & R. B. Peterson (Eds.), *Conflict Management and Industrial Relations*. Kluwer-Nijhoff. The stages' English headings follow Jordan, T. *Glasl's Nine-Stage Model of Conflict Escalation*, Mediate.com (https://mediate.com/glasls-nine-stage-model-of-conflict-escalation/), a summary of the model Glasl reviewed; stage 2 is "Debates and polemics" there, *Debatte, Polemik* in Glasl's German.
 - Mueller, G. E. (1958). The Hegel legend of "thesis-antithesis-synthesis". *Journal of the History of Ideas*, 19, 411–414.
 - Sharma, M., et al. (2023). Towards understanding sycophancy in language models. arXiv:2310.13548.
 - Weng, Z., Chen, G., & Wang, W. (2025). Do as we do, not as you think: the conformity of large language models. ICLR 2025. arXiv:2501.13381.
