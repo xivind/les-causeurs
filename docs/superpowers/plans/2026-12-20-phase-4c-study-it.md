@@ -491,3 +491,10 @@ Not the builder's. Listed so the phase is whole, and so the services above are k
 - RF 3: fails with the closed entry's `until` dropped (`test_two_salons_apart`); fails with the window's start dropped (same test).
 - RF 4: fails with the group check removed (`test_a_filter_shows_its_group`).
 - Deviations: `services/stream_lines.py` gains `ENTRY_KINDS` (from `_ENTRY_LINES`) so the stream asks only for kinds that can make a line; the plan's Files list omits it. Left undone: none. Open questions: none.
+
+### After the owner's run (reviewer, 2026-12-21)
+
+- The owner's exception: the reviewer built these, the skipped-turn line included though it is below the screens, as too small for a builder round. Not a precedent.
+- Lost turns: `StreamKind.FAILED` (`failure`, `outburst`, `tokens`, `reasoning`), stored by `Recorder.turn_failed` before the toast; `TOO_LONG` entries carry `outburst`. Seven new line keys, worded with the toasts' texts (`texts/toasts.py`), plus `texts.stream.OUTBURST_TOO_LONG`; entries stored before this have no `outburst` and read as a turn. `_land` takes `outburst` instead of the texts. Commit `29a72bb`; check exit 0. Mutations: dropping the call's note, and a false `outburst`, each fail.
+- Screens: the Phase tile's icon (`door-open`, `merge` vendored from Lucide 0.460.0, sums updated); Heat's bar; Disagreement's bar leaning from the even split. Commit `489e746`; check exit 0.
+- Needs a browser check: looked at on a throwaway server (dark theme, desktop); the owner looks on the host, light theme and phone included.
