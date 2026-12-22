@@ -372,3 +372,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1140 passed).
 - Commit: Move the design scan to the tests.
 - Deviation: none. Open questions: none.
+
+### Task 6 — done (2026-12-22)
+
+- `watching` takes the clock second; `Watch` takes it last; `SalonService.watch` passes `self._clock`; `test_watch.py` passes `FakeClock()` to its three `watching` calls. `Watch.next_within` races `next()` and `clock.sleep()` with `asyncio.wait` and cancels both in `finally`.
+- `test_a_quiet_while_is_the_clocks` failed first with `TypeError: watching() got multiple values for argument 'after'`.
+- RF 4: fails with `next_within` returning `None` always (`assert None == SalonUpdate(...)`); fails with its sleep on `asyncio.sleep` instead of the clock (`assert [] == [15.0]`).
+- Check: `./causeurs.sh check` exit 0 (1141 passed).
+- Commit: Let the watch wait by the clock.
+- Deviation: none. Open questions: none.

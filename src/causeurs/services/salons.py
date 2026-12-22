@@ -242,7 +242,7 @@ class SalonService:
     def watch(self, salon_id: int, after: int) -> AbstractContextManager[Watch]:
         """Follow the salon: the events after that number, then everything as it happens."""
         self._salon(salon_id)
-        return watching(self._hub, salon_id, after)
+        return watching(self._hub, self._clock, salon_id, after)
 
     def overview(self) -> list[SalonSummary]:
         """The salons the overview shows, newest activity first."""

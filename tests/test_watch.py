@@ -52,7 +52,7 @@ async def test_what_was_missed_comes_first_and_once(db: SqliteDatabase) -> None:
     second = change(salon, "two")
     third = change(salon, "three")
 
-    with watching(hub, salon.id, after=1) as watcher:
+    with watching(hub, FakeClock(), salon.id, after=1) as watcher:
         hub.publish(third)
         fourth = change(salon, "four")
         hub.publish(fourth)
@@ -72,7 +72,7 @@ async def test_an_event_stored_while_connecting_is_not_lost(db: SqliteDatabase) 
             return super().subscribe()
 
     hub = StoringHub()
-    with watching(hub, salon.id, after=0) as watcher:
+    with watching(hub, FakeClock(), salon.id, after=0) as watcher:
         first = await next_item(watcher)
 
         assert isinstance(first, SalonUpdate)
@@ -86,7 +86,7 @@ async def test_only_this_salon_and_toasts_come_through(db: SqliteDatabase) -> No
     salon, other = make_salon(sally), make_salon(tom)
     hub = CountingHub()
 
-    with watching(hub, salon.id, after=0) as watcher:
+    with watching(hub, FakeClock(), salon.id, after=0) as watcher:
         hub.publish(change(other, "elsewhere"))
         hub.publish(StatusUpdate(other.id, "agent_state", {"agent_id": tom.id}))
         floor = StatusUpdate(salon.id, "floor", {"agent_id": sally.id})
@@ -95,6 +95,20 @@ async def test_only_this_salon_and_toasts_come_through(db: SqliteDatabase) -> No
         hub.publish(toast)
 
         assert [await next_item(watcher), await next_item(watcher)] == [floor, toast]
+
+
+async def test_a_quiet_while_is_the_clocks(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    hub = CountingHub()
+    clock = FakeClock()
+
+    with watching(hub, clock, salon.id, after=0) as watcher:
+        assert await watcher.next_within(15.0) is None
+        assert clock.sleeps == [15.0]
+        one = change(salon, "one")
+        hub.publish(one)
+        assert await watcher.next_within(15.0) == one
 
 
 async def test_a_watcher_that_goes_away_leaves_no_subscriber(db: SqliteDatabase) -> None:
