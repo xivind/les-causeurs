@@ -1,27 +1,24 @@
 """The web app over in-memory parts: the gate, the screens, and their toasts."""
 
 import json
-import random
 import re
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from factories import T0
 from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
+from web_rigs import HTMX, PASSWORD, parts_over_a_file, sign_in, toast
 
 from causeurs.catalog.specs import CATALOG
 from causeurs.facts.enums import Mode, SalonState, UsageKind
 from causeurs.llm.client import ModelCallError
-from causeurs.store import init_db
 from causeurs.store.salon import NewUsage, record_usage, set_state
 from causeurs.store.settings import overrides
 from causeurs.web.app import create_app
 from causeurs.web.session import COOKIE
-from causeurs.wiring import Parts, build_in_memory
+from causeurs.wiring import Parts
 
-PASSWORD = "open sesame"
 GATED = (
     ("GET", "/salons"),
     ("GET", "/salons/new"),
@@ -60,40 +57,7 @@ GATED = (
     ("DELETE", "/session"),
 )
 OPEN_FILES = ("/favicon.svg", "/apple-touch-icon.png", "/static/css/app.css")
-HTMX = {"HX-Request": "true"}
 FIRST = {"version": "first"}
-
-
-def parts_over_a_file(tmp_path: Path, client: FakeModelClient) -> Parts:
-    """In-memory parts moved onto a file: the app serves each request on a worker thread,
-    and an in-memory database is one per thread."""
-    parts = build_in_memory(client, FakeClock(), random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "web.db", T0)
-    return parts
-
-
-@pytest.fixture
-def parts(tmp_path: Path) -> Parts:
-    return parts_over_a_file(tmp_path, FakeModelClient(model_list=("model-a", "model-b")))
-
-
-@pytest.fixture
-def web(parts: Parts) -> Iterator[TestClient]:
-    with TestClient(create_app(parts=parts), follow_redirects=False) as client:
-        yield client
-
-
-@pytest.fixture
-def chair(web: TestClient) -> TestClient:
-    """A client signed in."""
-    assert web.post("/session", data={"password": PASSWORD}).status_code == 303
-    return web
-
-
-def toast(response: object) -> dict[str, str]:
-    headers = response.headers  # type: ignore[attr-defined]  # an httpx Response
-    found: dict[str, str] = json.loads(headers["HX-Trigger"])["toast"]
-    return found
 
 
 def an_agent(chair: TestClient, name: str = "Hana Sato") -> int:
@@ -195,9 +159,10 @@ def test_the_new_agent_page_offers_the_model_list(chair: TestClient) -> None:
 
 
 def test_without_a_model_list_the_model_is_typed(tmp_path: Path) -> None:
-    parts = parts_over_a_file(tmp_path, FakeModelClient(model_list=ModelCallError("down")))
+    client = FakeModelClient(model_list=ModelCallError("down"))
+    parts = parts_over_a_file(tmp_path, client, FakeClock())
     with TestClient(create_app(parts=parts), follow_redirects=False) as web:
-        web.post("/session", data={"password": PASSWORD})
+        sign_in(web)
         response = web.get("/agents/new")
 
     assert '<input id="f-model"' in response.text
@@ -705,9 +670,10 @@ def test_the_guard_and_the_rapporteur_pick_from_the_model_list(chair: TestClient
 
 
 def test_without_a_model_list_the_guard_model_is_typed(tmp_path: Path) -> None:
-    parts = parts_over_a_file(tmp_path, FakeModelClient(model_list=ModelCallError("down")))
+    client = FakeModelClient(model_list=ModelCallError("down"))
+    parts = parts_over_a_file(tmp_path, client, FakeClock())
     with TestClient(create_app(parts=parts), follow_redirects=False) as web:
-        web.post("/session", data={"password": PASSWORD})
+        sign_in(web)
         web.put("/settings/values/guard.model", data={"value": "<i>m</i>"}, headers=HTMX)
         page = web.get("/settings/models").text
 

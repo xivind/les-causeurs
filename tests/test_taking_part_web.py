@@ -1,56 +1,27 @@
 """The Chair takes part, on the salon page: what each request does, answers and refuses."""
 
 import asyncio
-import json
-import random
 import re
-from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from factories import T0
-from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
-from httpx2 import Response
+from web_rigs import add_agents, recorder, toast
 
-from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import Mode, PauseReason, SalonState, UsageKind
-from causeurs.store import init_db
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import NewUsage, cast, find_message, get_salon, record_usage
-from causeurs.web.app import create_app
 from causeurs.web.live import stream
-from causeurs.wiring import Parts, build_in_memory
+from causeurs.wiring import Parts
 
-PASSWORD = "open sesame"
-HTMX = {"HX-Request": "true"}
 NAMES = ("Hana Sato", "Tom Berg", "Ida Holm")
 ENDED = (SalonState.CLOSED, SalonState.ARCHIVED)
 
 
 @pytest.fixture
-def parts(tmp_path: Path) -> Parts:
-    built = build_in_memory(FakeModelClient(), FakeClock(), random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "part.db", T0)
-    return built
-
-
-@pytest.fixture
-def chair(parts: Parts) -> Iterator[TestClient]:
-    with TestClient(create_app(parts=parts), follow_redirects=False) as client:
-        assert client.post("/session", data={"password": PASSWORD}).status_code == 303
-        client.headers.update(HTMX)
-        yield client
-
-
-@pytest.fixture
 def agents(parts: Parts) -> list[int]:
     """Hana, Tom and Ida, in that order."""
-    made = [
-        parts.agents.add({"name": name, "role": "Architect", "model": "model-a"}).agent
-        for name in NAMES
-    ]
-    return [agent.id for agent in made if agent is not None]
+    return add_agents(parts, NAMES)
 
 
 @pytest.fixture
@@ -59,16 +30,6 @@ def salon_id(parts: Parts, agents: list[int]) -> int:
     made = parts.salons.create_salon("Rivers", Mode.CHAIR_LED, agents[:2]).id
     recorder(parts, made).post_message(get_agent(agents[0]), "Rivers own themselves.", None, (), 0)
     return made
-
-
-def recorder(parts: Parts, salon_id: int) -> Recorder:
-    return Recorder(salon_id, parts.hub, FakeClock())
-
-
-def toast(response: Response) -> dict[str, str]:
-    """The toast a response carries."""
-    found: dict[str, str] = json.loads(response.headers["HX-Trigger"])["toast"]
-    return found
 
 
 def part(page: str, wanted: str) -> str:

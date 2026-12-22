@@ -2,19 +2,16 @@
 
 import asyncio
 import json
-import random
 import re
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 from factories import T0
-from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 from httpx2 import ASGITransport, AsyncClient
+from web_rigs import HTMX, PASSWORD, recorder
 
-from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
@@ -28,31 +25,14 @@ from causeurs.facts.enums import (
 from causeurs.facts.records import ChangeView
 from causeurs.hub import Toast
 from causeurs.services.salons import SalonNotFound
-from causeurs.store import init_db
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import NewUsage, get_salon, record_usage, set_agent_state
 from causeurs.web.app import create_app
 from causeurs.web.live import change_text, message_body, said, seat_look, stream
 from causeurs.web.render import short
-from causeurs.wiring import Parts, build_in_memory
+from causeurs.wiring import Parts
 
-PASSWORD = "open sesame"
-HTMX = {"HX-Request": "true"}
 AGENT = {"role": "Architect", "model": "model-a"}
-
-
-@pytest.fixture
-def parts(tmp_path: Path) -> Parts:
-    built = build_in_memory(FakeModelClient(), FakeClock(), random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "live.db", T0)
-    return built
-
-
-@pytest.fixture
-def chair(parts: Parts) -> Iterator[TestClient]:
-    with TestClient(create_app(parts=parts), follow_redirects=False) as client:
-        assert client.post("/session", data={"password": PASSWORD}).status_code == 303
-        yield client
 
 
 def a_salon(parts: Parts, mode: Mode = Mode.CHAIR_LED) -> tuple[int, int, int]:
@@ -62,10 +42,6 @@ def a_salon(parts: Parts, mode: Mode = Mode.CHAIR_LED) -> tuple[int, int, int]:
     assert hana is not None
     assert tom is not None
     return parts.salons.create_salon("Rivers", mode, [hana.id, tom.id]).id, hana.id, tom.id
-
-
-def recorder(parts: Parts, salon_id: int) -> Recorder:
-    return Recorder(salon_id, parts.hub, FakeClock())
 
 
 def open_stream(parts: Parts, salon_id: int, after: int = 0) -> AsyncIterator[str]:

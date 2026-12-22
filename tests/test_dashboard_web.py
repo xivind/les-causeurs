@@ -1,60 +1,29 @@
 """The salon dashboard's screens: the panel's insides, the tiles, the Salon stream and its pages."""
 
-import random
 import re
-from collections.abc import Iterator
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
-from factories import T0
-from fakes import FakeClock, FakeModelClient
+from fakes import FakeClock
 from fastapi.testclient import TestClient
+from web_rigs import add_agents
 
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import ChangeKind, LineSource, Mode, Phase, SalonState
 from causeurs.facts.records import SalonFigures, StreamCursor, UsageTotals
 from causeurs.services import salon_stream
 from causeurs.store import evolution as evolution_store
-from causeurs.store import init_db
 from causeurs.store.agents import get_agent
-from causeurs.web.app import create_app
 from causeurs.web.dashboard import cursor_text, figures_context, read_cursor, read_groups
-from causeurs.wiring import Parts, build_in_memory
+from causeurs.wiring import Parts
 
-PASSWORD = "open sesame"
-HTMX = {"HX-Request": "true"}
 NAMES = ("Hana Sato", "Tom <b>Berg</b>", "Ida Holm")
-
-
-@pytest.fixture
-def clock() -> FakeClock:
-    return FakeClock()
-
-
-@pytest.fixture
-def parts(tmp_path: Path, clock: FakeClock) -> Parts:
-    built = build_in_memory(FakeModelClient(), clock, random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "dash.db", T0)
-    return built
-
-
-@pytest.fixture
-def chair(parts: Parts) -> Iterator[TestClient]:
-    with TestClient(create_app(parts=parts), follow_redirects=False) as client:
-        assert client.post("/session", data={"password": PASSWORD}).status_code == 303
-        client.headers.update(HTMX)
-        yield client
 
 
 @pytest.fixture
 def agents(parts: Parts) -> list[int]:
     """Hana, Tom and Ida, in that order."""
-    made = [
-        parts.agents.add({"name": name, "role": "Architect", "model": "model-a"}).agent
-        for name in NAMES
-    ]
-    return [agent.id for agent in made if agent is not None]
+    return add_agents(parts, NAMES)
 
 
 def write(parts: Parts, clock: FakeClock, salon_id: int) -> Recorder:
