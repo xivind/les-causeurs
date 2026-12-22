@@ -177,7 +177,7 @@ Describe the salon; never trigger anything. In their usual order:
 The usual order is not a sequence the engine enforces. A salon may go from Debate back to Exploring when someone opens a fork, or from Converging back to Debate. After each message the phase is decided from the measures:
 
 - **Opening** lasts until every agent awake at the start has spoken once, or `opening_max` messages have landed.
-- **Settling**, once it begins, lasts to the end.
+- **Settling**, once it begins, lasts to the end, unless the Chair raises the cap (settled 2026-12-22, phase 5).
 - Otherwise: **Debate** when taking sides is at least `sides_min` and disagreement at least `disagreement_high`; **Converging** when taking sides is at least `sides_min` and agreement at least `agreement_high`; **Exploring** in every other case.
 
 ### Problems

@@ -71,7 +71,8 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
   - **Running** — the Chair is in the salon.
   - **Running unattended** — the Chair has *left*; the salon carries on, bounded by its caps. Leaving is a button: closing the browser tab changes nothing.
   - **Paused** — no activity; resumes where it stopped. Nobody speaks or reacts, the Chair included (settled 2026-12-20, phase 4b); settings and the cast can be changed. The salon's page says why it paused, or that the Chair paused it.
-  - **Closed** — the Chair *closes* it: all activity stops and the ending procedure runs (see *End of a discussion*). A closed salon stays in the overview and is kept.
+  - **Closing** — the Chair has *closed* it, and the ending procedure runs (see *End of a discussion*). No other salon can start meanwhile (settled 2026-12-22, phase 5).
+  - **Closed** — the ending procedure is done and all activity has stopped. A salon that never started closes at once. A closed salon stays in the overview and is kept.
   - **Archived** — a closed salon filed away: out of the overview, read-only. Only a closed salon can be archived; restoring it makes it closed again.
 - **Deleting** a salon, after a confirm, removes everything specific to it: transcript, Workspace, boards, streams and counters. What its agents carry stays with them: their memory, and their logged changes (no longer linked to the salon).
 - Only one salon runs (attended or not) at a time; any number can be paused or closed. To start another, the Chair first pauses or closes the running one.
@@ -89,7 +90,7 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 Agents are autonomous (principle 1): they develop over time, and that development is theirs.
 
-- An agent may change any of its own fields — role, traits, positions, motivation, assumptions, knowledge notes, memory, avatar — except its name and its Tech. It changes them through its own reply, saying why.
+- An agent may change any of its own fields — role, traits, positions, motivation, assumptions, knowledge notes, memory, avatar — except its name and its Tech. It changes them through its own reply, saying why: only when it speaks, never as it listens; a trait one step at a time, with a wait between changes; the guard checks each change, and a switch in Tech turns them off (settled 2026-12-22, phase 5).
 - **The evolution log:** every change, by the agent or by the user, is a stored record: what changed (from and to), who changed it, when, in which salon, and why. The first record is the agent as the user defined it on creation. The log is visible in the agent's configuration.
 - **Reset** returns the agent to its first record, as a new record, so no history is lost:
   - **soft** (the default): every field back to the start, and the knowledge notes the agent wrote itself removed; the documents the user uploaded and the agent's memory stay;
@@ -120,9 +121,9 @@ On creation an agent gets a random neutral first and last name from built-in lis
 ### Memory
 
 - Each agent keeps its own memory, so it evolves over time. Memory belongs to the agent, not the salon, so what it learns in one salon it brings to the next.
-- It reads memory when it wakes. It writes when something strikes it as worth keeping — at once, mid-discussion — and may add a few lines at the end of a discussion.
+- It reads memory when it wakes. It writes when something strikes it as worth keeping — at once, mid-discussion — and rewrites its own part at the end of a discussion, so it stays within a set size. The old version stays in the evolution log; the user's part is never touched (settled 2026-12-22, phase 5).
 - Memory is markdown, visible in the agent's configuration, split into what the user wrote and what the agent wrote. Both are editable and clearable.
-- Memory (what the agent experienced and concluded) is not the same as knowledge (what it knows about subjects). Agents never download files; once search exists, they may note in memory what they found interesting online.
+- Memory (what the agent experienced and concluded) is not the same as knowledge (what it knows about subjects). The test (settled 2026-12-22, phase 5): would the note make sense to someone who was not there? If yes, it is knowledge; if no, memory. Agents never download files; once search exists, they may note in memory what they found interesting online.
 
 ### The Whiteboard and the Workspace
 
@@ -197,13 +198,13 @@ Five points from chaos to the most order, set by the Chair and changeable while 
 
 ### The Rapporteur
 
-- A built-in agent, not created by the user, but configurable in global settings: model, verbosity, tools and more. It takes no part in the floor and its remarks count in no measure (architecture decision 15).
-- It keeps the record and the running summary, stays silent most of the time, and asks for clarification when it cannot follow something it must summarise.
-- When the whole salon — Chair included — has been silent for five minutes, it asks whether anyone has more to say. If the salon stays silent for a short beat more, it suggests concluding; the Chair confirms.
+- A built-in agent, not created by the user, but configurable in global settings: its model, its reasoning effort and the length of its summary; no traits and no tools (settled 2026-12-22, phase 5). It takes no part in the floor and its remarks count in no measure (architecture decision 15).
+- It keeps the record and the running summary, and stays silent most of the time. It asks no questions about what it cannot follow: its summary names what is unclear or still open. It writes with the little markdown messages allow, uses no emoji and never reacts (settled 2026-12-22, phase 5). The running summary can be read on the salon dashboard.
+- When the whole salon — Chair included — has been silent for five minutes, or for three beats in a row (an agent that passes still costs a call), it asks whether anyone has more to say. If the salon stays silent, it writes an interim summary and suggests concluding, and the salon pauses; the Chair then closes or resumes it. The rule is the same whether the Chair is there or away (settled 2026-12-22, phase 5).
 - When the salon is stuck — agreeing too early, circling, scattering, or past its mode's Glasl ceiling — it makes a short **remark** to the whole salon, an observation rather than an order, from our own texts (never model-written). In some modes it also remarks once at the midpoint. Remarks are visible to everyone; the engine never steers in secret (the dynamics spec).
 - Its summary is not a blunt digest: it condenses, and singles out the findings and highlights.
-- Its summary is the discussion's summary. Every agent reads it, may update its memory from it, and may respond — in text, by quoting it, or with reactions.
-- Concluding is gentle: if anyone posts again, the salon wakes.
+- Its summary is the discussion's summary. Every agent reads the final one, updates its memory from it and may react to it, but writes no message, or the ending would become a new conversation (settled 2026-12-22, phase 5).
+- Concluding is gentle: the Chair can resume a salon that paused after a silence.
 - It is visually distinct and sits in the Side bar with the same activity icons.
 
 ### States in the Side bar
@@ -249,16 +250,16 @@ Hard limits that hold in every mode, Babylon included, and at any Glasl ceiling:
 - Use models whose host caches the prompt: highly recommended. Every agent listens to every message with its whole prompt, and on a host that caches, most of that prompt is read from the cache, far cheaper. The counters show cached tokens apart.
 - Caps and counters are in tokens only. Money is capped where it is spent — in the gateway or provider account — so the app never keeps prices that drift.
 - Token counters, visible at the salon level and per agent — possibly in the Side bar — with listening and speaking shown apart.
-- Every salon has a cap — a salon setting with a global default, which cannot be turned off — and every agent a cap of its own. As the salon cap nears, the discussion winds down gracefully — the Rapporteur sums up — rather than being cut off.
+- Every salon has a cap — a salon setting with a global default, which cannot be turned off — and every agent a cap of its own. As the salon cap nears, the discussion winds down gracefully — the Rapporteur sums up and the salon pauses — rather than being cut off. It begins when what is left just covers the ending, estimated from the cast and at most a quarter of the cap; raising the cap ends it (settled 2026-12-22, phase 5).
 - Caps hold whether or not the Chair is present; an unattended salon is bounded by them alone.
 - Leaving keeps the salon running; pausing or closing stops all activity.
 
 ### End of a discussion
 
-- Closing runs the ending procedure: the Rapporteur writes its summary (into the Workspace), and the agents read it and update their memory.
-- The app, not the Rapporteur, exports the **complete transcript** into the Workspace: everything that was said or done in the salon, in order — not the agents' private streams. A model could drop or smooth things; code does not. It is there to look things up and to diagnose.
+- Closing runs the ending procedure: the Rapporteur writes its final summary, its last message in the salon, and the agents read it and update their memory. Once the Workspace exists (phase 6), a copy goes there (settled 2026-12-22, phase 5).
+- The app, not the Rapporteur, exports the **complete transcript**, built from the database at each download and never stored: everything that was said or done in the salon, in order — not the agents' private streams. A model could drop or smooth things; code does not. It is there to look things up and to diagnose.
 - A closed salon is kept — topic, goal, cast, transcript, summary and Workspace — to be reopened later, to read or to resume. Archiving and deleting are separate steps (see *Salons and their lifecycle*).
-- Resuming has a cost the user should see: a long transcript makes each beat expensive. Resuming leans on the summary and each agent's memory rather than replaying the whole transcript, and uses prompt caching where the gateway offers it.
+- Resuming has a cost the user should see: a long transcript makes each beat expensive. Resuming leans on the summary and each agent's memory rather than replaying the whole transcript, and uses prompt caching where the gateway offers it. A reopened salon is paused; its prompts start from the final summary and the last part of the conversation, and its page shows the estimated tokens a message before it is resumed (settled 2026-12-22, phase 5).
 
 ### Settings
 
@@ -300,9 +301,6 @@ Three levels:
 
 - Architecture and solution design.
 - Auto-mode Chair: its parameters, and how it works with the part that picks speakers.
-- An unattended salon that falls silent: who confirms the close when the Chair is away? Proposal: the Rapporteur writes an interim summary and the salon pauses; the Chair confirms the close on return.
 - How avatars and Whiteboard drawings are made while image tools are deferred (vector drawings written by the models are a candidate).
-- More personality traits to make agents feel like thinking beings?
+- More personality traits to make agents feel like thinking beings? *Openness* is on the watchlist, looked at after phase 5b's demo (roadmap).
 - The gateway key: which team the app's key belongs to, given the gateway's own rules for new clients.
-- Reopening a salon: the caching and token strategy.
-- What goes in memory and what in knowledge: the line between them is blurred.

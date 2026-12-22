@@ -45,7 +45,8 @@ How the first version gets built, phase by phase. What the product does is in `d
 - **Done (2026-12-22):** the architecture fixes, run by the owner on the host and merged. The builder's nine tasks needed no fixes; the review added tests for three guards that had none (only an older database file is backed up; the built-in agents are found by id; the guard model is told why its verdict was refused). Then the reviewer's part in `web/`: the two reset routes, the stream's quiet wait on the injected clock, the words in `texts/`, one accessor per service (`web/access.py`), one copy of the web tests' fixtures (`tests/web_rigs.py`). Every page was compared with `main`: only the two reset buttons' requests differ. Every list of known breaches is empty.
 - **Done (2026-12-22):** the owner's finds from that run, on the branch `agent-page-saves` (merged), all built by the reviewer (screens only; settled with the owner). An agent's page lost every change when left without *Save agent*: each field now saves on leaving it, as in Settings, so each change is a record of its own in the evolution log and reaches a running salon at its next call; a new agent keeps its button, and leaving anything unsaved is asked about first. *Reset* stands beside *Duplicate* and *Delete* too. The Disagreement tile says why it shows a dash, and has a marker that an even split no longer hides. Found on the way: browsers kept old scripts and styles after an update, and now ask each time (`Cache-Control: no-cache` on `/static`).
 - **Done (2026-12-22):** the engine split, built by the builder (seven tasks), reviewed, run by the owner on the host with real models, and merged (5c076a2). A salon behaves as before: the golden test and the prompt tests did not change. The review added eight tests for guards that had none (among them: an agent hears a message once after its outburst; a turn waiting for a slot has not read what came since; speaking goes before listening when both wait; an outburst is told why the last message was withheld), made the parts' own fields private as the plan asked, and removed a line in the beat loop that did nothing.
-- **Next, in order:** (1) **phase 5**, the Rapporteur, memory and endings: its open questions are settled with the owner first, and it is large and may need splitting; (2) after phase 5, the owner moves the app's secrets from `.env` to a secret store command (`SECRETS_SOURCE=command`), in a session of its own (postponed by the owner, 2026-12-21).
+- **Done (2026-12-22):** phase 5's open questions settled with the owner, and the phase split in four (see *Phase 5*); the answers are in the design, the architecture and the dynamics spec. Changed on the way: the Rapporteur asks for no clarifications; a salon that falls silent pauses, the Chair there or not; the transcript is built at each download, never stored; the final summary is the Rapporteur's last message; *openness* stays on the watchlist.
+- **Next, in order:** (1) **phase 5a**, the running summary: spike, then plan; then 5b, 5c and 5d; (2) after phase 5, the owner moves the app's secrets from `.env` to a secret store command (`SECRETS_SOURCE=command`), in a session of its own (postponed by the owner, 2026-12-21).
 
 ## How a phase runs
 
@@ -269,7 +270,16 @@ Every finding the owner marked *fix* in `docs/architecture-check.md`, except F3 
 
 F3: `engine/salon_engine.py` (994 lines) holds the beat loop, speaking and the guard, listening, outbursts, the arc's measures and the caps. Phase 5 adds to it, so it is split by concern first, in a plan of its own: the behaviour stays and the golden test does not move. Thirteen lines in other tests change, since they look inside the engine.
 
-### Phase 5 — The Rapporteur, memory and endings
+### Phase 5 — The Rapporteur, memory and endings — split into 5a to 5d
+
+Split with the owner (2026-12-22), each part with its own plan:
+
+- **5a, the running summary:** the Rapporteur's configuration, its summary, and the summary's place in prompts. First, because today the older part of a long conversation is dropped with nothing in its place, and the endings need the summary.
+- **5b, memory:** memory and knowledge notes, agents changing themselves. Before the endings, which have agents update their memory.
+- **5c, endings:** silence, wind-down, closing, the transcript, reopening.
+- **5d, the map:** the utility model, the opinion map, the cast check, titles and tile lines. Its details are settled when it is planned.
+
+The whole phase:
 
 - The Rapporteur's configuration beyond its model (verbosity, length, tools), and the utility model as a global setting (phase 3c shows the Rapporteur's model only).
 - The running summary, and its place in prompts.
@@ -327,9 +337,7 @@ It ends with a list the owner goes through: fix, leave (with the reason written 
 
 | Question | Before |
 |---|---|
-| What goes in memory and what in knowledge | Phase 5 |
-| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. | After the live salon (phase 4) |
-| An unattended salon that falls silent: who confirms the close? | Phase 5 |
+| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. On the watchlist (owner, 2026-12-22): 5b's demo shows whether agents change their minds. | After phase 5b's demo |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 
 ## Prior art to study
