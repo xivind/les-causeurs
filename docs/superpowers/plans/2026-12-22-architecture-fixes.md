@@ -329,3 +329,11 @@ Built after the review of Tasks 1 to 9, with tests, and looked at in a browser.
 ## Progress log
 
 The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, each Review Focus proof, any deviation and why, anything left undone, open questions.
+
+### Task 1 — done (2026-12-22)
+
+- Moved `RUNNING_STATES` to `facts/enums.py` and `TRAIT_SCALE` to `facts/records.py`; added `folded` in `prompts/reply.py` and used it in all three validators. Imports updated in `web/live.py` and `web/salons.py` only.
+- `test_folded_text_ignores_case_and_space` failed on import, then passed.
+- Check: `./causeurs.sh check` exit 0 (1138 passed).
+- Commit: Keep one copy of the running states, the trait scale and the case fold.
+- Deviation: none. Open questions: none.

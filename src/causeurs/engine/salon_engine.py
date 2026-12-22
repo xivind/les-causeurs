@@ -16,6 +16,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.engine.reply import RepairBudget, ReplyOutcome, get_reply, get_verdict
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import (
+    RUNNING_STATES,
     AgentKind,
     AgentState,
     GuardCategory,
@@ -95,8 +96,6 @@ from causeurs.texts.toasts import (
 )
 
 logger = logging.getLogger(__name__)
-
-RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,15 @@ from dataclasses import dataclass
 from causeurs.actions.reactions import is_emoji
 from causeurs.catalog.records import SALON_MIN_AGENTS
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import AgentState, Limit, Mode, PauseReason, SalonChange, SalonState
+from causeurs.facts.enums import (
+    RUNNING_STATES,
+    AgentState,
+    Limit,
+    Mode,
+    PauseReason,
+    SalonChange,
+    SalonState,
+)
 from causeurs.facts.records import START_ENGAGEMENT, CastMember, SalonFacts
 from causeurs.modes.preset import ModePreset
 from causeurs.prompts.builder import introduced
@@ -125,9 +133,6 @@ class OrderResult:
     ok: bool
     text: str
     warning: bool = False
-
-
-RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
 
 
 def apply_order(

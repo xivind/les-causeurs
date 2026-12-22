@@ -14,7 +14,7 @@ from causeurs.catalog.blueprint import (
 from causeurs.catalog.records import AgentTech
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
-from causeurs.facts.enums import AgentKind, SalonState
+from causeurs.facts.enums import RUNNING_STATES, AgentKind, SalonState
 from causeurs.facts.records import (
     AgentFacts,
     AgentProfile,
@@ -33,7 +33,6 @@ from causeurs.texts import toasts
 
 logger = logging.getLogger(__name__)
 
-RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
 OPEN_STATES = (*RUNNING_STATES, SalonState.PAUSED)
 
 

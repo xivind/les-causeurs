@@ -20,6 +20,7 @@ from causeurs.engine.orders import (
 )
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
+    RUNNING_STATES,
     EventKind,
     LineGroup,
     Mode,
@@ -57,8 +58,6 @@ from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
 
 logger = logging.getLogger(__name__)
-
-RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
 
 
 def _last_presence(salon: SalonFacts) -> bool:

@@ -9,7 +9,6 @@ from fastapi.responses import HTMLResponse
 
 from causeurs.catalog.values import format_value
 from causeurs.engine.orders import (
-    RUNNING_STATES,
     GiveFloor,
     Invite,
     Leave,
@@ -24,7 +23,7 @@ from causeurs.engine.orders import (
     Snooze,
     Wake,
 )
-from causeurs.facts.enums import Mode, SalonState
+from causeurs.facts.enums import RUNNING_STATES, Mode, SalonState
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.prompt import MODE_NAMES

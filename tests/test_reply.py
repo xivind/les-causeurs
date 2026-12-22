@@ -7,7 +7,7 @@ from causeurs.engine.reply import RepairBudget, UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.facts.enums import Stance, Thread, Tone
 from causeurs.llm.client import ModelCallError
-from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, parse_reply
+from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, folded, parse_reply
 from causeurs.prompts.tokens import reservation
 
 REQUEST = ChatRequest(
@@ -35,6 +35,12 @@ class Ledger:
 
     def budget(self) -> RepairBudget:
         return RepairBudget(self.reserve, self.release)
+
+
+def test_folded_text_ignores_case_and_space() -> None:
+    assert folded(" Agree ") == "agree"
+    assert folded(None) is None
+    assert folded(3) == 3
 
 
 def test_parses_every_field() -> None:

@@ -7,10 +7,9 @@ from datetime import datetime
 from typing import Protocol
 
 from causeurs.facts.enums import AgentState, Stance
-from causeurs.facts.records import CastMember, FloorFacts, ReportFacts
+from causeurs.facts.records import TRAIT_SCALE, CastMember, FloorFacts, ReportFacts
 from causeurs.modes.preset import DirectorSettings, FloorRule, ModePreset
 
-TRAIT_SCALE = 10
 CHALLENGE_BASE = 0.5
 
 

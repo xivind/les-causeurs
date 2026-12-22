@@ -31,6 +31,7 @@ from causeurs.facts.enums import (
 )
 
 START_ENGAGEMENT = 5.0
+TRAIT_SCALE = 10
 FieldValue = str | int | float
 
 

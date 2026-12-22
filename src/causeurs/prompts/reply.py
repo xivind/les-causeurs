@@ -1,4 +1,4 @@
-"""The structured reply an agent returns: its schema, validation and repair text."""
+"""The structured reply an agent returns: its schema and validation."""
 
 from typing import Literal
 
@@ -10,6 +10,10 @@ REPAIR_TEXT = (
     "Your reply was not a valid JSON object of the required shape ({error}). "
     "Reply again with only the JSON object."
 )
+
+
+def folded(value: object) -> object:
+    return value.strip().lower() if isinstance(value, str) else value
 
 
 class ReplyError(Exception):
@@ -33,7 +37,7 @@ class ReportItem(BaseModel):
     @field_validator("stance", "thread", "tone", mode="before")
     @classmethod
     def _enum_ignores_case(cls, value: object) -> object:
-        return value.strip().lower() if isinstance(value, str) else value
+        return folded(value)
 
 
 class Reply(BaseModel):
@@ -52,7 +56,7 @@ class Reply(BaseModel):
     @field_validator("hand", mode="before")
     @classmethod
     def _hand_ignores_case(cls, value: object) -> object:
-        return value.strip().lower() if isinstance(value, str) else value
+        return folded(value)
 
     @field_validator("message")
     @classmethod

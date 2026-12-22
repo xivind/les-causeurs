@@ -9,7 +9,7 @@ from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import GuardCategory
 from causeurs.facts.records import AgentFacts
 from causeurs.prompts.builder import listen_effort, reasoning_effort
-from causeurs.prompts.reply import ReplyError, extract_json
+from causeurs.prompts.reply import ReplyError, extract_json, folded
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens
 from causeurs.texts.guard import GUARD_HEAD, GUARD_RULES, GUARD_TAIL
@@ -63,7 +63,7 @@ class GuardVerdict(BaseModel):
     @field_validator("verdict", "category", mode="before")
     @classmethod
     def _ignores_case(cls, value: object) -> object:
-        return value.strip().lower() if isinstance(value, str) else value
+        return folded(value)
 
     @model_validator(mode="after")
     def _withhold_names_a_category(self) -> "GuardVerdict":

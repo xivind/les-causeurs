@@ -16,8 +16,8 @@ from markupsafe import Markup, escape
 
 from causeurs.catalog.specs import setting_label, spec_for
 from causeurs.catalog.values import format_value
-from causeurs.engine.orders import RUNNING_STATES
 from causeurs.facts.enums import (
+    RUNNING_STATES,
     AgentState,
     AuthorKind,
     Mode,

@@ -5,9 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from causeurs.facts.enums import AgentState
-from causeurs.facts.records import AgentFacts
-
-TRAIT_SCALE = 10
+from causeurs.facts.records import TRAIT_SCALE, AgentFacts
 
 
 @dataclass(frozen=True)

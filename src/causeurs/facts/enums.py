@@ -19,6 +19,9 @@ class SalonState(StrEnum):
     ARCHIVED = "archived"
 
 
+RUNNING_STATES = (SalonState.RUNNING, SalonState.RUNNING_UNATTENDED)
+
+
 class PauseReason(StrEnum):
     CHAIR = "chair"
     SALON_CAP = "salon_cap"
