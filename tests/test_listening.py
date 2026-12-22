@@ -83,7 +83,7 @@ async def test_a_missing_report_is_noted(
     )
     r = rig(salon, client, ScriptedDirector([[sally.id]]))
 
-    with caplog.at_level(logging.INFO, logger="causeurs.engine.salon_engine"):
+    with caplog.at_level(logging.INFO, logger="causeurs.engine.listening"):
         await r.engine.run(max_beats=1)
 
     assert [
@@ -386,7 +386,7 @@ async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state == SalonState.PAUSED
     assert Message.select().count() == 2
     assert client.listen_requests == []
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
 
 
 class SlowListeningClient(FakeModelClient):
@@ -410,7 +410,7 @@ async def test_a_failing_listener_leaves_no_listener_behind(db: SqliteDatabase) 
     with pytest.raises(RuntimeError, match="boom"):
         await r.engine.run(max_beats=2)
 
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
     assert (1, ida.id) in report_keys()
 
 
@@ -450,7 +450,7 @@ async def test_listening_needs_a_running_salon(db: SqliteDatabase) -> None:
     await asyncio.sleep(0)
 
     assert client.listen_requests == []
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
 
 
 class CandidatesAtPick(ScriptedDirector):
@@ -484,7 +484,7 @@ async def test_low_relevance_puts_an_agent_to_doze(
     client = FakeModelClient(relevances={"Ida Holm": 0})
     r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
 
-    with caplog.at_level(logging.INFO, logger="causeurs.engine.salon_engine"):
+    with caplog.at_level(logging.INFO, logger="causeurs.engine.listening"):
         await r.engine.run(max_beats=4)
 
     assert member(salon.id, ida).state == AgentState.DOZING

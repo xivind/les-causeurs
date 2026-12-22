@@ -547,7 +547,7 @@ async def test_a_pause_stops_an_outburst_waiting_for_its_slot(db: SqliteDatabase
     await task
 
     assert not [request for request in client.all_requests if is_outburst_request(request)]
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
     assert member(salon.id, tom).state != AgentState.COMPOSING
 
 

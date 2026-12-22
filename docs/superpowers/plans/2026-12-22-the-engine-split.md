@@ -489,3 +489,12 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
 - Commit: `Give speaking a module`; this log entry landed just after it (staged too late) in `Log the speaking split`.
 - Deviation: none. Open questions: none.
+
+### Task 7 — done (2026-12-22)
+
+- Added `engine/listening.py` with `Listening` (`tasks`, `start`, `wait`, `finish`, `_wake_or_skip`, `_loop`, `_heard`, `_outburst_target`, `_engage`, `_request`, `_unheard`, `_should_listen`); removed the listener methods from `salon_engine.py`; `SalonEngine` holds only `salon_id`, `context`, `listening`, `_budget`, `_measuring`, `_speaking`, and its methods; `guard` is a local in `__init__`; `_wake_listeners` is handed to `Speaking`; `listening.start()` is called in `run_beat` and `apply`; no logger in `salon_engine.py`.
+- Added `ENGINE_IMPORTS` and `test_the_engines_parts_import_only_what_they_stand_on` to `tests/test_layers.py`; saw it fail before the change; changed only the named lines in `test_listening.py` (3 `tasks`, 2 logger names) and `test_interruptions_in_the_engine.py` (1 `tasks`).
+- RF 3 (second half): fails with `self.listening.start()` removed from `SalonEngine.apply` (`test_the_chairs_message_is_heard_at_once_and_answered_later`).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1163 passed).
+- Commit: `Give listening a module, and hold the engine's split by a test`.
+- Deviation: none. Open questions: none.

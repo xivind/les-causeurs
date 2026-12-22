@@ -1,52 +1,24 @@
 """The beat loop for one salon: pick, compose in parallel under the ceiling, store, publish."""
 
 import asyncio
-import logging
 from collections.abc import Awaitable, Sequence
 from dataclasses import replace
 
-from causeurs.actions import SPECS, apply_reply
 from causeurs.engine.budget import Budget
-from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import EngineDeps, EngineOptions, SalonContext
 from causeurs.engine.guarding import Guard
+from causeurs.engine.listening import Listening
 from causeurs.engine.measuring import Measuring
 from causeurs.engine.orders import Order, OrderResult, apply_order
-from causeurs.engine.reply import ReplyOutcome
 from causeurs.engine.speaking import Speaking
-from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
-from causeurs.facts.records import AgentFacts, CastMember, SalonFacts, Stretch
-from causeurs.prompts.builder import build_listen_request
+from causeurs.facts.enums import SalonState, StreamKind
+from causeurs.facts.records import AgentFacts, SalonFacts, Stretch
 from causeurs.prompts.conversation import jump_start
-from causeurs.prompts.tokens import reservation
-from causeurs.rules.engagement import (
-    Engagement,
-    WakeCheck,
-    after_hearing,
-    awake_state,
-    should_doze,
-    wakes,
-)
 from causeurs.rules.floor import FloorView, candidates
-from causeurs.rules.interruptions import (
-    CutInHistory,
-    OutburstHistory,
-    interjectors,
-    outburst_target,
-)
+from causeurs.rules.interruptions import CutInHistory, interjectors
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.streams import entries_of_kind
-from causeurs.texts.toasts import (
-    LISTEN_CALL_FAILED,
-    LISTEN_CUT_OFF,
-    LISTEN_REPLY_INVALID,
-    salon_label,
-    seqs_text,
-)
-
-logger = logging.getLogger(__name__)
 
 
 class SalonEngine:
@@ -61,10 +33,10 @@ class SalonEngine:
         self.salon_id = salon_id
         self.context = SalonContext(salon_id, deps, options or EngineOptions())
         self._budget = Budget(self.context)
-        self._guard = Guard(self.context, self._budget)
+        guard = Guard(self.context, self._budget)
         self._measuring = Measuring(self.context)
-        self._speaking = Speaking(self.context, self._budget, self._guard, self._kick)
-        self._listeners: dict[int, asyncio.Task[None]] = {}
+        self._speaking = Speaking(self.context, self._budget, guard, self._wake_listeners)
+        self.listening = Listening(self.context, self._budget, self._speaking.burst_out)
 
     def use_options(self, options: EngineOptions) -> None:
         """Use the new settings from the next beat, keeping this engine's ceiling."""
@@ -82,23 +54,22 @@ class SalonEngine:
                 if self.context.running():
                     await self.context.deps.clock.sleep(self.context.options.rest_seconds)
             if self.context.running():
-                await self._wait_for_listeners()
+                await self.listening.wait()
             if self.context.running():
                 self._measuring.measure()
         finally:
-            if self._listeners:
-                await asyncio.gather(*list(self._listeners.values()), return_exceptions=True)
+            await self.listening.finish()
 
     async def run_beat(self) -> list[int]:
         """One beat. Returns the ids of the agents who were given the floor."""
         self._budget.refresh_spent()
         if self._budget.should_stop():
             return []
-        await self._wait_for_listeners()
+        await self.listening.wait()
         if self._budget.should_stop():
             return []
         if self._measuring.take_stock():
-            await self._wait_for_listeners()
+            await self.listening.wait()
             if self._budget.should_stop():
                 return []
         salon = self.context.salon()
@@ -143,7 +114,7 @@ class SalonEngine:
         if not landed:
             for agent in interjecting:
                 self.context.busy.discard(agent.id)
-            self._kick()
+            self.listening.start()
             return picked
         for agent in interjecting:
             self.context.recorder.mark_picked(agent, beat)
@@ -185,245 +156,11 @@ class SalonEngine:
         salon = self.context.salon()
         salon_store.set_stretch(self.salon_id, self._stretch(salon, salon.stretch.start_seq))
 
-    def _kick(self) -> None:
-        """Start a listener for every member who has something new to hear."""
-        if not self.context.running():
-            return
-        for member in salon_store.cast(self.salon_id):
-            if member.snoozed or member.agent.id in self.context.busy:
-                continue
-            current: CastMember | None = member
-            if member.state == AgentState.DOZING:
-                self._wake_or_skip(member)
-                current = self.context.member(member.agent.id)
-            if current is None or not self._should_listen(current):
-                continue
-            self.context.busy.add(current.agent.id)
-            self._listeners[current.agent.id] = asyncio.create_task(
-                self._listen_loop(current.agent)
-            )
-
-    def _wake_or_skip(self, member: CastMember) -> None:
-        """Wake a dozing member on a message that reaches it, or mark its messages heard."""
-        agent = member.agent
-        unseen = [
-            message
-            for message in salon_store.messages_after(self.salon_id, member.heard_seq)
-            if message.author_id != agent.id
-        ]
-        if not unseen:
-            return
-        for message in unseen:
-            quoted = (
-                salon_store.find_message(self.salon_id, message.quote_seq)
-                if message.quote_seq is not None
-                else None
-            )
-            check = WakeCheck(
-                message.text,
-                agent.id in message.mention_ids,
-                quoted is not None and quoted.author_id == agent.id,
-            )
-            if not wakes(check, agent, self.context.options.engagement):
-                continue
-            engagement = self.context.options.engagement.wake_engagement
-            salon_store.set_engagement(self.salon_id, agent.id, engagement, 0)
-            salon_store.set_heard(self.salon_id, agent.id, message.seq - 1)
-            self.context.recorder.woke(agent, message.seq)
-            logger.info(
-                "Agent woke: %s in %s (#%d)",
-                agent.name,
-                salon_label(self.context.salon()),
-                message.seq,
-            )
-            return
-        salon_store.set_heard(self.salon_id, agent.id, unseen[-1].seq)
-
-    async def _listen_loop(self, agent: AgentFacts) -> None:
-        """Listen to the unheard messages, one call at a time, until there are none left."""
-        try:
-            while True:
-                async with self.context.ceiling.slot(CallPriority.LISTENING):
-                    member = self.context.member(agent.id)
-                    if member is None or not self._should_listen(member):
-                        return
-                    seqs = self._unheard(member)
-                    if not seqs:
-                        return
-                    request = self._listen_request(member, seqs)
-                    reserved = reservation(request)
-                    if not self._budget.may_start(reserved):
-                        return
-                    outcome = await self._budget.reply(
-                        agent, UsageKind.LISTENING, request, reserved
-                    )
-                target = self._heard(agent, seqs, outcome)
-                if target is not None:
-                    await self._speaking.burst_out(agent, target)
-        finally:
-            self.context.busy.discard(agent.id)
-            self._listeners.pop(agent.id, None)
-
-    def _heard(self, agent: AgentFacts, seqs: Sequence[int], outcome: ReplyOutcome) -> int | None:
-        """Take in what the listen call said; return the message to burst out at, if any."""
-        if outcome.reply is not None:
-            salon = self.context.salon()
-            ctx = self.context.action_context(
-                agent, salon.beat, self.context.preset(salon), heard=seqs
-            )
-            apply_reply(ctx, outcome.reply, UsageKind.LISTENING)
-            reported = {
-                report.message_seq
-                for report in salon_store.reports(self.salon_id, seqs)
-                if report.agent_id == agent.id
-            }
-            missing = [seq for seq in seqs if seq not in reported]
-            if missing:
-                logger.info("No report from %s on %s", agent.name, seqs_text(missing))
-                reported_on = sorted(
-                    {item.message for item in outcome.reply.reports if item.message not in seqs}
-                )
-                self.context.recorder.no_report(agent, missing, reported_on)
-        elif outcome.failure == "call":
-            logger.warning("Listen call failed for %s: %s", agent.name, outcome.detail)
-            self.context.recorder.toast(
-                "warning",
-                LISTEN_CALL_FAILED.format(name=agent.name, seqs=seqs_text(seqs)),
-            )
-        elif outcome.failure == "invalid":
-            logger.warning(
-                "Invalid listen reply from %s: %s",
-                agent.name,
-                outcome.detail,
-            )
-            self.context.recorder.toast(
-                "warning",
-                LISTEN_REPLY_INVALID.format(name=agent.name, seqs=seqs_text(seqs)),
-            )
-        elif outcome.failure == "cut_off":
-            tokens = outcome.usage.completion_tokens
-            reasoning = outcome.usage.reasoning_tokens
-            logger.warning(
-                "Listen reply cut off for %s: %d tokens, %d of them reasoning",
-                agent.name,
-                tokens,
-                reasoning,
-            )
-            self.context.recorder.toast(
-                "warning",
-                LISTEN_CUT_OFF.format(
-                    name=agent.name,
-                    seqs=seqs_text(seqs),
-                    tokens=tokens,
-                    reasoning=reasoning,
-                ),
-            )
-        if outcome.failure != "budget":
-            salon_store.set_heard(self.salon_id, agent.id, max(seqs))
-        if self._budget.at_cap(agent):
-            self._budget.make_spent(agent)
-        member = self.context.member(agent.id)
-        if outcome.reply is None or member is None or member.state == AgentState.SPENT:
-            return None
-        self._engage(member, seqs)
-        member = self.context.member(agent.id)
-        if (
-            member is None
-            or member.snoozed
-            or member.state in (AgentState.SPENT, AgentState.DOZING)
-        ):
-            return None
-        return self._outburst_target(member, seqs)
-
-    def _outburst_target(self, member: CastMember, seqs: Sequence[int]) -> int | None:
-        """The message this member bursts out at, given its history and the mode's settings."""
-        salon = self.context.salon()
-        burst_outs = entries_of_kind(self.salon_id, StreamKind.BURST_OUT)
-        own = [entry for entry in burst_outs if entry.agent_id == member.agent.id]
-        last_seq = int(own[-1].data["message_seq"]) if own else None
-        this_beat = sum(1 for entry in burst_outs if entry.data["beat"] == salon.beat)
-        remarks = salon_store.remark_seqs(self.salon_id)
-        reports = [
-            report
-            for report in salon_store.reports(self.salon_id, seqs)
-            if report.agent_id == member.agent.id and report.message_seq not in remarks
-        ]
-        return outburst_target(
-            reports,
-            member.agent.profile.intensity,
-            OutburstHistory(last_seq, this_beat),
-            self.context.preset(salon).director,
-        )
-
-    def _engage(self, member: CastMember, seqs: Sequence[int]) -> None:
-        """Move the member's engagement by what it heard, then doze or sharpen its ears."""
-        agent = member.agent
-        settings = self.context.options.engagement
-        remarks = salon_store.remark_seqs(self.salon_id)
-        relevances = [
-            report.relevance
-            for report in salon_store.reports(self.salon_id, seqs)
-            if report.agent_id == agent.id and report.message_seq not in remarks
-        ]
-        state = after_hearing(
-            Engagement(member.engagement, member.low_streak), relevances, settings
-        )
-        salon_store.set_engagement(self.salon_id, agent.id, state.level, state.low_streak)
-        awake_others = sum(
-            1
-            for other in salon_store.cast(self.salon_id)
-            if other.agent.id != agent.id
-            and not other.snoozed
-            and other.state not in (AgentState.SPENT, AgentState.DOZING)
-        )
-        if (
-            should_doze(state, agent.profile.curiosity, awake_others, settings)
-            and agent.id != self.context.salon().floor_agent_id
-        ):
-            self.context.recorder.dozed(agent)
-            logger.info("Agent dozing: %s in %s", agent.name, salon_label(self.context.salon()))
-        else:
-            self.context.recorder.set_agent_state(agent, awake_state(state.level, settings))
-
-    def _listen_request(self, member: CastMember, seqs: Sequence[int]) -> ChatRequest:
-        """The listening prompt: the salon as it is now, ending with the messages heard."""
-        heard = [
-            message
-            for message in salon_store.messages_after(self.salon_id, member.heard_seq)
-            if message.seq in seqs
-        ]
-        return build_listen_request(
-            self.context.prompt_input(member.agent),
-            heard,
-            SPECS,
-            self.context.options.prompt,
-        )
-
-    def _unheard(self, member: CastMember) -> list[int]:
-        """The newest unheard message numbers, in order; an agent never hears itself."""
-        seqs = [
-            message.seq
-            for message in salon_store.messages_after(self.salon_id, member.heard_seq)
-            if message.author_id != member.agent.id
-        ]
-        return seqs[-self.context.options.prompt.listen_max_messages :]
-
-    def _should_listen(self, member: CastMember) -> bool:
-        """Whether the member has something new to hear; being busy is checked apart."""
-        if member.snoozed or member.state in (AgentState.SPENT, AgentState.DOZING):
-            return False
-        return bool(self._unheard(member))
-
-    async def _wait_for_listeners(self) -> None:
-        """Let every listener finish, including ones that new messages start."""
-        while self.context.running():
-            self._kick()
-            if not self._listeners:
-                return
-            await asyncio.gather(*list(self._listeners.values()))
+    def _wake_listeners(self) -> None:
+        self.listening.start()
 
     def apply(self, order: Order) -> OrderResult:
         """Apply the Chair's order between the engine's awaits; it never races a beat."""
         result = apply_order(self.context.recorder, order, self.context.options.presets)
-        self._kick()
+        self.listening.start()
         return result
