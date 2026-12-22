@@ -184,6 +184,7 @@ Every decision on how the GUI looks rests on the design profile and its tokens; 
 - A design-token contrast checker (WCAG 2.1) checks the design profile, with its own tests.
 - **One local gate:** `./causeurs.sh check` runs ruff, mypy, shellcheck and pytest; it must be green before every commit. No git hooks and no CI for now (GitHub Actions can be added later; for a public repo it needs no personal token).
 - **The structure is pinned by tests** (principle 7): an import test fails when a module imports across the layers' table (decision 15); a prompt test fails when an agent's next prompt does not start with its previous one without its ending, except at a jump (decision 6); a design test fails when the CSS holds a colour, size, spacing or motion value outside the tokens (principle 8).
+- **The code rules are tests too** (`tests/test_code_rules.py`; from the architecture check, 2026-12-21): each table is read by its owner only; time and chance are injected; a silenced check gives its reason; every command runs as `python -m`; one Uvicorn worker; raw HTML only where it has been read; and, since the architecture fixes (2026-12-22), a word shown in Python lives in `texts/` (decision 15). Their lists of known breaches are empty: a new breach fails the check.
 - Visual checks in a browser stay manual for now.
 
 ### 14. Reasoning models

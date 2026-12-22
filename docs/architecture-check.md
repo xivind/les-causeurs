@@ -344,3 +344,7 @@ Read: every public name, field, constant, enum value, setting, CSS class and tem
 The reviewer checked the findings against the code: F1, F2, F7 and F30 are no breach of a rule, the rest are real; no breach the reviewer looked for was missing. The owner settled every finding the same day: all fixed, except F1, F2 and F7, left for the reasons written under them, since they have no practical effect and add no legacy.
 
 The scans themselves were strengthened in review, in `tests/test_code_rules.py`: made-up cases now prove the owner check on a table reached through its module, the `__main__` check and `Markup` called as an attribute; and the scans now see a store module imported with plain `import`, a clock function imported by name (`from asyncio import sleep`), a module or `datetime`'s classes imported under another name, `datetime.datetime.now()`, and `Markup` imported under another name. What a scan still cannot see is written in the module's docstring.
+
+## Closed (2026-12-22)
+
+Every finding marked *fix* is fixed on the branch `architecture-fixes`, except F3, which has a plan of its own (*The engine split* in the roadmap). The lists of known breaches in `tests/test_code_rules.py` are empty, and a seventh rule holds the words in `texts/`. File and line numbers above are those of 4185aa3.

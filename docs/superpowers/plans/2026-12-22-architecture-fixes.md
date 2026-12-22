@@ -409,3 +409,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1146 passed).
 - Commit: Move the stand-in model and the commands' words out of the commands.
 - Deviation: none. Open questions: none.
+
+### Review of Tasks 1 to 9, and the reviewer's part — done (2026-12-22)
+
+- Review: no fixes for the builder. The plan's text is unchanged; the golden and prompt tests are unchanged; the exact texts match by script; the demo's and the simulator's output is the same as on `main`. The RF breaks fail their tests, and so do most breaks the plan did not name. Tests added for three that survived: `_file_version`, the built-ins in `agents_by_id`, `WITHHOLD_NEEDS_CATEGORY`.
+- F8, F9: `PUT /agents/{agent_id}/version` (`version=first`, anything else 422) and `DELETE /settings/modes/{mode}/values`.
+- F6: `Watch.next_within` in `web/live.py`; `KNOWN_CLOCK_BREACHES` is empty.
+- F10 to F28: words in `texts/salon.py`, `settings.py`, `agents.py`, `session.py` (new) and `toasts.py`. Icons and classes stay. The salon's label and the Chair's "You" had a copy in `texts/` already; the copies went. `"web/"` left `WORDS_ELSEWHERE`; five pieces of markup joined `WORDS_READ`.
+- F30: the title is gone. F48: `web/access.py`. F51: `tests/web_rigs.py`, and the fixtures `clock`, `parts`, `web` and `chair` in `conftest.py`.
+- 109 answers of the web app compared with `main`: only the two reset buttons' requests differ, and a line of white space. Looked at in a browser at phone and desktop widths, in both themes; both resets pressed.
