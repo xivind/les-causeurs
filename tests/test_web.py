@@ -67,7 +67,7 @@ def parts_over_a_file(tmp_path: Path, client: FakeModelClient) -> Parts:
     """In-memory parts moved onto a file: the app serves each request on a worker thread,
     and an in-memory database is one per thread."""
     parts = build_in_memory(client, FakeClock(), random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "web.db")
+    init_db(tmp_path / "web.db", T0)
     return parts
 
 

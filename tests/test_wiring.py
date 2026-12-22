@@ -4,7 +4,7 @@ import random
 from pathlib import Path
 
 import pytest
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from fakes import FakeClock, FakeModelClient
 
 from causeurs.catalog.records import Tuning
@@ -21,7 +21,7 @@ def test_build_reports_a_missing_setting() -> None:
 
 
 def test_build_pauses_salons_left_running(tmp_path: Path) -> None:
-    init_db(tmp_path / "causeurs.db")
+    init_db(tmp_path / "causeurs.db", T0)
     salon = make_salon(make_agent(), state=SalonState.RUNNING.value)
     database.close()
 

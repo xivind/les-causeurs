@@ -31,7 +31,6 @@ NO_OWNER = frozenset(
     {
         "store/__init__.py",
         "store/db.py",
-        "store/schema.py",
         "store/migrations.py",
         "store/backup.py",
     }
@@ -56,7 +55,6 @@ CHANCE_MODULES = frozenset({"random", "secrets"})
 NO_FROM_IMPORT = frozenset({"time", "random", "secrets", "uuid"})
 KNOWN_CLOCK_BREACHES = frozenset(
     {
-        ("store/migrations.py", "_step_3", "datetime.now"),
         ("web/live.py", "_next", "asyncio.wait_for"),
     }
 )

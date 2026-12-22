@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from factories import T0
 from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 
@@ -34,7 +35,7 @@ def clock() -> FakeClock:
 @pytest.fixture
 def parts(tmp_path: Path, clock: FakeClock) -> Parts:
     built = build_in_memory(FakeModelClient(), clock, random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "dash.db")
+    init_db(tmp_path / "dash.db", T0)
     return built
 
 

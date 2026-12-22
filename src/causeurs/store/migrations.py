@@ -8,16 +8,15 @@ not a frozen copy of it.
 
 import json
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, cast
 
-from peewee import CharField, FloatField, IntegerField, Model, SqliteDatabase, TextField, fn
+from peewee import CharField, FloatField, IntegerField, Model, SqliteDatabase, TextField
 from playhouse.migrate import SqliteMigrator  # type: ignore[import-untyped]  # no stubs
 from playhouse.migrate import migrate as run_operations
 
 from causeurs.facts.records import START_ENGAGEMENT
 from causeurs.store.db import database
-from causeurs.store.salon import Invitation, Message
 
 
 def _execute(db: SqliteDatabase, sql: str) -> None:
@@ -140,7 +139,7 @@ STEP_1_SQL: tuple[str, ...] = (
 )
 
 
-def _step_1(db: SqliteDatabase) -> None:
+def _step_1(db: SqliteDatabase, now: datetime) -> None:
     for statement in STEP_1_SQL:
         _execute(db, statement)
 
@@ -165,7 +164,13 @@ STEP_2_SQL: tuple[str, ...] = (
 )
 
 
-def _step_2(db: SqliteDatabase) -> None:
+STEP_2_HEARD_SQL = (
+    'UPDATE "invitation" SET "heard_seq" = (SELECT COALESCE(MAX("message"."seq"), 0) '
+    'FROM "message" WHERE "message"."salon_id" = "invitation"."salon_id")'
+)
+
+
+def _step_2(db: SqliteDatabase, now: datetime) -> None:
     migrator = SqliteMigrator(db)
     run_operations(
         migrator.add_column("agent", "motivation", TextField(default="")),
@@ -179,11 +184,7 @@ def _step_2(db: SqliteDatabase) -> None:
     )
     for statement in STEP_2_SQL:
         _execute(db, statement)
-    with db.bind_ctx([Invitation, Message]):
-        highest = Message.select(fn.COALESCE(fn.MAX(Message.seq), 0)).where(
-            Message.salon == Invitation.salon_id  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
-        )
-        Invitation.update(heard_seq=highest).execute()
+    _execute(db, STEP_2_HEARD_SQL)
 
 
 STEP_3_MAX_AGENTS = 6
@@ -204,17 +205,17 @@ STEP_3_AGENT_SQL = (
 )
 
 
-def _step_3(db: SqliteDatabase) -> None:
+def _step_3(db: SqliteDatabase, now: datetime) -> None:
     migrator = SqliteMigrator(db)
     run_operations(
         migrator.add_column("salon", "max_agents", IntegerField(default=STEP_3_MAX_AGENTS)),
     )
     for statement in STEP_3_SQL:
         _execute(db, statement)
-    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    stamp = now.isoformat(timespec="microseconds")
     for name, kind in (("The Rapporteur", "rapporteur"), ("The auto Chair", "chair")):
         db.execute_sql(  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
-            STEP_3_AGENT_SQL, (name, kind, now)
+            STEP_3_AGENT_SQL, (name, kind, stamp)
         )
 
 
@@ -237,7 +238,7 @@ STEP_4_SQL: tuple[str, ...] = (
 )
 
 
-def _step_4(db: SqliteDatabase) -> None:
+def _step_4(db: SqliteDatabase, now: datetime) -> None:
     for statement in STEP_4_SQL:
         _execute(db, statement)
 
@@ -276,7 +277,7 @@ STEP_5_CHANGE_SQL = (
 )
 
 
-def _step_5(db: SqliteDatabase) -> None:
+def _step_5(db: SqliteDatabase, now: datetime) -> None:
     migrator = SqliteMigrator(db)
     run_operations(migrator.add_column("agent", "hue", CharField(default=STEP_5_HUES[0])))
     for statement in STEP_5_SQL:
@@ -315,7 +316,7 @@ STEP_6_SQL: tuple[str, ...] = (
 )
 
 
-def _step_6(db: SqliteDatabase) -> None:
+def _step_6(db: SqliteDatabase, now: datetime) -> None:
     for statement in STEP_6_SQL:
         _execute(db, statement)
     migrator = SqliteMigrator(db)
@@ -328,7 +329,7 @@ STEP_7_SQL = (
 )
 
 
-def _step_7(db: SqliteDatabase) -> None:
+def _step_7(db: SqliteDatabase, now: datetime) -> None:
     """Every agent has read its salon so far: no old mention comes back to life."""
     migrator = SqliteMigrator(db)
     run_operations(migrator.add_column("invitation", "turn_seq", IntegerField(default=0)))
@@ -345,13 +346,13 @@ STEP_8_SQL = (
 )
 
 
-def _step_8(db: SqliteDatabase) -> None:
+def _step_8(db: SqliteDatabase, now: datetime) -> None:
     """Indexes for reading the Salon stream a page at a time."""
     for statement in STEP_8_SQL:
         _execute(db, statement)
 
 
-STEPS: tuple[Callable[[SqliteDatabase], None], ...] = (
+STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_1,
     _step_2,
     _step_3,
@@ -377,7 +378,7 @@ def current_version(db: SqliteDatabase) -> int | None:
     return None if not rows else cast(int, rows[0][0])
 
 
-def migrate(db: SqliteDatabase) -> int:
+def migrate(db: SqliteDatabase, now: datetime) -> int:
     """Bring the database to this app's schema version, one step at a time."""
     names = _table_names(db)
     if "schemaversion" not in names and any(not name.startswith("sqlite_") for name in names):
@@ -401,7 +402,7 @@ def migrate(db: SqliteDatabase) -> int:
         try:
             for index in range(version, SCHEMA_VERSION):
                 with db.atomic():
-                    STEPS[index](db)
+                    STEPS[index](db, now)
                     broken = _fetchall(db, "PRAGMA foreign_key_check")
                     if broken:
                         raise MigrationError(f"Step {index + 1} broke a foreign key: {broken}")

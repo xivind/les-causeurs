@@ -1,15 +1,21 @@
 """The migrations: a fresh database gets the tables, an old or newer one is refused."""
 
+import importlib
 import json
+import pkgutil
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from factories import T0
 from peewee import SqliteDatabase
 
+from causeurs import store
 from causeurs.catalog.blueprint import BLUEPRINT_FIELDS
 from causeurs.store import open_database
+from causeurs.store.db import BaseModel
 from causeurs.store.migrations import (
     SCHEMA_VERSION,
     STEPS,
@@ -17,7 +23,6 @@ from causeurs.store.migrations import (
     current_version,
     migrate,
 )
-from causeurs.store.schema import ALL_TABLES
 
 
 def _run(db: SqliteDatabase, sql: str) -> None:
@@ -39,27 +44,30 @@ def schema(db: SqliteDatabase) -> list[tuple[str, str, str]]:
 
 
 def test_migrating_an_empty_database_matches_the_tables() -> None:
+    for module in pkgutil.iter_modules(store.__path__):
+        importlib.import_module(f"causeurs.store.{module.name}")
+    tables = BaseModel.__subclasses__()
     migrated = SqliteDatabase(":memory:")
-    migrate(migrated)
+    migrate(migrated, T0)
     fresh = SqliteDatabase(":memory:")
-    with fresh.bind_ctx(ALL_TABLES):
-        fresh.create_tables(ALL_TABLES)
+    with fresh.bind_ctx(tables):
+        fresh.create_tables(tables)
     assert schema(migrated) == schema(fresh)
     assert current_version(migrated) == SCHEMA_VERSION
 
 
 def test_running_the_migrations_again_changes_nothing() -> None:
     db = SqliteDatabase(":memory:")
-    migrate(db)
+    migrate(db, T0)
     first = schema(db)
 
-    assert migrate(db) == SCHEMA_VERSION
+    assert migrate(db, T0) == SCHEMA_VERSION
     assert schema(db) == first
     assert _fetch(db, "SELECT COUNT(*) FROM agent") == [(2,)]
 
 
 def test_a_failing_step_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    def failing(db: SqliteDatabase) -> None:
+    def failing(db: SqliteDatabase, now: datetime) -> None:
         _run(db, "CREATE TABLE half_done (id INTEGER PRIMARY KEY)")
         raise RuntimeError("boom")
 
@@ -68,7 +76,7 @@ def test_a_failing_step_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     db = SqliteDatabase(":memory:")
 
     with pytest.raises(RuntimeError):
-        migrate(db)
+        migrate(db, T0)
 
     assert current_version(db) == 1
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master")}
@@ -80,7 +88,7 @@ def test_a_phase_1_database_is_refused() -> None:
     _run(db, "CREATE TABLE salon (id INTEGER PRIMARY KEY)")
 
     with pytest.raises(MigrationError) as info:
-        migrate(db)
+        migrate(db, T0)
 
     assert str(info.value) == (
         "The database has tables but no schema version: it was made before phase 2a. "
@@ -97,7 +105,7 @@ def test_a_newer_database_is_refused() -> None:
     _run(db, "INSERT INTO schemaversion (version) VALUES (9)")
 
     with pytest.raises(MigrationError) as info:
-        migrate(db)
+        migrate(db, T0)
 
     assert str(info.value) == (
         "The database is at schema version 9, newer than this app (8). "
@@ -112,7 +120,7 @@ def _a_version_1_database() -> SqliteDatabase:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", (STEPS[0],))
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 1)
-        migrate(db)
+        migrate(db, T0)
     now = "2026-12-05T00:00:00.000000+00:00"
     _run(
         db,
@@ -159,13 +167,34 @@ def _a_version_1_database() -> SqliteDatabase:
     return db
 
 
+def test_step_2_gives_each_invitation_its_own_salons_last_message() -> None:
+    db = _a_version_1_database()
+    now = "2026-12-05T00:00:00.000000+00:00"
+    _run(
+        db,
+        "INSERT INTO salon (id, topic, mode, state, token_cap, beat, floor_agent_id, "
+        "stretch_start_seq, stretch_topic, stretch_mode, stretch_chair_present, created_at) "
+        f"VALUES (2, 'A second salon', 'free_floor', 'running', 500000, 0, NULL, 1, "
+        f"'A second salon', 'free_floor', 1, '{now}')",
+    )
+    _run(
+        db,
+        "INSERT INTO invitation (id, salon_id, agent_id, snoozed, state, hand_raised_at, "
+        "last_picked_beat) VALUES (2, 2, 1, 0, 'listening', NULL, 0)",
+    )
+
+    migrate(db, T0)
+
+    assert _fetch(db, "SELECT id, heard_seq FROM invitation ORDER BY id") == [(1, 2), (2, 0)]
+
+
 def test_step_2_keeps_every_row() -> None:
     db = _a_version_1_database()
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", STEPS[:2])
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 2)
-        assert migrate(db) == 2
+        assert migrate(db, T0) == 2
 
     tables = ("agent", "salon", "invitation", "mention", "reaction", "salonevent", "tokenusage")
     for table in tables:
@@ -185,7 +214,7 @@ def _a_version_2_database() -> SqliteDatabase:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", STEPS[:2])
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 2)
-        migrate(db)
+        migrate(db, T0)
     now = "2026-12-05T00:00:00.000000+00:00"
     _run(
         db,
@@ -214,7 +243,7 @@ def _a_version_2_database() -> SqliteDatabase:
 def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     db = _a_version_2_database()
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
@@ -229,12 +258,15 @@ def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
         ("The auto Chair", "chair", "", 0.8, 300, "model_default", 100000),
     ]
     assert _fetch(db, "SELECT COUNT(*) FROM agent WHERE kind = 'member'") == [(1,)]
+    assert _fetch(db, "SELECT DISTINCT created_at FROM agent WHERE kind != 'member'") == [
+        ("2026-12-05T00:00:00.000000+00:00",)
+    ]
 
 
 def test_a_step_that_breaks_a_foreign_key_rolls_back(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def breaks(db: SqliteDatabase) -> None:
+    def breaks(db: SqliteDatabase, now: datetime) -> None:
         _run(
             db,
             "INSERT INTO invitation (salon_id, agent_id, snoozed, state, hand_raised_at, "
@@ -247,7 +279,7 @@ def test_a_step_that_breaks_a_foreign_key_rolls_back(
     db.pragma("foreign_keys", 1)
 
     with pytest.raises(MigrationError) as info:
-        migrate(db)
+        migrate(db, T0)
 
     assert str(info.value).startswith("Step 2 broke a foreign key")
     assert current_version(db) == 1
@@ -274,7 +306,7 @@ def test_open_database_backs_up_before_migrating(tmp_path: Path) -> None:
     connection.commit()
     connection.close()
 
-    open_database(tmp_path / "data")
+    open_database(tmp_path / "data", T0)
 
     assert (tmp_path / "data" / "causeurs.db.backup-v0").exists()
 
@@ -284,7 +316,7 @@ def test_open_database_refuses_and_deletes_nothing(tmp_path: Path) -> None:
     size = _phase_1_file(path)
 
     with pytest.raises(MigrationError) as info:
-        open_database(tmp_path / "data")
+        open_database(tmp_path / "data", T0)
 
     assert str(info.value).startswith(str(path))
     assert path.exists()
@@ -297,14 +329,14 @@ def _a_version_3_database() -> SqliteDatabase:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", STEPS[:3])
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 3)
-        assert migrate(db) == 3
+        assert migrate(db, T0) == 3
     return db
 
 
 def test_step_4_adds_the_arcstate_table() -> None:
     db = _a_version_3_database()
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert "arcstate" in names
@@ -319,7 +351,7 @@ def _a_version_4_database() -> SqliteDatabase:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", STEPS[:4])
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 4)
-        assert migrate(db) == 4
+        assert migrate(db, T0) == 4
     later = "2026-12-06T00:00:00.000000+00:00"
     _run(
         db,
@@ -342,7 +374,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
     db = _a_version_4_database()
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     assert _fetch(db, "SELECT id, hue FROM agent ORDER BY id") == [
         (1, "rose"), (2, "rose"), (3, "rose"), (9, "ember"),
@@ -373,7 +405,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
 def test_step_5_matches_the_blueprint() -> None:
     db = _a_version_4_database()
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     rows = _fetch(db, "SELECT snapshot FROM agentchange ORDER BY id")
     assert list(json.loads(rows[0][0])) == list(BLUEPRINT_FIELDS)
@@ -384,7 +416,7 @@ def test_step_6_keeps_reactions_and_lets_the_chair_react() -> None:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", STEPS[:5])
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 5)
-        assert migrate(db) == 5
+        assert migrate(db, T0) == 5
     now = "2026-12-06T00:00:00.000000+00:00"
     _run(
         db,
@@ -398,7 +430,7 @@ def test_step_6_keeps_reactions_and_lets_the_chair_react() -> None:
     )
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     assert _fetch(db, "SELECT * FROM reaction") == [(7, 1, 9, "👏", now)]
     assert _fetch(db, "SELECT stretch_cast FROM salon") == [("[]",)]
@@ -417,7 +449,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("causeurs.store.migrations.STEPS", STEPS[:6])
         patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 6)
-        assert migrate(db) == 6
+        assert migrate(db, T0) == 6
     _run(
         db,
         "INSERT INTO salon SELECT 2, topic, mode, state, token_cap, beat, "
@@ -437,7 +469,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
             "'2026-12-06T00:00:00.000000+00:00')",
         )
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     assert _fetch(db, "SELECT salon_id, turn_seq FROM invitation ORDER BY id") == [(1, 3), (2, 0)]
 
@@ -445,7 +477,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
 def test_step_8_adds_the_indexes() -> None:
     db = SqliteDatabase(":memory:")
 
-    assert migrate(db) == 8
+    assert migrate(db, T0) == 8
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert {

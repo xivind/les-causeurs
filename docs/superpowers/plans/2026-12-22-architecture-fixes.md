@@ -346,3 +346,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1139 passed).
 - Commit: Ask the agents' owner for names.
 - Deviation: none. Open questions: none.
+
+### Task 3 — done (2026-12-22)
+
+- `migrate`, `init_db`, `open_database` take `now`; steps take `(db, now)`; `_step_3` writes `now.isoformat(timespec="microseconds")`; step 2 ends with `STEP_2_HEARD_SQL`; `_file_version` uses its own `SqliteDatabase` and `current_version`; `wiring.build` makes `SystemClock` first. `store/schema.py` removed; tests pass `T0` and the table test imports every store module and uses `BaseModel.__subclasses__()`.
+- RF 2: fails with the `WHERE` in `STEP_2_HEARD_SQL` removed (`[(1, 2), (2, 2)] != [(1, 2), (2, 0)]`).
+- RF 3: fails with `now.replace(day=6)` in `_step_3` (`2026-12-06… != 2026-12-05…`).
+- Check: `./causeurs.sh check` exit 0 (1140 passed).
+- Commit: Give the migrations the time, and freeze step 2.
+- Deviation: none. Open questions: none.

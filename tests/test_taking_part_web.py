@@ -31,7 +31,7 @@ ENDED = (SalonState.CLOSED, SalonState.ARCHIVED)
 @pytest.fixture
 def parts(tmp_path: Path) -> Parts:
     built = build_in_memory(FakeModelClient(), FakeClock(), random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "part.db")
+    init_db(tmp_path / "part.db", T0)
     return built
 
 

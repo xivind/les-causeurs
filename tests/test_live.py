@@ -44,7 +44,7 @@ AGENT = {"role": "Architect", "model": "model-a"}
 @pytest.fixture
 def parts(tmp_path: Path) -> Parts:
     built = build_in_memory(FakeModelClient(), FakeClock(), random.Random(7), password=PASSWORD)
-    init_db(tmp_path / "live.db")
+    init_db(tmp_path / "live.db", T0)
     return built
 
 

@@ -45,16 +45,16 @@ def data_dir(env: Mapping[str, str]) -> Path:
 
 def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
     """Build the parts from the environment, pausing any salon left running."""
+    clock = SystemClock()
     try:
         settings = load_settings(env)
         if in_memory:
-            init_db(":memory:")
+            init_db(":memory:", clock.now())
         else:
-            open_database(settings.data_dir)
+            open_database(settings.data_dir, clock.now())
     except (SettingsError, MigrationError) as error:
         raise WiringError(str(error)) from error
     hub = Hub()
-    clock = SystemClock()
     client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
     agents = AgentService(clock, client, random.Random())
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
@@ -71,7 +71,7 @@ def build_in_memory(
     password: str = "password",
 ) -> Parts:
     """Build the parts over an in-memory database, with no settings and the given fakes."""
-    init_db(":memory:")
+    init_db(":memory:", clock.now())
     hub = Hub()
     agents = AgentService(clock, client, rng)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)

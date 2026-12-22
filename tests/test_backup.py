@@ -22,7 +22,7 @@ from causeurs.store.db import database
 def a_database(tmp_path: Path) -> Path:
     """A file database holding one agent, with its connection left open."""
     path = tmp_path / "causeurs.db"
-    init_db(path)
+    init_db(path, T0)
     create_agent("Sally Fisher", "test-model", AgentProfile(role="semiotician"), AgentTech(), T0)
     return path
 

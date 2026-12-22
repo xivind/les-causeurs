@@ -5,37 +5,31 @@ salon; a file the migrations refuse is left exactly as it was.
 """
 
 import sqlite3
+from datetime import datetime
 from pathlib import Path
-from typing import cast
 
 from peewee import SqliteDatabase
 
 from causeurs.store.db import database
-from causeurs.store.migrations import SCHEMA_VERSION, MigrationError, migrate
+from causeurs.store.migrations import SCHEMA_VERSION, MigrationError, current_version, migrate
 
 
-def init_db(path: str | Path) -> SqliteDatabase:
+def init_db(path: str | Path, now: datetime) -> SqliteDatabase:
     """Open the database at path (":memory:" in tests) and migrate it to this app's version."""
     database.init(str(path), pragmas={"journal_mode": "wal", "foreign_keys": 1})
     database.connect(reuse_if_open=True)
-    migrate(database)
+    migrate(database, now)
     return database
 
 
 def _file_version(path: Path) -> int | None:
-    """The schema version in a file, without opening it through Peewee."""
-    connection = sqlite3.connect(path)
+    """The schema version in a file, read on a connection of its own."""
+    db = SqliteDatabase(str(path))
     try:
-        names = {
-            cast(str, row[0])
-            for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-        }
-        if "schemaversion" not in names:
-            return None
-        row = connection.execute("SELECT version FROM schemaversion LIMIT 1").fetchone()
-        return None if row is None else cast(int, row[0])
+        db.connect()
+        return current_version(db)
     finally:
-        connection.close()
+        db.close()
 
 
 def _backup(path: Path, version: int | None) -> None:
@@ -50,7 +44,7 @@ def _backup(path: Path, version: int | None) -> None:
         destination.close()
 
 
-def open_database(data_dir: Path) -> SqliteDatabase:
+def open_database(data_dir: Path, now: datetime) -> SqliteDatabase:
     """Create the data folder if needed, back up an old file, then open causeurs.db in it."""
     data_dir.mkdir(parents=True, exist_ok=True)
     path = data_dir / "causeurs.db"
@@ -59,6 +53,6 @@ def open_database(data_dir: Path) -> SqliteDatabase:
         if version is None or version < SCHEMA_VERSION:
             _backup(path, version)
     try:
-        return init_db(path)
+        return init_db(path, now)
     except MigrationError as error:
         raise MigrationError(f"{path}: {error}") from error

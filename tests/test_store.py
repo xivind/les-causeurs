@@ -103,7 +103,7 @@ from causeurs.store.streams import add_entry, entries, entries_of_kind
 
 
 def test_open_database_creates_the_file_in_wal_mode(tmp_path: Path) -> None:
-    open_database(tmp_path / "data")
+    open_database(tmp_path / "data", T0)
     try:
         assert (tmp_path / "data" / "causeurs.db").exists()
         assert database.pragma("journal_mode") == "wal"
