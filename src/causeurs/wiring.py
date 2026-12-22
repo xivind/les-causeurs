@@ -9,6 +9,7 @@ from causeurs.clock import Clock, SystemClock
 from causeurs.engine import EngineOptions
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient, OpenAIModelClient
+from causeurs.llm.simulated import ListenerOptions, SimulatedModelClient, SpeakerOptions
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
 from causeurs.services.gate import Gate
@@ -18,7 +19,17 @@ from causeurs.settings import SettingsError, data_dir_from, load_settings
 from causeurs.store import init_db, open_database
 from causeurs.store.migrations import MigrationError
 
-__all__ = ["Parts", "SystemClock", "WiringError", "build", "build_in_memory", "data_dir"]
+__all__ = [
+    "ListenerOptions",
+    "Parts",
+    "SimulatedModelClient",
+    "SpeakerOptions",
+    "SystemClock",
+    "WiringError",
+    "build",
+    "build_in_memory",
+    "data_dir",
+]
 
 IN_MEMORY_SECRET = "in-memory-session-secret"
 

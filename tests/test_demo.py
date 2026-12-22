@@ -9,12 +9,13 @@ import sys
 import pytest
 from fakes import FakeClock, FakeModelClient, agent_name
 
-from causeurs.cli.demo import DEFAULT_TOPIC, PERSONAS, format_update, main, parse_args, run_demo
+from causeurs.cli.demo import format_update, main, parse_args, run_demo
 from causeurs.facts.enums import AgentKind
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.modes.preset import DirectorSettings
 from causeurs.store.agents import Agent
 from causeurs.store.salon import Salon
+from causeurs.texts.demo import DEFAULT_TOPIC, PERSONAS
 from causeurs.wiring import build_in_memory
 
 
@@ -336,4 +337,18 @@ def test_main_needs_the_model_endpoint(
     monkeypatch.delenv("CAUSEURS_MODEL_BASE_URL", raising=False)
 
     assert main(["--model", "m"]) == 2
-    assert "CAUSEURS_MODEL_BASE_URL is not set" in capsys.readouterr().err
+    assert capsys.readouterr().err == "causeurs demo: CAUSEURS_MODEL_BASE_URL is not set\n"
+
+
+def test_an_interrupted_demo_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("causeurs.cli.demo.build", lambda *args, **kwargs: None)
+
+    def interrupted(*args: object, **kwargs: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("causeurs.cli.demo.run_demo", interrupted)
+
+    assert main(["--model", "m"]) == 130
+    assert capsys.readouterr().err == "Stopped.\n"

@@ -399,3 +399,13 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1142 passed).
 - Commit: Move the app's error texts to texts.
 - Deviation: none. Open questions: none.
+
+### Task 9 — done (2026-12-22)
+
+- Moved the stand-in model to `llm/simulated.py` (`self._levels[name]`); `wiring` re-exports `ListenerOptions`, `SimulatedModelClient`, `SpeakerOptions`. `OUTBURST_TEXT` in `texts/simulate.py`; `mode_in_a_sentence` and `CAPITALISED_MODES` in `texts/prompt.py`. Command words in `texts/demo.py`, `texts/simulate.py`, `texts/tokens.py`; `cli/tokens.py` usage is no longer its docstring. `WORDS`, `WORDS_ELSEWHERE`, `WORDS_READ` and `_word_breaches` in `tests/test_code_rules.py`.
+- Pins added first (`test_an_interrupted_demo_says_so`, exact demo error, `Busiest to quietest: someone never spoke`) and passed. `test_shown_words_live_in_texts` failed first naming only the commands and the three missing `llm/simulated.py` strings. `test_a_mode_in_a_sentence` failed on import, then passed.
+- RF 6: fails with the docstring exemption removed (`engine/b.py` docstrings extra); fails with the single-capitalised-word pattern removed (missing `('engine/c.py', 'Paused')`).
+- Three helps and demo data compared with `cmp`: all identical byte for byte.
+- Check: `./causeurs.sh check` exit 0 (1146 passed).
+- Commit: Move the stand-in model and the commands' words out of the commands.
+- Deviation: none. Open questions: none.

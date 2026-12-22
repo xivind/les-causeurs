@@ -145,6 +145,15 @@ MODE_NAMES = {
     Mode.MONTAIGNE: "Montaigne",
     Mode.CHAIR_LED: "Chair-led",
 }
+CAPITALISED_MODES = frozenset({"Babylon", "Montaigne", "Chair-led"})
+
+
+def mode_in_a_sentence(mode: Mode) -> str:
+    """A mode's name in running text: lower case, except the three that keep their capitals."""
+    name = MODE_NAMES[mode]
+    return name if name in CAPITALISED_MODES else name.lower()
+
+
 CHAIR_NAME = "The Chair"
 CHAIR_PRESENT = "The Chair is in the salon."
 CHAIR_LEFT = "The Chair has left; the salon carries on without them."

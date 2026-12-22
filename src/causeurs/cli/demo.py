@@ -19,6 +19,7 @@ from causeurs.facts.enums import AgentState, Mode, Phase, Problem, UsageKind
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.names import generate_name
+from causeurs.texts import demo as texts
 from causeurs.texts.arc import (
     PHASE_LINE,
     PHASE_NAMES,
@@ -30,54 +31,17 @@ from causeurs.texts.errors import COMMAND_FAILED
 from causeurs.texts.toasts import seqs_text
 from causeurs.wiring import Parts, WiringError, build
 
-DEFAULT_TOPIC = "The practical implications of Ogden and Richards's triangle of meaning"
 DEFAULT_CAP = 30_000
 DEFAULT_BEATS = 12
 
-PERSONAS: tuple[dict[str, str | int], ...] = (
-    {
-        "role": "semiotician",
-        "politeness": 6, "intensity": 7, "verbosity": 5, "curiosity": 6, "contrarianism": 7,
-        "positions": "Meaning lives in the relation between word, thought and thing, "
-        "never in the word alone.",
-        "motivation": "To show that meaning is never fixed in words alone.",
-        "assumptions": "Every reader brings a different thought to the same word.",
-        "knowledge": "Ogden and Richards, The Meaning of Meaning (1923): the triangle of "
-        "symbol, thought (reference) and referent, with only an indirect, dotted link "
-        "between symbol and referent.",
-    },
-    {
-        "role": "software architect",
-        "politeness": 2, "intensity": 6, "verbosity": 4, "curiosity": 5, "contrarianism": 8,
-        "positions": "A word means what the team agrees it means. The triangle of meaning "
-        "is a philosopher's toy that changes nothing in practice.",
-        "motivation": "To show that agreed definitions beat theories of meaning.",
-        "assumptions": "A word can be pinned down by agreement, and should be.",
-        "knowledge": "Domain-driven design: a ubiquitous language agreed within each bounded "
-        "context.",
-    },
-    {
-        "role": "primary school teacher",
-        "politeness": 8, "intensity": 4, "verbosity": 6, "curiosity": 7, "contrarianism": 3,
-        "positions": "A word is learned through use, not through definitions.",
-        "motivation": "To find out what makes a new word stick for a child.",
-        "assumptions": "Children learn more from their mistakes than from definitions.",
-        "knowledge": "How children learn words: by pointing, naming and getting it wrong.",
-    },
-)  # fmt: skip
-
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="causeurs.sh demo", description="Run a small salon and print it."
-    )
-    parser.add_argument("--model", required=True, help="model name, as the endpoint lists it")
-    parser.add_argument(
-        "--guard-model", default=None, help="model for the guard; each agent's own when left out"
-    )
-    parser.add_argument("--topic", default=DEFAULT_TOPIC)
-    parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help="salon token cap")
-    parser.add_argument("--beats", type=int, default=DEFAULT_BEATS, help="at most this many")
+    parser = argparse.ArgumentParser(prog=texts.PROG, description=texts.DESCRIPTION)
+    parser.add_argument("--model", required=True, help=texts.MODEL_HELP)
+    parser.add_argument("--guard-model", default=None, help=texts.GUARD_MODEL_HELP)
+    parser.add_argument("--topic", default=texts.DEFAULT_TOPIC)
+    parser.add_argument("--cap", type=int, default=DEFAULT_CAP, help=texts.CAP_HELP)
+    parser.add_argument("--beats", type=int, default=DEFAULT_BEATS, help=texts.BEATS_HELP)
     parser.add_argument("--mode", choices=list(Mode), default=Mode.FREE_FLOOR)
     return parser.parse_args(argv)
 
@@ -86,7 +50,7 @@ def create_personas(parts: Parts, model: str, rng: random.Random) -> list[AgentF
     """Three agents with generated names, each with its persona."""
     names: list[str] = []
     members: list[AgentFacts] = []
-    for persona in PERSONAS:
+    for persona in texts.PERSONAS:
         name = generate_name(rng, avoid=names)
         names.append(name)
         members.append(
@@ -123,12 +87,21 @@ def _format_salon_update(item: SalonUpdate) -> str | None:
     payload = item.payload
     if item.kind == "message":
         quoted = (
-            f" (quoting #{payload['quote_seq']})" if payload.get("quote_seq") is not None else ""
+            texts.QUOTING.format(seq=payload["quote_seq"])
+            if payload.get("quote_seq") is not None
+            else ""
         )
-        return f"#{payload['seq']} {payload['author_name']}{quoted}: {payload['text']}"
+        return texts.MESSAGE_LINE.format(
+            seq=payload["seq"],
+            author=payload["author_name"],
+            quoted=quoted,
+            text=payload["text"],
+        )
     if item.kind == "reaction":
-        return (
-            f"    {payload['author_name']} reacted {payload['emoji']} to #{payload['message_seq']}"
+        return texts.REACTION_LINE.format(
+            author=payload["author_name"],
+            emoji=payload["emoji"],
+            message_seq=payload["message_seq"],
         )
     return None
 
@@ -136,29 +109,38 @@ def _format_salon_update(item: SalonUpdate) -> str | None:
 def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one branch per kind
     payload = item.payload
     if item.kind == "hand":
-        return f"    {payload['agent_name']} raised a hand" if payload["raised"] else None
+        return texts.HAND_RAISED.format(agent=payload["agent_name"]) if payload["raised"] else None
     if item.kind == "interjected":
-        return f"    {payload['agent_name']} cuts in on #{payload['message_seq']}"
+        return texts.INTERJECTED_LINE.format(
+            agent=payload["agent_name"], message_seq=payload["message_seq"]
+        )
     if item.kind == "burst_out":
-        return f"    {payload['agent_name']} is provoked by #{payload['message_seq']}"
+        return texts.BURST_OUT_LINE.format(
+            agent=payload["agent_name"], message_seq=payload["message_seq"]
+        )
     if item.kind == "salon_state":
-        return f"Salon {payload['state']}."
+        return texts.SALON_STATE.format(state=payload["state"])
     if item.kind == "phase":
         return PHASE_LINE.format(phase=PHASE_NAMES[Phase(payload["phase"])])
     if item.kind == "problem":
         line = PROBLEM_BEGAN if payload["began"] else PROBLEM_ENDED
         return line.format(problem=PROBLEM_STATES[Problem(payload["problem"])])
     if item.kind == "tokens":
-        return (
-            f"    tokens: {payload['agent_name']} {payload['kind']}: "
-            f"{payload['prompt_tokens']} in ({payload['cached_tokens']} cached), "
-            f"{payload['completion_tokens']} out ({payload['reasoning_tokens']} reasoning)"
-            f", {payload['seconds']:.1f} s"
+        return texts.TOKENS_LINE.format(
+            agent=payload["agent_name"],
+            kind=payload["kind"],
+            prompt_tokens=payload["prompt_tokens"],
+            cached_tokens=payload["cached_tokens"],
+            completion_tokens=payload["completion_tokens"],
+            reasoning_tokens=payload["reasoning_tokens"],
+            seconds=payload["seconds"],
         )
     if item.kind == "no_report":
-        line = f"    {payload['agent_name']} gave no report on {seqs_text(payload['message_seqs'])}"
+        line = texts.NO_REPORT_LINE.format(
+            agent=payload["agent_name"], seqs=seqs_text(payload["message_seqs"])
+        )
         if payload["reported_on"]:
-            line += f" (reported on {seqs_text(payload['reported_on'])})"
+            line += texts.REPORTED_ON.format(seqs=seqs_text(payload["reported_on"]))
         return line
     if item.kind == "report":
         return _format_report(payload)
@@ -168,23 +150,26 @@ def _format_status(item: StatusUpdate) -> str | None:  # noqa: PLR0911  # one br
 
 
 def _format_report(payload: dict[str, Any]) -> str:
-    line = (
-        f"    {payload['agent_name']} heard #{payload['message_seq']}: "
-        f"relevance {payload['relevance']}, {payload['stance']}, {payload['thread']}, "
-        f"{payload['tone']}"
+    line = texts.REPORT_LINE.format(
+        agent=payload["agent_name"],
+        seq=payload["message_seq"],
+        relevance=payload["relevance"],
+        stance=payload["stance"],
+        thread=payload["thread"],
+        tone=payload["tone"],
     )
     if payload["challenged"]:
-        line += ", challenged"
+        line += texts.CHALLENGED
     if payload["moved"]:
-        line += ", moved"
+        line += texts.MOVED
     return line
 
 
 def _format_agent_state(payload: dict[str, Any]) -> str | None:
     if payload["state"] == AgentState.DOZING.value:
-        return f"    {payload['agent_name']} dozed off"
+        return texts.DOZED_OFF.format(agent=payload["agent_name"])
     if payload["state"] == AgentState.SHARPENING_EARS.value:
-        return f"    {payload['agent_name']} is sharpening ears"
+        return texts.SHARPENING_EARS.format(agent=payload["agent_name"])
     return None
 
 
@@ -204,9 +189,12 @@ async def run_demo(
         settings=SalonSettings(token_cap=args.cap, max_agents=len(members)),
     )
     queue = parts.hub.subscribe()
-    print(f"Salon: {args.topic}", file=out)
+    print(texts.SALON_HEADING.format(topic=args.topic), file=out)
     print(
-        "Cast: " + ", ".join(f"{agent.name} ({agent.profile.role})" for agent in members),
+        texts.CAST_HEADING
+        + ", ".join(
+            texts.CAST_MEMBER.format(name=agent.name, role=agent.profile.role) for agent in members
+        ),
         file=out,
     )
     print(file=out)
@@ -230,13 +218,20 @@ async def run_demo(
             if line is not None:
                 print(line, file=out, flush=True)
     print(file=out)
-    print(f"Tokens used: {parts.salons.salon_tokens(salon.id)} of {args.cap}", file=out)
+    print(
+        texts.TOKENS_USED.format(used=parts.salons.salon_tokens(salon.id), cap=args.cap),
+        file=out,
+    )
     for agent in members:
         counts = parts.salons.agent_tokens_by_kind(salon.id, agent.id)
         print(
-            f"    {agent.name}: {sum(counts.values())} "
-            f"(speaking {counts[UsageKind.SPEAKING]}, listening {counts[UsageKind.LISTENING]}, "
-            f"guard {counts[UsageKind.GUARD]})",
+            texts.AGENT_TOKENS_LINE.format(
+                name=agent.name,
+                total=sum(counts.values()),
+                speaking=counts[UsageKind.SPEAKING],
+                listening=counts[UsageKind.LISTENING],
+                guard=counts[UsageKind.GUARD],
+            ),
             file=out,
         )
 
@@ -257,7 +252,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         asyncio.run(run_demo(args, parts, random.Random(), sys.stdout))
     except KeyboardInterrupt:
-        print("Stopped.", file=sys.stderr)
+        print(texts.STOPPED, file=sys.stderr)
         return 130
     return 0
 

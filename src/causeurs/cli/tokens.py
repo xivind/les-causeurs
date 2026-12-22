@@ -1,15 +1,12 @@
-"""python -m causeurs.cli.tokens: write tokens.css from tokens.json, or check its colours.
-
-css [out]      write the CSS (default: static/css/tokens.css)
-check [json]   check every text and control colour pair in both themes against WCAG 2.1;
-               print one line per failing pair and exit 1 if any fail
-"""
+"""Write tokens.css from tokens.json, or check its colours."""
 
 import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, TextIO
+
+from causeurs.texts import tokens as texts
 
 CSS_DIR = Path(__file__).resolve().parents[1] / "static" / "css"
 TOKENS_JSON = CSS_DIR / "tokens.json"
@@ -104,7 +101,7 @@ def check(tokens: dict[str, Any]) -> list[str]:
     pairs = [(fg, bg, TEXT_MINIMUM) for fg, bg in text_pairs]
     pairs += [(fg, bg, CONTROL_MINIMUM) for fg, bg in CONTROL_PAIRS]
     messages = [
-        f"missing {name}"
+        texts.MISSING.format(name=name)
         for name in dict.fromkeys(n for fg, bg, _ in pairs for n in (fg, bg))
         if name not in names
     ]
@@ -114,7 +111,11 @@ def check(tokens: dict[str, Any]) -> list[str]:
             if fg in colours and bg in colours:
                 ratio = contrast_ratio(colours[fg], colours[bg])
                 if ratio < minimum:
-                    messages.append(f"{theme} {fg}/{bg}: {ratio:.2f} < {minimum}")
+                    messages.append(
+                        texts.FAILING_PAIR.format(
+                            theme=theme, fg=fg, bg=bg, ratio=ratio, minimum=minimum
+                        )
+                    )
     return messages
 
 
@@ -177,7 +178,7 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         out = sys.stdout
     command, paths = (args[0], args[1:]) if args else ("", [])
     if command not in COMMANDS or len(paths) > 1:
-        print(__doc__, file=sys.stderr)
+        print(texts.USAGE, file=sys.stderr)
         return 2
     if command == "css":
         target = Path(paths[0]) if paths else TOKENS_CSS

@@ -12,13 +12,8 @@ from peewee import SqliteDatabase
 
 from causeurs.cli.simulate import (
     LISTENER_DEFAULTS,
-    OUTBURST_TEXT,
     FloorStats,
-    ListenerOptions,
-    SimulatedModelClient,
     SimulationResult,
-    SpeakerOptions,
-    _choose,
     arc_counts,
     engagement_from_args,
     floor_beats,
@@ -33,6 +28,7 @@ from causeurs.cli.simulate import (
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import AuthorKind, Mode, Phase, Problem
 from causeurs.facts.records import EpisodeFacts, MessageFacts, SalonStateFacts
+from causeurs.llm.simulated import _choose
 from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings
 from causeurs.rules.engagement import EngagementSettings
@@ -40,6 +36,17 @@ from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.db import database
 from causeurs.store.salon import Salon, messages
 from causeurs.texts.guard import GUARD_HEAD
+from causeurs.texts.prompt import mode_in_a_sentence
+from causeurs.texts.simulate import OUTBURST_TEXT
+from causeurs.wiring import ListenerOptions, SimulatedModelClient, SpeakerOptions
+
+
+def test_a_mode_in_a_sentence() -> None:
+    assert mode_in_a_sentence(Mode.FREE_FLOOR) == "free floor"
+    assert mode_in_a_sentence(Mode.TOWN_HALL) == "town hall"
+    assert mode_in_a_sentence(Mode.BABYLON) == "Babylon"
+    assert mode_in_a_sentence(Mode.MONTAIGNE) == "Montaigne"
+    assert mode_in_a_sentence(Mode.CHAIR_LED) == "Chair-led"
 
 
 def test_every_director_setting_is_an_option_with_its_default() -> None:
@@ -216,7 +223,8 @@ def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
         arc=arc_counts([], []),
     )
 
-    assert format_report(parse_args(["--beats", "5"]), result).endswith(
+    report = format_report(parse_args(["--beats", "5"]), result)
+    assert report.endswith(
         "Dozed off: 0 times\n"
         "Sharpened ears: 0 times\n"
         "Interjections: 0\n"
@@ -226,6 +234,7 @@ def test_report_says_when_someone_never_spoke(db: SqliteDatabase) -> None:
         "Episodes: early agreement 0, circling 0, scattering 0, over ceiling 0\n"
         "Remarks: early agreement 0, circling 0, scattering 0, over ceiling 0, midpoint 0"
     )
+    assert "Busiest to quietest: someone never spoke" in report.splitlines()
 
 
 async def test_run_simulation_with_the_defaults(db: SqliteDatabase) -> None:

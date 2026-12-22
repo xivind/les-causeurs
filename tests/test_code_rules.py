@@ -61,6 +61,19 @@ KNOWN_CLOCK_BREACHES = frozenset(
 DIRECTIVE = re.compile(r"#\s*(?:noqa|type:\s*ignore)\b(?:\[[^\]]*\])?(?::\s*[A-Z0-9, ]+)?")
 REASON = re.compile(r"#\s*\w")
 KNOWN_COMMAND_BREACHES: frozenset[tuple[str, str]] = frozenset()
+WORDS = re.compile(r"[a-z]{2,} [A-Za-z(]|^ ?[A-Z][a-z]+[.:]?$|^ [a-z]{2,}")
+WORDS_ELSEWHERE = ("texts/", "actions/", "names.py", "store/migrations.py", "web/")
+WORDS_READ = frozenset(
+    {
+        ("cli/tokens.py", ": written from tokens.json by python -m causeurs.cli.tokens css */"),
+        ("cli/tokens.py", "@media (prefers-color-scheme: dark) {"),
+        ("engine/reply.py", "cut off"),
+        ("engine/reply.py", "empty response (finish_reason: "),
+        ("llm/simulated.py", "You are listening, "),
+        ("llm/simulated.py", "You are listening, (.+?)\\. New: ([^.]*)\\."),
+        ("llm/simulated.py", "provoked you, "),
+    }
+)
 MARKUP_READ: Mapping[str, int] = {"web/render.py": 1, "web/live.py": 12, "web/dashboard.py": 4}
 
 _Bindings = tuple[dict[str, tuple[str, str]], dict[str, str]]
@@ -86,6 +99,64 @@ def _where(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> str:
             return current.name
         current = parents.get(current)
     return "<module>"
+
+
+def _word_breaches(sources: Mapping[str, str]) -> set[tuple[str, str]]:
+    """Every string constant the words pattern finds, outside the places words belong."""
+    found: set[tuple[str, str]] = set()
+    for path, text in sources.items():
+        if path.startswith(WORDS_ELSEWHERE):
+            continue
+        tree, parents = _parse(text)
+        excluded: set[ast.AST] = set()
+        for node in ast.walk(tree):
+            if (
+                (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+                or (
+                    isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name) and target.id == "__all__"
+                        for target in node.targets
+                    )
+                )
+                or (
+                    isinstance(node, ast.AnnAssign)
+                    and (isinstance(node.target, ast.Name) and node.target.id == "__all__")
+                )
+            ):
+                excluded.add(node)
+            elif isinstance(node, ast.Call):
+                func = node.func
+                logger_call = (
+                    isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id == "logger"
+                    and func.attr
+                    in {"debug", "info", "warning", "error", "critical", "exception", "log"}
+                )
+                quiet_call = isinstance(func, ast.Name) and func.id in {
+                    "TypeVar",
+                    "TypeError",
+                    "ValueError",
+                    "AssertionError",
+                }
+                if logger_call or quiet_call:
+                    excluded.add(node)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            if not WORDS.search(node.value):
+                continue
+            current: ast.AST | None = node
+            skipped = False
+            while current is not None:
+                if current in excluded:
+                    skipped = True
+                    break
+                current = parents.get(current)
+            if not skipped:
+                found.add((path, node.value))
+    return found
 
 
 def _is_table(node: ast.ClassDef) -> bool:
@@ -475,6 +546,31 @@ def test_a_command_needs_its_main_block_and_its_test() -> None:
         ("cli/b.py", "no __main__ block"),
         ("cli/c.py", "no python -m test"),
     }
+
+
+def test_shown_words_outside_texts_are_seen() -> None:
+    sources = {
+        "texts/a.py": 'HELLO = "All is well"\n',
+        "actions/a.py": 'SHAPE = "say it here"\n',
+        "engine/b.py": (
+            '"""A docstring of words."""\n\n'
+            'T = TypeVar("Parsed")\n__all__ = ["Parts"]\n'
+            'SQL = "SELECT 1 FROM agent"\nSTATE = "running_unattended"\n\n'
+            "def f(name):\n"
+            '    """More words here."""\n'
+            '    logger.info("Salon paused: %s", name)\n'
+            '    raise ValueError("not a value here")\n'
+        ),
+        "engine/c.py": 'def f(n):\n    return f"{n} spoke first"\n\nSTATE = "Paused"\n',
+    }
+    assert _word_breaches(sources) == {
+        ("engine/c.py", " spoke first"),
+        ("engine/c.py", "Paused"),
+    }
+
+
+def test_shown_words_live_in_texts() -> None:
+    assert _word_breaches(_sources(SRC, SRC)) == WORDS_READ
 
 
 def test_markup_calls_are_counted() -> None:
