@@ -4,15 +4,26 @@ import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from causeurs.services.agents import AgentNotFound
 from causeurs.services.salons import SalonNotFound
 from causeurs.web import agents, dashboard, live, salons, session, settings
 from causeurs.web.render import STATIC
 from causeurs.wiring import Parts, build
+
+
+class CurrentFiles(StaticFiles):
+    """The static files; a browser asks each time whether its copy is still current, so an
+    updated page never runs with the script or the styles from before the update."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def create_app(env: Mapping[str, str] | None = None, parts: Parts | None = None) -> FastAPI:
@@ -24,7 +35,7 @@ def create_app(env: Mapping[str, str] | None = None, parts: Parts | None = None)
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", CurrentFiles(directory=STATIC), name="static")
     app.add_exception_handler(session.SignInRequired, session.refused)  # type: ignore[arg-type]  # Starlette types handlers loosely
     app.add_exception_handler(AgentNotFound, agents.not_found)  # type: ignore[arg-type]  # Starlette types handlers loosely
     app.add_exception_handler(SalonNotFound, salons.not_found)  # type: ignore[arg-type]  # Starlette types handlers loosely

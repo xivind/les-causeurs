@@ -10,6 +10,7 @@ from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 from web_rigs import HTMX, PASSWORD, parts_over_a_file, sign_in, toast
 
+from causeurs.catalog.blueprint import BLUEPRINT_FIELDS
 from causeurs.catalog.specs import CATALOG
 from causeurs.facts.enums import Mode, SalonState, UsageKind
 from causeurs.llm.client import ModelCallError
@@ -77,6 +78,14 @@ def test_the_landing_page_is_open_and_asks_for_the_password(web: TestClient) -> 
 def test_the_files_the_landing_page_needs_are_open(web: TestClient) -> None:
     for path in OPEN_FILES:
         assert web.get(path).status_code == 200, path
+
+
+def test_the_browser_asks_whether_a_static_file_is_still_current(web: TestClient) -> None:
+    first = web.get("/static/js/app.js")
+    again = web.get("/static/js/app.js", headers={"If-None-Match": first.headers["etag"]})
+
+    assert first.headers["cache-control"] == again.headers["cache-control"] == "no-cache"
+    assert again.status_code == 304
 
 
 def test_every_other_route_needs_a_session(web: TestClient) -> None:
@@ -210,6 +219,62 @@ def test_saving_logs_the_change_and_says_so(chair: TestClient) -> None:
     log = chair.get(f"/agents/{agent_id}/log").text
     assert "Politeness" in log
     assert "The first record: the agent as you defined it." in log
+
+
+def test_a_saved_field_answers_with_what_it_changes_on_the_page(chair: TestClient) -> None:
+    agent_id = an_agent(chair)
+    saved = chair.put(f"/agents/{agent_id}", data={"name": "Ida Holm"}, headers=HTMX).text
+
+    assert "<title>Ida Holm · Les Causeurs</title>" in saved
+    assert 'id="agent-who"' in saved
+    assert "Delete Ida Holm?" in saved
+    assert '<div id="name-said" class="said" hx-swap-oob="true"></div>' in saved
+    assert "politeness-said" not in saved
+    assert "<input" not in saved
+
+
+def test_a_refused_field_says_why_and_the_agent_stays(chair: TestClient) -> None:
+    agent_id = an_agent(chair)
+    before = chair.get(f"/agents/{agent_id}").text
+    refused = chair.put(f"/agents/{agent_id}", data={"temperature": "3"}, headers=HTMX)
+
+    assert toast(refused) == {"kind": "warning", "text": "Not saved: check the marked fields."}
+    assert 'id="temperature-said"' in refused.text
+    assert 'class="err small"' in refused.text
+    assert chair.get(f"/agents/{agent_id}").text == before
+
+
+def test_an_agent_saves_by_field_and_a_new_one_by_its_button(chair: TestClient) -> None:
+    agent_id = an_agent(chair)
+    page = chair.get(f"/agents/{agent_id}").text
+    new = chair.get("/agents/new").text
+
+    assert page.count(f'hx-put="/agents/{agent_id}" ') == len(BLUEPRINT_FIELDS)
+    assert "Save agent" not in page
+    assert '<form id="builder"' not in page
+    assert "hx-put" not in new
+    assert '<form id="builder"' in new
+    assert "Create agent" in new
+    assert "data-unsaved" not in new
+
+
+def test_a_refused_new_agent_is_still_unsaved(chair: TestClient) -> None:
+    refused = chair.post("/agents", data={"name": "Hana Sato", "model": ""}, headers=HTMX)
+
+    assert "data-unsaved" in refused.text
+
+
+def test_the_agent_page_resets_the_whole_agent_and_stays(chair: TestClient) -> None:
+    agent_id = an_agent(chair)
+    chair.put(f"/agents/{agent_id}", data={"role": "Judge"}, headers=HTMX)
+    page = chair.get(f"/agents/{agent_id}").text
+    reset = chair.put(f"/agents/{agent_id}/version", data={**FIRST, "from": "agent"}, headers=HTMX)
+
+    assert f'hx-put="/agents/{agent_id}/version"' in page
+    assert '"from": "agent"' in page
+    assert toast(reset) == {"kind": "ok", "text": "Hana Sato is back to the first record."}
+    assert 'id="builder"' in reset.text
+    assert "Judge" not in reset.text
 
 
 def test_saving_nothing_new_says_so(chair: TestClient) -> None:

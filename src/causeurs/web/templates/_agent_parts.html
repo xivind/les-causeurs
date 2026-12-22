@@ -1,0 +1,29 @@
+{# What a save changes on the agent's page: each is drawn with the page, and sent again by a save. #}
+{% macro oob_mark(oob) %}{% if oob %} hx-swap-oob="true"{% endif %}{% endmacro %}
+
+{% macro avatar(name, oob=False) -%}
+<span id="agent-avatar" class="avatar lg title" aria-hidden="true"{{ oob_mark(oob) }}>{{ name | initials }}</span>
+{%- endmacro %}
+
+{% macro who(agent, back, oob=False) -%}
+<div id="agent-who" class="builder-who"{{ oob_mark(oob) }}>
+  {% if back %}<a href="{{ back }}" class="small back">{{ icon("arrow-left", "ico-sm") }}Back to the salon</a>{% endif %}
+  <h1 class="salon-title voice">{{ agent.name }}</h1>
+  <p class="body muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</p>
+</div>
+{%- endmacro %}
+
+{% macro actions(agent, came_from, oob=False) -%}
+<div id="agent-actions" class="builder-actions"{{ oob_mark(oob) }}>
+  <a href="/agents/{{ agent.id }}/log{{ came_from }}" class="btn">{{ icon("history") }}Evolution log</a>
+  <button type="button" class="btn" hx-post="/agents/{{ agent.id }}/copies{{ came_from }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("copy") }}Duplicate</button>
+  <button type="button" class="btn btn-danger" hx-put="/agents/{{ agent.id }}/version{{ came_from }}" hx-vals='{"version": "first", "from": "agent"}' hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+          hx-confirm="Every field of {{ agent.name }} goes back to the first record." data-confirm-title="Reset {{ agent.name.split()[0] }}?" data-confirm-label="Reset">{{ icon("rotate-ccw") }}Reset</button>
+  <button type="button" class="btn btn-danger" hx-delete="/agents/{{ agent.id }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+          hx-confirm="{{ agent.name }} and its evolution log will be gone for good. An agent that has been in a salon cannot be deleted." data-confirm-title="Delete {{ agent.name }}?" data-confirm-label="Delete agent">{{ icon("trash-2") }}Delete</button>
+</div>
+{%- endmacro %}
+
+{% macro said(name, error, oob=False) -%}
+<div id="{{ name }}-said" class="said"{{ oob_mark(oob) }}>{% if error %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}</div>
+{%- endmacro %}

@@ -15,9 +15,11 @@ from causeurs.services import salon_stream
 from causeurs.store import evolution as evolution_store
 from causeurs.store.agents import get_agent
 from causeurs.web.dashboard import cursor_text, figures_context, read_cursor, read_groups
+from causeurs.web.render import fragment
 from causeurs.wiring import Parts
 
 NAMES = ("Hana Sato", "Tom <b>Berg</b>", "Ida Holm")
+TOO_FEW = "Too few take sides yet"
 
 
 @pytest.fixture
@@ -89,6 +91,10 @@ def figures(phase: Phase | None, heat: float | None, disagreement: float | None)
     return SalonFigures(phase, heat, disagreement, None, 4, 0, UsageTotals(0, 0, 0, 0), 1000)
 
 
+def tiles(shown: SalonFigures) -> str:
+    return fragment("_dashboard_figures.html", figures_context(shown))
+
+
 @pytest.mark.parametrize(
     ("phase", "name"),
     [
@@ -104,22 +110,25 @@ def test_each_phase_has_its_icon(phase: Phase | None, name: str | None) -> None:
 
 
 @pytest.mark.parametrize(
-    ("disagreement", "start", "width"),
-    [(0.33, 0.33, 0.17), (0.5, 0.5, 0.0), (0.8, 0.5, 0.3), (0.0, 0.0, 0.5), (1.0, 0.5, 0.5)],
+    "disagreement",
+    [0.0, 0.33, 0.5, 1.0],
 )
-def test_disagreement_leans_from_the_middle(
-    disagreement: float, start: float, width: float
-) -> None:
-    context = figures_context(figures(Phase.DEBATE, 0.2, disagreement))
+def test_disagreement_has_a_marker_between_its_ends(disagreement: float) -> None:
+    shown = tiles(figures(Phase.DEBATE, 0.2, disagreement))
 
-    assert context["lean_start"] == pytest.approx(start)
-    assert context["lean_width"] == pytest.approx(width)
+    assert f'class="lean-dot" style="--at: {disagreement}"' in shown
+    assert TOO_FEW not in shown
+
+
+def test_a_measured_salon_says_why_disagreement_is_a_dash() -> None:
+    assert TOO_FEW in tiles(figures(Phase.EXPLORING, 0.08, None))
+    assert TOO_FEW not in tiles(figures(None, None, None))
 
 
 def test_the_bars_show_only_once_measured(chair: TestClient, salon_id: int) -> None:
     page = chair.get(f"/salons/{salon_id}/figures").text
 
-    assert "lean-track" not in page
+    assert "lean-dot" not in page
     assert page.count("spend-track") == 1
 
 

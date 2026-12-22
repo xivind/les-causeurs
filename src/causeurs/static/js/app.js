@@ -20,9 +20,13 @@
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) card.remove();
   }
 
-  /* A toast: text only, never markup, so nothing in it can become HTML. */
+  /* A toast: text only, never markup, so nothing in it can become HTML. It takes the place of one
+     that says the same, so that saving field after field does not cover the page. */
   function showToast(kind, text, title) {
     if (!TITLES[kind]) kind = "error";
+    document.querySelectorAll("#toasts .toast-" + kind).forEach(function (old) {
+      if (old.querySelector(".toast-text").textContent === text) old.remove();
+    });
     var card = document.createElement("div");
     card.className = "toast-card toast-" + kind;
     card.setAttribute("role", kind === "error" ? "alert" : "status");
@@ -125,7 +129,7 @@
   }
 
   /* The builder: each slider shows its number, a colour choice repaints the avatar,
-     and "Reset to default" puts the default back in its field. */
+     and "Reset to default" puts the default back in its field, as if it were typed there. */
   document.addEventListener("input", function (event) {
     var el = event.target;
     if (el.type === "range") {
@@ -144,9 +148,64 @@
     if (!button) return;
     var field = document.getElementById(button.dataset.reset);
     if (field) {
+      var same = field.value === button.dataset.default;
       field.value = button.dataset.default;
       field.focus();
+      if (!same) field.dispatchEvent(new Event("change", { bubbles: true }));
     }
+  });
+
+  /* An agent's fields save as they are left, one at a time. A field's default is the value that is
+     stored, so a field that differs from it is not saved: refused, on its way, or still being typed.
+     A new agent's fields all differ until it is created. */
+  function stored(input, value) {
+    if (input.type === "radio") input.defaultChecked = input.value === value;
+    else if (input.options) Array.prototype.forEach.call(input.options, function (o) { o.defaultSelected = o.value === value; });
+    else input.defaultValue = value;
+  }
+  function differs(input) {
+    if (input.type === "radio") return input.checked !== input.defaultChecked;
+    if (input.options) return Array.prototype.some.call(input.options, function (o) { return o.selected && !o.defaultSelected; });
+    return input.value !== input.defaultValue;
+  }
+  /* A link pressed while a field is on its way waits for the answer, then goes where it points. */
+  var next = null;
+  document.addEventListener("change", function (event) {
+    var field = event.target.closest("#builder [hx-put]");
+    if (field) field.dataset.saving = "yes";
+  });
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href]");
+    if (!link || link.origin !== location.origin || link.getAttribute("href")[0] === "#") return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || !document.querySelector("#builder [data-saving]")) return;
+    event.preventDefault();
+    next = link.href;
+  });
+  function inputsOf(root) { return Array.prototype.slice.call(root.querySelectorAll("[name]")); }
+  document.addEventListener("htmx:afterRequest", function (event) {
+    var field = event.detail.elt;
+    if (!field.matches("#builder [hx-put]")) return;
+    delete field.dataset.saving;
+    if (!event.detail.successful) {
+      next = null;
+      showToast("error", "The app did not confirm the change, so it may not be saved. Change the field again.");
+      return;
+    }
+    var refused = field.querySelector(".said .err") !== null;
+    inputsOf(field).forEach(function (input) {
+      if (input.classList.contains("field")) input.classList.toggle("bad", refused);
+      if (refused) input.setAttribute("aria-invalid", "true");
+      else {
+        input.removeAttribute("aria-invalid");
+        stored(input, String(event.detail.requestConfig.parameters[input.name]));
+      }
+    });
+    if (refused) next = null;
+    if (next && !document.querySelector("#builder [data-saving]")) location.href = next;
+  });
+  window.addEventListener("beforeunload", function (event) {
+    var root = document.getElementById("builder");
+    if (root && (root.hasAttribute("data-unsaved") || inputsOf(root).some(differs))) event.preventDefault();
   });
 
   /* The new salon: the line under the cast says what the picked agents cost in listen calls. */

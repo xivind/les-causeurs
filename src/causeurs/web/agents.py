@@ -28,6 +28,7 @@ router = APIRouter()
 TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap")
 LOG_FILTERS = ("all", "agent", "you")
 FIRST_VERSION = "first"
+FROM_AGENT = "agent"
 
 
 def _salon_from(request: Request) -> int | None:
@@ -161,19 +162,18 @@ async def agent(request: Request, agent_id: int) -> Response:
 
 @router.put("/agents/{agent_id}", response_class=HTMLResponse)
 async def save_agent(request: Request, agent_id: int) -> Response:
+    """Store the fields sent, and answer with what they change on the page."""
     service = agent_service(request)
     fields = _form(await request.form())
     result = service.save(agent_id, fields, _salon_from(request))
-    models = await service.available_models()
-    if not result.ok or result.agent is None:
-        current = _member(service, agent_id)
-        values = {**_texts(blueprint_of(current)), **fields}
-        context = _builder(request, current, values, models, result.errors)
-        return page(
-            request, "builder.html", context, headers=toast_header("warning", result.message)
-        )
-    context = _builder(request, result.agent, _texts(blueprint_of(result.agent)), models)
-    return page(request, "builder.html", context, headers=toast_header("ok", result.message))
+    context = {
+        "agent": result.agent or _member(service, agent_id),
+        "sent": list(fields),
+        "errors": result.errors,
+        **_came_from(request),
+    }
+    headers = toast_header("ok" if result.ok else "warning", result.message)
+    return page(request, "_agent_saved.html", context, headers=headers)
 
 
 @router.post("/agents/{agent_id}/copies", response_class=HTMLResponse)
@@ -229,10 +229,17 @@ def evolution_log(request: Request, agent_id: int, by: str = "all") -> Response:
 
 @router.put("/agents/{agent_id}/version", response_class=HTMLResponse)
 async def set_version(request: Request, agent_id: int) -> Response:
-    """Bring the agent back to its first record, the one version it can go back to."""
-    if (await request.form()).get("version") != FIRST_VERSION:
+    """Bring the agent back to its first record, the one version it can go back to,
+    and stay on the page that asked: the agent's own, or its log."""
+    form = await request.form()
+    if form.get("version") != FIRST_VERSION:
         return Response(status_code=422)
-    result = agent_service(request).reset(agent_id, _salon_from(request))
-    context = _log_context(request, agent_id, "all")
+    service = agent_service(request)
+    result = service.reset(agent_id, _salon_from(request))
     header = toast_header("ok" if result.ok else "warning", result.text)
-    return page(request, "log.html", context, headers=header)
+    if form.get("from") != FROM_AGENT:
+        return page(request, "log.html", _log_context(request, agent_id, "all"), headers=header)
+    current = _member(service, agent_id)
+    models = await service.available_models()
+    context = _builder(request, current, _texts(blueprint_of(current)), models)
+    return page(request, "builder.html", context, headers=header)

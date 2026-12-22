@@ -5,7 +5,7 @@
   <li class="figure"><span class="small muted">Heat</span><span class="title num">{{ "%.2f" | format(f.heat) if f.heat is not none else "—" }}</span>
     {%- if f.heat is not none %}<span class="spend-track" aria-hidden="true"><span class="spend-fill" style="--share: {{ f.heat }}"></span></span>{% endif %}</li>
   <li class="figure"><span class="small muted">Disagreement</span><span class="title num">{{ "%.2f" | format(f.disagreement) if f.disagreement is not none else "—" }}</span>
-    {%- if f.disagreement is not none %}<span class="lean" aria-hidden="true"><span class="lean-track"><span class="lean-fill" style="--start: {{ lean_start }}; --width: {{ lean_width }}"></span></span><span class="lean-mid"></span></span><span class="lean-ends small muted"><span>Agree</span><span>Disagree</span></span>{% endif %}</li>
+    {%- if f.disagreement is not none %}<span class="lean" aria-hidden="true"><span class="lean-mid"></span><span class="lean-dot" style="--at: {{ f.disagreement }}"></span></span><span class="lean-ends small muted"><span>Agree</span><span>Disagree</span></span>{% elif f.heat is not none %}<span class="small muted">Too few take sides yet</span>{% endif %}</li>
   <li class="figure"><span class="small muted">Glasl</span><span class="heading {{ glasl_class }}">{% if f.stage %}{{ f.stage }} · {{ stage_name }}{% else %}—{% endif %}</span><span class="small muted num">ceiling {{ f.ceiling }}</span></li>
   <li class="figure"><span class="small muted">Messages</span><span class="title num">{{ "{:,}".format(f.messages) }}</span></li>
   <li class="figure"><span class="small muted">Calls</span><span class="title num">{{ "{:,}".format(f.usage.calls) }}</span></li>

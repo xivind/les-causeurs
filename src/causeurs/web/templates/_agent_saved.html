@@ -1,0 +1,9 @@
+{# The answer to a saved or refused field: never the field itself, so that nothing being typed is lost. #}
+{% import "_agent_parts.html" as parts %}
+<title>{{ agent.name }} · Les Causeurs</title>
+{{ parts.avatar(agent.name, oob=True) }}
+{{ parts.who(agent, back, oob=True) }}
+{{ parts.actions(agent, came_from, oob=True) }}
+{% for name in sent %}
+{{ parts.said(name, errors[name], oob=True) }}
+{% endfor %}
