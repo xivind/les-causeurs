@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from typing import cast as type_cast
 
-from peewee import JOIN, fn
+from peewee import fn
 
 from causeurs.facts.enums import AuthorKind, EventKind, SalonChange, UsageKind
 from causeurs.facts.records import (
@@ -14,7 +14,7 @@ from causeurs.facts.records import (
     SalonEventFacts,
 )
 from causeurs.rules.emoji import is_emoji_only
-from causeurs.store.agents import Agent
+from causeurs.store.agents import agent_names
 from causeurs.store.salon import (
     Mention,
     Message,
@@ -97,12 +97,8 @@ def _change_view(row: SalonEvent, event: SalonEventFacts) -> ChangeView:
 
 
 def _message_views(salon_id: int) -> dict[int, MessageView]:
-    rows = list(
-        Message.select(Message, Agent)
-        .join(Agent, JOIN.LEFT_OUTER, on=(Message.author == Agent.id))
-        .where(Message.salon == salon_id)
-        .order_by(Message.seq)
-    )
+    names = agent_names()
+    rows = list(Message.select().where(Message.salon == salon_id).order_by(Message.seq))
     mentions: dict[int, list[int]] = {}
     for message_id, agent_id in type_cast(
         Iterable[tuple[int, int]],
@@ -114,25 +110,27 @@ def _message_views(salon_id: int) -> dict[int, MessageView]:
     ):
         mentions.setdefault(message_id, []).append(agent_id)
     reactions: dict[int, dict[str, list[str]]] = {}
-    for message_id, emoji, name in type_cast(
-        Iterable[tuple[int, str, str | None]],
-        Reaction.select(Reaction.message, Reaction.emoji, Agent.name)
+    for message_id, emoji, author in type_cast(
+        Iterable[tuple[int, str, int | None]],
+        Reaction.select(Reaction.message, Reaction.emoji, Reaction.author)
         .join(Message, on=(Reaction.message == Message.id))
-        .switch(Reaction)
-        .join(Agent, JOIN.LEFT_OUTER, on=(Reaction.author == Agent.id))
         .where(Message.salon == salon_id)
         .order_by(Reaction.id)
         .tuples(),
     ):
         reactions.setdefault(message_id, {}).setdefault(emoji, []).append(
-            CHAIR_NAME if name is None else name
+            CHAIR_NAME if author is None else names[author]
         )
     facts_by_seq = {
         row.seq: MessageFacts(
             seq=row.seq,
             author_kind=AuthorKind(row.author_kind),
             author_id=row.author_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
-            author_name=CHAIR_NAME if row.author is None else row.author.name,
+            author_name=(
+                CHAIR_NAME
+                if row.author_id is None  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+                else names[row.author_id]  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+            ),
             text=row.text,
             quote_seq=row.quote_seq,
             beat=row.beat,

@@ -337,3 +337,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1138 passed).
 - Commit: Keep one copy of the running states, the trait scale and the case fold.
 - Deviation: none. Open questions: none.
+
+### Task 2 — done (2026-12-22)
+
+- Added `agents_by_id`; `cast` uses it ordered by `Invitation.agent`; `author_name` uses `get_agent` by `author_id`; `_message_views` calls `agent_names()` once and drops both `Agent` joins. `KNOWN_OWNER_BREACHES` is empty.
+- `test_agents_by_id_leaves_out_the_unknown` failed on import, then passed; `test_the_tables_keep_their_owners` failed naming both breaches, then passed.
+- RF 1: fails with the `order_by` in `cast` removed (`assert [4, 3] == [3, 4]`).
+- Check: `./causeurs.sh check` exit 0 (1139 passed).
+- Commit: Ask the agents' owner for names.
+- Deviation: none. Open questions: none.

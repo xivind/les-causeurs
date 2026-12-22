@@ -1,6 +1,6 @@
 """The Agent table, and the functions that read and write it."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import datetime
 from typing import cast
 
@@ -102,6 +102,14 @@ def create_agent(
 
 def get_agent(agent_id: int) -> AgentFacts:
     return agent_facts(Agent.get_by_id(agent_id))
+
+
+def agents_by_id(agent_ids: Collection[int]) -> dict[int, AgentFacts]:
+    """Those agents, built-ins included; an id no agent has is left out."""
+    if not agent_ids:
+        return {}
+    rows = Agent.select().where(Agent.id.in_(list(agent_ids)))
+    return {row.id: agent_facts(row) for row in rows}
 
 
 def built_in(kind: AgentKind) -> AgentFacts:

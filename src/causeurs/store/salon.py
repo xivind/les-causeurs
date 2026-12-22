@@ -50,7 +50,7 @@ from causeurs.facts.records import (
     TimedEvent,
     UsageTotals,
 )
-from causeurs.store.agents import Agent, agent_facts
+from causeurs.store.agents import Agent, agents_by_id, get_agent
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
 from causeurs.texts.prompt import CHAIR_NAME
 
@@ -251,7 +251,8 @@ def event_facts(event: SalonEvent) -> SalonEventFacts:
 
 
 def author_name(message: Message) -> str:
-    return CHAIR_NAME if message.author is None else message.author.name
+    author_id = message.author_id  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
+    return CHAIR_NAME if author_id is None else get_agent(author_id).name
 
 
 def create_salon(
@@ -398,15 +399,13 @@ def start_beat(salon_id: int) -> int:
 
 def cast(salon_id: int) -> list[CastMember]:
     """Every invitation in the salon, by agent id, snoozed ones included."""
-    rows = (
-        Invitation.select(Invitation, Agent)
-        .join(Agent)
-        .where(Invitation.salon == salon_id)
-        .order_by(Agent.id)
+    rows = Invitation.select().where(Invitation.salon == salon_id).order_by(Invitation.agent)
+    agents = agents_by_id(
+        [row.agent_id for row in rows]  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
     )
     return [
         CastMember(
-            agent=agent_facts(row.agent),
+            agent=agents[row.agent_id],  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
             snoozed=row.snoozed,
             state=AgentState(row.state),
             hand_raised_at=row.hand_raised_at,

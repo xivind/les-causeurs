@@ -36,7 +36,15 @@ from causeurs.facts.records import (
     Stretch,
 )
 from causeurs.store import open_database
-from causeurs.store.agents import Agent, agent_facts, built_in, create_agent, get_agent, set_model
+from causeurs.store.agents import (
+    Agent,
+    agent_facts,
+    agents_by_id,
+    built_in,
+    create_agent,
+    get_agent,
+    set_model,
+)
 from causeurs.store.db import database
 from causeurs.store.evolution import AgentChange, changes
 from causeurs.store.salon import (
@@ -205,6 +213,14 @@ def test_create_agent_returns_facts_with_defaults(db: SqliteDatabase) -> None:
     assert facts.profile.role == "semiotician"
     assert facts.token_cap == 100_000
     assert get_agent(facts.id) == facts
+
+
+def test_agents_by_id_leaves_out_the_unknown(db: SqliteDatabase) -> None:
+    sally = create_agent("Sally Fisher", "m", AgentProfile(), AgentTech(), T0)
+    create_agent("Tom Berg", "m", AgentProfile(), AgentTech(), T0)
+
+    assert agents_by_id([sally.id, 999]) == {sally.id: sally}
+    assert agents_by_id([]) == {}
 
 
 def test_the_built_in_agents(db: SqliteDatabase) -> None:

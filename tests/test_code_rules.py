@@ -36,9 +36,7 @@ NO_OWNER = frozenset(
         "store/backup.py",
     }
 )
-KNOWN_OWNER_BREACHES = frozenset(
-    {("store/salon.py", "cast", "Agent"), ("store/views.py", "_message_views", "Agent")}
-)
+KNOWN_OWNER_BREACHES: frozenset[tuple[str, str, str]] = frozenset()
 CLOCK_FREE = frozenset({"wiring.py", "clock.py"})
 CLOCK_CALLS = frozenset(
     {
