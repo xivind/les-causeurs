@@ -41,7 +41,7 @@ The sources agree on one danger above the others: language models agree too easi
 ## Configuration: three levels
 
 1. **Global settings** hold everything, including the five modes. Each mode is a named preset: its Director settings and its prompt norms. Modes are edited only here.
-2. **Salon settings** have a global default and may be overridden per salon (Workspace on or off, the maximum number of agents, caps). The maximum number of agents is the only limit on a cast: no fixed limit in the code, and generous bounds on the setting. A salon *chooses* a mode; it never changes one. The design's salon switches for @-mentions are dropped.
+2. **Salon settings** have a global default and may be overridden per salon (Workspace on or off, the maximum number of agents, caps, the conversation's and the summary's length). The maximum number of agents is the only limit on a cast: no fixed limit in the code, and generous bounds on the setting. A salon *chooses* a mode; it never changes one. The design's salon switches for @-mentions are dropped.
 3. **Agent settings** are the whole agent: basics, personality, knowledge, memory, Tech.
 
 Editing a mode changes it for every salon that uses it, closed ones too. An edit while a salon runs takes effect at the next beat, with a toast.
