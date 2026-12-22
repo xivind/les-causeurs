@@ -435,3 +435,11 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - The owner runs a salon on the host before the merge: real models, a provoked outburst, a pause and a resume.
 
 ## Progress log
+
+### Task 1 — done (2026-12-22)
+
+- Added `tests/test_engine_seams.py` exactly as in the plan; all 7 tests passed on today's engine.
+- Breaks each failed exactly one test: `_kick` in `_turn` → `test_a_message_is_heard_while_another_agent_still_writes`; `_kick` in `_burst_out` → `test_an_outburst_is_heard_while_another_agent_still_listens`; `_kick` in `apply` → `test_the_chairs_message_is_heard_at_once_and_answered_later`; newest seq in `_turn`'s `set_turn` → the same Chairs test; `hand_raised=False` in `_outburst_request` → `test_a_raised_hand_is_told_until_the_floor_is_given`; `agent.max_tokens` as the guard limit in `_burst_out` → `test_the_guard_is_not_asked_about_an_overlong_outburst`; preset from the context in `_speak` → `test_a_beat_keeps_the_mode_it_began_in`; `outburst_max_tokens` read once before the slot → `test_a_waiting_outburst_is_told_the_length_it_is_held_to`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Pin what holds between the engine's parts`.
+- Deviation: none. Open questions: none.
