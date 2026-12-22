@@ -9,9 +9,9 @@ from factories import make_agent, make_salon
 from fakes import FakeClock, FakeModelClient
 from peewee import SqliteDatabase
 
+from causeurs.engine import EngineOptions
 from causeurs.engine.orders import SetMaxAgents, SetTokenCap, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.engine.salon_engine import EngineOptions
 from causeurs.facts.enums import ChangeKind, Mode, Phase, StreamKind, UsageKind
 from causeurs.facts.records import SalonFigures, SalonStateFacts, UsageTotals
 from causeurs.hub import Hub, HubItem, StatusUpdate

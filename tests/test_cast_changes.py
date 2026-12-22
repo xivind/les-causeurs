@@ -295,7 +295,7 @@ async def test_an_agent_snoozed_before_it_cuts_in_stays_silent(
     assert [
         entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.INTERJECTED
     ] == []
-    assert tom.id not in r.engine._busy
+    assert tom.id not in r.engine.context.busy
 
 
 async def test_an_agent_snoozed_while_listening_does_not_burst_out(
@@ -352,13 +352,13 @@ async def test_an_outburst_waiting_for_a_slot_is_dropped_when_snoozed(
         ['{"message": "First point."}'], listen_scripts={"Tom Berg": [disagreeing(1)]}
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
-    original = r.engine.recorder.burst_out
+    original = r.engine.context.recorder.burst_out
 
     def burst_out_and_snooze(agent: AgentFacts, message_seq: int, beat: int) -> None:
         original(agent, message_seq, beat)
         assert r.engine.apply(Snooze(tom.id)).ok
 
-    monkeypatch.setattr(r.engine.recorder, "burst_out", burst_out_and_snooze)
+    monkeypatch.setattr(r.engine.context.recorder, "burst_out", burst_out_and_snooze)
 
     await r.engine.run(max_beats=1)
 

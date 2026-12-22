@@ -443,3 +443,14 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
 - Commit: `Pin what holds between the engine's parts`.
 - Deviation: none. Open questions: none.
+
+### Task 2 — done (2026-12-22)
+
+- Added `engine/context.py` with `EngineDeps`, `EngineOptions`, `SalonContext` (`salon`, `running`, `member`, `awake_members`, `preset`, `awake_state`, `length_limit`, `prompt_input`, `action_context`); removed those from `salon_engine.py` and pointed it at `self.context`; updated `engine/__init__.py`.
+- Changed only the named test lines in `test_dashboard.py`, `test_engine.py`, `test_cast_changes.py`, `test_interruptions_in_the_engine.py`; they failed on `engine.context` before the change (the import already worked).
+- RF 5: fails with `use_options` doing nothing (`test_speakers_are_told_the_ceiling_in_force`, `test_new_options_keep_the_ceiling`); fails with it taking the new options whole, ceiling included (`test_new_options_keep_the_ceiling`).
+- RF 6: fails with `_speak` taking the preset from the context instead of its argument (`test_a_beat_keeps_the_mode_it_began_in`).
+- RF 8: fails with `hand_raised=False` in `SalonContext.prompt_input` (`test_a_raised_hand_is_told_until_the_floor_is_given`).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the engine's parts one view of their salon`.
+- Deviation: none. Open questions: none.
