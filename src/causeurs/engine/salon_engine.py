@@ -11,23 +11,16 @@ from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import EngineDeps, EngineOptions, SalonContext
 from causeurs.engine.guarding import Guard, Withheld
+from causeurs.engine.measuring import Measuring
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.reply import ReplyOutcome
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import (
-    AgentKind,
-    AgentState,
-    Problem,
-    SalonState,
-    StreamKind,
-    UsageKind,
-)
+from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
 from causeurs.facts.records import AgentFacts, CastMember, SalonFacts, Stretch
 from causeurs.modes.preset import ModePreset
 from causeurs.prompts.builder import build_listen_request, build_outburst_request, build_request
 from causeurs.prompts.conversation import jump_start
 from causeurs.prompts.tokens import estimate_tokens, reservation
-from causeurs.rules.arc import Heard, RemarkCheck, change, due_remark, measure, opening_over
 from causeurs.rules.engagement import (
     Engagement,
     WakeCheck,
@@ -44,9 +37,8 @@ from causeurs.rules.interruptions import (
     outburst_target,
 )
 from causeurs.store import salon as salon_store
-from causeurs.store.agents import built_in, get_agent
+from causeurs.store.agents import get_agent
 from causeurs.store.streams import entries_of_kind
-from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
     LISTEN_CALL_FAILED,
@@ -74,6 +66,7 @@ class SalonEngine:
         self.context = SalonContext(salon_id, deps, options or EngineOptions())
         self._budget = Budget(self.context)
         self._guard = Guard(self.context, self._budget)
+        self._measuring = Measuring(self.context)
         self._listeners: dict[int, asyncio.Task[None]] = {}
 
     def use_options(self, options: EngineOptions) -> None:
@@ -94,7 +87,7 @@ class SalonEngine:
             if self.context.running():
                 await self._wait_for_listeners()
             if self.context.running():
-                self._measure()
+                self._measuring.measure()
         finally:
             if self._listeners:
                 await asyncio.gather(*list(self._listeners.values()), return_exceptions=True)
@@ -107,7 +100,7 @@ class SalonEngine:
         await self._wait_for_listeners()
         if self._budget.should_stop():
             return []
-        if self._take_stock():
+        if self._measuring.take_stock():
             await self._wait_for_listeners()
             if self._budget.should_stop():
                 return []
@@ -175,73 +168,6 @@ class SalonEngine:
             if entry.agent_id is not None and "message_seq" in entry.data:
                 last_seqs[entry.agent_id] = int(entry.data["message_seq"])
         return CutInHistory(last_seqs, salon_store.last_seq(self.salon_id))
-
-    def _measure(self) -> int | None:
-        """Store the state after each measured message that has none; the first new crossing."""
-        salon = self.context.salon()
-        mode_arc = self.context.preset(salon).arc
-        arc = self.context.options.arc
-        previous = salon_store.last_state(self.salon_id)
-        measured = salon_store.measured_authors(self.salon_id)
-        members = self.context.awake_members()
-        crossed: int | None = None
-        for index, (seq, _) in enumerate(measured):
-            if previous is not None and seq <= previous.message_seq:
-                continue
-            upto = measured[: index + 1]
-            window = [m for m, _ in upto[-arc.window :]]
-            reports = salon_store.reports(self.salon_id, window)
-            own = tuple(report for report in reports if report.message_seq == seq)
-            spoken = {author for _, author in upto}
-            silent = sum(1 for member in members if member.agent.id not in spoken)
-            heard = Heard(seq, own, tuple(reports), opening_over(len(upto), silent, arc))
-            state = measure(previous, heard, arc, mode_arc)
-            self.context.recorder.add_state(state, change(previous, state))
-            if crossed is None and any(
-                episode.problem is Problem.OVER_CEILING and episode.held == 1
-                for episode in state.episodes
-            ):
-                crossed = state.message_seq
-            previous = state
-        return crossed
-
-    def _take_stock(self) -> bool:
-        """Measure the new messages, then make the remark that is due; True if one was made."""
-        crossed = self._measure()
-        state = salon_store.last_state(self.salon_id)
-        if state is None:
-            return False
-        salon = self.context.salon()
-        mode_arc = self.context.preset(salon).arc
-        remarks = entries_of_kind(self.salon_id, StreamKind.REMARK)
-        remarked = frozenset(
-            (Problem(entry.data["problem"]), int(entry.data["episode_start"]))
-            for entry in remarks
-            if entry.data["problem"] is not None
-        )
-        since = None
-        if remarks:
-            last = int(remarks[-1].data["message_seq"])
-            since = sum(1 for seq, _ in salon_store.measured_authors(self.salon_id) if seq > last)
-        spent = salon_store.salon_tokens(self.salon_id)
-        midpoint_due = 2 * spent >= salon.token_cap and not any(
-            entry.data["problem"] is None for entry in remarks
-        )
-        remark = due_remark(
-            RemarkCheck(state, crossed, remarked, since, midpoint_due),
-            self.context.options.arc,
-            mode_arc,
-        )
-        if remark is None:
-            return False
-        if remark.problem is None:
-            text = MIDPOINT_REMARK
-        else:
-            variants = REMARKS[remark.problem]
-            made = sum(1 for entry in remarks if entry.data["problem"] == remark.problem.value)
-            text = variants[made % len(variants)]
-        self.context.recorder.remark(built_in(AgentKind.RAPPORTEUR), remark, text, salon.beat)
-        return True
 
     async def _speak(
         self, agent: AgentFacts, beat: int, preset: ModePreset, cut_in_on: Sequence[int]

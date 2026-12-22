@@ -470,3 +470,10 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
 - Commit: `Give the guard a module`.
 - Deviation: none. Open questions: none.
+
+### Task 5 — done (2026-12-22)
+
+- Added `engine/measuring.py` with `Measuring` (`measure`, `take_stock`); removed `_measure`, `_take_stock` and the now-unused imports from `salon_engine.py`; `SalonEngine` holds `self._measuring`; no test changes.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the arc's measures a module`.
+- Deviation: none. Open questions: none.
