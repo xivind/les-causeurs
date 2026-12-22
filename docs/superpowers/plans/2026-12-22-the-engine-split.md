@@ -477,3 +477,15 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
 - Commit: `Give the arc's measures a module`.
 - Deviation: none. Open questions: none.
+
+### Task 6 — done (2026-12-22)
+
+- Added `engine/speaking.py` with `Speaking` (`turn`, `burst_out`, `_compose`, `_land`, `_turn_failed`, `_outburst_request`); removed `_speak`, `_turn`, `_land`, `_turn_failed`, `_burst_out`, `_outburst_request` and now-unused imports from `salon_engine.py`; `SalonEngine` holds `self._speaking`, still hands over `self._kick`, and `_listen_loop` calls `self._speaking.burst_out`; no test changes.
+- RF 1: fails with `wake_listeners()` removed from `Speaking.turn` (`test_a_message_is_heard_while_another_agent_still_writes`).
+- RF 2: fails with `wake_listeners()` removed from `Speaking.burst_out` (`test_an_outburst_is_heard_while_another_agent_still_listens`).
+- RF 6: fails with `Speaking.turn` taking the preset from the context (`test_a_beat_keeps_the_mode_it_began_in`).
+- RF 7: fails with `agent.max_tokens` as the limit given to `Guard.check` (`test_the_guard_is_not_asked_about_an_overlong_outburst`); fails with `outburst_max_tokens` read before the slot (`test_a_waiting_outburst_is_told_the_length_it_is_held_to`).
+- RF 3 (first half): fails with `set_turn` given `salon_store.last_seq` instead of `read_seq` (`test_the_chairs_message_is_heard_at_once_and_answered_later`).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give speaking a module`; this log entry landed just after it (staged too late) in `Log the speaking split`.
+- Deviation: none. Open questions: none.
