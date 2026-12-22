@@ -32,15 +32,15 @@ class Guard:
     """Checks one salon's messages against the guardrails that are on."""
 
     def __init__(self, context: SalonContext, budget: Budget) -> None:
-        self.context = context
-        self.budget = budget
+        self._context = context
+        self._budget = budget
 
     def part(self, limit: int) -> int:
         """Rough tokens a guard call for a message of that limit may spend."""
         return guard_reservation(
-            self.context.length_limit(limit),
-            self.context.options.guard,
-            self.context.options.prompt,
+            self._context.length_limit(limit),
+            self._context.options.guard,
+            self._context.options.prompt,
         )
 
     async def check(
@@ -48,17 +48,17 @@ class Guard:
     ) -> Withheld | None:
         """Ask the guard about a message that would otherwise be shown; None when it may show."""
         text = outcome.reply.message if outcome.reply is not None else None
-        if text is None or estimate_tokens(text) > self.context.length_limit(limit):
-            self.budget.release(reserved)
+        if text is None or estimate_tokens(text) > self._context.length_limit(limit):
+            self._budget.release(reserved)
             return None
-        categories = self.context.options.guard.categories()
+        categories = self._context.options.guard.categories()
         if not categories:
-            self.budget.release(reserved)
+            self._budget.release(reserved)
             return None
         request = build_guard_request(
-            text, agent, self.context.options.guard, self.context.options.prompt
+            text, agent, self._context.options.guard, self._context.options.prompt
         )
-        verdict = await self.budget.verdict(agent, request, reserved)
+        verdict = await self._budget.verdict(agent, request, reserved)
         if verdict.verdict is not None:
             if verdict.verdict.verdict == "pass":
                 return None
@@ -70,21 +70,21 @@ class Guard:
 
     def withhold(self, agent: AgentFacts, withheld: Withheld) -> None:
         """Keep a message out of the salon: its stream entry, then a toast and a log line."""
-        self.context.recorder.withheld(
-            agent, withheld.text, withheld.category, salon_store.last_seq(self.context.salon_id)
+        self._context.recorder.withheld(
+            agent, withheld.text, withheld.category, salon_store.last_seq(self._context.salon_id)
         )
         if withheld.category is None:
             logger.warning("Guard check failed for %s: %s", agent.name, withheld.detail)
             if not withheld.budget:
-                self.context.recorder.toast("error", GUARD_FAILED.format(name=agent.name))
+                self._context.recorder.toast("error", GUARD_FAILED.format(name=agent.name))
             return
         logger.info(
             "Message withheld: %s in %s (guardrail: %s)",
             agent.name,
-            salon_label(self.context.salon()),
+            salon_label(self._context.salon()),
             withheld.category.value,
         )
-        self.context.recorder.toast(
+        self._context.recorder.toast(
             "warning",
             MESSAGE_WITHHELD.format(name=agent.name, rule=GUARD_RULE_NAMES[withheld.category]),
         )
@@ -93,7 +93,7 @@ class Guard:
         """The rule the agent's last message broke, until the agent has spoken since."""
         own = [
             entry
-            for entry in entries_of_kind(self.context.salon_id, StreamKind.WITHHELD)
+            for entry in entries_of_kind(self._context.salon_id, StreamKind.WITHHELD)
             if entry.agent_id == agent.id
         ]
         if not own:
@@ -102,7 +102,7 @@ class Guard:
         if category is None:
             return None
         after_seq = int(own[-1].data["after_seq"])
-        spoken = salon_store.messages_after(self.context.salon_id, after_seq)
+        spoken = salon_store.messages_after(self._context.salon_id, after_seq)
         if any(message.author_id == agent.id for message in spoken):
             return None
         return GuardCategory(category)

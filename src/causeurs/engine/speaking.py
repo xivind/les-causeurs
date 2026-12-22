@@ -33,10 +33,10 @@ class Speaking:
         guard: Guard,
         wake_listeners: Callable[[], None],
     ) -> None:
-        self.context = context
-        self.budget = budget
-        self.guard = guard
-        self.wake_listeners = wake_listeners
+        self._context = context
+        self._budget = budget
+        self._guard = guard
+        self._wake_listeners = wake_listeners
 
     async def turn(
         self,
@@ -47,60 +47,60 @@ class Speaking:
     ) -> None:
         """One speaking turn: the salon as it is now, ended by the turn it is given."""
         request = build_request(
-            self.context.prompt_input(agent, self.guard.note(agent)),
+            self._context.prompt_input(agent, self._guard.note(agent)),
             SPECS,
-            self.context.options.prompt,
+            self._context.options.prompt,
             turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
             cut_in_on=cut_in_on,
         )
-        ctx = self.context.action_context(agent, beat, preset)
-        read_seq = salon_store.last_seq(self.context.salon_id)
+        ctx = self._context.action_context(agent, beat, preset)
+        read_seq = salon_store.last_seq(self._context.salon_id)
         try:
-            self.context.recorder.set_agent_state(agent, AgentState.COMPOSING)
-            async with self.context.ceiling.slot(CallPriority.SPEAKING):
+            self._context.recorder.set_agent_state(agent, AgentState.COMPOSING)
+            async with self._context.ceiling.slot(CallPriority.SPEAKING):
                 composed = await self._compose(agent, request, read_seq, agent.max_tokens)
                 if composed is None:
                     return
             self._land(ctx, composed, agent.max_tokens, outburst=False)
         finally:
-            self.context.busy.discard(agent.id)
-            self.wake_listeners()
+            self._context.busy.discard(agent.id)
+            self._wake_listeners()
 
     async def burst_out(self, agent: AgentFacts, seq: int) -> None:
         """Burst out of turn at the message that provoked the agent, unless the salon stops."""
-        self.context.recorder.burst_out(agent, seq, self.context.salon().beat)
-        self.context.recorder.set_agent_state(agent, AgentState.COMPOSING)
+        self._context.recorder.burst_out(agent, seq, self._context.salon().beat)
+        self._context.recorder.set_agent_state(agent, AgentState.COMPOSING)
         try:
-            async with self.context.ceiling.slot(CallPriority.SPEAKING):
+            async with self._context.ceiling.slot(CallPriority.SPEAKING):
                 request = self._outburst_request(agent, seq)
-                read_seq = salon_store.last_seq(self.context.salon_id)
-                limit = self.context.options.prompt.outburst_max_tokens
+                read_seq = salon_store.last_seq(self._context.salon_id)
+                limit = self._context.options.prompt.outburst_max_tokens
                 composed = await self._compose(agent, request, read_seq, limit)
                 if composed is None:
                     return
-            salon = self.context.salon()
-            ctx = self.context.action_context(agent, salon.beat, self.context.preset(salon))
+            salon = self._context.salon()
+            ctx = self._context.action_context(agent, salon.beat, self._context.preset(salon))
             self._land(ctx, composed, limit, outburst=True)
         finally:
-            self.wake_listeners()
+            self._wake_listeners()
 
     async def _compose(
         self, agent: AgentFacts, request: ChatRequest, read_seq: int, limit: int
     ) -> tuple[ReplyOutcome, Withheld | None] | None:
         """Make the call and ask the guard about its message; None when the call must not start.
         The request holds messages to read_seq."""
-        member = self.context.member(agent.id)
+        member = self._context.member(agent.id)
         if member is not None and member.snoozed:
-            self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
+            self._context.recorder.set_agent_state(agent, self._context.awake_state(agent.id))
             return None
         speaking = reservation(request)
-        guard = self.guard.part(limit)
-        if not self.budget.may_start(speaking + guard):
-            self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
+        guard = self._guard.part(limit)
+        if not self._budget.may_start(speaking + guard):
+            self._context.recorder.set_agent_state(agent, self._context.awake_state(agent.id))
             return None
-        outcome = await self.budget.reply(agent, UsageKind.SPEAKING, request, speaking)
-        salon_store.set_turn(self.context.salon_id, agent.id, read_seq)
-        withheld = await self.guard.check(agent, outcome, limit, guard)
+        outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
+        salon_store.set_turn(self._context.salon_id, agent.id, read_seq)
+        withheld = await self._guard.check(agent, outcome, limit, guard)
         return outcome, withheld
 
     def _land(
@@ -116,16 +116,16 @@ class Speaking:
         agent = ctx.agent
         texts = OUTBURST_TEXTS if outburst else TURN_TEXTS
         text = outcome.reply.message if outcome.reply is not None else None
-        limit = self.context.length_limit(limit)
+        limit = self._context.length_limit(limit)
         if text is not None and estimate_tokens(text) > limit:
             tokens = estimate_tokens(text)
-            self.context.recorder.message_too_long(agent, text, tokens, limit, outburst=outburst)
+            self._context.recorder.message_too_long(agent, text, tokens, limit, outburst=outburst)
             logger.info("Message too long from %s: %d tokens, limit %d", agent.name, tokens, limit)
-            self.context.recorder.toast(
+            self._context.recorder.toast(
                 "warning", texts.too_long.format(name=agent.name, tokens=tokens, limit=limit)
             )
         elif withheld is not None:
-            self.guard.withhold(agent, withheld)
+            self._guard.withhold(agent, withheld)
         elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
         elif outcome.failure == "cut_off":
@@ -138,14 +138,14 @@ class Speaking:
                 reasoning,
             )
             self._turn_failed(agent, "cut_off", outcome, outburst=outburst)
-            self.context.recorder.toast(
+            self._context.recorder.toast(
                 "warning",
                 texts.cut_off.format(name=agent.name, tokens=tokens, reasoning=reasoning),
             )
         elif outcome.failure == "call":
             logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
             self._turn_failed(agent, "call", outcome, outburst=outburst)
-            self.context.recorder.toast("error", texts.call_failed.format(name=agent.name))
+            self._context.recorder.toast("error", texts.call_failed.format(name=agent.name))
         elif outcome.failure == "invalid":
             logger.warning(
                 "Invalid reply from %s: %s",
@@ -153,11 +153,11 @@ class Speaking:
                 outcome.detail,
             )
             self._turn_failed(agent, "invalid", outcome, outburst=outburst)
-            self.context.recorder.toast("error", texts.reply_invalid.format(name=agent.name))
-        if self.budget.at_cap(agent):
-            self.budget.make_spent(agent)
+            self._context.recorder.toast("error", texts.reply_invalid.format(name=agent.name))
+        if self._budget.at_cap(agent):
+            self._budget.make_spent(agent)
         else:
-            self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
+            self._context.recorder.set_agent_state(agent, self._context.awake_state(agent.id))
 
     def _turn_failed(
         self,
@@ -168,7 +168,7 @@ class Speaking:
         outburst: bool,
     ) -> None:
         usage = outcome.usage
-        self.context.recorder.turn_failed(
+        self._context.recorder.turn_failed(
             agent,
             failure,
             outburst=outburst,
@@ -179,8 +179,8 @@ class Speaking:
     def _outburst_request(self, agent: AgentFacts, seq: int) -> ChatRequest:
         """The outburst prompt: the salon as it is now, ending with the provoking message."""
         return build_outburst_request(
-            self.context.prompt_input(agent, self.guard.note(agent)),
+            self._context.prompt_input(agent, self._guard.note(agent)),
             seq,
             SPECS,
-            self.context.options.prompt,
+            self._context.options.prompt,
         )

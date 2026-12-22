@@ -414,6 +414,38 @@ async def test_a_failing_listener_leaves_no_listener_behind(db: SqliteDatabase) 
     assert (1, ida.id) in report_keys()
 
 
+class StaggeredListeningClient(FakeModelClient):
+    """Listen calls answer one agent after another, in the order of the names given."""
+
+    order = ("Tom Berg", "Ida Holm", "Eva Lind")
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if is_listen_request(request):
+            for _ in range(20 * self.order.index(agent_name(request))):
+                await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+async def test_a_second_failing_listener_leaves_none_behind(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    eva = make_agent("Eva Lind")
+    salon = make_salon(sally, tom, ida, eva)
+    client = StaggeredListeningClient(
+        ['{"message": "Hello, salon."}'],
+        listen_scripts={
+            "Tom Berg": [RuntimeError("boom")],
+            "Ida Holm": [RuntimeError("bang")],
+        },
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await r.engine.run(max_beats=2)
+
+    assert r.engine.listening.tasks == {}
+    assert (1, eva.id) in report_keys()
+
+
 class IfPresentDirector(ScriptedDirector):
     """Picks the scripted ids that are still candidates."""
 

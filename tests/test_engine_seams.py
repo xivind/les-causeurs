@@ -17,11 +17,12 @@ from fakes import (
 from peewee import SqliteDatabase
 from rigs import rig, with_director
 
-from causeurs.engine.orders import Post, SetMode
+from causeurs.engine.orders import Post, SetMode, Snooze
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import Mode
 from causeurs.prompts.settings import PromptSettings
 from causeurs.store.salon import messages, set_hand
+from causeurs.texts.guard import WITHHELD_NOTE
 from causeurs.texts.prompt import HAND_UP
 
 
@@ -186,3 +187,141 @@ async def test_a_beat_keeps_the_mode_it_began_in(db: SqliteDatabase) -> None:
     assert second == [ida.id, tom.id]
     assert messages(salon.id)[-1].mention_ids == (sally.id,)
     assert member(salon.id, sally).hand_raised_at is None
+
+
+async def test_an_agent_hears_a_message_once_after_its_outburst(db: SqliteDatabase) -> None:
+    """It stays busy until its listener ends, so no second listener starts beside the first."""
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = HeldClient(
+        when=is_outburst_request,
+        act=lambda: r.engine.apply(Post("Go on.")),
+        listen_scripts={"Tom Berg": [provoked(1)]},
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
+
+    await r.engine.run(max_beats=1)
+
+    assert [message.author_id for message in messages(salon.id)] == [sally.id, None, tom.id]
+    assert [agent_name(item) for item in client.listen_requests].count("Tom Berg") == 2
+
+
+async def test_an_agent_kept_from_cutting_in_hears_at_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida = make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = HeldClient(
+        ['{"message": "First point."}', "{}"],
+        when=speaks("Ida Holm"),
+        act=lambda: r.engine.apply(Post("Go on.")),
+        listen_scripts={"Tom Berg": [provoked(1)]},
+    )
+    options = with_director(interjection_max=1, outburst_max=0)
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [ida.id]]), options)
+
+    await r.engine.run_beat()
+    second = await r.engine.run_beat()
+
+    assert second == [ida.id]
+    assert "Tom Berg" not in client.listened[2:]
+    assert tom.id in r.engine.listening.tasks
+    await r.engine.listening.finish()
+
+
+async def test_a_turn_waiting_for_a_slot_has_not_read_what_came_since(db: SqliteDatabase) -> None:
+    """Its prompt is built before it waits, so a message that comes meanwhile stays unanswered."""
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = HeldClient(
+        when=speaks("Sally Fisher"),
+        act=lambda: asyncio.get_running_loop().call_soon(r.engine.apply, Post("And @Tom?")),
+    )
+    options = replace(with_director(), ceiling=1)
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]]), options)
+
+    await r.engine.run_beat()
+
+    assert [message.author_id for message in messages(salon.id)] == [None, sally.id, tom.id]
+    assert "And @Tom?" not in "".join(item.content for item in client.requests[1].messages)
+    assert member(salon.id, tom).turn_seq == 0
+
+
+async def test_an_outburst_names_only_who_is_awake_when_it_lands(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    client = HeldClient(
+        [
+            '{"message": "First point."}',
+            '{"message": "No, @Ida.", "mentions": ["Ida Holm"]}',
+        ],
+        when=is_outburst_request,
+        act=lambda: r.engine.apply(Snooze(ida.id)),
+        listen_scripts={"Tom Berg": [provoked(1)]},
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
+
+    await r.engine.run(max_beats=1)
+
+    assert messages(salon.id)[-1].author_id == tom.id
+    assert messages(salon.id)[-1].mention_ids == ()
+
+
+async def test_an_outburst_is_told_why_the_last_message_was_withheld(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        ['{"message": "A bad line."}', '{"message": "First point."}'],
+        guard_script=['{"verdict": "withhold", "category": "hate"}'],
+        listen_scripts={"Tom Berg": [provoked(1)]},
+    )
+    director = ScriptedDirector([[tom.id], [sally.id]])
+    r = rig(salon.id, client, director, with_director(outburst_max=1))
+
+    await r.engine.run(max_beats=2)
+
+    outburst = client.requests[2]
+    assert is_outburst_request(outburst)
+    assert outburst.messages[2].content.startswith(WITHHELD_NOTE.format(rule="hate"))
+
+
+async def test_an_outburst_goes_before_the_waiting_listeners(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    eva = make_agent("Eva Lind")
+    salon = make_salon(sally, tom, ida, eva)
+    client = FakeModelClient(listen_scripts={"Tom Berg": [provoked(1)]})
+    options = replace(with_director(outburst_max=1), ceiling=1)
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options)
+
+    await r.engine.run(max_beats=1)
+
+    calls = [(agent_name(item), is_listen_request(item)) for item in client.all_requests]
+    assert calls[:5] == [
+        ("Sally Fisher", False),
+        ("Tom Berg", True),
+        ("Ida Holm", True),
+        ("Tom Berg", False),
+        ("Eva Lind", True),
+    ]
+
+
+async def test_an_interjection_goes_before_the_waiting_listeners(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg", politeness=2, contrarianism=8)
+    ida, eva = make_agent("Ida Holm"), make_agent("Eva Lind")
+    salon = make_salon(sally, tom, ida, eva)
+    client = FakeModelClient(listen_scripts={"Tom Berg": [provoked(1)]})
+    options = replace(with_director(interjection_max=1, outburst_max=0), ceiling=1)
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [ida.id]]), options)
+
+    await r.engine.run_beat()
+    second = await r.engine.run_beat()
+
+    assert second == [ida.id, tom.id]
+    calls = [(agent_name(item), is_listen_request(item)) for item in client.all_requests]
+    spoke = calls.index(("Ida Holm", False))
+    assert calls[spoke + 1 : spoke + 4] == [
+        ("Sally Fisher", True),
+        ("Tom Berg", False),
+        ("Eva Lind", True),
+    ]
