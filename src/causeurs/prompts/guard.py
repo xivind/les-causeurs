@@ -13,6 +13,7 @@ from causeurs.prompts.reply import ReplyError, extract_json, folded
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens
 from causeurs.texts.guard import GUARD_HEAD, GUARD_RULES, GUARD_TAIL
+from causeurs.texts.prompt import WITHHOLD_NEEDS_CATEGORY
 
 GUARD_TEMPERATURE = 0.0
 
@@ -68,7 +69,7 @@ class GuardVerdict(BaseModel):
     @model_validator(mode="after")
     def _withhold_names_a_category(self) -> "GuardVerdict":
         if self.verdict == "withhold" and self.category is None:
-            raise ValueError("a withhold needs a category")
+            raise ValueError(WITHHOLD_NEEDS_CATEGORY)
         return self
 
 

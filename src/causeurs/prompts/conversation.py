@@ -12,7 +12,10 @@ from causeurs.texts.prompt import (
     CONVERSATION_HEADER,
     EARLIER_OMITTED,
     GOAL_CLEARED,
+    MESSAGE_ENTRY,
     MODE_TEXTS,
+    QUOTING_ENTRY,
+    REACTION_ENTRY,
     TOPIC_CLEARED,
 )
 
@@ -29,16 +32,25 @@ def render_entry(event: SalonEventFacts, settings: PromptSettings) -> str:
     """One event as one line of the conversation."""
     data = event.data
     if event.kind == EventKind.MESSAGE:
-        head = f"#{data['seq']} {data['author_name']}"
         if data["quote_seq"] is not None:
             quote = excerpt(str(data["quote_text"]), settings.quote_max_chars)
-            head += f' (quoting #{data["quote_seq"]} {data["quote_author"]}: "{quote}")'
-        return f"{head}: {data['text']}"
+            return QUOTING_ENTRY.format(
+                seq=data["seq"],
+                author=data["author_name"],
+                quote_seq=data["quote_seq"],
+                quote_author=data["quote_author"],
+                quote=quote,
+                text=data["text"],
+            )
+        return MESSAGE_ENTRY.format(seq=data["seq"], author=data["author_name"], text=data["text"])
     if event.kind == EventKind.REACTION:
         quote = excerpt(str(data["message_text"]), settings.quote_max_chars)
-        return (
-            f"{data['author_name']} reacted {data['emoji']} to "
-            f'#{data["message_seq"]} {data["message_author"]}: "{quote}"'
+        return REACTION_ENTRY.format(
+            author=data["author_name"],
+            emoji=data["emoji"],
+            seq=data["message_seq"],
+            message_author=data["message_author"],
+            quote=quote,
         )
     return _render_change(SalonChange(data["change"]), data)
 

@@ -7,8 +7,9 @@ from typing import Any, Generic, Literal, TypeVar
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.prompts.guard import GuardVerdict, parse_verdict
-from causeurs.prompts.reply import REPAIR_TEXT, Reply, ReplyError, parse_reply
+from causeurs.prompts.reply import Reply, ReplyError, parse_reply
 from causeurs.prompts.tokens import reservation
+from causeurs.texts.prompt import REPAIR_TEXT
 
 
 @dataclass(frozen=True)

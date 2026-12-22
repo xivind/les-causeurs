@@ -8,8 +8,9 @@ from causeurs.engine.reply import RepairBudget, UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.facts.enums import Stance, Thread, Tone
 from causeurs.llm.client import ModelCallError
-from causeurs.prompts.reply import REPAIR_TEXT, ReplyError, folded, parse_reply
+from causeurs.prompts.reply import ReplyError, folded, parse_reply
 from causeurs.prompts.tokens import reservation
+from causeurs.texts.prompt import REPAIR_TEXT
 
 REQUEST = ChatRequest(
     model="m", messages=(ChatMessage("system", "s"), ChatMessage("user", "u")),

@@ -381,3 +381,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1141 passed).
 - Commit: Let the watch wait by the clock.
 - Deviation: none. Open questions: none.
+
+### Task 7 — done (2026-12-22)
+
+- Added the prompt words and `REPAIR_TEXT` to `texts/prompt.py`; `TRAIT_TEXTS` keys are field names and the builder prints `FIELD_LABELS[trait]`. `prompts/builder.py`, `conversation.py` and `guard.py` use the templates; `engine/reply.py` imports `REPAIR_TEXT` from `texts.prompt`; `test_reply.py` changes only that import. New `tests/test_entries.py` pins braces in a message.
+- `test_braces_in_a_message_are_kept` passed before the change, as planned.
+- RF 5: fails with `;` for `:` in `TRAIT_LINE` (`test_persona_temperament_positions_and_knowledge_texts`), and with `;` in `QUOTING_ENTRY` (`test_render_entry_formats`).
+- Check: `./causeurs.sh check` exit 0 (1142 passed).
+- Commit: Move the prompts' words to texts.
+- Deviation: none. Open questions: none.

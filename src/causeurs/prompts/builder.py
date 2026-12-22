@@ -15,6 +15,7 @@ from causeurs.facts.enums import GuardCategory, ReasoningEffort, UsageKind
 from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.conversation import render_conversation
 from causeurs.prompts.settings import PromptSettings
+from causeurs.texts.agents import FIELD_LABELS
 from causeurs.texts.guard import (
     GUARD_RULE_NAMES,
     GUARD_RULES,
@@ -28,23 +29,34 @@ from causeurs.texts.prompt import (
     CEILING_LINES,
     CHAIR_LEFT,
     CHAIR_PRESENT,
+    COMPANY_LINE,
     GOAL_LINE,
     GROUND_RULES,
     HAND_UP,
     HEARD_ENTRY,
     IN_THE_SALON,
+    KNOWLEDGE_HEADER,
     LISTEN_FORMAT_HEAD,
     LISTEN_GUIDE,
     LISTEN_TURN,
     MESSAGE_LIMIT,
+    MODE_LINE,
     MODE_TEXTS,
     MOTIVATION_HEADER,
+    NAME_LINE,
     NAMES_YOU,
     NO_TOPIC,
     NOBODY_YET,
     OUTBURST_TURN,
+    PERSONA_HEADER,
+    POSITIONS_HEADER,
     REPLY_FORMAT_HEAD,
     REPLY_FORMAT_TAIL,
+    ROLE_LINE,
+    SALON_HEADER,
+    TEMPERAMENT_HEADER,
+    TOPIC_LINE,
+    TRAIT_LINE,
     TRAIT_TEXTS,
     YOUR_TURN,
 )
@@ -113,25 +125,31 @@ def reply_format(specs: Sequence[ActionSpec]) -> str:
 
 
 def persona_section(agent: AgentFacts) -> str:
-    lines = ["# Who you are", f"Name: {agent.name}"]
+    lines = [PERSONA_HEADER, NAME_LINE.format(name=agent.name)]
     if agent.profile.role:
-        lines.append(f"Role: {agent.profile.role}")
+        lines.append(ROLE_LINE.format(role=agent.profile.role))
     if agent.profile.company:
-        lines.append(f"Company: {agent.profile.company}")
+        lines.append(COMPANY_LINE.format(company=agent.profile.company))
     lines.append(MESSAGE_LIMIT.format(max_tokens=agent.max_tokens))
     return "\n".join(lines)
 
 
 def temperament_section(agent: AgentFacts) -> str:
-    lines = ["# Your temperament", "Each trait is on a scale from 0 to 10."]
+    lines = [TEMPERAMENT_HEADER]
     for trait, value in (
-        ("Politeness", agent.profile.politeness),
-        ("Intensity", agent.profile.intensity),
-        ("Verbosity", agent.profile.verbosity),
-        ("Curiosity", agent.profile.curiosity),
-        ("Contrarianism", agent.profile.contrarianism),
+        ("politeness", agent.profile.politeness),
+        ("intensity", agent.profile.intensity),
+        ("verbosity", agent.profile.verbosity),
+        ("curiosity", agent.profile.curiosity),
+        ("contrarianism", agent.profile.contrarianism),
     ):
-        lines.append(f"- {trait} {value}/10: {trait_text(value, TRAIT_TEXTS[trait])}")
+        lines.append(
+            TRAIT_LINE.format(
+                trait=FIELD_LABELS[trait],
+                value=value,
+                text=trait_text(value, TRAIT_TEXTS[trait]),
+            )
+        )
     return "\n".join(lines)
 
 
@@ -139,7 +157,7 @@ def positions_section(agent: AgentFacts) -> str | None:
     positions = position_lines(agent.profile.positions)
     if not positions:
         return None
-    lines = ["# Your positions", "Stances you hold and defend:"]
+    lines = [POSITIONS_HEADER]
     lines.extend(f"- {position}" for position in positions)
     return "\n".join(lines)
 
@@ -148,7 +166,7 @@ def knowledge_section(agent: AgentFacts) -> str | None:
     knowledge = agent.profile.knowledge.strip()
     if not knowledge:
         return None
-    return f"# What you know\n{knowledge}"
+    return "\n".join([KNOWLEDGE_HEADER, knowledge])
 
 
 def motivation_section(agent: AgentFacts) -> str | None:
@@ -177,11 +195,11 @@ def introduced(agent: AgentFacts) -> str:
 def salon_section(prompt: PromptInput) -> str:
     """The salon as it stood when the stretch began; changes arrive as conversation entries."""
     stretch = prompt.salon.stretch
-    lines = ["# This salon"]
-    lines.append(f"Topic: {stretch.topic}" if stretch.topic else NO_TOPIC)
+    lines = [SALON_HEADER]
+    lines.append(TOPIC_LINE.format(topic=stretch.topic) if stretch.topic else NO_TOPIC)
     if stretch.goal:
         lines.append(GOAL_LINE.format(goal=stretch.goal))
-    lines.append(f"Mode: {MODE_TEXTS[stretch.mode]}")
+    lines.append(MODE_LINE.format(mode=MODE_TEXTS[stretch.mode]))
     lines.append(CHAIR_PRESENT if stretch.chair_present else CHAIR_LEFT)
     if prompt.others:
         names = ", ".join(introduced(other) for other in prompt.others)

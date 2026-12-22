@@ -6,11 +6,6 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from causeurs.facts.enums import Stance, Thread, Tone
 
-REPAIR_TEXT = (
-    "Your reply was not a valid JSON object of the required shape ({error}). "
-    "Reply again with only the JSON object."
-)
-
 
 def folded(value: object) -> object:
     return value.strip().lower() if isinstance(value, str) else value

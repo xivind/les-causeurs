@@ -4,6 +4,26 @@ from collections.abc import Mapping
 
 from causeurs.facts.enums import Mode, SalonChange
 
+PERSONA_HEADER = "# Who you are"
+NAME_LINE = "Name: {name}"
+ROLE_LINE = "Role: {role}"
+COMPANY_LINE = "Company: {company}"
+TEMPERAMENT_HEADER = "# Your temperament\nEach trait is on a scale from 0 to 10."
+TRAIT_LINE = "- {trait} {value}/10: {text}"
+POSITIONS_HEADER = "# Your positions\nStances you hold and defend:"
+KNOWLEDGE_HEADER = "# What you know"
+SALON_HEADER = "# This salon"
+TOPIC_LINE = "Topic: {topic}"
+MODE_LINE = "Mode: {mode}"
+MESSAGE_ENTRY = "#{seq} {author}: {text}"
+QUOTING_ENTRY = '#{seq} {author} (quoting #{quote_seq} {quote_author}: "{quote}"): {text}'
+REACTION_ENTRY = '{author} reacted {emoji} to #{seq} {message_author}: "{quote}"'
+WITHHOLD_NEEDS_CATEGORY = "a withhold needs a category"
+REPAIR_TEXT = (
+    "Your reply was not a valid JSON object of the required shape ({error}). "
+    "Reply again with only the JSON object."
+)
+
 GROUND_RULES = """\
 # The salon
 You are a guest in a salon: a conversation between several people about a subject, \
@@ -64,23 +84,23 @@ VERBOSITY_TEXTS = (
     "You develop a thought when it matters, in a short paragraph at most.",
 )
 TRAIT_TEXTS: dict[str, tuple[str, str, str]] = {
-    "Politeness": (
+    "politeness": (
         "You are blunt. You interrupt, and you do not soften disagreement.",
         "You are civil, and direct when it matters.",
         "You are courteous. You let others finish and soften your disagreements.",
     ),
-    "Intensity": (
+    "intensity": (
         "You speak calmly and hold your views lightly.",
         "You speak with conviction when a point matters to you.",
         "You speak forcefully and press your points hard.",
     ),
-    "Verbosity": VERBOSITY_TEXTS,
-    "Curiosity": (
+    "verbosity": VERBOSITY_TEXTS,
+    "curiosity": (
         "You stay on the point at hand.",
         "You ask a question when something interests you.",
         "You ask questions, follow tangents and draw others out.",
     ),
-    "Contrarianism": (
+    "contrarianism": (
         "You look for common ground.",
         "You challenge claims you think are wrong.",
         "You like to argue the other side and test every claim.",
