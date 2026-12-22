@@ -214,8 +214,10 @@ def test_an_agent_is_read_with_its_defaults(db: SqliteDatabase) -> None:
 def test_agents_by_id_leaves_out_the_unknown(db: SqliteDatabase) -> None:
     sally = make_member("Sally Fisher", model="m")
     make_member("Tom Berg", model="m")
+    rapporteur = built_in(AgentKind.RAPPORTEUR)
 
     assert agents_by_id([sally.id, 999]) == {sally.id: sally}
+    assert agents_by_id([rapporteur.id]) == {rapporteur.id: rapporteur}
     assert agents_by_id([]) == {}
 
 

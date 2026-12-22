@@ -19,6 +19,7 @@ router = APIRouter()
 
 TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap")
 LOG_FILTERS = ("all", "agent", "you")
+FIRST_VERSION = "first"
 NOT_FOUND = "No agent here: it may have been deleted."
 
 
@@ -223,8 +224,11 @@ def evolution_log(request: Request, agent_id: int, by: str = "all") -> Response:
     return page(request, "log.html", _log_context(request, agent_id, by))
 
 
-@router.post("/agents/{agent_id}/reset", response_class=HTMLResponse)
-def reset_agent(request: Request, agent_id: int) -> Response:
+@router.put("/agents/{agent_id}/version", response_class=HTMLResponse)
+async def set_version(request: Request, agent_id: int) -> Response:
+    """Bring the agent back to its first record, the one version it can go back to."""
+    if (await request.form()).get("version") != FIRST_VERSION:
+        return Response(status_code=422)
     result = _agents(request).reset(agent_id, _salon_from(request))
     context = _log_context(request, agent_id, "all")
     header = toast_header("ok" if result.ok else "warning", result.text)

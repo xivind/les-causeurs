@@ -61,7 +61,7 @@
   <section class="panel">
     <h2 class="heading panel-title">{{ icon("rotate-ccw") }}Reset {{ first }}</h2>
     <p class="small muted">Every field goes back to the first record. The reset is logged as a new record, so nothing is lost.</p>
-    <button type="button" class="btn btn-danger" hx-post="/agents/{{ agent.id }}/reset{{ came_from }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+    <button type="button" class="btn btn-danger" hx-put="/agents/{{ agent.id }}/version{{ came_from }}" hx-vals='{"version": "first"}' hx-target="#main" hx-select="#main" hx-swap="outerHTML"
             hx-confirm="Every field of {{ agent.name }} goes back to the first record." data-confirm-title="Reset {{ first }}?" data-confirm-label="Reset">{{ icon("rotate-ccw") }}Reset to the first record</button>
   </section>
 </div>

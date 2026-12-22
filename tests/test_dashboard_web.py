@@ -270,7 +270,7 @@ def test_the_agent_page_names_its_salon_in_a_save_and_a_reset(
         f"/agents/{hana}?salon={salon_id}",
         data={"name": "Hana Sato", "role": "Architect", "model": "model-a", "politeness": "3"},
     )
-    reset = chair.post(f"/agents/{hana}/reset?salon={salon_id}")
+    reset = chair.put(f"/agents/{hana}/version?salon={salon_id}", data={"version": "first"})
 
     assert saved.status_code == reset.status_code == 200
     newest_first = evolution_store.changes(hana)

@@ -311,6 +311,23 @@ def test_open_database_backs_up_before_migrating(tmp_path: Path) -> None:
     assert (tmp_path / "data" / "causeurs.db.backup-v0").exists()
 
 
+def test_open_database_backs_up_only_an_older_file(tmp_path: Path) -> None:
+    path = tmp_path / "causeurs.db"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:3])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 3)
+        old = SqliteDatabase(str(path))
+        migrate(old, T0)
+        old.close()
+
+    open_database(tmp_path, T0)
+    assert [file.name for file in tmp_path.glob("*.backup-*")] == ["causeurs.db.backup-v3"]
+
+    (tmp_path / "causeurs.db.backup-v3").unlink()
+    open_database(tmp_path, T0)
+    assert list(tmp_path.glob("*.backup-*")) == []
+
+
 def test_open_database_refuses_and_deletes_nothing(tmp_path: Path) -> None:
     path = tmp_path / "data" / "causeurs.db"
     size = _phase_1_file(path)

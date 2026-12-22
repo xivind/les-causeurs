@@ -14,7 +14,7 @@
     <div class="page-head">
       <h1 class="title panel-title">{{ icon(section.icon) }}{{ section.title }}</h1>
       {% if mode %}
-      <button type="button" class="btn" hx-post="/settings/modes/{{ mode.value }}/reset" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("rotate-ccw") }}Reset {{ mode_names[mode] }} to defaults</button>
+      <button type="button" class="btn" hx-delete="/settings/modes/{{ mode.value }}/values" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("rotate-ccw") }}Reset {{ mode_names[mode] }} to defaults</button>
       {% endif %}
     </div>
     <p class="body muted">{{ section.intro }}</p>

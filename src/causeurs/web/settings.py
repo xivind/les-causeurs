@@ -331,7 +331,7 @@ async def mode_settings(request: Request, mode: str) -> Response:
     return await _page(request, MODES, _mode(mode))
 
 
-@router.post("/settings/modes/{mode}/reset", response_class=HTMLResponse)
+@router.delete("/settings/modes/{mode}/values", response_class=HTMLResponse)
 async def reset_mode(request: Request, mode: str) -> Response:
     chosen = _mode(mode)
     result = _settings(request).reset_mode(chosen)

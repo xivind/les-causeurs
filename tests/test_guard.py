@@ -93,6 +93,8 @@ def test_parse_verdict() -> None:
     ):
         with pytest.raises(ReplyError):
             parse_verdict(text)
+    with pytest.raises(ReplyError, match="a withhold needs a category"):
+        parse_verdict('{"verdict": "withhold"}')
 
 
 async def test_get_verdict(db: SqliteDatabase) -> None:

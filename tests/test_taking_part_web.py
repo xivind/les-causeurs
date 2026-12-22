@@ -354,7 +354,7 @@ def test_the_way_back_to_the_salon(
     opened = chair.get(came).text
     saved = chair.put(came, data={"role": "Poet"})
     log = chair.get(f"/agents/{hana}/log?salon={salon_id}&by=you").text
-    reset = chair.post(f"/agents/{hana}/reset?salon={salon_id}").text
+    reset = chair.put(f"/agents/{hana}/version?salon={salon_id}", data={"version": "first"}).text
     copied = chair.post(f"/agents/{hana}/copies?salon={salon_id}")
 
     for page in (opened, saved.text, copied.text):
@@ -364,7 +364,7 @@ def test_the_way_back_to_the_salon(
     for page in (log, reset):
         assert f'<a href="{came}" class="small back">' in page
         assert f'href="?salon={salon_id}&amp;by=agent"' in page
-        assert f'hx-post="/agents/{hana}/reset?salon={salon_id}"' in page
+        assert f'hx-put="/agents/{hana}/version?salon={salon_id}"' in page
     assert copied.headers["HX-Push-Url"].endswith(f"?salon={salon_id}")
     for elsewhere in ("", "?salon=99", "?salon=x", "?salon=//evil"):
         page = chair.get(f"/agents/{hana}{elsewhere}").text

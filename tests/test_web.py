@@ -48,12 +48,12 @@ GATED = (
     ("DELETE", "/agents/1"),
     ("POST", "/agents/1/copies"),
     ("GET", "/agents/1/log"),
-    ("POST", "/agents/1/reset"),
+    ("PUT", "/agents/1/version"),
     ("GET", "/settings"),
     ("GET", "/settings/models"),
     ("GET", "/settings/modes"),
     ("GET", "/settings/modes/babylon"),
-    ("POST", "/settings/modes/babylon/reset"),
+    ("DELETE", "/settings/modes/babylon/values"),
     ("PUT", "/settings/rapporteur/model"),
     ("PUT", "/settings/values/guard.hate"),
     ("DELETE", "/settings/values/guard.hate"),
@@ -61,6 +61,7 @@ GATED = (
 )
 OPEN_FILES = ("/favicon.svg", "/apple-touch-icon.png", "/static/css/app.css")
 HTMX = {"HX-Request": "true"}
+FIRST = {"version": "first"}
 
 
 def parts_over_a_file(tmp_path: Path, client: FakeModelClient) -> Parts:
@@ -267,12 +268,31 @@ def test_reset_returns_to_the_first_record(chair: TestClient) -> None:
     agent_id = an_agent(chair)
     chair.put(f"/agents/{agent_id}", data={"name": "Hana Sato", "politeness": "2"}, headers=HTMX)
 
-    first = chair.post(f"/agents/{agent_id}/reset", headers=HTMX)
-    second = chair.post(f"/agents/{agent_id}/reset", headers=HTMX)
+    first = chair.put(f"/agents/{agent_id}/version", data=FIRST, headers=HTMX)
+    second = chair.put(f"/agents/{agent_id}/version", data=FIRST, headers=HTMX)
 
     assert toast(first) == {"kind": "ok", "text": "Hana Sato is back to the first record."}
     assert "Reset to the first record." in first.text
     assert toast(second) == {"kind": "warning", "text": "Hana Sato is already as first defined."}
+
+
+def test_an_agent_goes_back_to_no_other_version(chair: TestClient) -> None:
+    agent_id = an_agent(chair)
+    chair.put(f"/agents/{agent_id}", data={"name": "Hana Sato", "politeness": "2"}, headers=HTMX)
+
+    for data in ({}, {"version": "2"}):
+        refused = chair.put(f"/agents/{agent_id}/version", data=data, headers=HTMX)
+        assert refused.status_code == 422
+    assert "Reset to the first record." not in chair.get(f"/agents/{agent_id}/log").text
+
+
+def test_the_reset_buttons_name_their_routes(chair: TestClient) -> None:
+    agent_id = an_agent(chair)
+    log = chair.get(f"/agents/{agent_id}/log").text
+    mode = chair.get("/settings/modes/babylon").text
+
+    assert f'hx-put="/agents/{agent_id}/version" hx-vals=\'{{"version": "first"}}\'' in log
+    assert 'hx-delete="/settings/modes/babylon/values"' in mode
 
 
 def test_duplicating_opens_the_copy(chair: TestClient) -> None:
@@ -663,8 +683,8 @@ def test_raising_a_ceiling_above_five_is_asked_about_first(chair: TestClient) ->
 def test_resetting_a_mode(chair: TestClient) -> None:
     chair.put(MENTION, data={"value": "8"}, headers=HTMX)
 
-    first = chair.post("/settings/modes/free_floor/reset", headers=HTMX)
-    second = chair.post("/settings/modes/free_floor/reset", headers=HTMX)
+    first = chair.delete("/settings/modes/free_floor/values", headers=HTMX)
+    second = chair.delete("/settings/modes/free_floor/values", headers=HTMX)
 
     assert toast(first) == {"kind": "ok", "text": "Free floor is back to its defaults."}
     assert "Changed" not in first.text
@@ -710,7 +730,7 @@ def test_unknown_settings_are_a_404_page(chair: TestClient) -> None:
     for method, path in (
         ("GET", "/settings/nonsense"),
         ("GET", "/settings/modes/nonsense"),
-        ("POST", "/settings/modes/nonsense/reset"),
+        ("DELETE", "/settings/modes/nonsense/values"),
         ("PUT", "/settings/values/nonsense"),
         ("DELETE", "/settings/values/nonsense"),
     ):
