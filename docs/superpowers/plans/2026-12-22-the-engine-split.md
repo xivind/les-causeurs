@@ -454,3 +454,11 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
 - Commit: `Give the engine's parts one view of their salon`.
 - Deviation: none. Open questions: none.
+
+### Task 3 — done (2026-12-22)
+
+- Added `engine/budget.py` with `Budget` (reservations, `RepairBudget`, `reply`, `verdict`, `at_cap`, `make_spent`, `refresh_spent`, cap pauses); removed the moved methods and `_after_call` from `salon_engine.py`; `SalonEngine` holds `self._budget`; `_heard` lost `seconds` and its docstring changed.
+- RF 4 (first half): fails with `release` removed from `Budget.verdict` (`test_reservations_are_released`: `assert 2 == 5`; `test_a_turn_without_a_guard_call_releases_its_guard_part` still passes).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the engine's token budget a module`.
+- Deviation: none. Open questions: none.

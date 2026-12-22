@@ -7,17 +7,16 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
+from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import EngineDeps, EngineOptions, SalonContext
 from causeurs.engine.orders import Order, OrderResult, apply_order
-from causeurs.engine.reply import RepairBudget, ReplyOutcome, get_reply, get_verdict
+from causeurs.engine.reply import ReplyOutcome
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import (
-    RUNNING_STATES,
     AgentKind,
     AgentState,
     GuardCategory,
-    PauseReason,
     Problem,
     SalonState,
     StreamKind,
@@ -52,15 +51,12 @@ from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
 from causeurs.texts.guard import GUARD_RULE_NAMES
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
-    AGENT_SPENT,
-    BUDGET_PAUSED,
     GUARD_FAILED,
     LISTEN_CALL_FAILED,
     LISTEN_CUT_OFF,
     LISTEN_REPLY_INVALID,
     MESSAGE_WITHHELD,
     OUTBURST_TEXTS,
-    SALON_CAP,
     TURN_TEXTS,
     salon_label,
     seqs_text,
@@ -90,9 +86,8 @@ class SalonEngine:
     ) -> None:
         self.salon_id = salon_id
         self.context = SalonContext(salon_id, deps, options or EngineOptions())
+        self._budget = Budget(self.context)
         self._listeners: dict[int, asyncio.Task[None]] = {}
-        self._reserved = 0
-        self._repair_budget = RepairBudget(self._may_start, self._release)
 
     def use_options(self, options: EngineOptions) -> None:
         """Use the new settings from the next beat, keeping this engine's ceiling."""
@@ -119,15 +114,15 @@ class SalonEngine:
 
     async def run_beat(self) -> list[int]:
         """One beat. Returns the ids of the agents who were given the floor."""
-        self._refresh_spent()
-        if self._should_stop():
+        self._budget.refresh_spent()
+        if self._budget.should_stop():
             return []
         await self._wait_for_listeners()
-        if self._should_stop():
+        if self._budget.should_stop():
             return []
         if self._take_stock():
             await self._wait_for_listeners()
-            if self._should_stop():
+            if self._budget.should_stop():
                 return []
         salon = self.context.salon()
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
@@ -322,14 +317,10 @@ class SalonEngine:
                     return
                 speaking = reservation(request)
                 guard = self._guard_part(agent.max_tokens)
-                if not self._may_start(speaking + guard):
+                if not self._budget.may_start(speaking + guard):
                     self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
                     return
-                started = self.context.deps.clock.now()
-                outcome = await get_reply(self.context.deps.client, request, self._repair_budget)
-                seconds = (self.context.deps.clock.now() - started).total_seconds()
-                self._reserved -= speaking
-                self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
+                outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
                 salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(agent, outcome, agent.max_tokens, guard)
             self._land(ctx, outcome, agent.max_tokens, withheld, outburst=False)
@@ -351,24 +342,16 @@ class SalonEngine:
         """Ask the guard about a message that would otherwise be shown; None when it may show."""
         text = outcome.reply.message if outcome.reply is not None else None
         if text is None or estimate_tokens(text) > self.context.length_limit(limit):
-            self._reserved -= reserved
+            self._budget.release(reserved)
             return None
         categories = self.context.options.guard.categories()
         if not categories:
-            self._reserved -= reserved
+            self._budget.release(reserved)
             return None
         request = build_guard_request(
             text, agent, self.context.options.guard, self.context.options.prompt
         )
-        started = self.context.deps.clock.now()
-        verdict = await get_verdict(self.context.deps.client, request, self._repair_budget)
-        seconds = (self.context.deps.clock.now() - started).total_seconds()
-        self._reserved -= reserved
-        usage = verdict.usage
-        if usage.prompt_tokens or usage.completion_tokens or usage.reasoning_tokens:
-            self.context.recorder.record_usage(agent, UsageKind.GUARD, usage, seconds)
-        if verdict.failure == "budget":
-            self._pause_on_budget(verdict.detail or "")
+        verdict = await self._budget.verdict(agent, request, reserved)
         if verdict.verdict is not None:
             if verdict.verdict.verdict == "pass":
                 return None
@@ -450,8 +433,8 @@ class SalonEngine:
             )
             self._turn_failed(agent, "invalid", outcome, outburst=outburst)
             self.context.recorder.toast("error", texts.reply_invalid.format(name=agent.name))
-        if salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap:
-            self._make_spent(agent)
+        if self._budget.at_cap(agent):
+            self._budget.make_spent(agent)
         else:
             self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
 
@@ -539,26 +522,20 @@ class SalonEngine:
                         return
                     request = self._listen_request(member, seqs)
                     reserved = reservation(request)
-                    if not self._may_start(reserved):
+                    if not self._budget.may_start(reserved):
                         return
-                    started = self.context.deps.clock.now()
-                    outcome = await get_reply(
-                        self.context.deps.client, request, self._repair_budget
+                    outcome = await self._budget.reply(
+                        agent, UsageKind.LISTENING, request, reserved
                     )
-                    seconds = (self.context.deps.clock.now() - started).total_seconds()
-                    self._reserved -= reserved
-                target = self._heard(agent, seqs, outcome, seconds)
+                target = self._heard(agent, seqs, outcome)
                 if target is not None:
                     await self._burst_out(agent, target)
         finally:
             self.context.busy.discard(agent.id)
             self._listeners.pop(agent.id, None)
 
-    def _heard(
-        self, agent: AgentFacts, seqs: Sequence[int], outcome: ReplyOutcome, seconds: float
-    ) -> int | None:
-        """Record what the listen call cost and said; return the message to burst out at, if any."""
-        self._after_call(agent, UsageKind.LISTENING, outcome, seconds)
+    def _heard(self, agent: AgentFacts, seqs: Sequence[int], outcome: ReplyOutcome) -> int | None:
+        """Take in what the listen call said; return the message to burst out at, if any."""
         if outcome.reply is not None:
             salon = self.context.salon()
             ctx = self.context.action_context(
@@ -613,8 +590,8 @@ class SalonEngine:
             )
         if outcome.failure != "budget":
             salon_store.set_heard(self.salon_id, agent.id, max(seqs))
-        if salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap:
-            self._make_spent(agent)
+        if self._budget.at_cap(agent):
+            self._budget.make_spent(agent)
         member = self.context.member(agent.id)
         if outcome.reply is None or member is None or member.state == AgentState.SPENT:
             return None
@@ -662,14 +639,10 @@ class SalonEngine:
                 read_seq = salon_store.last_seq(self.salon_id)
                 speaking = reservation(request)
                 guard = self._guard_part(self.context.options.prompt.outburst_max_tokens)
-                if not self._may_start(speaking + guard):
+                if not self._budget.may_start(speaking + guard):
                     self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
                     return
-                started = self.context.deps.clock.now()
-                outcome = await get_reply(self.context.deps.client, request, self._repair_budget)
-                seconds = (self.context.deps.clock.now() - started).total_seconds()
-                self._reserved -= speaking
-                self._after_call(agent, UsageKind.SPEAKING, outcome, seconds)
+                outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
                 salon_store.set_turn(self.salon_id, agent.id, read_seq)
                 withheld = await self._check(
                     agent, outcome, self.context.options.prompt.outburst_max_tokens, guard
@@ -761,77 +734,6 @@ class SalonEngine:
             if not self._listeners:
                 return
             await asyncio.gather(*list(self._listeners.values()))
-
-    def _after_call(
-        self, agent: AgentFacts, kind: UsageKind, outcome: ReplyOutcome, seconds: float
-    ) -> None:
-        """Record what a call cost and said, then pause the salon if the budget is spent."""
-        usage = outcome.usage
-        if usage.prompt_tokens or usage.completion_tokens or usage.reasoning_tokens:
-            self.context.recorder.record_usage(agent, kind, usage, seconds)
-        if outcome.reasoning_text:
-            self.context.recorder.reasoning(agent, outcome.reasoning_text)
-        if outcome.reasoning_dropped:
-            self.context.recorder.reasoning_refused(agent)
-        if outcome.failure == "budget":
-            self._pause_on_budget(outcome.detail or "")
-
-    def _pause_on_budget(self, detail: str) -> None:
-        """Pause a salon still running; another call may already have paused it."""
-        salon = self.context.salon()
-        if salon.state not in RUNNING_STATES:
-            return
-        label = salon_label(salon)
-        self.context.recorder.set_salon_state(SalonState.PAUSED, PauseReason.BUDGET)
-        logger.warning("Salon paused: %s (budget error: %s)", label, detail)
-        self.context.recorder.toast("error", BUDGET_PAUSED.format(label=label))
-
-    def _should_stop(self) -> bool:
-        """Whether a beat or a call must not start: stopped, or the token cap is reached."""
-        salon = self.context.salon()
-        if salon.state not in RUNNING_STATES:
-            return True
-        if salon_store.salon_tokens(self.salon_id) >= salon.token_cap:
-            self._pause_at_cap(salon)
-            return True
-        return False
-
-    def _release(self, amount: int) -> None:
-        """Give back a reservation once the call it paid for is over."""
-        self._reserved -= amount
-
-    def _may_start(self, amount: int) -> bool:
-        """Whether a call of that reservation fits under the cap with those in flight."""
-        if self._should_stop():
-            return False
-        salon = self.context.salon()
-        spent = salon_store.salon_tokens(self.salon_id)
-        if spent + self._reserved + amount > salon.token_cap:
-            self._pause_at_cap(salon)
-            return False
-        self._reserved += amount
-        return True
-
-    def _refresh_spent(self) -> None:
-        """Spent follows the cap: a raised cap brings an agent back, a lowered one benches it."""
-        for member in salon_store.cast(self.salon_id):
-            agent = member.agent
-            at_cap = salon_store.agent_tokens(self.salon_id, agent.id) >= agent.token_cap
-            if at_cap and member.state != AgentState.SPENT:
-                self._make_spent(agent)
-            elif not at_cap and member.state == AgentState.SPENT:
-                self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
-
-    def _make_spent(self, agent: AgentFacts) -> None:
-        self.context.recorder.set_agent_state(agent, AgentState.SPENT)
-        logger.info("Agent spent: %s in %s", agent.name, salon_label(self.context.salon()))
-        self.context.recorder.toast("warning", AGENT_SPENT.format(name=agent.name))
-
-    def _pause_at_cap(self, salon: SalonFacts) -> None:
-        label = salon_label(salon)
-        self.context.recorder.set_salon_state(SalonState.PAUSED, PauseReason.SALON_CAP)
-        logger.info("Salon paused: %s (salon token cap reached)", label)
-        self.context.recorder.toast("warning", SALON_CAP.format(label=label))
 
     def apply(self, order: Order) -> OrderResult:
         """Apply the Chair's order between the engine's awaits; it never races a beat."""
