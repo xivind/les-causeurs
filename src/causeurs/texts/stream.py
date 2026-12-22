@@ -4,6 +4,8 @@ from collections.abc import Mapping
 
 from causeurs.facts.enums import PauseReason, Problem
 
+CHAIR_SUBJECT = "You"
+CHAIR_OBJECT = "you"
 SENT = "{author} sent a message."
 SENT_MENTIONING = "{author} sent a message, mentioning {names}."
 REPLIED = "{author} replied to {quoted}."

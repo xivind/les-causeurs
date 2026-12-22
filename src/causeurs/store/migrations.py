@@ -17,6 +17,7 @@ from playhouse.migrate import migrate as run_operations
 
 from causeurs.facts.records import START_ENGAGEMENT
 from causeurs.store.db import database
+from causeurs.texts.errors import DATABASE_NEWER, DATABASE_UNVERSIONED, STEP_BROKE_A_KEY
 
 
 def _execute(db: SqliteDatabase, sql: str) -> None:
@@ -382,20 +383,14 @@ def migrate(db: SqliteDatabase, now: datetime) -> int:
     """Bring the database to this app's schema version, one step at a time."""
     names = _table_names(db)
     if "schemaversion" not in names and any(not name.startswith("sqlite_") for name in names):
-        raise MigrationError(
-            "The database has tables but no schema version: it was made before phase 2a. "
-            "Move the file aside and start again."
-        )
+        raise MigrationError(DATABASE_UNVERSIONED)
     with db.bind_ctx([SchemaVersion]):
         if "schemaversion" not in names:
             db.create_tables([SchemaVersion])
         stored = current_version(db)
         version = stored or 0
         if version > SCHEMA_VERSION:
-            raise MigrationError(
-                f"The database is at schema version {version}, newer than this app "
-                f"({SCHEMA_VERSION}). Use a newer version of the app."
-            )
+            raise MigrationError(DATABASE_NEWER.format(version=version, known=SCHEMA_VERSION))
         has_row = stored is not None
         foreign_keys = db.pragma("foreign_keys")
         db.pragma("foreign_keys", 0)
@@ -405,7 +400,7 @@ def migrate(db: SqliteDatabase, now: datetime) -> int:
                     STEPS[index](db, now)
                     broken = _fetchall(db, "PRAGMA foreign_key_check")
                     if broken:
-                        raise MigrationError(f"Step {index + 1} broke a foreign key: {broken}")
+                        raise MigrationError(STEP_BROKE_A_KEY.format(step=index + 1, rows=broken))
                     if has_row:
                         SchemaVersion.update(version=index + 1).execute()
                     else:

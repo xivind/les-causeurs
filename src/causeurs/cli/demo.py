@@ -26,6 +26,7 @@ from causeurs.texts.arc import (
     PROBLEM_ENDED,
     PROBLEM_STATES,
 )
+from causeurs.texts.errors import COMMAND_FAILED
 from causeurs.texts.toasts import seqs_text
 from causeurs.wiring import Parts, WiringError, build
 
@@ -251,7 +252,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         parts = build(os.environ, in_memory=True)
     except WiringError as error:
-        print(f"causeurs demo: {error}", file=sys.stderr)
+        print(COMMAND_FAILED.format(command="demo", error=error), file=sys.stderr)
         return 2
     try:
         asyncio.run(run_demo(args, parts, random.Random(), sys.stdout))

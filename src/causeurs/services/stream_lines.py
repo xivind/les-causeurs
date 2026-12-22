@@ -120,7 +120,7 @@ def _name_atom(
     context: LineContext, name: str, agent_id: int | None = None, *, subject: bool = False
 ) -> _Atom:
     if name == CHAIR_NAME:
-        return _Atom("You" if subject else "you", None)
+        return _Atom(texts.CHAIR_SUBJECT if subject else texts.CHAIR_OBJECT, None)
     if agent_id is None:
         agent_id = next((key for key, value in context.names.items() if value == name), None)
     return _Atom(name, agent_id)

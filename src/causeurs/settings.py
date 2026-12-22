@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from causeurs.texts.errors import NOT_SET, SECRET_TOO_SHORT
+
 
 class SettingsError(Exception):
     """A required setting is missing or empty."""
@@ -33,19 +35,21 @@ def load_settings(env: Mapping[str, str]) -> Settings:
     """Read the settings from the environment, failing loudly when one is missing."""
     base_url = env.get("CAUSEURS_MODEL_BASE_URL", "")
     if not base_url:
-        raise SettingsError("CAUSEURS_MODEL_BASE_URL is not set")
+        raise SettingsError(NOT_SET.format(name="CAUSEURS_MODEL_BASE_URL"))
     api_key = env.get("CAUSEURS_MODEL_API_KEY", "")
     if not api_key:
-        raise SettingsError("CAUSEURS_MODEL_API_KEY is not set")
+        raise SettingsError(NOT_SET.format(name="CAUSEURS_MODEL_API_KEY"))
     password = env.get("CAUSEURS_PASSWORD", "")
     if not password:
-        raise SettingsError("CAUSEURS_PASSWORD is not set")
+        raise SettingsError(NOT_SET.format(name="CAUSEURS_PASSWORD"))
     session_secret = env.get("CAUSEURS_SESSION_SECRET", "")
     if not session_secret:
-        raise SettingsError("CAUSEURS_SESSION_SECRET is not set")
+        raise SettingsError(NOT_SET.format(name="CAUSEURS_SESSION_SECRET"))
     if len(session_secret) < SESSION_SECRET_MIN_CHARS:
         raise SettingsError(
-            f"CAUSEURS_SESSION_SECRET must be at least {SESSION_SECRET_MIN_CHARS} characters"
+            SECRET_TOO_SHORT.format(
+                name="CAUSEURS_SESSION_SECRET", minimum=SESSION_SECRET_MIN_CHARS
+            )
         )
     return Settings(
         data_dir=data_dir_from(env),

@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import BinaryIO
 
 from causeurs.services.backup import BackupError, write_backup
+from causeurs.texts.errors import COMMAND_FAILED
 from causeurs.wiring import data_dir
 
 
@@ -22,7 +23,7 @@ def main(
     try:
         write_backup(data_dir(env), out)
     except BackupError as error:
-        print(f"causeurs backup: {error}", file=sys.stderr)
+        print(COMMAND_FAILED.format(command="backup", error=error), file=sys.stderr)
         return 1
     return 0
 

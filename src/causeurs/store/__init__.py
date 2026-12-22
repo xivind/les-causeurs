@@ -12,6 +12,7 @@ from peewee import SqliteDatabase
 
 from causeurs.store.db import database
 from causeurs.store.migrations import SCHEMA_VERSION, MigrationError, current_version, migrate
+from causeurs.texts.errors import DATABASE_REFUSED
 
 
 def init_db(path: str | Path, now: datetime) -> SqliteDatabase:
@@ -55,4 +56,4 @@ def open_database(data_dir: Path, now: datetime) -> SqliteDatabase:
     try:
         return init_db(path, now)
     except MigrationError as error:
-        raise MigrationError(f"{path}: {error}") from error
+        raise MigrationError(DATABASE_REFUSED.format(path=path, error=error)) from error

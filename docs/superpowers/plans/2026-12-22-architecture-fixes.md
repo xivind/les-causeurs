@@ -390,3 +390,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1142 passed).
 - Commit: Move the prompts' words to texts.
 - Deviation: none. Open questions: none.
+
+### Task 8 — done (2026-12-22)
+
+- Added `texts/errors.py` with the exact texts; used in `settings.py`, `store/__init__.py`, `store/migrations.py`, `services/backup.py`, `cli/backup.py`, `cli/demo.py` and `llm/client.py`. `CHAIR_SUBJECT` and `CHAIR_OBJECT` are in `texts/stream.py`, used by `_name_atom`. No test changed.
+- `CALL_OVER_BUDGET` broken: `test_a_litellm_budget_error_is_a_budget_error` and `test_payment_required_is_a_budget_error` fail (`HTTP 402 over budget` vs `HTTP 402 (budget)`).
+- `CHAIR_OBJECT` broken: `test_every_line_as_worded[replied_mentioning]` and `test_names_are_marked` fail (`yourself` vs `you`).
+- Check: `./causeurs.sh check` exit 0 (1142 passed).
+- Commit: Move the app's error texts to texts.
+- Deviation: none. Open questions: none.

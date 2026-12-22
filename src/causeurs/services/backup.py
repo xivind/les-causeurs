@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from causeurs.store.backup import copy_database
+from causeurs.texts.errors import NO_DATABASE
 
 
 class BackupError(Exception):
@@ -16,4 +17,4 @@ def write_backup(data_dir: Path, out: BinaryIO) -> None:
     try:
         copy_database(path, out)
     except FileNotFoundError as error:
-        raise BackupError(f"no database at {path}") from error
+        raise BackupError(NO_DATABASE.format(path=path)) from error

@@ -11,6 +11,12 @@ from openai.types.chat import ChatCompletion, ChatCompletionMessage, ChatComplet
 from causeurs.catalog.records import MODEL_LIST_TIMEOUT_SECONDS, MODEL_TIMEOUT_SECONDS
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.prompts.tokens import estimate_tokens
+from causeurs.texts.errors import (
+    CALL_NOT_CONNECTED,
+    CALL_OVER_BUDGET,
+    CALL_STATUS,
+    CALL_TIMED_OUT,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -127,13 +133,13 @@ class OpenAIModelClient:
         try:
             response = await self._client.models.list(timeout=MODEL_LIST_TIMEOUT_SECONDS)
         except openai.APITimeoutError as error:
-            raise ModelCallError("timed out") from error
+            raise ModelCallError(CALL_TIMED_OUT) from error
         except openai.APIStatusError as error:
-            raise ModelCallError(f"HTTP {error.status_code}") from error
+            raise ModelCallError(CALL_STATUS.format(status=error.status_code)) from error
         except openai.APIConnectionError as error:
             cause = _innermost(error)
             reason = str(cause) or type(cause).__name__
-            raise ModelCallError(f"connection failed ({reason})") from error
+            raise ModelCallError(CALL_NOT_CONNECTED.format(reason=reason)) from error
         return sorted((model.id for model in response.data), key=str.casefold)
 
     async def _call_with_retry(self, request: ChatRequest) -> ChatResult:
@@ -160,23 +166,27 @@ class OpenAIModelClient:
                 ),
             )
         except openai.APITimeoutError as error:
-            raise ModelCallError("timed out", retryable=True) from error
+            raise ModelCallError(CALL_TIMED_OUT, retryable=True) from error
         except openai.APIStatusError as error:
             text = f"{error.message} {error.body}"
             if is_budget_error(error.status_code, text):
-                raise ModelCallError(f"HTTP {error.status_code} (budget)", budget=True) from error
+                raise ModelCallError(
+                    CALL_OVER_BUDGET.format(status=error.status_code), budget=True
+                ) from error
             if (
                 error.status_code == _BAD_REQUEST
                 and request.reasoning_effort is not None
                 and "reasoning" in text.casefold()
             ):
-                raise _ReasoningRefused(f"HTTP {error.status_code}") from error
+                raise _ReasoningRefused(CALL_STATUS.format(status=error.status_code)) from error
             retryable = error.status_code >= _SERVER_ERROR
-            raise ModelCallError(f"HTTP {error.status_code}", retryable=retryable) from error
+            raise ModelCallError(
+                CALL_STATUS.format(status=error.status_code), retryable=retryable
+            ) from error
         except openai.APIConnectionError as error:
             cause = _innermost(error)
             reason = str(cause) or type(cause).__name__
-            raise ModelCallError(f"connection failed ({reason})") from error
+            raise ModelCallError(CALL_NOT_CONNECTED.format(reason=reason)) from error
         choice = response.choices[0] if response.choices else None
         finish_reason = choice.finish_reason if choice is not None else None
         logger.debug("Model call finished: %s, finish_reason %s", request.model, finish_reason)
