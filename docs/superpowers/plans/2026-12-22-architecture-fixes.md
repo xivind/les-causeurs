@@ -364,3 +364,11 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1140 passed).
 - Commit: Remove leftovers and copied test helpers.
 - Deviation: in `test_a_salon_whose_beats_are_done_is_paused`, `nothing_runs` comes after the `caplog.records` assertion, because the helper logs an INFO line and `test_demo` leaves the `causeurs` logger at INFO. Open questions: none.
+
+### Task 5 — done (2026-12-22)
+
+- Moved `cli/design.py` unchanged to `tests/design_scan.py`; `test_design_scan.py` imports `scan` from `design_scan` and loses `run_scan` and `test_the_scan_command_runs`. `cli/tokens.py` drops `scan` from its docstring, `COMMANDS` and `main`, and the inner import.
+- `KNOWN_COMMAND_BREACHES` is empty; its test failed naming both `cli/design.py` breaches first. `test_scan_is_no_longer_a_command` failed with `assert 0 == 2` first.
+- Check: `./causeurs.sh check` exit 0 (1140 passed).
+- Commit: Move the design scan to the tests.
+- Deviation: none. Open questions: none.

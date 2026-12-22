@@ -99,6 +99,10 @@ def test_the_css_command_writes_the_file_it_is_given(tmp_path: Path) -> None:
     assert out.read_text(encoding="utf-8") == render_css(real_tokens())
 
 
+def test_scan_is_no_longer_a_command() -> None:
+    assert run("scan").returncode == 2
+
+
 # The contrast
 
 

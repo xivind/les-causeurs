@@ -3,7 +3,6 @@
 css [out]      write the CSS (default: static/css/tokens.css)
 check [json]   check every text and control colour pair in both themes against WCAG 2.1;
                print one line per failing pair and exit 1 if any fail
-scan [root]    report colour, size, time and easing values outside the tokens; exit 1 if any
 """
 
 import json
@@ -20,7 +19,7 @@ TEXT_MINIMUM = 4.5
 CONTROL_MINIMUM = 3.0
 HEX_SHORT = 3
 LINEAR_LIMIT = 0.04045  # below it, sRGB is linear (WCAG 2.1 relative luminance)
-COMMANDS = ("css", "check", "scan")
+COMMANDS = ("css", "check")
 
 SURFACES = ("ground", "surface", "surface-raised")
 URGENCIES = ("ok", "warning", "error")
@@ -184,15 +183,6 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         target = Path(paths[0]) if paths else TOKENS_CSS
         target.write_text(render_css(load_tokens(TOKENS_JSON)), encoding="utf-8")
         return 0
-    if command == "scan":
-        # design imports tokens at its top, so this one cannot be: the cycle would be real.
-        from causeurs.cli.design import scan  # noqa: PLC0415  # see above
-
-        root = Path(paths[0]) if paths else Path(__file__).resolve().parents[1]
-        messages = scan(root)
-        for message in messages:
-            print(message, file=out)
-        return 1 if messages else 0
     messages = check(load_tokens(Path(paths[0]) if paths else TOKENS_JSON))
     for message in messages:
         print(message, file=out)

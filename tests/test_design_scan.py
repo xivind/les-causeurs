@@ -1,14 +1,12 @@
 """The design scan: values outside the tokens are reported, and the repository holds none."""
 
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from design_scan import scan
 
 import causeurs
-from causeurs.cli.design import scan
 from causeurs.cli.tokens import TOKENS_JSON
 
 SPIKE_CSS = """
@@ -37,15 +35,6 @@ def write(root: Path, name: str, text: str) -> None:
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-
-
-def run_scan(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "causeurs.cli.tokens", "scan", *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
 
 
 def test_css_values_outside_the_tokens_are_reported(root: Path) -> None:
@@ -152,14 +141,3 @@ def test_svg_colours_must_be_token_values(root: Path) -> None:
 
 def test_the_repository_is_clean() -> None:
     assert scan(Path(causeurs.__file__).parent) == []
-
-
-def test_the_scan_command_runs(root: Path) -> None:
-    clean = run_scan()
-    assert clean.returncode == 0, clean.stdout + clean.stderr
-    assert clean.stdout == ""
-
-    write(root, "static/css/app.css", ".a { margin: 4px }")
-    dirty = run_scan(str(root))
-    assert dirty.returncode == 1
-    assert dirty.stdout == "static/css/app.css:1: size 4px\n"

@@ -60,9 +60,7 @@ KNOWN_CLOCK_BREACHES = frozenset(
 )
 DIRECTIVE = re.compile(r"#\s*(?:noqa|type:\s*ignore)\b(?:\[[^\]]*\])?(?::\s*[A-Z0-9, ]+)?")
 REASON = re.compile(r"#\s*\w")
-KNOWN_COMMAND_BREACHES = frozenset(
-    {("cli/design.py", "no __main__ block"), ("cli/design.py", "no python -m test")}
-)
+KNOWN_COMMAND_BREACHES: frozenset[tuple[str, str]] = frozenset()
 MARKUP_READ: Mapping[str, int] = {"web/render.py": 1, "web/live.py": 12, "web/dashboard.py": 4}
 
 _Bindings = tuple[dict[str, tuple[str, str]], dict[str, str]]
