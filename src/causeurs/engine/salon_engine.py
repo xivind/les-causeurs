@@ -3,20 +3,20 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Literal
 
 from causeurs.actions import SPECS, ActionContext, apply_reply
 from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import EngineDeps, EngineOptions, SalonContext
+from causeurs.engine.guarding import Guard, Withheld
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.reply import ReplyOutcome
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import (
     AgentKind,
     AgentState,
-    GuardCategory,
     Problem,
     SalonState,
     StreamKind,
@@ -26,7 +26,6 @@ from causeurs.facts.records import AgentFacts, CastMember, SalonFacts, Stretch
 from causeurs.modes.preset import ModePreset
 from causeurs.prompts.builder import build_listen_request, build_outburst_request, build_request
 from causeurs.prompts.conversation import jump_start
-from causeurs.prompts.guard import build_guard_request, guard_reservation
 from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.rules.arc import Heard, RemarkCheck, change, due_remark, measure, opening_over
 from causeurs.rules.engagement import (
@@ -48,14 +47,11 @@ from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in, get_agent
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts.arc import MIDPOINT_REMARK, REMARKS
-from causeurs.texts.guard import GUARD_RULE_NAMES
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
-    GUARD_FAILED,
     LISTEN_CALL_FAILED,
     LISTEN_CUT_OFF,
     LISTEN_REPLY_INVALID,
-    MESSAGE_WITHHELD,
     OUTBURST_TEXTS,
     TURN_TEXTS,
     salon_label,
@@ -63,16 +59,6 @@ from causeurs.texts.toasts import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class _Withheld:
-    """A message the guard keeps out of the salon: its text, and the rule or the failure."""
-
-    text: str
-    category: GuardCategory | None = None
-    detail: str | None = None
-    budget: bool = False
 
 
 class SalonEngine:
@@ -87,6 +73,7 @@ class SalonEngine:
         self.salon_id = salon_id
         self.context = SalonContext(salon_id, deps, options or EngineOptions())
         self._budget = Budget(self.context)
+        self._guard = Guard(self.context, self._budget)
         self._listeners: dict[int, asyncio.Task[None]] = {}
 
     def use_options(self, options: EngineOptions) -> None:
@@ -261,7 +248,7 @@ class SalonEngine:
     ) -> None:
         """One speaking turn: the salon as it is now, ended by the turn it is given."""
         request = build_request(
-            self.context.prompt_input(agent, self._withheld_note(agent)),
+            self.context.prompt_input(agent, self._guard.note(agent)),
             SPECS,
             self.context.options.prompt,
             turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
@@ -269,24 +256,6 @@ class SalonEngine:
         )
         ctx = self.context.action_context(agent, beat, preset)
         await self._turn(request, ctx, salon_store.last_seq(self.salon_id))
-
-    def _withheld_note(self, agent: AgentFacts) -> GuardCategory | None:
-        """The rule the agent's last message broke, until the agent has spoken since."""
-        own = [
-            entry
-            for entry in entries_of_kind(self.salon_id, StreamKind.WITHHELD)
-            if entry.agent_id == agent.id
-        ]
-        if not own:
-            return None
-        category = own[-1].data.get("category")
-        if category is None:
-            return None
-        after_seq = int(own[-1].data["after_seq"])
-        spoken = salon_store.messages_after(self.salon_id, after_seq)
-        if any(message.author_id == agent.id for message in spoken):
-            return None
-        return GuardCategory(category)
 
     def _stretch(self, salon: SalonFacts, start_seq: int) -> Stretch:
         """The stretch as the salon is now, with the ids of the cast awake when it began."""
@@ -316,78 +285,24 @@ class SalonEngine:
                     self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
                     return
                 speaking = reservation(request)
-                guard = self._guard_part(agent.max_tokens)
+                guard = self._guard.part(agent.max_tokens)
                 if not self._budget.may_start(speaking + guard):
                     self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
                     return
                 outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
                 salon_store.set_turn(self.salon_id, agent.id, read_seq)
-                withheld = await self._check(agent, outcome, agent.max_tokens, guard)
+                withheld = await self._guard.check(agent, outcome, agent.max_tokens, guard)
             self._land(ctx, outcome, agent.max_tokens, withheld, outburst=False)
         finally:
             self.context.busy.discard(agent.id)
             self._kick()
-
-    def _guard_part(self, limit: int) -> int:
-        """Rough tokens a guard call for a message of that limit may spend."""
-        return guard_reservation(
-            self.context.length_limit(limit),
-            self.context.options.guard,
-            self.context.options.prompt,
-        )
-
-    async def _check(
-        self, agent: AgentFacts, outcome: ReplyOutcome, limit: int, reserved: int
-    ) -> _Withheld | None:
-        """Ask the guard about a message that would otherwise be shown; None when it may show."""
-        text = outcome.reply.message if outcome.reply is not None else None
-        if text is None or estimate_tokens(text) > self.context.length_limit(limit):
-            self._budget.release(reserved)
-            return None
-        categories = self.context.options.guard.categories()
-        if not categories:
-            self._budget.release(reserved)
-            return None
-        request = build_guard_request(
-            text, agent, self.context.options.guard, self.context.options.prompt
-        )
-        verdict = await self._budget.verdict(agent, request, reserved)
-        if verdict.verdict is not None:
-            if verdict.verdict.verdict == "pass":
-                return None
-            category = verdict.verdict.category
-            if category is None or category not in categories:
-                return None
-            return _Withheld(text, category)
-        return _Withheld(text, detail=verdict.detail, budget=verdict.failure == "budget")
-
-    def _withhold(self, agent: AgentFacts, withheld: _Withheld) -> None:
-        """Keep a message out of the salon: its stream entry, then a toast and a log line."""
-        self.context.recorder.withheld(
-            agent, withheld.text, withheld.category, salon_store.last_seq(self.salon_id)
-        )
-        if withheld.category is None:
-            logger.warning("Guard check failed for %s: %s", agent.name, withheld.detail)
-            if not withheld.budget:
-                self.context.recorder.toast("error", GUARD_FAILED.format(name=agent.name))
-            return
-        logger.info(
-            "Message withheld: %s in %s (guardrail: %s)",
-            agent.name,
-            salon_label(self.context.salon()),
-            withheld.category.value,
-        )
-        self.context.recorder.toast(
-            "warning",
-            MESSAGE_WITHHELD.format(name=agent.name, rule=GUARD_RULE_NAMES[withheld.category]),
-        )
 
     def _land(
         self,
         ctx: ActionContext,
         outcome: ReplyOutcome,
         limit: int,
-        withheld: _Withheld | None,
+        withheld: Withheld | None,
         *,
         outburst: bool,
     ) -> None:
@@ -404,7 +319,7 @@ class SalonEngine:
                 "warning", texts.too_long.format(name=agent.name, tokens=tokens, limit=limit)
             )
         elif withheld is not None:
-            self._withhold(agent, withheld)
+            self._guard.withhold(agent, withheld)
         elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
         elif outcome.failure == "cut_off":
@@ -638,13 +553,13 @@ class SalonEngine:
                 request = self._outburst_request(agent, seq)
                 read_seq = salon_store.last_seq(self.salon_id)
                 speaking = reservation(request)
-                guard = self._guard_part(self.context.options.prompt.outburst_max_tokens)
+                guard = self._guard.part(self.context.options.prompt.outburst_max_tokens)
                 if not self._budget.may_start(speaking + guard):
                     self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
                     return
                 outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
                 salon_store.set_turn(self.salon_id, agent.id, read_seq)
-                withheld = await self._check(
+                withheld = await self._guard.check(
                     agent, outcome, self.context.options.prompt.outburst_max_tokens, guard
                 )
             salon = self.context.salon()
@@ -662,7 +577,7 @@ class SalonEngine:
     def _outburst_request(self, agent: AgentFacts, seq: int) -> ChatRequest:
         """The outburst prompt: the salon as it is now, ending with the provoking message."""
         return build_outburst_request(
-            self.context.prompt_input(agent, self._withheld_note(agent)),
+            self.context.prompt_input(agent, self._guard.note(agent)),
             seq,
             SPECS,
             self.context.options.prompt,

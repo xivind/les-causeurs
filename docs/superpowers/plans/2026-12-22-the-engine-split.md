@@ -462,3 +462,11 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
 - Commit: `Give the engine's token budget a module`.
 - Deviation: none. Open questions: none.
+
+### Task 4 — done (2026-12-22)
+
+- Added `engine/guarding.py` with `Withheld` and `Guard` (`part`, `check`, `withhold`, `note`); removed `_Withheld`, `_guard_part`, `_check`, `_withhold`, `_withheld_note` from `salon_engine.py`; `SalonEngine` holds `self._guard`; no test changes.
+- RF 4 (second half): fails with the first `release` removed from `Guard.check` (`test_a_turn_without_a_guard_call_releases_its_guard_part` failed; `test_reservations_are_released` still passed).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the guard a module`.
+- Deviation: none. Open questions: none.

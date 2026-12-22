@@ -1,0 +1,108 @@
+"""The guard: asks about a message before it shows, and keeps out the one that breaks a rule."""
+
+import logging
+from dataclasses import dataclass
+
+from causeurs.engine.budget import Budget
+from causeurs.engine.context import SalonContext
+from causeurs.engine.reply import ReplyOutcome
+from causeurs.facts.enums import GuardCategory, StreamKind
+from causeurs.facts.records import AgentFacts
+from causeurs.prompts.guard import build_guard_request, guard_reservation
+from causeurs.prompts.tokens import estimate_tokens
+from causeurs.store import salon as salon_store
+from causeurs.store.streams import entries_of_kind
+from causeurs.texts.guard import GUARD_RULE_NAMES
+from causeurs.texts.toasts import GUARD_FAILED, MESSAGE_WITHHELD, salon_label
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Withheld:
+    """A message the guard keeps out of the salon: its text, and the rule or the failure."""
+
+    text: str
+    category: GuardCategory | None = None
+    detail: str | None = None
+    budget: bool = False
+
+
+class Guard:
+    """Checks one salon's messages against the guardrails that are on."""
+
+    def __init__(self, context: SalonContext, budget: Budget) -> None:
+        self.context = context
+        self.budget = budget
+
+    def part(self, limit: int) -> int:
+        """Rough tokens a guard call for a message of that limit may spend."""
+        return guard_reservation(
+            self.context.length_limit(limit),
+            self.context.options.guard,
+            self.context.options.prompt,
+        )
+
+    async def check(
+        self, agent: AgentFacts, outcome: ReplyOutcome, limit: int, reserved: int
+    ) -> Withheld | None:
+        """Ask the guard about a message that would otherwise be shown; None when it may show."""
+        text = outcome.reply.message if outcome.reply is not None else None
+        if text is None or estimate_tokens(text) > self.context.length_limit(limit):
+            self.budget.release(reserved)
+            return None
+        categories = self.context.options.guard.categories()
+        if not categories:
+            self.budget.release(reserved)
+            return None
+        request = build_guard_request(
+            text, agent, self.context.options.guard, self.context.options.prompt
+        )
+        verdict = await self.budget.verdict(agent, request, reserved)
+        if verdict.verdict is not None:
+            if verdict.verdict.verdict == "pass":
+                return None
+            category = verdict.verdict.category
+            if category is None or category not in categories:
+                return None
+            return Withheld(text, category)
+        return Withheld(text, detail=verdict.detail, budget=verdict.failure == "budget")
+
+    def withhold(self, agent: AgentFacts, withheld: Withheld) -> None:
+        """Keep a message out of the salon: its stream entry, then a toast and a log line."""
+        self.context.recorder.withheld(
+            agent, withheld.text, withheld.category, salon_store.last_seq(self.context.salon_id)
+        )
+        if withheld.category is None:
+            logger.warning("Guard check failed for %s: %s", agent.name, withheld.detail)
+            if not withheld.budget:
+                self.context.recorder.toast("error", GUARD_FAILED.format(name=agent.name))
+            return
+        logger.info(
+            "Message withheld: %s in %s (guardrail: %s)",
+            agent.name,
+            salon_label(self.context.salon()),
+            withheld.category.value,
+        )
+        self.context.recorder.toast(
+            "warning",
+            MESSAGE_WITHHELD.format(name=agent.name, rule=GUARD_RULE_NAMES[withheld.category]),
+        )
+
+    def note(self, agent: AgentFacts) -> GuardCategory | None:
+        """The rule the agent's last message broke, until the agent has spoken since."""
+        own = [
+            entry
+            for entry in entries_of_kind(self.context.salon_id, StreamKind.WITHHELD)
+            if entry.agent_id == agent.id
+        ]
+        if not own:
+            return None
+        category = own[-1].data.get("category")
+        if category is None:
+            return None
+        after_seq = int(own[-1].data["after_seq"])
+        spoken = salon_store.messages_after(self.context.salon_id, after_seq)
+        if any(message.author_id == agent.id for message in spoken):
+            return None
+        return GuardCategory(category)
