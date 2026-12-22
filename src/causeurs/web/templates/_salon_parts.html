@@ -1,8 +1,7 @@
 {# The parts the salon screens share: the state badge, the mode, the cast's discs, the tokens. #}
 {% macro state_badge(state) -%}
-{% set word, glyph = states[state] %}
-{% if state in running_states %}<span class="tag tag-live small">{{ word }}</span>
-{% else %}<span class="tag small">{{ icon(glyph, "ico-sm") }}{{ word }}</span>{% endif %}
+{% if state in running_states %}<span class="tag tag-live small">{{ state_names[state] }}</span>
+{% else %}<span class="tag small">{{ icon(state_icons[state], "ico-sm") }}{{ state_names[state] }}</span>{% endif %}
 {%- endmacro %}
 {% macro mode_tag(mode) -%}
 <span class="meta-item small muted">{{ icon("drama", "ico-sm") }}{{ mode_names[mode] }}</span>

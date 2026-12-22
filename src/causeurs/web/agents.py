@@ -11,8 +11,16 @@ from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
 from causeurs.facts.records import AgentFacts, Blueprint, FieldValue
 from causeurs.services.agents import AgentNotFound, AgentService, ModelChoices
-from causeurs.services.salons import SalonNotFound, SalonService
-from causeurs.texts.agents import EFFORT_LABELS, FIELD_LABELS, TECH_HELP, TRAIT_ENDS
+from causeurs.services.salons import SalonNotFound
+from causeurs.texts.agents import (
+    ALL_AGENTS,
+    EFFORT_LABELS,
+    FIELD_LABELS,
+    NO_AGENT,
+    TECH_HELP,
+    TRAIT_ENDS,
+)
+from causeurs.web.access import agent_service, salon_service, settings_service
 from causeurs.web.render import page, toast_header
 
 router = APIRouter()
@@ -20,12 +28,6 @@ router = APIRouter()
 TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap")
 LOG_FILTERS = ("all", "agent", "you")
 FIRST_VERSION = "first"
-NOT_FOUND = "No agent here: it may have been deleted."
-
-
-def _agents(request: Request) -> AgentService:
-    service: AgentService = request.app.state.parts.agents
-    return service
 
 
 def _salon_from(request: Request) -> int | None:
@@ -33,9 +35,8 @@ def _salon_from(request: Request) -> int | None:
     salon_id = request.query_params.get("salon", "")
     if not salon_id.isdecimal():
         return None
-    salons: SalonService = request.app.state.parts.salons
     try:
-        return salons.summary(int(salon_id)).salon.id
+        return salon_service(request).summary(int(salon_id)).salon.id
     except SalonNotFound:
         return None
 
@@ -65,7 +66,7 @@ def _form(data: Mapping[str, Any]) -> dict[str, str]:
 
 def _tech_help(request: Request) -> dict[str, dict[str, str]]:
     """For each Tech field: its limits and default as help, and the default to reset to."""
-    entries = {entry.spec.key: entry for entry in request.app.state.parts.settings.entries()}
+    entries = {entry.spec.key: entry for entry in settings_service(request).entries()}
     found: dict[str, dict[str, str]] = {}
     for field in TECH_KEYS:
         entry = entries[f"agent.{field}"]
@@ -99,7 +100,7 @@ def _builder(
         "efforts": EFFORT_LABELS,
         "tech": _tech_help(request),
         **_came_from(request),
-        "name_lock": _agents(request).name_lock(agent.id) if agent else None,
+        "name_lock": agent_service(request).name_lock(agent.id) if agent else None,
         "nav": "agents",
     }
 
@@ -113,18 +114,20 @@ def _member(service: AgentService, agent_id: int) -> AgentFacts:
 
 def not_found(request: Request, _: AgentNotFound) -> Response:
     """An agent that is not there: a page of its own, never a stack trace."""
-    context = {"message": NOT_FOUND, "nav": "agents", "back": "/agents", "back_label": "All agents"}
+    context = {"message": NO_AGENT, "nav": "agents", "back": "/agents", "back_label": ALL_AGENTS}
     return page(request, "not_found.html", context, 404)
 
 
 @router.get("/agents", response_class=HTMLResponse)
 def agents_list(request: Request) -> Response:
-    return page(request, "agents.html", {"members": _agents(request).members(), "nav": "agents"})
+    return page(
+        request, "agents.html", {"members": agent_service(request).members(), "nav": "agents"}
+    )
 
 
 @router.get("/agents/new", response_class=HTMLResponse)
 async def new_agent(request: Request) -> Response:
-    service = _agents(request)
+    service = agent_service(request)
     draft = service.draft()
     models = await service.available_models()
     return page(request, "builder.html", _builder(request, None, _texts(draft), models))
@@ -132,7 +135,7 @@ async def new_agent(request: Request) -> Response:
 
 @router.post("/agents", response_class=HTMLResponse)
 async def add_agent(request: Request) -> Response:
-    service = _agents(request)
+    service = agent_service(request)
     fields = _form(await request.form())
     result = service.add(fields)
     models = await service.available_models()
@@ -148,7 +151,7 @@ async def add_agent(request: Request) -> Response:
 
 @router.get("/agents/{agent_id}", response_class=HTMLResponse)
 async def agent(request: Request, agent_id: int) -> Response:
-    service = _agents(request)
+    service = agent_service(request)
     current = _member(service, agent_id)
     models = await service.available_models()
     return page(
@@ -158,7 +161,7 @@ async def agent(request: Request, agent_id: int) -> Response:
 
 @router.put("/agents/{agent_id}", response_class=HTMLResponse)
 async def save_agent(request: Request, agent_id: int) -> Response:
-    service = _agents(request)
+    service = agent_service(request)
     fields = _form(await request.form())
     result = service.save(agent_id, fields, _salon_from(request))
     models = await service.available_models()
@@ -175,7 +178,7 @@ async def save_agent(request: Request, agent_id: int) -> Response:
 
 @router.post("/agents/{agent_id}/copies", response_class=HTMLResponse)
 async def duplicate_agent(request: Request, agent_id: int) -> Response:
-    service = _agents(request)
+    service = agent_service(request)
     result = service.duplicate(agent_id)
     assert result.agent is not None  # a duplicate is always stored
     models = await service.available_models()
@@ -187,7 +190,7 @@ async def duplicate_agent(request: Request, agent_id: int) -> Response:
 
 @router.delete("/agents/{agent_id}", response_class=HTMLResponse)
 def delete_agent(request: Request, agent_id: int) -> Response:
-    service = _agents(request)
+    service = agent_service(request)
     result = service.delete(agent_id)
     if not result.ok:
         return Response(
@@ -199,7 +202,7 @@ def delete_agent(request: Request, agent_id: int) -> Response:
 
 
 def _log_context(request: Request, agent_id: int, by: str) -> dict[str, Any]:
-    service = _agents(request)
+    service = agent_service(request)
     current = _member(service, agent_id)
     records = service.evolution_log(agent_id)
     shown = {
@@ -229,7 +232,7 @@ async def set_version(request: Request, agent_id: int) -> Response:
     """Bring the agent back to its first record, the one version it can go back to."""
     if (await request.form()).get("version") != FIRST_VERSION:
         return Response(status_code=422)
-    result = _agents(request).reset(agent_id, _salon_from(request))
+    result = agent_service(request).reset(agent_id, _salon_from(request))
     context = _log_context(request, agent_id, "all")
     header = toast_header("ok" if result.ok else "warning", result.text)
     return page(request, "log.html", context, headers=header)

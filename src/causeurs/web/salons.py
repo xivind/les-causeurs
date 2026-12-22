@@ -24,16 +24,19 @@ from causeurs.engine.orders import (
     Wake,
 )
 from causeurs.facts.enums import RUNNING_STATES, Mode, SalonState
-from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.prompt import MODE_NAMES
+from causeurs.texts.salon import ALL_SALONS, MODE_LINES, NO_SALON, STATE_NAMES
+from causeurs.texts.settings import LIMITS_AND_DEFAULT
+from causeurs.texts.toasts import DONE_TITLE
+from causeurs.web.access import agent_service, salon_service, settings_service
 from causeurs.web.live import (
     EVERY_PART,
     MAX_AGENTS,
-    MODE_LINES,
+    MODE_ICONS,
     SEATS,
     STATE,
-    STATES,
+    STATE_ICONS,
     TOKEN_CAP,
     TOKENS,
     limits,
@@ -44,55 +47,49 @@ from causeurs.web.render import page, toast_header
 
 router = APIRouter()
 
-NOT_FOUND = "No salon here: it may have been deleted."
 FORM_FIELDS = ("topic", "goal", "mode", "max_agents", "token_cap")
 SETTING_KEYS = {"max_agents": MAX_AGENTS, "token_cap": TOKEN_CAP}
 YES, NO = "yes", "no"
 OVERVIEW = "overview"
 
 
-def _salons(request: Request) -> SalonService:
-    service: SalonService = request.app.state.parts.salons
-    return service
-
-
-def _agents(request: Request) -> AgentService:
-    service: AgentService = request.app.state.parts.agents
-    return service
-
-
 def _shared() -> dict[str, Any]:
-    """What every salon template reads: the modes' names and lines, the states' words."""
+    """What every salon template reads: the modes' names, lines and icons, the states'
+    names and icons."""
     return {
         "nav": "salons",
         "mode_names": MODE_NAMES,
         "mode_lines": MODE_LINES,
-        "states": STATES,
+        "mode_icons": MODE_ICONS,
+        "state_names": STATE_NAMES,
+        "state_icons": STATE_ICONS,
         "running_states": RUNNING_STATES,
         "SalonState": SalonState,
     }
 
 
 def _overview(request: Request, open_archive: bool = False) -> dict[str, Any]:
-    service = _salons(request)
+    service = salon_service(request)
     return {
         **_shared(),
         "summaries": service.overview(),
         "archived": service.archived(),
-        "members": len(_agents(request).members()),
+        "members": len(agent_service(request).members()),
         "open_archive": open_archive,
     }
 
 
 def _defaults(request: Request) -> dict[str, dict[str, str]]:
     """For the agent limit and the token cap: the stored default as the form writes it, and help."""
-    entries = {entry.spec.key: entry for entry in request.app.state.parts.settings.entries()}
+    entries = {entry.spec.key: entry for entry in settings_service(request).entries()}
     found: dict[str, dict[str, str]] = {}
     for field, key in SETTING_KEYS.items():
         entry = entries[key]
         found[field] = {
             "value": str(entry.value),
-            "help": f"{limits(key)}. Default {format_value(entry.value)}.",
+            "help": LIMITS_AND_DEFAULT.format(
+                limits=limits(key), default=format_value(entry.value)
+            ),
             "label": entry.label,
         }
     return found
@@ -107,7 +104,7 @@ def _new_salon(
     """Everything the new-salon template shows."""
     return {
         **_shared(),
-        "members": _agents(request).members(),
+        "members": agent_service(request).members(),
         "values": values,
         "picked": picked,
         "errors": errors or {},
@@ -116,12 +113,12 @@ def _new_salon(
 
 
 def _salon(request: Request, salon_id: int) -> dict[str, Any]:
-    return {"nav": "salons", **salon_context(_salons(request).view(salon_id))}
+    return {"nav": "salons", **salon_context(salon_service(request).view(salon_id))}
 
 
 def not_found(request: Request, _: SalonNotFound) -> Response:
     """A salon that is not there: a page of its own, never a stack trace."""
-    context = {"message": NOT_FOUND, "nav": "salons", "back": "/salons", "back_label": "All salons"}
+    context = {"message": NO_SALON, "nav": "salons", "back": "/salons", "back_label": ALL_SALONS}
     return page(request, "not_found.html", context, 404)
 
 
@@ -155,7 +152,7 @@ async def add_salon(request: Request) -> Response:
     form = await request.form()
     fields = {field: str(form.get(field, "")) for field in FORM_FIELDS}
     picked = [str(value) for value in form.getlist("cast")]
-    result = _salons(request).add(fields, picked)
+    result = salon_service(request).add(fields, picked)
     if not result.ok or result.salon is None:
         context = _new_salon(request, fields, picked, result.errors)
         return page(
@@ -194,14 +191,14 @@ def _parts(
 ) -> Response:
     """The salon page's changed parts, each drawn in its place, and a toast that says what
     happened."""
-    body = parts_of(_salons(request).view(salon_id), parts)
+    body = parts_of(salon_service(request).view(salon_id), parts)
     return HTMLResponse(body, headers=_said(result))
 
 
 def _said(result: OrderResult) -> dict[str, str]:
     """The toast of an order that took effect: a warning when it deserves one, still done."""
     if result.warning:
-        return toast_header("warning", result.text, title="Done")
+        return toast_header("warning", result.text, title=DONE_TITLE)
     return toast_header("ok", result.text)
 
 
@@ -213,7 +210,7 @@ async def set_state(request: Request, salon_id: int) -> Response:
         wanted = SalonState(str(form.get("state", "")))
     except ValueError:
         return Response(status_code=422)
-    result = await _move(_salons(request), salon_id, wanted)
+    result = await _move(salon_service(request), salon_id, wanted)
     if not result.ok:
         return _refused(result)
     if form.get("view") == OVERVIEW:
@@ -228,7 +225,7 @@ async def give_floor(request: Request, salon_id: int) -> Response:
     agent_id = str((await request.form()).get("agent_id", ""))
     if not agent_id.isdecimal():
         return Response(status_code=422)
-    result = _salons(request).send(salon_id, GiveFloor(int(agent_id)))
+    result = salon_service(request).send(salon_id, GiveFloor(int(agent_id)))
     return _parts(request, salon_id, (SEATS,), result) if result.ok else _refused(result)
 
 
@@ -240,7 +237,7 @@ async def post_message(request: Request, salon_id: int) -> Response:
     if quote and not quote.isdecimal():
         return Response(status_code=422)
     order = Post(str(form.get("text", "")), int(quote) if quote else None)
-    result = _salons(request).send(salon_id, order)
+    result = salon_service(request).send(salon_id, order)
     return Response(status_code=204) if result.ok else _refused(result)
 
 
@@ -248,7 +245,7 @@ async def post_message(request: Request, salon_id: int) -> Response:
 async def react(request: Request, salon_id: int, seq: int) -> Response:
     """The Chair reacts. The reaction shows itself under the message, so it has no toast."""
     emoji = str((await request.form()).get("emoji", ""))
-    result = _salons(request).send(salon_id, React(seq, emoji))
+    result = salon_service(request).send(salon_id, React(seq, emoji))
     return Response(status_code=204) if result.ok else _refused(result)
 
 
@@ -273,7 +270,7 @@ async def change_setting(request: Request, salon_id: int, name: str) -> Response
     """Save one field of the Salon settings. The answer is the field as it stands, with what was
     typed and why it was refused, or with the other parts of the page that the change touches."""
     value = " ".join(str((await request.form()).get("value", "")).split())
-    service = _salons(request)
+    service = salon_service(request)
     result = _change(service, salon_id, name, value)
     if result is None:
         return Response(status_code=422)
@@ -288,7 +285,7 @@ async def change_setting(request: Request, salon_id: int, name: str) -> Response
 @router.get("/salons/{salon_id}/cast", response_class=HTMLResponse)
 async def invitable(request: Request, salon_id: int) -> Response:
     """Whom the Chair may invite, for the menu beside the Side bar's heading."""
-    service = _salons(request)
+    service = salon_service(request)
     agents = service.invitable(salon_id)
     context = {**salon_context(service.view(salon_id)), "invitable": agents}
     return page(request, "_salon_invite.html", context)
@@ -299,7 +296,7 @@ async def invite(request: Request, salon_id: int) -> Response:
     agent_id = str((await request.form()).get("agent_id", ""))
     if not agent_id.isdecimal():
         return Response(status_code=422)
-    result = _salons(request).send(salon_id, Invite(int(agent_id)))
+    result = salon_service(request).send(salon_id, Invite(int(agent_id)))
     return _parts(request, salon_id, EVERY_PART, result) if result.ok else _refused(result)
 
 
@@ -310,13 +307,13 @@ async def snooze(request: Request, salon_id: int, agent_id: int) -> Response:
     if snoozed not in (YES, NO):
         return Response(status_code=422)
     order = Snooze(agent_id) if snoozed == YES else Wake(agent_id)
-    result = _salons(request).send(salon_id, order)
+    result = salon_service(request).send(salon_id, order)
     return _parts(request, salon_id, EVERY_PART, result) if result.ok else _refused(result)
 
 
 @router.delete("/salons/{salon_id}", response_class=HTMLResponse)
 def delete_salon(request: Request, salon_id: int, view: str = "") -> Response:
-    result = _salons(request).delete(salon_id)
+    result = salon_service(request).delete(salon_id)
     if not result.ok:
         return _refused(result)
     headers = {**toast_header("ok", result.text), "HX-Push-Url": "/salons"}

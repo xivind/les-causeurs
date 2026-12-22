@@ -5,12 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from causeurs.services.gate import SESSION_SECONDS, Gate
+from causeurs.services.gate import SESSION_SECONDS
+from causeurs.texts.session import WRONG_PASSWORD
+from causeurs.web.access import gate_of
 from causeurs.web.render import page
 
 COOKIE = "causeurs_session"
 HOME = "/salons"
-WRONG_PASSWORD = "Wrong password."
 
 router = APIRouter()
 
@@ -19,14 +20,9 @@ class SignInRequired(Exception):
     """The request has no valid session; the app sends it to the landing page."""
 
 
-def _gate(request: Request) -> Gate:
-    gate: Gate = request.app.state.parts.gate
-    return gate
-
-
 def signed_in(request: Request) -> bool:
     """Whether the request carries a valid session token."""
-    return _gate(request).valid(request.cookies.get(COOKIE, ""))
+    return gate_of(request).valid(request.cookies.get(COOKIE, ""))
 
 
 def require_session(request: Request) -> None:
@@ -51,7 +47,7 @@ def landing(request: Request) -> Response:
 
 @router.post("/session")
 def sign_in(request: Request, password: Annotated[str, Form()] = "") -> Response:
-    gate = _gate(request)
+    gate = gate_of(request)
     if not gate.admits(password):
         return page(request, "landing.html", {"error": WRONG_PASSWORD}, status_code=401)
     response = RedirectResponse(HOME, status_code=303)

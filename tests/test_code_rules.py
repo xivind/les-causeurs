@@ -53,16 +53,12 @@ CLOCK_CALLS = frozenset(
 )
 CHANCE_MODULES = frozenset({"random", "secrets"})
 NO_FROM_IMPORT = frozenset({"time", "random", "secrets", "uuid"})
-KNOWN_CLOCK_BREACHES = frozenset(
-    {
-        ("web/live.py", "_next", "asyncio.wait_for"),
-    }
-)
+KNOWN_CLOCK_BREACHES: frozenset[tuple[str, str, str]] = frozenset()
 DIRECTIVE = re.compile(r"#\s*(?:noqa|type:\s*ignore)\b(?:\[[^\]]*\])?(?::\s*[A-Z0-9, ]+)?")
 REASON = re.compile(r"#\s*\w")
 KNOWN_COMMAND_BREACHES: frozenset[tuple[str, str]] = frozenset()
 WORDS = re.compile(r"[a-z]{2,} [A-Za-z(]|^ ?[A-Z][a-z]+[.:]?$|^ [a-z]{2,}")
-WORDS_ELSEWHERE = ("texts/", "actions/", "names.py", "store/migrations.py", "web/")
+WORDS_ELSEWHERE = ("texts/", "actions/", "names.py", "store/migrations.py")
 WORDS_READ = frozenset(
     {
         ("cli/tokens.py", ": written from tokens.json by python -m causeurs.cli.tokens css */"),
@@ -72,6 +68,11 @@ WORDS_READ = frozenset(
         ("llm/simulated.py", "You are listening, "),
         ("llm/simulated.py", "You are listening, (.+?)\\. New: ([^.]*)\\."),
         ("llm/simulated.py", "provoked you, "),
+        ("web/dashboard.py", '<b class="line-name hue-'),
+        ("web/live.py", " hue-"),
+        ("web/live.py", ' start="'),
+        ("web/live.py", '<span class="mention'),
+        ("web/render.py", '<svg class="'),
     }
 )
 MARKUP_READ: Mapping[str, int] = {"web/render.py": 1, "web/live.py": 12, "web/dashboard.py": 4}

@@ -23,9 +23,7 @@ def create_app(env: Mapping[str, str] | None = None, parts: Parts | None = None)
         app.state.parts = parts or build(os.environ if env is None else env)
         yield
 
-    app = FastAPI(
-        title="Les Causeurs", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
-    )
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     app.add_exception_handler(session.SignInRequired, session.refused)  # type: ignore[arg-type]  # Starlette types handlers loosely
     app.add_exception_handler(AgentNotFound, agents.not_found)  # type: ignore[arg-type]  # Starlette types handlers loosely

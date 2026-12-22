@@ -1,6 +1,9 @@
-"""The agent builder's words: labels, the traits' ends, the effort levels, the Tech help."""
+"""The agents' screens' words: labels, the traits' ends, the effort levels, the Tech help."""
 
 from collections.abc import Mapping
+
+ALL_AGENTS = "All agents"
+NO_AGENT = "No agent here: it may have been deleted."
 
 FIELD_LABELS: Mapping[str, str] = {
     "name": "Name",

@@ -11,8 +11,8 @@ from markupsafe import Markup, escape
 
 from causeurs.facts.enums import Hue, LineGroup, LineKey, LineSource, Phase
 from causeurs.facts.records import SalonFigures, StreamCursor, StreamLine, StreamPage
-from causeurs.services.salons import SalonService
 from causeurs.texts.arc import GLASL_STAGES, PHASE_NAMES
+from causeurs.web.access import salon_service
 from causeurs.web.render import fragment
 
 router = APIRouter()
@@ -178,17 +178,12 @@ def figures_context(figures: SalonFigures) -> dict[str, Any]:
     }
 
 
-def _service(request: Request) -> SalonService:
-    service: SalonService = request.app.state.parts.salons
-    return service
-
-
 def _lines_context(
     request: Request, salon_id: int, groups: Collection[LineGroup], page: StreamPage
 ) -> dict[str, Any]:
     """What the list of lines shows. "whole" when the page is the list's start: an empty one then
     says so."""
-    seats = _service(request).seats(salon_id)
+    seats = salon_service(request).seats(salon_id)
     hues = {seat.member.agent.id: seat.member.agent.hue for seat in seats}
     return {
         "salon_id": salon_id,
@@ -206,7 +201,7 @@ def _lines_context(
 @router.get("/salons/{salon_id}/dashboard", response_class=HTMLResponse)
 def dashboard(request: Request, salon_id: int) -> Response:
     """The panel's insides: the figures, and the newest lines of every group."""
-    service = _service(request)
+    service = salon_service(request)
     figures = service.figures(salon_id)
     page = service.stream(salon_id, set(LineGroup))
     context = {
@@ -219,7 +214,7 @@ def dashboard(request: Request, salon_id: int) -> Response:
 @router.get("/salons/{salon_id}/figures", response_class=HTMLResponse)
 def figures(request: Request, salon_id: int) -> Response:
     """The tiles, as they are now."""
-    context = figures_context(_service(request).figures(salon_id))
+    context = figures_context(salon_service(request).figures(salon_id))
     return HTMLResponse(fragment("_dashboard_figures.html", context))
 
 
@@ -240,7 +235,7 @@ def stream(
         or (older and newer)
     ):
         return Response(status_code=400)
-    service = _service(request)
+    service = salon_service(request)
     if newer is not None:
         page = service.stream_since(salon_id, wanted, newer)
         if not page.more:

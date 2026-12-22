@@ -128,7 +128,7 @@
   {% endif %}
   {% if typed_here %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ refusal }}</span></p>{% endif %}
   <p id="set-{{ name }}-help" class="help small">
-    {%- if name == "mode" %}{{ mode_lines[salon.mode][1] }}
+    {%- if name == "mode" %}{{ mode_lines[salon.mode] }}
     {%- elif name == "max_agents" %}{{ awake }} present now, without the snoozed. {{ agent_limits }}.
     {%- elif name == "token_cap" %}{{ used(alone=false) }} {{ cap_limits }}.
     {%- else %}Optional. Leave it empty to clear it.{% endif -%}

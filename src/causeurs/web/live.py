@@ -1,6 +1,5 @@
 """The salon as it happens: the parts of its page, and the stream that keeps them current."""
 
-import asyncio
 import json
 import re
 from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequence
@@ -31,8 +30,12 @@ from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.rules.mentions import find_mentions
 from causeurs.services.salons import SalonService
 from causeurs.services.watch import Watch
+from causeurs.texts import salon as texts
 from causeurs.texts.prompt import CHAIR_NAME, MODE_NAMES
-from causeurs.texts.salon import PAUSE_TEXTS
+from causeurs.texts.settings import LIMITS
+from causeurs.texts.stream import CHAIR_SUBJECT
+from causeurs.texts.toasts import salon_label
+from causeurs.web.access import salon_service
 from causeurs.web.render import fragment
 
 router = APIRouter()
@@ -49,49 +52,31 @@ MAX_AGENTS, TOKEN_CAP = "salon.max_agents", "salon.token_cap"
 REACTIONS = ("👏", "🤔", "😂", "🔥", "👎")
 ENDED = (SalonState.CLOSED, SalonState.ARCHIVED)
 
-STATES: Mapping[SalonState, tuple[str, str]] = {
-    SalonState.RUNNING: ("Running", ""),
-    SalonState.RUNNING_UNATTENDED: ("Running, Chair away", ""),
-    SalonState.PAUSED: ("Paused", "pause"),
-    SalonState.CLOSED: ("Closed", "door-closed"),
-    SalonState.ARCHIVED: ("Archived", "archive"),
+STATE_ICONS: Mapping[SalonState, str] = {
+    SalonState.RUNNING: "",
+    SalonState.RUNNING_UNATTENDED: "",
+    SalonState.PAUSED: "pause",
+    SalonState.CLOSED: "door-closed",
+    SalonState.ARCHIVED: "archive",
 }
-MODE_LINES: Mapping[Mode, tuple[str, str]] = {
-    Mode.BABYLON: ("flame", "Everyone talks: big bursts, jabs allowed. Chaos, on purpose."),
-    Mode.FREE_FLOOR: ("messages-square", "Whoever is provoked speaks; bursts of up to three."),
-    Mode.TOWN_HALL: ("landmark", "One main speaker at a time; hands set the order."),
-    Mode.MONTAIGNE: (
-        "feather",
-        "Frank, in good faith, and self-governing. A good hunt, not a verdict.",
-    ),
-    Mode.CHAIR_LED: ("armchair", "Strictly one at a time, in your order."),
+MODE_ICONS: Mapping[Mode, str] = {
+    Mode.BABYLON: "flame",
+    Mode.FREE_FLOOR: "messages-square",
+    Mode.TOWN_HALL: "landmark",
+    Mode.MONTAIGNE: "feather",
+    Mode.CHAIR_LED: "armchair",
 }
-CAP_REACHED = ("st-spent", "battery-low", "Cap reached")
-SEAT_LOOKS: Mapping[AgentState, tuple[str, str, str]] = {
-    AgentState.LISTENING: ("", "", "Listening"),
-    AgentState.COMPOSING: ("st-composing", "pen-line", "Composing"),
-    AgentState.SHARPENING_EARS: ("st-ears", "ear", "Sharpening ears"),
-    AgentState.DOZING: ("st-dozing", "moon", "Dozing"),
-    AgentState.SPENT: CAP_REACHED,
+SEAT_LOOKS: Mapping[AgentState, tuple[str, str]] = {
+    AgentState.LISTENING: ("", ""),
+    AgentState.COMPOSING: ("st-composing", "pen-line"),
+    AgentState.SHARPENING_EARS: ("st-ears", "ear"),
+    AgentState.DOZING: ("st-dozing", "moon"),
+    AgentState.SPENT: ("st-spent", "battery-low"),
 }
 NOTHING = ("", "", "")
-HAND_UP = ("st-hand", "hand", "Hand up")
-SNOOZED = ("st-snoozed", "bell-off", "Snoozed")
+HAND_UP = ("st-hand", "hand", texts.HAND_UP)
+SNOOZED = ("st-snoozed", "bell-off", texts.SNOOZED)
 HAND_SHOWS = (AgentState.LISTENING, AgentState.SHARPENING_EARS)
-CHANGE_TEXTS: Mapping[SalonChange, str] = {
-    SalonChange.CHAIR_LEFT: "You left the salon; it carried on without you.",
-    SalonChange.CHAIR_RETURNED: "You came back.",
-    SalonChange.TOPIC: "The topic is now “{value}”.",
-    SalonChange.MODE: "The mode is now {value}.",
-    SalonChange.GOAL: "The goal is now “{value}”.",
-    SalonChange.INVITED: "You invited {value}.",
-    SalonChange.SNOOZED: "You snoozed {value}.",
-    SalonChange.WOKEN: "You woke {value}.",
-}
-CLEARED_TEXTS: Mapping[SalonChange, str] = {
-    SalonChange.TOPIC: "The topic was cleared.",
-    SalonChange.GOAL: "The goal was cleared.",
-}
 EMPHASIS = re.compile(r"(?<![\w*])(\*{1,3}|_{1,2})(?=[^\s*_])(.+?)(?<![\s*_])\1(?![\w*])")
 EMPHASIS_TAGS: Mapping[int, tuple[str, str]] = {
     1: ("<em>", "</em>"),
@@ -107,6 +92,11 @@ def at_cap(seat: Seat) -> bool:
     return sum(seat.tokens.values()) >= seat.member.agent.token_cap
 
 
+def _look_of(state: AgentState) -> tuple[str, str, str]:
+    """What shows that an agent is in this state."""
+    return (*SEAT_LOOKS[state], texts.SEAT_WORDS[state])
+
+
 def seat_look(seat: Seat, running: bool) -> tuple[str, str, str]:
     """A seat's class, icon and word. Snoozed and out of tokens hold in every state of the salon;
     what the agent does now shows while it runs. A raised hand goes before listening, never before
@@ -115,20 +105,20 @@ def seat_look(seat: Seat, running: bool) -> tuple[str, str, str]:
     if member.snoozed:
         return SNOOZED
     if at_cap(seat):
-        return CAP_REACHED
+        return _look_of(AgentState.SPENT)
     if not running:
         return NOTHING
     if member.hand_raised_at is not None and member.state in HAND_SHOWS:
         return HAND_UP
-    return SEAT_LOOKS[member.state]
+    return _look_of(member.state)
 
 
 def change_text(change: ChangeView) -> str:
     """A change to the salon, in words."""
-    if change.change in CLEARED_TEXTS and not change.value:
-        return CLEARED_TEXTS[change.change]
+    if change.change in texts.CLEARED_TEXTS and not change.value:
+        return texts.CLEARED_TEXTS[change.change]
     value = MODE_NAMES[Mode(change.value)] if change.change is SalonChange.MODE else change.value
-    return CHANGE_TEXTS[change.change].format(value=value)
+    return texts.CHANGE_TEXTS[change.change].format(value=value)
 
 
 def _emphasis(text: str, start: int, end: int) -> Iterator[tuple[int, int, Markup]]:
@@ -190,7 +180,7 @@ def message_body(text: str, agents: Sequence[AgentFacts]) -> Markup:
 
 def called(name: str) -> str:
     """Who reacted, in few words: an agent by first name, the Chair as "You"."""
-    return "You" if name == CHAIR_NAME else name.split(maxsplit=1)[0]
+    return CHAIR_SUBJECT if name == CHAIR_NAME else name.split(maxsplit=1)[0]
 
 
 def limits(key: str) -> str:
@@ -199,7 +189,7 @@ def limits(key: str) -> str:
     assert spec is not None
     assert spec.minimum is not None
     assert spec.maximum is not None
-    return f"{format_value(spec.minimum)} to {format_value(spec.maximum)}"
+    return LIMITS.format(minimum=format_value(spec.minimum), maximum=format_value(spec.maximum))
 
 
 def salon_context(view: SalonView) -> dict[str, Any]:
@@ -212,12 +202,14 @@ def salon_context(view: SalonView) -> dict[str, Any]:
     agents = [seat.member.agent for seat in view.seats]
     paused = salon.state is SalonState.PAUSED and view.pause_reason is not None
     return {
-        "pause_text": PAUSE_TEXTS.get(view.pause_reason) if paused and view.pause_reason else None,
+        "pause_text": texts.PAUSE_TEXTS.get(view.pause_reason)
+        if paused and view.pause_reason
+        else None,
         "paused_by_chair": view.pause_reason is PauseReason.CHAIR,
         "raises_cap": view.pause_reason is PauseReason.SALON_CAP,
         "view": view,
         "salon": salon,
-        "label": salon.topic or f"Salon {salon.id}",
+        "label": salon_label(salon),
         "running": running,
         "started": salon.beat > 0 or bool(view.conversation) or running,
         "typists": composing if running else [],
@@ -236,7 +228,8 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "cap_limits": limits(TOKEN_CAP),
         "reactions": REACTIONS,
         "chair_name": CHAIR_NAME,
-        "mode_lines": MODE_LINES,
+        "mode_lines": texts.MODE_LINES,
+        "mode_icons": MODE_ICONS,
         "agents": {agent.id: agent for agent in agents},
         "said": partial(said, agents=agents),
         "message_body": partial(message_body, agents=agents),
@@ -244,7 +237,8 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "seat_look": seat_look,
         "at_cap": at_cap,
         "change_text": change_text,
-        "states": STATES,
+        "state_names": texts.STATE_NAMES,
+        "state_icons": STATE_ICONS,
         "running_states": RUNNING_STATES,
         "mode_names": MODE_NAMES,
         "SalonState": SalonState,
@@ -321,14 +315,6 @@ class _Page:
         return _event("update", parts_of(self._view, parts, seat_id=agent_id, raised_id=raised))
 
 
-async def _next(watch: Watch) -> HubItem | None:
-    """The next item, or None after a quiet while."""
-    try:
-        return await asyncio.wait_for(watch.next(), QUIET_SECONDS)
-    except TimeoutError:
-        return None
-
-
 async def stream(
     service: SalonService, salon_id: int, following: AbstractContextManager[Watch]
 ) -> AsyncIterator[str]:
@@ -338,7 +324,7 @@ async def stream(
         page = _Page(service, salon_id)
         yield page.opening()
         while True:
-            item = await _next(watch)
+            item = await watch.next_within(QUIET_SECONDS)
             shown = ": quiet\n\n" if item is None else page.show(item)
             if shown:
                 yield shown
@@ -352,7 +338,7 @@ def _resume_from(request: Request, after: int) -> int:
 
 @router.get("/salons/{salon_id}/events")
 async def events(request: Request, salon_id: int, after: int = 0) -> StreamingResponse:
-    service: SalonService = request.app.state.parts.salons
+    service = salon_service(request)
     following = service.watch(salon_id, _resume_from(request, after))
     return StreamingResponse(
         stream(service, salon_id, following),

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from causeurs.facts.records import SalonFacts
 
+DONE_TITLE = "Done"
 CALL_FAILED = "{name} skipped a turn: the model call failed."
 CUT_OFF = (
     "{name} skipped a turn: the reply was cut off at {tokens} tokens, "

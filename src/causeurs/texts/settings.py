@@ -1,4 +1,5 @@
-"""The labels and explanations of every setting, keyed by text key."""
+"""The settings' words: every setting's label and explanation, keyed by text key, and what the
+settings' screens say around them."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -333,3 +334,69 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Whether the Rapporteur asks what has been learned when half the salon's tokens are spent.",
     ),
 }
+
+ALL_SETTINGS = "All settings"
+NO_SETTINGS = "No such settings here."
+
+SECTION_TITLES: Mapping[str, str] = {
+    "models": "Models",
+    "rapporteur": "The Rapporteur",
+    "calls": "Calls and lengths",
+    "agents": "Defaults for new agents",
+    "salons": "Salons",
+    "modes": "Modes",
+    "guardrails": "Guardrails",
+}
+SECTION_INTROS: Mapping[str, str] = {
+    "models": "The models with a fixed job. Every agent listens and speaks with its own.",
+    "rapporteur": (
+        "The salon's own voice: it takes no part in the floor, and remarks on how the "
+        "conversation is going."
+    ),
+    "calls": (
+        "How many model calls run at once, and how much each may read and write. A running salon "
+        "takes up a change at its next beat; Calls at once, at its next start."
+    ),
+    "agents": (
+        "A new agent starts with a copy of these. Changing one changes no agent you already have."
+    ),
+    "salons": "What a new salon starts with. You can set both anew for each salon you make.",
+    "modes": (
+        "Each mode is a preset, shared by every salon that uses it. A running salon takes up a "
+        "change at its next beat."
+    ),
+    "guardrails": (
+        "What no agent may write, in any mode. A running salon takes up a change at its next beat."
+    ),
+}
+
+WHO_SPEAKS = "Who speaks"
+THE_ARC = "The arc"
+THE_ARC_NOTE = "Read-only, except the Glasl ceiling and patience."
+SHARED = "Same in every mode"
+SHARED_NOTE = "How engagement and the arc are measured. Read-only."
+THE_GUARD = "The guard"
+ITS_MODEL = "Its model"
+CALLS = "Calls"
+LENGTHS = "Lengths"
+REACTIONS = "Reactions"
+EVERY_NEW_AGENT = "Every new agent"
+EVERY_NEW_SALON = "Every new salon"
+THE_HARD_LIMITS = "The hard limits"
+
+RAPPORTEUR_MODEL = SettingText(
+    "Model",
+    "The model the Rapporteur writes with. It writes nothing with it yet: its "
+    "remarks are fixed texts until a later version.",
+)
+FLOOR_RULES: Mapping[str, str] = {
+    "score": "By score",
+    "queue": "By the queue of hands",
+    "chair": "By the Chair",
+}
+
+LIMITS = "{minimum} to {maximum}"
+LIMITS_AND_DEFAULT = "{limits}. Default {default}."
+LIMITS_THEN_DEFAULT = "{limits} · default {default}"
+DEFAULT = "Default: {default}"
+CONFIRMS_ABOVE = "; above {value} asks you to confirm"

@@ -62,10 +62,10 @@
         {% for mode, line in mode_lines.items() %}
         <label class="pick">
           <input type="radio" name="mode" value="{{ mode.value }}"{% if values.mode == mode.value %} checked{% endif %}>
-          {{ icon(line[0]) }}
+          {{ icon(mode_icons[mode]) }}
           <span class="pick-who">
             <span class="heading">{{ mode_names[mode] }}</span>
-            <span class="small muted">{{ line[1] }}</span>
+            <span class="small muted">{{ line }}</span>
           </span>
           <span class="pick-tick">{{ icon("check") }}</span>
         </label>

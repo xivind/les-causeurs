@@ -12,17 +12,17 @@ from causeurs.catalog.confirm import CEILING_CONFIRM_ABOVE, Confirmation
 from causeurs.catalog.specs import SettingEntry, SettingKind, SettingSpec, SettingValue, text_key
 from causeurs.catalog.values import format_value, value_text
 from causeurs.facts.enums import AgentKind, Mode
-from causeurs.services.agents import AgentService, ModelChoices
-from causeurs.services.settings import SettingsService
+from causeurs.services.agents import ModelChoices
+from causeurs.texts import settings as texts
 from causeurs.texts.agents import EFFORT_LABELS
 from causeurs.texts.prompt import MODE_NAMES
-from causeurs.texts.settings import GUARD_MODEL_EMPTY, SETTING_TEXTS
-from causeurs.web.live import MODE_LINES
+from causeurs.texts.salon import MODE_LINES
+from causeurs.web.access import agent_service, settings_service
+from causeurs.web.live import limits
 from causeurs.web.render import page, toast_header
 
 router = APIRouter()
 
-NOT_FOUND = "No such settings here."
 MODES = "modes"
 RAPPORTEUR = "rapporteur"
 GUARD_MODEL = "guard.model"
@@ -30,11 +30,6 @@ REACTION_REST = "run.reaction_rest"
 CEILING = "glasl_ceiling"
 FLOOR_READ_ONLY = ("floor_rule", "mention_raises_hand")
 ARC_EDITABLE = (CEILING, "patience")
-FLOOR_RULES: Mapping[str, str] = {
-    "score": "By score",
-    "queue": "By the queue of hands",
-    "chair": "By the Chair",
-}
 
 
 @dataclass(frozen=True)
@@ -77,43 +72,18 @@ class Panel:
     folded: bool = False
 
 
+SECTION_ICONS: Mapping[str, str] = {
+    "models": "cpu",
+    RAPPORTEUR: "scroll-text",
+    "calls": "gauge",
+    "agents": "user-round",
+    "salons": "messages-square",
+    MODES: "drama",
+    "guardrails": "triangle-alert",
+}
 SECTIONS: Mapping[str, Section] = {
-    "models": Section(
-        "Models", "cpu", "The models with a fixed job. Every agent listens and speaks with its own."
-    ),
-    RAPPORTEUR: Section(
-        "The Rapporteur",
-        "scroll-text",
-        "The salon's own voice: it takes no part in the floor, and remarks on how the "
-        "conversation is going.",
-    ),
-    "calls": Section(
-        "Calls and lengths",
-        "gauge",
-        "How many model calls run at once, and how much each may read and write. A running salon "
-        "takes up a change at its next beat; Calls at once, at its next start.",
-    ),
-    "agents": Section(
-        "Defaults for new agents",
-        "user-round",
-        "A new agent starts with a copy of these. Changing one changes no agent you already have.",
-    ),
-    "salons": Section(
-        "Salons",
-        "messages-square",
-        "What a new salon starts with. You can set both anew for each salon you make.",
-    ),
-    MODES: Section(
-        "Modes",
-        "drama",
-        "Each mode is a preset, shared by every salon that uses it. A running salon takes up a "
-        "change at its next beat.",
-    ),
-    "guardrails": Section(
-        "Guardrails",
-        "triangle-alert",
-        "What no agent may write, in any mode. A running salon takes up a change at its next beat.",
-    ),
+    name: Section(texts.SECTION_TITLES[name], icon, texts.SECTION_INTROS[name])
+    for name, icon in SECTION_ICONS.items()
 }
 
 
@@ -123,18 +93,8 @@ class SettingsNotFound(Exception):
 
 def not_found(request: Request, _: SettingsNotFound) -> Response:
     """Settings that are not there: a page of its own, never a stack trace."""
-    context = {"message": NOT_FOUND, "nav": "settings", "back": "/settings"}
-    return page(request, "not_found.html", {**context, "back_label": "All settings"}, 404)
-
-
-def _settings(request: Request) -> SettingsService:
-    service: SettingsService = request.app.state.parts.settings
-    return service
-
-
-def _agents(request: Request) -> AgentService:
-    service: AgentService = request.app.state.parts.agents
-    return service
+    context = {"message": texts.NO_SETTINGS, "nav": "settings", "back": "/settings"}
+    return page(request, "not_found.html", {**context, "back_label": texts.ALL_SETTINGS}, 404)
 
 
 def _field_text(value: SettingValue) -> str:
@@ -148,11 +108,11 @@ def _hint(spec: SettingSpec) -> str:
     """The line under a field: its limits and its default."""
     default = value_text(spec.key, spec.default)
     if spec.minimum is None or spec.maximum is None:
-        return f"Default: {default}"
-    limits = f"{format_value(spec.minimum)} to {format_value(spec.maximum)}"
+        return texts.DEFAULT.format(default=default)
+    shown = limits(spec.key)
     if spec.key.endswith(f".{CEILING}"):
-        limits += f"; above {CEILING_CONFIRM_ABOVE} asks you to confirm"
-    return f"{limits} · default {default}"
+        shown += texts.CONFIRMS_ABOVE.format(value=CEILING_CONFIRM_ABOVE)
+    return texts.LIMITS_THEN_DEFAULT.format(limits=shown, default=default)
 
 
 def _kind(spec: SettingSpec) -> str:
@@ -165,7 +125,7 @@ def _kind(spec: SettingSpec) -> str:
 def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
     """An entry's row; after a refusal, with the text that was typed and what is wrong with it."""
     spec = entry.spec
-    text = SETTING_TEXTS[text_key(spec.key)]
+    text = texts.SETTING_TEXTS[text_key(spec.key)]
     shown = value_text(spec.key, entry.value)
     return Row(
         key=spec.key,
@@ -174,7 +134,7 @@ def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
         label=text.label,
         explanation=text.explanation,
         value=_field_text(entry.value) if typed is None else typed,
-        shown=FLOOR_RULES.get(shown, shown[:1].upper() + shown[1:]),
+        shown=texts.FLOOR_RULES.get(shown, shown[:1].upper() + shown[1:]),
         hint=_hint(spec),
         changed=entry.overridden,
         error=error,
@@ -187,14 +147,13 @@ def _rows(entries: Iterable[SettingEntry]) -> list[Row]:
 
 
 def _rapporteur_row(request: Request, typed: str | None = None, error: str = "") -> Row:
-    rapporteur = _agents(request).built_ins()[0]
+    rapporteur = agent_service(request).built_ins()[0]
     return Row(
         key="rapporteur.model",
         url="/settings/rapporteur/model",
         kind="model",
-        label="Model",
-        explanation="The model the Rapporteur writes with. It writes nothing with it yet: its "
-        "remarks are fixed texts until a later version.",
+        label=texts.RAPPORTEUR_MODEL.label,
+        explanation=texts.RAPPORTEUR_MODEL.explanation,
         value=rapporteur.model if typed is None else typed,
         shown=rapporteur.model,
         hint="",
@@ -216,12 +175,12 @@ def _mode_panels(entries: list[SettingEntry], mode: Mode) -> list[Panel]:
         (floor if speaks else arc).append(entry)
     shared = [entry for entry in entries if entry.spec.key.startswith(("engagement.", "arc."))]
     return [
-        Panel("Who speaks", [_row(entry) for entry in floor]),
-        Panel("The arc", _rows(arc), "Read-only, except the Glasl ceiling and patience."),
+        Panel(texts.WHO_SPEAKS, [_row(entry) for entry in floor]),
+        Panel(texts.THE_ARC, _rows(arc), texts.THE_ARC_NOTE),
         Panel(
-            "Same in every mode",
+            texts.SHARED,
             _rows(shared),
-            "How engagement and the arc are measured. Read-only.",
+            texts.SHARED_NOTE,
             folded=True,
         ),
     ]
@@ -229,30 +188,30 @@ def _mode_panels(entries: list[SettingEntry], mode: Mode) -> list[Panel]:
 
 def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
     """What a section's page shows."""
-    entries = _settings(request).entries()
+    entries = settings_service(request).entries()
 
     def having(*prefixes: str) -> list[SettingEntry]:
         return [entry for entry in entries if entry.spec.key.startswith(prefixes)]
 
     switches = [entry for entry in having("guard.") if entry.spec.kind is SettingKind.SWITCH]
     panels: Mapping[str, list[Panel]] = {
-        "models": [Panel("The guard", _rows(having(GUARD_MODEL)))],
-        RAPPORTEUR: [Panel("Its model", [_rapporteur_row(request)])],
+        "models": [Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL)))],
+        RAPPORTEUR: [Panel(texts.ITS_MODEL, [_rapporteur_row(request)])],
         "calls": [
-            Panel("Calls", _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
-            Panel("Lengths", _rows(having("prompt.", "guard.max_tokens"))),
-            Panel("Reactions", _rows(having(REACTION_REST))),
+            Panel(texts.CALLS, _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
+            Panel(texts.LENGTHS, _rows(having("prompt.", "guard.max_tokens"))),
+            Panel(texts.REACTIONS, _rows(having(REACTION_REST))),
         ],
-        "agents": [Panel("Every new agent", _rows(having("agent.")))],
-        "salons": [Panel("Every new salon", _rows(having("salon.")))],
-        "guardrails": [Panel("The hard limits", _rows(switches))],
+        "agents": [Panel(texts.EVERY_NEW_AGENT, _rows(having("agent.")))],
+        "salons": [Panel(texts.EVERY_NEW_SALON, _rows(having("salon.")))],
+        "guardrails": [Panel(texts.THE_HARD_LIMITS, _rows(switches))],
     }
     return _mode_panels(entries, mode) if section == MODES else panels[section]
 
 
 async def _models(request: Request, wanted: bool) -> ModelChoices:
     """The endpoint's models, asked for only where a row picks one."""
-    return await _agents(request).available_models() if wanted else ModelChoices((), "")
+    return await agent_service(request).available_models() if wanted else ModelChoices((), "")
 
 
 async def _page(
@@ -266,7 +225,7 @@ async def _page(
         "panels": _panels(request, section, mode),
         "mode": mode if section == MODES else None,
         "mode_names": MODE_NAMES,
-        "mode_line": MODE_LINES[mode][1],
+        "mode_line": MODE_LINES[mode],
         **_row_context(await _models(request, section in ("models", RAPPORTEUR))),
     }
     return page(request, "settings.html", context, headers=headers)
@@ -277,7 +236,7 @@ def _row_context(models: ModelChoices) -> dict[str, Any]:
     return {
         "models": models,
         "efforts": EFFORT_LABELS,
-        "own_model": GUARD_MODEL_EMPTY[:1].upper() + GUARD_MODEL_EMPTY[1:],
+        "own_model": texts.GUARD_MODEL_EMPTY[:1].upper() + texts.GUARD_MODEL_EMPTY[1:],
         "guard_model": GUARD_MODEL,
     }
 
@@ -290,7 +249,7 @@ async def _answer(request: Request, row: Row, headers: dict[str, str] | None = N
 
 
 def _entry(request: Request, key: str) -> SettingEntry:
-    for entry in _settings(request).entries():
+    for entry in settings_service(request).entries():
         if entry.spec.key == key:
             return entry
     raise SettingsNotFound(key)
@@ -334,7 +293,7 @@ async def mode_settings(request: Request, mode: str) -> Response:
 @router.delete("/settings/modes/{mode}/values", response_class=HTMLResponse)
 async def reset_mode(request: Request, mode: str) -> Response:
     chosen = _mode(mode)
-    result = _settings(request).reset_mode(chosen)
+    result = settings_service(request).reset_mode(chosen)
     header = toast_header("ok" if result.ok else "warning", result.text)
     return await _page(request, MODES, chosen, header)
 
@@ -349,7 +308,7 @@ async def section_settings(request: Request, section: str) -> Response:
 @router.put("/settings/rapporteur/model", response_class=HTMLResponse)
 async def set_rapporteur_model(request: Request) -> Response:
     typed = str((await request.form()).get("value", ""))
-    result = _agents(request).set_built_in_model(AgentKind.RAPPORTEUR, typed)
+    result = agent_service(request).set_built_in_model(AgentKind.RAPPORTEUR, typed)
     if not result.ok:
         return await _answer(request, _rapporteur_row(request, typed, result.text))
     return await _answer(request, _rapporteur_row(request), toast_header("ok", result.text))
@@ -360,7 +319,7 @@ async def save_setting(request: Request, key: str) -> Response:
     """Save one setting. A risky change comes back as it was, with the question to ask first."""
     form = await request.form()
     entry = _entry(request, key)
-    service = _settings(request)
+    service = settings_service(request)
     # A switch that is off sends no value, as any checkbox.
     missing = "off" if entry.spec.kind is SettingKind.SWITCH else ""
     typed = str(form.get("value", missing))
@@ -377,6 +336,6 @@ async def save_setting(request: Request, key: str) -> Response:
 
 @router.delete("/settings/values/{key}", response_class=HTMLResponse)
 async def reset_setting(request: Request, key: str) -> Response:
-    result = _settings(request).reset(key)
+    result = settings_service(request).reset(key)
     header = toast_header("ok" if result.ok else "warning", result.text)
     return await _answer(request, _row(_entry(request, key)), header)
