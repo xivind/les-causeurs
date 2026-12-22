@@ -4,23 +4,22 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Sequence
 from dataclasses import replace
-from typing import Literal
 
-from causeurs.actions import SPECS, ActionContext, apply_reply
+from causeurs.actions import SPECS, apply_reply
 from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import EngineDeps, EngineOptions, SalonContext
-from causeurs.engine.guarding import Guard, Withheld
+from causeurs.engine.guarding import Guard
 from causeurs.engine.measuring import Measuring
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.reply import ReplyOutcome
+from causeurs.engine.speaking import Speaking
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
 from causeurs.facts.records import AgentFacts, CastMember, SalonFacts, Stretch
-from causeurs.modes.preset import ModePreset
-from causeurs.prompts.builder import build_listen_request, build_outburst_request, build_request
+from causeurs.prompts.builder import build_listen_request
 from causeurs.prompts.conversation import jump_start
-from causeurs.prompts.tokens import estimate_tokens, reservation
+from causeurs.prompts.tokens import reservation
 from causeurs.rules.engagement import (
     Engagement,
     WakeCheck,
@@ -39,13 +38,10 @@ from causeurs.rules.interruptions import (
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
 from causeurs.store.streams import entries_of_kind
-from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
 from causeurs.texts.toasts import (
     LISTEN_CALL_FAILED,
     LISTEN_CUT_OFF,
     LISTEN_REPLY_INVALID,
-    OUTBURST_TEXTS,
-    TURN_TEXTS,
     salon_label,
     seqs_text,
 )
@@ -67,6 +63,7 @@ class SalonEngine:
         self._budget = Budget(self.context)
         self._guard = Guard(self.context, self._budget)
         self._measuring = Measuring(self.context)
+        self._speaking = Speaking(self.context, self._budget, self._guard, self._kick)
         self._listeners: dict[int, asyncio.Task[None]] = {}
 
     def use_options(self, options: EngineOptions) -> None:
@@ -130,7 +127,7 @@ class SalonEngine:
         speakers = [get_agent(agent_id) for agent_id in picked]
         for agent in speakers:
             self.context.recorder.mark_picked(agent, beat)
-        await self._speak_all([self._speak(agent, beat, preset, ()) for agent in speakers])
+        await self._speak_all([self._speaking.turn(agent, beat, preset, ()) for agent in speakers])
         landed = [
             message.seq
             for message in salon_store.messages_after(self.salon_id, before)
@@ -151,7 +148,9 @@ class SalonEngine:
         for agent in interjecting:
             self.context.recorder.mark_picked(agent, beat)
             self.context.recorder.interjected(agent, max(landed), beat)
-        await self._speak_all([self._speak(agent, beat, preset, landed) for agent in interjecting])
+        await self._speak_all(
+            [self._speaking.turn(agent, beat, preset, landed) for agent in interjecting]
+        )
         return picked + [agent.id for agent in interjecting]
 
     async def _speak_all(self, turns: Sequence[Awaitable[None]]) -> None:
@@ -169,20 +168,6 @@ class SalonEngine:
                 last_seqs[entry.agent_id] = int(entry.data["message_seq"])
         return CutInHistory(last_seqs, salon_store.last_seq(self.salon_id))
 
-    async def _speak(
-        self, agent: AgentFacts, beat: int, preset: ModePreset, cut_in_on: Sequence[int]
-    ) -> None:
-        """One speaking turn: the salon as it is now, ended by the turn it is given."""
-        request = build_request(
-            self.context.prompt_input(agent, self._guard.note(agent)),
-            SPECS,
-            self.context.options.prompt,
-            turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
-            cut_in_on=cut_in_on,
-        )
-        ctx = self.context.action_context(agent, beat, preset)
-        await self._turn(request, ctx, salon_store.last_seq(self.salon_id))
-
     def _stretch(self, salon: SalonFacts, start_seq: int) -> Stretch:
         """The stretch as the salon is now, with the ids of the cast awake when it began."""
         awake = tuple(member.agent.id for member in self.context.awake_members())
@@ -199,102 +184,6 @@ class SalonEngine:
         """Bring the salon section up to date, keeping the conversation's start."""
         salon = self.context.salon()
         salon_store.set_stretch(self.salon_id, self._stretch(salon, salon.stretch.start_seq))
-
-    async def _turn(self, request: ChatRequest, ctx: ActionContext, read_seq: int) -> None:
-        """Make the speaking call and store its reply; the request holds messages to read_seq."""
-        agent = ctx.agent
-        try:
-            self.context.recorder.set_agent_state(agent, AgentState.COMPOSING)
-            async with self.context.ceiling.slot(CallPriority.SPEAKING):
-                member = self.context.member(agent.id)
-                if member is not None and member.snoozed:
-                    self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
-                    return
-                speaking = reservation(request)
-                guard = self._guard.part(agent.max_tokens)
-                if not self._budget.may_start(speaking + guard):
-                    self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
-                    return
-                outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
-                salon_store.set_turn(self.salon_id, agent.id, read_seq)
-                withheld = await self._guard.check(agent, outcome, agent.max_tokens, guard)
-            self._land(ctx, outcome, agent.max_tokens, withheld, outburst=False)
-        finally:
-            self.context.busy.discard(agent.id)
-            self._kick()
-
-    def _land(
-        self,
-        ctx: ActionContext,
-        outcome: ReplyOutcome,
-        limit: int,
-        withheld: Withheld | None,
-        *,
-        outburst: bool,
-    ) -> None:
-        """Store a reply or say why it was lost, then spend the agent or set it awake."""
-        agent = ctx.agent
-        texts = OUTBURST_TEXTS if outburst else TURN_TEXTS
-        text = outcome.reply.message if outcome.reply is not None else None
-        limit = self.context.length_limit(limit)
-        if text is not None and estimate_tokens(text) > limit:
-            tokens = estimate_tokens(text)
-            self.context.recorder.message_too_long(agent, text, tokens, limit, outburst=outburst)
-            logger.info("Message too long from %s: %d tokens, limit %d", agent.name, tokens, limit)
-            self.context.recorder.toast(
-                "warning", texts.too_long.format(name=agent.name, tokens=tokens, limit=limit)
-            )
-        elif withheld is not None:
-            self._guard.withhold(agent, withheld)
-        elif outcome.reply is not None:
-            apply_reply(ctx, outcome.reply)
-        elif outcome.failure == "cut_off":
-            tokens = outcome.usage.completion_tokens
-            reasoning = outcome.usage.reasoning_tokens
-            logger.warning(
-                "Reply cut off for %s: %d tokens, %d of them reasoning",
-                agent.name,
-                tokens,
-                reasoning,
-            )
-            self._turn_failed(agent, "cut_off", outcome, outburst=outburst)
-            self.context.recorder.toast(
-                "warning",
-                texts.cut_off.format(name=agent.name, tokens=tokens, reasoning=reasoning),
-            )
-        elif outcome.failure == "call":
-            logger.warning("Model call failed for %s: %s", agent.name, outcome.detail)
-            self._turn_failed(agent, "call", outcome, outburst=outburst)
-            self.context.recorder.toast("error", texts.call_failed.format(name=agent.name))
-        elif outcome.failure == "invalid":
-            logger.warning(
-                "Invalid reply from %s: %s",
-                agent.name,
-                outcome.detail,
-            )
-            self._turn_failed(agent, "invalid", outcome, outburst=outburst)
-            self.context.recorder.toast("error", texts.reply_invalid.format(name=agent.name))
-        if self._budget.at_cap(agent):
-            self._budget.make_spent(agent)
-        else:
-            self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
-
-    def _turn_failed(
-        self,
-        agent: AgentFacts,
-        failure: Literal["call", "invalid", "cut_off"],
-        outcome: ReplyOutcome,
-        *,
-        outburst: bool,
-    ) -> None:
-        usage = outcome.usage
-        self.context.recorder.turn_failed(
-            agent,
-            failure,
-            outburst=outburst,
-            tokens=usage.completion_tokens,
-            reasoning=usage.reasoning_tokens,
-        )
 
     def _kick(self) -> None:
         """Start a listener for every member who has something new to hear."""
@@ -370,7 +259,7 @@ class SalonEngine:
                     )
                 target = self._heard(agent, seqs, outcome)
                 if target is not None:
-                    await self._burst_out(agent, target)
+                    await self._speaking.burst_out(agent, target)
         finally:
             self.context.busy.discard(agent.id)
             self._listeners.pop(agent.id, None)
@@ -464,49 +353,6 @@ class SalonEngine:
             member.agent.profile.intensity,
             OutburstHistory(last_seq, this_beat),
             self.context.preset(salon).director,
-        )
-
-    async def _burst_out(self, agent: AgentFacts, seq: int) -> None:
-        """Burst out of turn at the message that provoked the agent, unless the salon stops."""
-        self.context.recorder.burst_out(agent, seq, self.context.salon().beat)
-        self.context.recorder.set_agent_state(agent, AgentState.COMPOSING)
-        try:
-            async with self.context.ceiling.slot(CallPriority.SPEAKING):
-                member = self.context.member(agent.id)
-                if member is not None and member.snoozed:
-                    self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
-                    return
-                request = self._outburst_request(agent, seq)
-                read_seq = salon_store.last_seq(self.salon_id)
-                speaking = reservation(request)
-                guard = self._guard.part(self.context.options.prompt.outburst_max_tokens)
-                if not self._budget.may_start(speaking + guard):
-                    self.context.recorder.set_agent_state(agent, self.context.awake_state(agent.id))
-                    return
-                outcome = await self._budget.reply(agent, UsageKind.SPEAKING, request, speaking)
-                salon_store.set_turn(self.salon_id, agent.id, read_seq)
-                withheld = await self._guard.check(
-                    agent, outcome, self.context.options.prompt.outburst_max_tokens, guard
-                )
-            salon = self.context.salon()
-            ctx = self.context.action_context(agent, salon.beat, self.context.preset(salon))
-            self._land(
-                ctx,
-                outcome,
-                self.context.options.prompt.outburst_max_tokens,
-                withheld,
-                outburst=True,
-            )
-        finally:
-            self._kick()
-
-    def _outburst_request(self, agent: AgentFacts, seq: int) -> ChatRequest:
-        """The outburst prompt: the salon as it is now, ending with the provoking message."""
-        return build_outburst_request(
-            self.context.prompt_input(agent, self._guard.note(agent)),
-            seq,
-            SPECS,
-            self.context.options.prompt,
         )
 
     def _engage(self, member: CastMember, seqs: Sequence[int]) -> None:
