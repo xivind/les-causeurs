@@ -4,7 +4,7 @@ agents see, while status updates and stream entries stay out of them.
 
 import json
 
-from factories import make_agent, make_salon
+from factories import make_agent, make_salon, member
 from fakes import FakeClock
 from peewee import SqliteDatabase
 
@@ -26,7 +26,7 @@ from causeurs.facts.enums import (
     Tone,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, CastMember, ReportFacts, SalonStateFacts
+from causeurs.facts.records import AgentFacts, ReportFacts, SalonStateFacts
 from causeurs.hub import Hub, HubItem, SalonUpdate, StatusUpdate
 from causeurs.rules.arc import ArcChange, Remark
 from causeurs.store.agents import Agent, built_in, get_agent
@@ -35,7 +35,6 @@ from causeurs.store.salon import (
     Salon,
     SalonEvent,
     agent_tokens,
-    cast,
     get_salon,
     last_state,
     salon_tokens,
@@ -68,10 +67,6 @@ def facts(agent: Agent) -> AgentFacts:
 def recorder_for(salon: Salon) -> tuple[Recorder, FakeClock, CheckingHub]:
     hub, clock = CheckingHub(), FakeClock()
     return Recorder(salon.id, hub, clock), clock, hub
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
 
 
 def test_post_message_stores_then_publishes(db: SqliteDatabase) -> None:

@@ -5,8 +5,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from causeurs.facts.enums import Mode, SalonState
-from causeurs.store.agents import Agent
-from causeurs.store.salon import Invitation, Salon
+from causeurs.facts.records import AgentFacts, CastMember
+from causeurs.store.agents import Agent, agent_facts
+from causeurs.store.salon import Invitation, Report, Salon, cast
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
 
@@ -15,6 +16,10 @@ def make_agent(name: str = "Sally Fisher", **fields: Any) -> Agent:
     values: dict[str, Any] = {"role": "semiotician", "model": "test-model", "created_at": T0}
     values.update(fields)
     return Agent.create(name=name, **values)
+
+
+def make_member(name: str = "Sally Fisher", **fields: Any) -> AgentFacts:
+    return agent_facts(make_agent(name, **fields))
 
 
 def make_salon(*agents: Agent, **fields: Any) -> Salon:
@@ -33,3 +38,11 @@ def make_salon(*agents: Agent, **fields: Any) -> Salon:
     for agent in agents:
         Invitation.create(salon=salon, agent=agent)
     return salon
+
+
+def member(salon_id: int, agent: Agent) -> CastMember:
+    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
+
+
+def report_keys() -> set[tuple[int, int]]:
+    return {(report.message_seq, report.agent.id) for report in Report.select()}

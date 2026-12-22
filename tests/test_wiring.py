@@ -20,7 +20,7 @@ def test_build_reports_a_missing_setting() -> None:
         build({"CAUSEURS_MODEL_API_KEY": "key"})
 
 
-def test_build_pauses_salons_left_running(tmp_path: Path) -> None:
+async def test_build_pauses_salons_left_running(tmp_path: Path) -> None:
     init_db(tmp_path / "causeurs.db", T0)
     salon = make_salon(make_agent(), state=SalonState.RUNNING.value)
     database.close()
@@ -36,7 +36,8 @@ def test_build_pauses_salons_left_running(tmp_path: Path) -> None:
     )
 
     assert get_salon(salon.id).state is SalonState.PAUSED
-    assert parts.salons.running_salon_id() is None
+    assert (await parts.salons.start(salon.id, max_beats=0)).ok
+    await parts.salons.wait()
 
 
 def test_the_parts_hold_the_gate() -> None:

@@ -5,6 +5,7 @@ import random
 import pytest
 from factories import T0
 from fakes import FakeClock, FakeModelClient, is_guard_request, is_listen_request
+from rigs import the_parts
 
 from causeurs.catalog.confirm import Confirmation, confirmation_for
 from causeurs.catalog.specs import CATALOG
@@ -16,10 +17,6 @@ from causeurs.services.settings import SettingsService
 from causeurs.store.settings import overrides, set_override
 from causeurs.texts.prompt import CEILING_LINES
 from causeurs.wiring import Parts, build_in_memory
-
-
-def the_parts() -> Parts:
-    return build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
 
 
 def test_save_stores_an_override() -> None:

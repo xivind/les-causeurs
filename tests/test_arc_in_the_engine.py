@@ -9,15 +9,12 @@ from fakes import (
     FakeModelClient,
     RecordingHub,
     ScriptedDirector,
-    agent_name,
-    is_listen_request,
     is_outburst_request,
 )
 from peewee import SqliteDatabase
+from rigs import PausingSpeakingClient
 
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.orders import Pause
-from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AuthorKind, Mode, Phase, Problem, SalonState, StreamKind
 from causeurs.facts.records import START_ENGAGEMENT, MessageFacts
 from causeurs.hub import StatusUpdate
@@ -72,19 +69,6 @@ def rapporteur_messages(salon_id: int) -> list[MessageFacts]:
 def a_director(sally: Agent, tom: Agent, ida: Agent) -> ScriptedDirector:
     """One speaker a beat: Sally, Tom, Ida, then again."""
     return ScriptedDirector([[sally.id], [tom.id], [ida.id], [sally.id], [tom.id], [ida.id]])
-
-
-class PausingSpeakingClient(FakeModelClient):
-    """Pauses the salon through the engine before one named agent's speaking reply returns."""
-
-    engine: SalonEngine | None = None
-    pause_on: str = ""
-
-    async def chat(self, request: ChatRequest) -> ChatResult:
-        if not is_listen_request(request) and agent_name(request) == self.pause_on:
-            assert self.engine is not None
-            self.engine.apply(Pause())
-        return await super().chat(request)
 
 
 async def test_each_message_gets_its_state(db: SqliteDatabase) -> None:

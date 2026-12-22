@@ -8,13 +8,10 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from factories import T0
+from factories import T0, make_member
 
-from causeurs.catalog.records import AgentTech
 from causeurs.cli.backup import main
-from causeurs.facts.records import AgentProfile
 from causeurs.store import init_db
-from causeurs.store.agents import create_agent
 from causeurs.store.backup import copy_database
 from causeurs.store.db import database
 
@@ -23,7 +20,7 @@ def a_database(tmp_path: Path) -> Path:
     """A file database holding one agent, with its connection left open."""
     path = tmp_path / "causeurs.db"
     init_db(path, T0)
-    create_agent("Sally Fisher", "test-model", AgentProfile(role="semiotician"), AgentTech(), T0)
+    make_member("Sally Fisher", model="test-model", role="semiotician")
     return path
 
 

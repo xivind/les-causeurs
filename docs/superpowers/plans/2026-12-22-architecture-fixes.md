@@ -355,3 +355,12 @@ The builder appends one entry per task, at most 15 lines: what was done, the com
 - Check: `./causeurs.sh check` exit 0 (1140 passed).
 - Commit: Give the migrations the time, and freeze step 2.
 - Deviation: none. Open questions: none.
+
+### Task 4 — done (2026-12-22)
+
+- Removed `SalonService.running_salon_id` and `create_agent`; added `make_member`, `member`, `report_keys` to `tests/factories.py`; created `tests/rigs.py` with `Rig`, `rig`, `with_director`, `PausingSpeakingClient`, `the_parts`, `NO_CAP` and moved each module's copies per the table (`test_listening` keeps its own `rig` delegating; `test_floor`'s own `member` stays).
+- `test_services.py` uses `nothing_runs` in its six tests and calls `monkeypatch.undo()` in the error-settling test; `test_build_pauses_salons_left_running` is async and checks that another salon starts.
+- Helper proof: with `self._running = None` removed from `_run`, `test_an_error_while_settling_frees_the_running_salon` fails at `assert await nothing_runs(salons)`.
+- Check: `./causeurs.sh check` exit 0 (1140 passed).
+- Commit: Remove leftovers and copied test helpers.
+- Deviation: in `test_a_salon_whose_beats_are_done_is_paused`, `nothing_runs` comes after the `caplog.records` assertion, because the helper logs an INFO line and `test_demo` leaves the `causeurs` logger at INFO. Open questions: none.

@@ -3,34 +3,31 @@
 import asyncio
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 
 import pytest
-from factories import T0, make_agent, make_salon
+from factories import T0, make_agent, make_salon, member
 from fakes import (
     EveryoneDirector,
-    FakeClock,
     FakeModelClient,
-    RecordingHub,
     ScriptedDirector,
     agent_name,
     is_listen_request,
     is_outburst_request,
 )
 from peewee import SqliteDatabase
+from rigs import rig
 
-from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine import EngineOptions, SalonEngine
 from causeurs.engine.orders import Invite, Post, SetGoal, SetMode, SetTopic, Snooze, Wake
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, Mode, StreamKind
-from causeurs.facts.records import AgentFacts, CastMember
+from causeurs.facts.records import AgentFacts
 from causeurs.prompts.settings import PromptSettings
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.salon import (
     NewMessage,
-    Salon,
     add_message,
     cast,
     get_salon,
@@ -38,28 +35,6 @@ from causeurs.store.salon import (
     set_agent_state,
 )
 from causeurs.store.streams import entries, entries_of_kind
-
-
-@dataclass
-class Rig:
-    engine: SalonEngine
-    hub: RecordingHub
-    clock: FakeClock
-
-
-def rig(
-    salon: Salon,
-    client: FakeModelClient,
-    director: ScriptedDirector | EveryoneDirector,
-    options: EngineOptions | None = None,
-) -> Rig:
-    hub, clock = RecordingHub(), FakeClock()
-    deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
-    return Rig(SalonEngine(salon.id, deps, options), hub, clock)
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
 
 
 def calls_of(client: FakeModelClient, agent: Agent) -> list[ChatRequest]:
@@ -70,7 +45,7 @@ async def test_a_cast_change_leaves_every_prompt_growing_at_the_end(db: SqliteDa
     sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
     salon = make_salon(sally, tom)
     client = FakeModelClient()
-    r = rig(salon, client, EveryoneDirector())
+    r = rig(salon.id, client, EveryoneDirector())
 
     await r.engine.run_beat()
     assert r.engine.apply(Invite(ida.id)).ok
@@ -97,7 +72,7 @@ async def test_a_new_stretch_names_the_cast_as_it_is(db: SqliteDatabase) -> None
     sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
     salon = make_salon(sally, tom)
     client = FakeModelClient()
-    r = rig(salon, client, EveryoneDirector())
+    r = rig(salon.id, client, EveryoneDirector())
     assert r.engine.apply(Invite(ida.id)).ok
     assert r.engine.apply(Snooze(tom.id)).ok
 
@@ -110,7 +85,7 @@ async def test_a_new_stretch_names_the_cast_as_it_is(db: SqliteDatabase) -> None
 
 async def test_a_new_stretch_takes_the_topic_the_goal_and_the_mode(db: SqliteDatabase) -> None:
     salon = make_salon(make_agent())
-    r = rig(salon, FakeModelClient(), ScriptedDirector([]))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([]))
     for order in (SetTopic("Rivers"), SetGoal("A map"), SetMode(Mode.MONTAIGNE)):
         assert r.engine.apply(order).ok
 
@@ -127,7 +102,7 @@ async def test_a_jump_names_the_cast_as_it_is(db: SqliteDatabase) -> None:
     options = EngineOptions(
         prompt=PromptSettings(conversation_max_tokens=60, conversation_keep_tokens=30)
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]] * 12), options)
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 12), options)
 
     await r.engine.run_beat()
     assert r.engine.apply(Invite(ida.id)).ok
@@ -149,7 +124,7 @@ async def test_an_invited_agent_reads_everything_and_catches_up_on_nothing(
     for text in ("One.", "Two.", "Three."):
         add_message(salon.id, NewMessage(agent_facts(sally), text, None, (), 0, T0))
     client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[ida.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[ida.id]]))
     assert r.engine.apply(Invite(ida.id)).ok
 
     await r.engine.run_beat()
@@ -165,7 +140,7 @@ async def test_a_woken_agent_catches_up_on_nothing(db: SqliteDatabase) -> None:
     sally, ida = make_agent("Sally Fisher"), make_agent("Ida Holm")
     salon = make_salon(sally, ida)
     client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[], [ida.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[], [ida.id]]))
     assert r.engine.apply(Snooze(ida.id)).ok
     for text in ("One.", "Two.", "Three."):
         add_message(salon.id, NewMessage(agent_facts(sally), text, None, (), 0, T0))
@@ -224,7 +199,7 @@ def disagreeing(seq: int, relevance: int = 9) -> str:
 async def test_a_mention_from_before_the_snooze_does_not_wait(db: SqliteDatabase) -> None:
     sally, ida = make_agent("Sally Fisher"), make_agent("Ida Holm")
     salon = make_salon(sally, ida)
-    r = rig(salon, FakeModelClient(), ScriptedDirector([]))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([]))
     assert r.engine.apply(Post("@Ida?")).ok
     assert r.engine.apply(Snooze(ida.id)).ok
 
@@ -249,7 +224,7 @@ async def test_an_agent_snoozed_before_its_call_starts_makes_none(
         ),
         act=act,
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]]), EngineOptions(ceiling=1))
     engine = r.engine
 
     await r.engine.run_beat()
@@ -275,7 +250,7 @@ async def test_an_agent_snoozed_while_writing_finishes_and_rests(
         ),
         act=act,
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id], [tom.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [tom.id]]))
     engine = r.engine
 
     await r.engine.run_beat()
@@ -308,7 +283,7 @@ async def test_an_agent_snoozed_before_it_cuts_in_stays_silent(
         when=lambda request: agent_name(request) == "Ida Holm" and not is_listen_request(request),
         act=act,
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id], [ida.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [ida.id]]))
     engine = r.engine
 
     first = await r.engine.run_beat()
@@ -340,7 +315,7 @@ async def test_an_agent_snoozed_while_listening_does_not_burst_out(
         when=lambda request: is_listen_request(request) and agent_name(request) == "Tom Berg",
         act=act,
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     engine = r.engine
 
     await r.engine.run(max_beats=1)
@@ -356,7 +331,7 @@ async def test_an_outburst_after_a_cast_change_keeps_the_cached_prompt(db: Sqlit
     client = FakeModelClient(
         ['{"message": "First point."}'], listen_scripts={"Tom Berg": [disagreeing(1)]}
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     assert r.engine.apply(Invite(ida.id)).ok
 
     await r.engine.run(max_beats=1)
@@ -376,7 +351,7 @@ async def test_an_outburst_waiting_for_a_slot_is_dropped_when_snoozed(
     client = FakeModelClient(
         ['{"message": "First point."}'], listen_scripts={"Tom Berg": [disagreeing(1)]}
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     original = r.engine.recorder.burst_out
 
     def burst_out_and_snooze(agent: AgentFacts, message_seq: int, beat: int) -> None:
@@ -397,7 +372,7 @@ async def test_a_snoozed_dozing_agent_is_not_woken_by_words(db: SqliteDatabase) 
     ida = make_agent("Ida Holm", role="primary school teacher")
     salon = make_salon(sally, ida)
     set_agent_state(salon.id, ida.id, AgentState.DOZING)
-    r = rig(salon, FakeModelClient(), ScriptedDirector([[]]))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([[]]))
     assert r.engine.apply(Snooze(ida.id)).ok
     assert r.engine.apply(Post("The primary school down the road.")).ok
 
@@ -424,7 +399,7 @@ async def test_a_mention_of_an_agent_snoozed_meanwhile_raises_no_hand(
         ),
         act=act,
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     engine = r.engine
 
     await r.engine.run_beat()
@@ -436,7 +411,7 @@ async def test_an_agent_cannot_mention_a_snoozed_one(db: SqliteDatabase) -> None
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(['{"message": "And you, @Tom?", "mentions": ["Tom"]}'])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     assert r.engine.apply(Snooze(tom.id)).ok
 
     await r.engine.run_beat()
@@ -448,7 +423,7 @@ async def test_everyone_snoozed_makes_no_calls_and_ends(db: SqliteDatabase) -> N
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient()
-    r = rig(salon, client, EveryoneDirector())
+    r = rig(salon.id, client, EveryoneDirector())
     assert r.engine.apply(Snooze(sally.id)).ok
     assert r.engine.apply(Snooze(tom.id)).ok
 
@@ -473,7 +448,7 @@ async def test_hearing_is_never_taken_back(db: SqliteDatabase) -> None:
         when=lambda request: is_listen_request(request) and agent_name(request) == "Tom Berg",
         act=act,
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     engine = r.engine
 
     await r.engine.run(max_beats=1)

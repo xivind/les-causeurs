@@ -3,11 +3,12 @@
 import random
 import re
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from factories import T0
 
 from causeurs.facts.enums import (
     AgentKind,
@@ -31,7 +32,6 @@ from causeurs.modes import PRESETS
 from causeurs.modes.preset import DirectorSettings, ModeArc, ModePreset
 from causeurs.rules.floor import Candidate, FloorView, RulesDirector, base_score, candidates
 
-T0 = datetime(2026, 12, 5, tzinfo=UTC)
 SRC = Path(__file__).resolve().parents[1] / "src" / "causeurs"
 MODE_BRANCH = re.compile(r"(==|!=|\bis\b|\bin\b|\bcase\b)\s+Mode\.|Mode\.\w+(\.value)?\s*(==|!=)")
 

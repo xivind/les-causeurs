@@ -1,17 +1,11 @@
 """The Agent table, and the functions that read and write it."""
 
 from collections.abc import Collection, Iterable
-from datetime import datetime
 from typing import cast
 
 from peewee import CharField, FloatField, IntegerField, TextField, fn
 
-from causeurs.catalog.records import (
-    AGENT_MAX_TOKENS,
-    AGENT_TEMPERATURE,
-    AGENT_TOKEN_CAP,
-    AgentTech,
-)
+from causeurs.catalog.records import AGENT_MAX_TOKENS, AGENT_TEMPERATURE, AGENT_TOKEN_CAP
 from causeurs.facts.enums import AgentKind, Hue, ReasoningEffort
 from causeurs.facts.records import AgentFacts, AgentProfile
 from causeurs.store.db import BaseModel, UtcDateTimeField
@@ -65,38 +59,6 @@ def agent_facts(agent: Agent) -> AgentFacts:
         token_cap=agent.token_cap,
         kind=AgentKind(agent.kind),
         hue=Hue(agent.hue),
-    )
-
-
-def create_agent(
-    name: str,
-    model: str,
-    profile: AgentProfile,
-    tech: AgentTech,
-    now: datetime,
-) -> AgentFacts:
-    """Store a new agent with the given technology."""
-    return agent_facts(
-        Agent.create(
-            name=name,
-            model=model,
-            role=profile.role,
-            company=profile.company,
-            politeness=profile.politeness,
-            intensity=profile.intensity,
-            verbosity=profile.verbosity,
-            curiosity=profile.curiosity,
-            contrarianism=profile.contrarianism,
-            knowledge=profile.knowledge,
-            positions=profile.positions,
-            motivation=profile.motivation,
-            assumptions=profile.assumptions,
-            max_tokens=tech.max_tokens,
-            temperature=tech.temperature,
-            reasoning_effort=tech.reasoning_effort.value,
-            token_cap=tech.token_cap,
-            created_at=now,
-        )
     )
 
 

@@ -392,10 +392,6 @@ class SalonService:
         if task is not None:
             await task
 
-    def running_salon_id(self) -> int | None:
-        """The salon whose engine runs, if any."""
-        return self._running
-
     def pause_running_salons(self) -> list[int]:
         """Pause every stored salon left running, as start-up must; returns their ids."""
         salon_ids = salon_store.salon_ids_in_states(RUNNING_STATES)

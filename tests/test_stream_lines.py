@@ -1,10 +1,10 @@
 """The Salon stream's lines: each row in the app's own words, or none."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from factories import T0
 
 from causeurs.facts.enums import (
     AuthorKind,
@@ -34,7 +34,6 @@ from causeurs.facts.records import (
 )
 from causeurs.services.stream_lines import change_line, entry_line, event_line
 
-T0 = datetime(2026, 12, 5, tzinfo=UTC)
 NAMES = {1: "Hana Okafor", 2: "Carl Mendes", 3: "Jonas Berg", 9: "The Rapporteur"}
 Row = TimedEvent | TimedEntry | ChangeFacts
 

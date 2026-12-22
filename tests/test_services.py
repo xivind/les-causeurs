@@ -73,6 +73,14 @@ def service(
     )
 
 
+async def nothing_runs(salons: SalonService) -> bool:
+    """Whether another salon may start: it may only when no engine runs."""
+    other = make_salon(make_agent("Una Rowe"), state=SalonState.PAUSED.value)
+    result = await salons.start(other.id, max_beats=0)
+    await salons.wait()
+    return result.ok
+
+
 def salon_changes(salon_id: int) -> list[tuple[EventKind, str]]:
     """The salon_change entries the agents see, in order: the kind and the change value."""
     return [
@@ -142,7 +150,7 @@ async def test_start_refuses_a_closed_salon(db: SqliteDatabase) -> None:
     result = await salons.start(salon.id)
 
     assert result == OrderResult(False, "The triangle of meaning is closed.")
-    assert salons.running_salon_id() is None
+    assert await nothing_runs(salons)
     assert get_salon(salon.id).state is SalonState.CLOSED
 
 
@@ -158,7 +166,7 @@ async def test_a_salon_runs_until_paused(db: SqliteDatabase) -> None:
 
     assert result == OrderResult(True, "The triangle of meaning is running.")
     assert get_salon(salon.id).state is SalonState.PAUSED
-    assert salons.running_salon_id() is None
+    assert await nothing_runs(salons)
     assert [message.text for message in Message.select()] == ["Line 1"]
 
 
@@ -337,7 +345,7 @@ async def test_an_engine_error_pauses_the_salon(db: SqliteDatabase) -> None:
 
     assert result == OrderResult(True, "The triangle of meaning is running.")
     assert get_salon(salon.id).state is SalonState.PAUSED
-    assert salons.running_salon_id() is None
+    assert await nothing_runs(salons)
     assert Toast("error", "The triangle of meaning paused: something went wrong.") in hub.published
 
 
@@ -353,10 +361,10 @@ async def test_a_salon_whose_beats_are_done_is_paused(
         await salons.wait()
 
     assert get_salon(salon.id).state is SalonState.PAUSED
-    assert salons.running_salon_id() is None
     assert [record.getMessage() for record in caplog.records] == [
         "Salon paused after its last beat: The triangle of meaning"
     ]
+    assert await nothing_runs(salons)
 
 
 async def test_start_while_the_last_calls_land_says_so(db: SqliteDatabase) -> None:
@@ -730,7 +738,7 @@ async def test_an_archived_salon_does_not_start(db: SqliteDatabase) -> None:
     result = await salons.start(salon.id)
 
     assert result == OrderResult(False, "The triangle of meaning is archived. Restore it first.")
-    assert salons.running_salon_id() is None
+    assert await nothing_runs(salons)
     assert get_salon(salon.id).state is SalonState.ARCHIVED
 
 
@@ -918,7 +926,8 @@ async def test_an_error_while_settling_frees_the_running_salon(
     with pytest.raises(RuntimeError, match="full disk"):
         await salons.wait()
 
-    assert salons.running_salon_id() is None
+    monkeypatch.undo()
+    assert await nothing_runs(salons)
 
 
 async def test_no_call_outlives_an_engine_stopped_by_an_error(db: SqliteDatabase) -> None:

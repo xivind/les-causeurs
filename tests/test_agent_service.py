@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 import pytest
 from fakes import FakeClock, FakeModelClient
+from rigs import the_parts
 
 from causeurs.catalog.blueprint import blueprint_of, blueprint_values
 from causeurs.engine.orders import Close, OrderResult, Post
@@ -552,10 +553,6 @@ def test_the_log_lines(caplog: pytest.LogCaptureFixture) -> None:
     assert "Agent reset: Hana Okafor" in caplog.text
     assert f"Agent duplicated: {copy.agent.name} from Hana Okafor" in caplog.text
     assert f"Agent deleted: {copy.agent.name}" in caplog.text
-
-
-def the_parts() -> Parts:
-    return build_in_memory(FakeModelClient(), FakeClock(), random.Random(0))
 
 
 def test_a_new_agent_copies_the_defaults() -> None:

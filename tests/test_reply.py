@@ -2,6 +2,7 @@
 
 import pytest
 from fakes import FakeModelClient
+from rigs import NO_CAP
 
 from causeurs.engine.reply import RepairBudget, UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
@@ -14,8 +15,6 @@ REQUEST = ChatRequest(
     model="m", messages=(ChatMessage("system", "s"), ChatMessage("user", "u")),
     temperature=0.8, max_tokens=600,
 )  # fmt: skip
-
-NO_CAP = RepairBudget(lambda amount: True, lambda amount: None)
 
 
 class Ledger:

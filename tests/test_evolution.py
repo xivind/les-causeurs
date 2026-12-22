@@ -4,16 +4,14 @@ import json
 from dataclasses import replace
 from datetime import timedelta
 
-from factories import T0, make_agent, make_salon
+from factories import T0, make_agent, make_member, make_salon
 from peewee import SqliteDatabase
 
 from causeurs.catalog.blueprint import blueprint_changes, blueprint_of, blueprint_values
-from causeurs.catalog.records import AgentTech
 from causeurs.facts.enums import AgentKind, ChangeAuthor, ChangeKind, Hue, ReasoningEffort
 from causeurs.facts.records import AgentProfile, Blueprint, ChangeFacts
 from causeurs.store.agents import (
     Agent,
-    create_agent,
     delete_agent,
     get_agent,
     member_hue_counts,
@@ -103,7 +101,7 @@ def test_a_reset_writes_the_blueprint_and_a_record(db: SqliteDatabase) -> None:
 
 def test_members_are_sorted_by_name(db: SqliteDatabase) -> None:
     for name in ("tom Berg", "ana Ruiz", "Sally Fisher"):
-        create_agent(name, "m", AgentProfile(), AgentTech(), T0)
+        make_member(name, model="m")
 
     assert [agent.name for agent in members()] == ["ana Ruiz", "Sally Fisher", "tom Berg"]
 

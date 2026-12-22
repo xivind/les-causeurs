@@ -3,20 +3,20 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import pytest
-from factories import T0, make_agent, make_salon
-from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, agent_name
+from factories import T0, make_agent, make_salon, member
+from fakes import FakeModelClient, ScriptedDirector, agent_name
 from peewee import SqliteDatabase
+from rigs import rig
 
 from causeurs.catalog.records import Tuning
 from causeurs.catalog.values import tuning_from
-from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine import EngineOptions
 from causeurs.engine.orders import GiveFloor
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, SalonState, StreamKind
-from causeurs.facts.records import CastMember
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.settings import GuardSettings
@@ -28,7 +28,6 @@ from causeurs.store.salon import (
     Message,
     NewMessage,
     Reaction,
-    Salon,
     SalonEvent,
     TokenUsage,
     add_message,
@@ -46,38 +45,6 @@ from causeurs.texts.prompt import NOBODY_YET
 NO_GUARD = GuardSettings(
     hate=False, sexual=False, threats=False, private_persons=False, dangerous=False
 )
-
-
-@dataclass
-class Rig:
-    engine: SalonEngine
-    hub: RecordingHub
-    clock: FakeClock
-
-    def toasts(self) -> list[Toast]:
-        return [item for item in self.hub.published if isinstance(item, Toast)]
-
-    def kinds(self) -> list[str]:
-        return [
-            item.kind
-            for item in self.hub.published
-            if isinstance(item, (SalonUpdate, StatusUpdate))
-        ]
-
-
-def rig(
-    salon: Salon,
-    client: FakeModelClient,
-    director: ScriptedDirector,
-    options: EngineOptions | None = None,
-) -> Rig:
-    hub, clock = RecordingHub(), FakeClock()
-    deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
-    return Rig(SalonEngine(salon.id, deps, options), hub, clock)
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
 
 
 def failed_entries(salon_id: int, agent: Agent) -> list[dict[str, object]]:
@@ -102,7 +69,7 @@ async def test_a_beat_stores_the_message_and_counts_tokens(db: SqliteDatabase) -
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(['{"message": "Hello, salon."}'])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     picked = await r.engine.run_beat()
 
@@ -122,7 +89,7 @@ async def test_the_request_is_built_from_the_salon(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[tom.id], [sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[tom.id], [sally.id]]))
 
     await r.engine.run_beat()
     await r.engine.run_beat()
@@ -138,7 +105,7 @@ async def test_nobody_picked_means_no_calls(db: SqliteDatabase) -> None:
     sally = make_agent()
     salon = make_salon(sally)
     client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[]]))
+    r = rig(salon.id, client, ScriptedDirector([[]]))
 
     assert await r.engine.run_beat() == []
     assert client.requests == []
@@ -151,7 +118,7 @@ async def test_a_failed_call_skips_the_turn_with_an_error_toast(
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient([ModelCallError("HTTP 429")])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     with caplog.at_level(logging.WARNING):
         await r.engine.run_beat()
@@ -181,7 +148,7 @@ async def test_a_failed_speaker_raises_after_the_slow_speaker_lands(db: SqliteDa
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = ErrorThenSlowClient()
-    r = rig(salon, client, ScriptedDirector([[sally.id, tom.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]]))
 
     with pytest.raises(RuntimeError, match="boom"):
         await r.engine.run_beat()
@@ -195,7 +162,7 @@ async def test_an_invalid_reply_after_repair_skips_the_turn(
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(["nope", "still nope"])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     with caplog.at_level(logging.WARNING):
         await r.engine.run_beat()
@@ -210,7 +177,7 @@ async def test_an_invalid_reply_after_repair_skips_the_turn(
 async def test_a_repaired_reply_is_used(db: SqliteDatabase) -> None:
     sally = make_agent()
     client = FakeModelClient(["nope", '{"message": "Better."}'])
-    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+    r = rig(make_salon(sally).id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -221,7 +188,7 @@ async def test_a_repaired_reply_is_used(db: SqliteDatabase) -> None:
 async def test_toasts_never_carry_salon_content(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     client = FakeModelClient(['{"message": "A secret thought."}', ModelCallError("timed out")])
-    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]] * 2))
+    r = rig(make_salon(sally).id, client, ScriptedDirector([[sally.id]] * 2))
 
     await r.engine.run_beat()
     await r.engine.run_beat()
@@ -234,7 +201,7 @@ async def test_being_picked_lowers_the_hand_and_uses_up_the_floor(db: SqliteData
     sally = make_agent()
     salon = make_salon(sally, floor_agent=sally)
     Invitation.update(hand_raised_at=salon.created_at).execute()
-    r = rig(salon, FakeModelClient(), ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -246,7 +213,7 @@ async def test_a_reply_can_raise_the_hand_again(db: SqliteDatabase) -> None:
     sally = make_agent()
     salon = make_salon(sally)
     client = FakeModelClient(['{"message": "One more thing later.", "hand": "up"}'])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -256,7 +223,7 @@ async def test_a_reply_can_raise_the_hand_again(db: SqliteDatabase) -> None:
 async def test_give_floor_sets_the_floor_agent(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
-    r = rig(salon, FakeModelClient(), ScriptedDirector([]))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([]))
 
     r.engine.apply(GiveFloor(tom.id))
 
@@ -269,7 +236,7 @@ async def test_reaching_the_agent_cap_makes_it_spent(
 ) -> None:
     sally = make_agent("Sally Fisher", token_cap=200)
     salon = make_salon(sally)
-    r = rig(salon, FakeModelClient(), ScriptedDirector([[sally.id]] * 2))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([[sally.id]] * 2))
 
     await r.engine.run_beat()
     assert member(salon.id, sally).state == AgentState.LISTENING
@@ -286,7 +253,7 @@ async def test_raising_the_cap_brings_a_spent_agent_back(db: SqliteDatabase) -> 
     sally = make_agent("Sally Fisher", token_cap=100)
     salon = make_salon(sally)
     director = ScriptedDirector([[sally.id], []])
-    r = rig(salon, FakeModelClient(), director)
+    r = rig(salon.id, FakeModelClient(), director)
     await r.engine.run_beat()
     assert member(salon.id, sally).state == AgentState.SPENT
 
@@ -303,7 +270,7 @@ async def test_reaching_the_salon_cap_pauses_the_salon(
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally, token_cap=6_000)
     client = FakeModelClient(prompt_tokens=1_500, completion_tokens=300)
-    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5), EngineOptions(guard=NO_GUARD))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * 5), EngineOptions(guard=NO_GUARD))
 
     with caplog.at_level(logging.INFO):
         await r.engine.run()
@@ -321,7 +288,7 @@ async def test_reaching_the_salon_cap_pauses_the_salon(
 async def test_run_rests_between_beats_and_stops_after_max_beats(db: SqliteDatabase) -> None:
     sally = make_agent()
     r = rig(
-        make_salon(sally),
+        make_salon(sally).id,
         FakeModelClient(),
         ScriptedDirector([[sally.id]] * 9),
         EngineOptions(rest_seconds=2.0),
@@ -337,7 +304,7 @@ async def test_run_does_nothing_in_a_paused_salon(db: SqliteDatabase) -> None:
     sally = make_agent()
     client = FakeModelClient()
     salon = make_salon(sally, state=SalonState.PAUSED.value)
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run(max_beats=3)
 
@@ -348,7 +315,7 @@ async def test_burst_members_compose_from_the_same_moment(db: SqliteDatabase) ->
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     client = FakeModelClient()
     director = ScriptedDirector([[sally.id, tom.id], [sally.id]])
-    r = rig(make_salon(sally, tom), client, director)
+    r = rig(make_salon(sally, tom).id, client, director)
 
     await r.engine.run_beat()
     await r.engine.run_beat()
@@ -364,7 +331,7 @@ async def test_burst_members_compose_from_the_same_moment(db: SqliteDatabase) ->
 
 async def test_salon_events_in_the_database_match_what_was_published(db: SqliteDatabase) -> None:
     sally = make_agent()
-    r = rig(make_salon(sally), FakeModelClient(), ScriptedDirector([[sally.id]]))
+    r = rig(make_salon(sally).id, FakeModelClient(), ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -384,7 +351,7 @@ async def test_an_overlong_message_is_a_failed_turn(db: SqliteDatabase) -> None:
     client = FakeModelClient(
         [json.dumps({"message": "x" * 200, "reactions": [{"message": 1, "emoji": "👍"}]})]
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -408,7 +375,7 @@ async def test_a_message_within_the_slack_is_shown(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher", max_tokens=10)
     salon = make_salon(sally)
     client = FakeModelClient([json.dumps({"message": "x" * 60})])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -420,7 +387,7 @@ async def test_a_message_within_the_slack_is_shown(db: SqliteDatabase) -> None:
 async def test_the_call_had_room_for_reasoning(db: SqliteDatabase) -> None:
     sally = make_agent(max_tokens=10)
     client = FakeModelClient()
-    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+    r = rig(make_salon(sally).id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -434,7 +401,7 @@ async def test_reasoning_text_goes_to_the_agents_stream_only(db: SqliteDatabase)
         json.dumps({"message": "A line."}), 100, 20, reasoning_text="I should disagree."
     )
     client = FakeModelClient([result])
-    r = rig(salon, client, ScriptedDirector([[sally.id], [sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [sally.id]]))
 
     await r.engine.run_beat()
     await r.engine.run_beat()
@@ -456,7 +423,7 @@ async def test_reasoning_text_goes_to_the_agents_stream_only(db: SqliteDatabase)
 async def test_cached_tokens_are_recorded_and_published(db: SqliteDatabase) -> None:
     sally = make_agent()
     client = FakeModelClient(cached_tokens=70)
-    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+    r = rig(make_salon(sally).id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -473,7 +440,7 @@ async def test_each_call_reports_its_seconds(db: SqliteDatabase) -> None:
     client = FakeModelClient(
         call_seconds=2.5, guard_script=[ChatResult('{"verdict": "pass"}', 30, 2)]
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     client.clock = r.clock
 
     await r.engine.run_beat()
@@ -492,7 +459,7 @@ async def test_no_call_starts_once_the_salon_is_paused(db: SqliteDatabase) -> No
     salon = make_salon(sally, tom, ida)
     client = PausingClient(salon.id)
     r = rig(
-        salon,
+        salon.id,
         client,
         ScriptedDirector([[sally.id, tom.id, ida.id]]),
         EngineOptions(ceiling=1),
@@ -510,7 +477,7 @@ async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
     salon = make_salon(sally, tom, token_cap=4_000)
     client = FakeModelClient(prompt_tokens=1_500, completion_tokens=300)
     r = rig(
-        salon,
+        salon.id,
         client,
         ScriptedDirector([[sally.id, tom.id]]),
         EngineOptions(ceiling=1, guard=NO_GUARD),
@@ -528,7 +495,7 @@ async def test_the_cap_is_checked_before_every_call(db: SqliteDatabase) -> None:
 async def test_reservations_are_released(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom, token_cap=12_000)
-    r = rig(salon, FakeModelClient(), ScriptedDirector([[sally.id]] * 5))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([[sally.id]] * 5))
 
     await r.engine.run(max_beats=5)
 
@@ -542,7 +509,7 @@ async def test_a_repair_that_would_pass_the_cap_is_not_made(
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally, token_cap=10_000)
     client = FakeModelClient(["x" * 40_000, '{"message": "Fixed."}'])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]), EngineOptions(guard=NO_GUARD))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), EngineOptions(guard=NO_GUARD))
 
     with caplog.at_level(logging.WARNING):
         await r.engine.run_beat()
@@ -562,7 +529,7 @@ async def test_repair_reservations_are_released(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom, token_cap=12_000)
     client = FakeModelClient(["nope", '{"message": "Fine."}'] * 5)
-    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5), EngineOptions(guard=NO_GUARD))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * 5), EngineOptions(guard=NO_GUARD))
 
     await r.engine.run(max_beats=5)
 
@@ -578,7 +545,7 @@ async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
     client = FakeModelClient(
         [ChatResult('{"message": "Half', 100, 400, reasoning_tokens=380, finish_reason="length")]
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     with caplog.at_level(logging.WARNING):
         await r.engine.run_beat()
@@ -604,7 +571,7 @@ async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) 
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -624,7 +591,7 @@ async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) 
 async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:
     sally = make_agent()
     client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_tokens=15)])
-    r = rig(make_salon(sally), client, ScriptedDirector([[sally.id]]))
+    r = rig(make_salon(sally).id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -644,7 +611,9 @@ def test_the_options_carry_the_arc() -> None:
 
 def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:
     salon = make_salon(make_agent())
-    engine = rig(salon, FakeModelClient(), ScriptedDirector([[]]), EngineOptions(ceiling=3)).engine
+    engine = rig(
+        salon.id, FakeModelClient(), ScriptedDirector([[]]), EngineOptions(ceiling=3)
+    ).engine
 
     engine.use_options(EngineOptions(ceiling=1, rest_seconds=5.0))
 
@@ -658,7 +627,7 @@ async def test_a_turn_without_a_guard_call_releases_its_guard_part(
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom, token_cap=12_000)
     client = FakeModelClient(["{}", "{}", ModelCallError("HTTP 500"), "{}"])
-    r = rig(salon, client, ScriptedDirector([[sally.id]] * 5))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * 5))
 
     await r.engine.run(max_beats=5)
 
@@ -673,7 +642,7 @@ async def test_a_pause_by_the_engine_notes_its_reason(db: SqliteDatabase) -> Non
     cap_salon = make_salon(sally, token_cap=6_000)
     cap_client = FakeModelClient(prompt_tokens=1_500, completion_tokens=300)
     cap_rig = rig(
-        cap_salon,
+        cap_salon.id,
         cap_client,
         ScriptedDirector([[sally.id]] * 5),
         EngineOptions(guard=NO_GUARD),
@@ -683,7 +652,7 @@ async def test_a_pause_by_the_engine_notes_its_reason(db: SqliteDatabase) -> Non
     tom = make_agent("Tom Berg")
     budget_salon = make_salon(tom)
     budget_client = FakeModelClient([ModelCallError("HTTP 402 (budget)", budget=True)])
-    budget_rig = rig(budget_salon, budget_client, ScriptedDirector([[tom.id]]))
+    budget_rig = rig(budget_salon.id, budget_client, ScriptedDirector([[tom.id]]))
     await budget_rig.engine.run_beat()
 
     assert dict(entries_of_kind(cap_salon.id, StreamKind.SALON_STATE)[-1].data) == {

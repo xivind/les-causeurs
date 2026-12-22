@@ -2,7 +2,7 @@
 
 import json
 
-from factories import make_agent, make_salon
+from factories import make_agent, make_salon, member
 from fakes import FakeClock, RecordingHub
 from peewee import SqliteDatabase
 
@@ -10,7 +10,7 @@ from causeurs.actions import ACTIONS, apply_reply, is_emoji, resolve_mentions
 from causeurs.actions.base import ActionContext
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import Mode, Stance, UsageKind
-from causeurs.facts.records import AgentFacts, CastMember
+from causeurs.facts.records import AgentFacts
 from causeurs.modes import PRESETS
 from causeurs.prompts.reply import parse_reply
 from causeurs.store.agents import Agent, get_agent
@@ -24,10 +24,6 @@ def setup(mode: Mode = Mode.FREE_FLOOR) -> tuple[int, Agent, Agent, Agent]:
     tom = make_agent("Tom Berg")
     ida = make_agent("Ida Holm")
     return make_salon(sally, tom, ida, mode=mode.value).id, sally, tom, ida
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
 
 
 def context(

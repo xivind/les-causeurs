@@ -4,69 +4,31 @@ import asyncio
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import T0, make_agent, make_salon
+from factories import T0, make_agent, make_salon, member, report_keys
 from fakes import (
-    FakeClock,
     FakeModelClient,
-    RecordingHub,
     ScriptedDirector,
     agent_name,
     is_listen_request,
     is_outburst_request,
 )
 from peewee import SqliteDatabase
+from rigs import rig, with_director
 
-from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.orders import Pause
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, Mode, StreamKind, UsageKind
-from causeurs.facts.records import CastMember
 from causeurs.hub import StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
-from causeurs.modes import PRESETS
 from causeurs.prompts.tokens import estimate_tokens
 from causeurs.rules.floor import FloorView
-from causeurs.store.agents import Agent
-from causeurs.store.salon import Reaction, Report, TokenUsage, cast, messages
+from causeurs.store.salon import Reaction, TokenUsage, messages
 from causeurs.store.streams import add_entry, entries, entries_of_kind
 from causeurs.texts.prompt import CEILING_LINES
-
-
-@dataclass
-class Rig:
-    engine: SalonEngine
-    hub: RecordingHub
-    clock: FakeClock
-
-    def toasts(self) -> list[Toast]:
-        return [item for item in self.hub.published if isinstance(item, Toast)]
-
-
-def rig(
-    salon_id: int,
-    client: FakeModelClient,
-    director: ScriptedDirector,
-    options: EngineOptions | None = None,
-) -> Rig:
-    hub, clock = RecordingHub(), FakeClock()
-    deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
-    return Rig(SalonEngine(salon_id, deps, options), hub, clock)
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
-
-
-def with_director(mode: Mode = Mode.FREE_FLOOR, **changes: Any) -> EngineOptions:
-    """The shipped presets, with one mode's Director settings replaced."""
-    preset = PRESETS[mode]
-    return EngineOptions(
-        presets={**PRESETS, mode: replace(preset, director=replace(preset.director, **changes))}
-    )
 
 
 def provoked_report(seq: int, relevance: int = 9) -> dict[str, Any]:
@@ -85,10 +47,6 @@ def provoked_report(seq: int, relevance: int = 9) -> dict[str, Any]:
 def provoked(seq: int, relevance: int = 9) -> str:
     """A listen reply whose report says the message challenged the agent."""
     return json.dumps({"reports": [provoked_report(seq, relevance)]})
-
-
-def report_keys() -> set[tuple[int, int]]:
-    return {(report.message_seq, report.agent.id) for report in Report.select()}
 
 
 def requests_of(client: FakeModelClient, name: str) -> list[str]:

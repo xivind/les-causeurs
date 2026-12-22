@@ -3,27 +3,25 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
 
 import pytest
-from factories import make_agent, make_salon
+import rigs
+from factories import make_agent, make_salon, member, report_keys
 from fakes import (
-    FakeClock,
     FakeModelClient,
-    RecordingHub,
     ScriptedDirector,
     agent_name,
     is_listen_request,
 )
 from peewee import SqliteDatabase
+from rigs import PausingSpeakingClient
 
 from causeurs.catalog.values import tuning_from
-from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine import EngineOptions
 from causeurs.engine.orders import Pause, Post, SetTopic, apply_order
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
-from causeurs.facts.records import CastMember
 from causeurs.hub import StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.modes import PRESETS
@@ -33,7 +31,6 @@ from causeurs.store.agents import Agent
 from causeurs.store.salon import (
     Message,
     Reaction,
-    Report,
     Salon,
     TokenUsage,
     cast,
@@ -45,41 +42,17 @@ from causeurs.store.streams import entries
 ENGAGEMENT_2B = EngagementSettings(smoothing=0.5, sharp_ears_from=7.0)
 
 
-@dataclass
-class Rig:
-    engine: SalonEngine
-    hub: RecordingHub
-    clock: FakeClock
-
-    def toasts(self) -> list[Toast]:
-        return [item for item in self.hub.published if isinstance(item, Toast)]
-
-
 def rig(
     salon: Salon,
     client: FakeModelClient,
     director: ScriptedDirector,
     options: EngineOptions | None = None,
-) -> Rig:
-    hub, clock = RecordingHub(), FakeClock()
-    deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
-    return Rig(
-        SalonEngine(salon.id, deps, options or EngineOptions(engagement=ENGAGEMENT_2B)),
-        hub,
-        clock,
-    )
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
+) -> rigs.Rig:
+    return rigs.rig(salon.id, client, director, options or EngineOptions(engagement=ENGAGEMENT_2B))
 
 
 def listen_requests_of(client: FakeModelClient, name: str) -> list[ChatRequest]:
     return [request for request in client.listen_requests if agent_name(request) == name]
-
-
-def report_keys() -> set[tuple[int, int]]:
-    return {(report.message_seq, report.agent.id) for report in Report.select()}
 
 
 async def test_every_awake_member_but_the_author_hears_a_message(db: SqliteDatabase) -> None:
@@ -393,19 +366,6 @@ async def test_the_set_rest_holds_listening_and_speaking(
     reacted = [(row.author, row.message.seq) for row in Reaction.select().order_by(Reaction.id)]
     assert [seq for author, seq in reacted if author == ida] == expected
     assert [seq for author, seq in reacted if author == tom] == expected
-
-
-class PausingSpeakingClient(FakeModelClient):
-    """Pauses the salon through the engine before one named agent's speaking reply returns."""
-
-    engine: SalonEngine | None = None
-    pause_on: str = ""
-
-    async def chat(self, request: ChatRequest) -> ChatResult:
-        if not is_listen_request(request) and agent_name(request) == self.pause_on:
-            assert self.engine is not None
-            self.engine.apply(Pause())
-        return await super().chat(request)
 
 
 async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:

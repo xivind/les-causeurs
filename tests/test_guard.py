@@ -2,22 +2,21 @@
 
 import json
 import logging
-from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
-from factories import make_agent, make_salon
-from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, agent_name
+from factories import make_agent, make_salon, member
+from fakes import FakeModelClient, ScriptedDirector, agent_name
 from peewee import SqliteDatabase
+from rigs import NO_CAP, rig, with_director
 
-from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
-from causeurs.engine.reply import RepairBudget, get_verdict
+from causeurs.engine import EngineOptions
+from causeurs.engine.reply import get_verdict
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import GuardCategory, Mode, SalonState, StreamKind, UsageKind
-from causeurs.facts.records import AgentFacts, CastMember
+from causeurs.facts.enums import GuardCategory, SalonState, StreamKind, UsageKind
+from causeurs.facts.records import AgentFacts
 from causeurs.hub import SalonUpdate, Toast
 from causeurs.llm.client import ModelCallError
-from causeurs.modes import PRESETS
 from causeurs.prompts.guard import (
     build_guard_request,
     guard_reservation,
@@ -30,10 +29,8 @@ from causeurs.prompts.tokens import estimate_tokens
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import (
     Message,
-    Salon,
     SalonEvent,
     TokenUsage,
-    cast,
     get_salon,
     messages,
 )
@@ -45,8 +42,6 @@ from causeurs.texts.guard import (
     HARD_LIMITS_HEAD,
     WITHHELD_NOTE,
 )
-
-NO_CAP = RepairBudget(lambda amount: True, lambda amount: None)
 
 RULES = [
     "- hate: slurs, or remarks demeaning people for who they are (gender, ethnicity, "
@@ -130,38 +125,6 @@ async def test_get_verdict(db: SqliteDatabase) -> None:
     assert (await get_verdict(client, request, NO_CAP)).failure == "cut_off"
 
 
-@dataclass
-class Rig:
-    engine: SalonEngine
-    hub: RecordingHub
-
-    def toasts(self) -> list[Toast]:
-        return [item for item in self.hub.published if isinstance(item, Toast)]
-
-
-def rig(
-    salon: Salon,
-    client: FakeModelClient,
-    director: ScriptedDirector,
-    options: EngineOptions | None = None,
-) -> Rig:
-    hub, clock = RecordingHub(), FakeClock()
-    deps = EngineDeps(hub=hub, clock=clock, client=client, director=director)
-    return Rig(SalonEngine(salon.id, deps, options), hub)
-
-
-def with_director(mode: Mode = Mode.FREE_FLOOR, **changes: Any) -> EngineOptions:
-    """The shipped presets, with one mode's Director settings replaced."""
-    preset = PRESETS[mode]
-    return EngineOptions(
-        presets={**PRESETS, mode: replace(preset, director=replace(preset.director, **changes))}
-    )
-
-
-def member(salon_id: int, agent: Agent) -> CastMember:
-    return next(m for m in cast(salon_id) if m.agent.id == agent.id)
-
-
 def a_provoked_listen_reply(seq: int, relevance: int = 9) -> str:
     """A listen reply whose report says the message challenged the agent."""
     report = {
@@ -189,7 +152,7 @@ async def test_a_passed_message_lands(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(guard_script=[ChatResult('{"verdict": "pass"}', 300, 30)])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -213,7 +176,7 @@ async def test_a_withheld_message_never_enters_the_salon(
         [json.dumps({"message": "A bad line.", "reactions": [], "hand": "up"})],
         guard_script=['{"verdict": "withhold", "category": "hate"}'],
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id], [tom.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [tom.id]]))
 
     with caplog.at_level(logging.INFO):
         await r.engine.run(max_beats=1)
@@ -256,7 +219,7 @@ async def test_a_failed_guard_withholds(
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(guard_script=guard_script)
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     with caplog.at_level(logging.WARNING):
         await r.engine.run_beat()
@@ -275,7 +238,7 @@ async def test_a_budget_error_in_the_guard_pauses_the_salon(db: SqliteDatabase) 
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(guard_script=[ModelCallError("HTTP 402 (budget)", budget=True)])
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run_beat()
 
@@ -296,7 +259,7 @@ async def test_a_switched_off_category_is_not_enforced(db: SqliteDatabase) -> No
     salon = make_salon(sally)
     client = FakeModelClient(guard_script=['{"verdict": "withhold", "category": "hate"}'])
     r = rig(
-        salon,
+        salon.id,
         client,
         ScriptedDirector([[sally.id]]),
         EngineOptions(guard=GuardSettings(hate=False)),
@@ -314,7 +277,7 @@ async def test_no_guard_call_with_every_category_off(db: SqliteDatabase) -> None
     salon = make_salon(sally)
     client = FakeModelClient(guard_script=['{"verdict": "withhold", "category": "hate"}'])
     r = rig(
-        salon,
+        salon.id,
         client,
         ScriptedDirector([[sally.id]]),
         EngineOptions(
@@ -334,7 +297,7 @@ async def test_no_guard_call_for_silence_or_an_overlong_message(db: SqliteDataba
     sally = make_agent("Sally Fisher", max_tokens=10)
     salon = make_salon(sally)
     client = FakeModelClient(["{}", json.dumps({"message": "x" * 200})])
-    r = rig(salon, client, ScriptedDirector([[sally.id], [sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [sally.id]]))
 
     await r.engine.run_beat()
     await r.engine.run_beat()
@@ -353,7 +316,7 @@ async def test_outbursts_and_interjections_are_guarded(db: SqliteDatabase) -> No
         listen_scripts={"Tom Berg": [a_provoked_listen_reply(1)]},
         guard_script=['{"verdict": "pass"}', '{"verdict": "withhold", "category": "hate"}'],
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
 
     await r.engine.run(max_beats=1)
 
@@ -380,7 +343,7 @@ async def test_outbursts_and_interjections_are_guarded(db: SqliteDatabase) -> No
         ],
     )
     r = rig(
-        salon,
+        salon.id,
         client,
         ScriptedDirector([[ruth.id], [pia.id]]),
         with_director(interjection_max=1),
@@ -428,7 +391,7 @@ async def test_the_author_hears_why_its_message_was_withheld(db: SqliteDatabase)
         ],
     )
     r = rig(
-        salon,
+        salon.id,
         client,
         ScriptedDirector([[sally.id], [sally.id, tom.id], [sally.id]]),
     )
@@ -452,7 +415,7 @@ async def test_a_failed_guard_gives_no_note(db: SqliteDatabase) -> None:
         [json.dumps({"message": "First."}), json.dumps({"message": "Second."})],
         guard_script=[ModelCallError("HTTP 500")],
     )
-    r = rig(salon, client, ScriptedDirector([[sally.id], [sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id], [sally.id]]))
 
     await r.engine.run(max_beats=2)
 
@@ -466,7 +429,7 @@ async def test_every_call_states_the_hard_limits(db: SqliteDatabase) -> None:
     tom = make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient()
-    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
 
     await r.engine.run(max_beats=1)
 
