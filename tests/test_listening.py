@@ -83,7 +83,7 @@ async def test_a_missing_report_is_noted(
     )
     r = rig(salon, client, ScriptedDirector([[sally.id]]))
 
-    with caplog.at_level(logging.INFO, logger="causeurs.engine.salon_engine"):
+    with caplog.at_level(logging.INFO, logger="causeurs.engine.listening"):
         await r.engine.run(max_beats=1)
 
     assert [
@@ -386,7 +386,7 @@ async def test_a_pause_stops_listening(db: SqliteDatabase) -> None:
     assert get_salon(salon.id).state == SalonState.PAUSED
     assert Message.select().count() == 2
     assert client.listen_requests == []
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
 
 
 class SlowListeningClient(FakeModelClient):
@@ -410,8 +410,40 @@ async def test_a_failing_listener_leaves_no_listener_behind(db: SqliteDatabase) 
     with pytest.raises(RuntimeError, match="boom"):
         await r.engine.run(max_beats=2)
 
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
     assert (1, ida.id) in report_keys()
+
+
+class StaggeredListeningClient(FakeModelClient):
+    """Listen calls answer one agent after another, in the order of the names given."""
+
+    order = ("Tom Berg", "Ida Holm", "Eva Lind")
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if is_listen_request(request):
+            for _ in range(20 * self.order.index(agent_name(request))):
+                await asyncio.sleep(0)
+        return await super().chat(request)
+
+
+async def test_a_second_failing_listener_leaves_none_behind(db: SqliteDatabase) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    eva = make_agent("Eva Lind")
+    salon = make_salon(sally, tom, ida, eva)
+    client = StaggeredListeningClient(
+        ['{"message": "Hello, salon."}'],
+        listen_scripts={
+            "Tom Berg": [RuntimeError("boom")],
+            "Ida Holm": [RuntimeError("bang")],
+        },
+    )
+    r = rig(salon, client, ScriptedDirector([[sally.id]]))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await r.engine.run(max_beats=2)
+
+    assert r.engine.listening.tasks == {}
+    assert (1, eva.id) in report_keys()
 
 
 class IfPresentDirector(ScriptedDirector):
@@ -450,7 +482,7 @@ async def test_listening_needs_a_running_salon(db: SqliteDatabase) -> None:
     await asyncio.sleep(0)
 
     assert client.listen_requests == []
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
 
 
 class CandidatesAtPick(ScriptedDirector):
@@ -484,7 +516,7 @@ async def test_low_relevance_puts_an_agent_to_doze(
     client = FakeModelClient(relevances={"Ida Holm": 0})
     r = rig(salon, client, ScriptedDirector([[sally.id]] * 4))
 
-    with caplog.at_level(logging.INFO, logger="causeurs.engine.salon_engine"):
+    with caplog.at_level(logging.INFO, logger="causeurs.engine.listening"):
         await r.engine.run(max_beats=4)
 
     assert member(salon.id, ida).state == AgentState.DOZING

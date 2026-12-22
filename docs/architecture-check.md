@@ -348,3 +348,5 @@ The scans themselves were strengthened in review, in `tests/test_code_rules.py`:
 ## Closed (2026-12-22)
 
 Every finding marked *fix* is fixed on the branch `architecture-fixes`, except F3, which has a plan of its own (*The engine split* in the roadmap). The lists of known breaches in `tests/test_code_rules.py` are empty, and a seventh rule holds the words in `texts/`. File and line numbers above are those of 4185aa3.
+
+F3 is closed on the branch `engine-split` (2026-12-22): `engine/salon_engine.py` keeps the beat loop, and each other concern has a module of its own (architecture decision 15). A test in `tests/test_layers.py` holds which of them may import which.

@@ -435,3 +435,66 @@ def test_the_engines_parts_import_only_what_they_stand_on() -> None:
 - The owner runs a salon on the host before the merge: real models, a provoked outburst, a pause and a resume.
 
 ## Progress log
+
+### Task 1 — done (2026-12-22)
+
+- Added `tests/test_engine_seams.py` exactly as in the plan; all 7 tests passed on today's engine.
+- Breaks each failed exactly one test: `_kick` in `_turn` → `test_a_message_is_heard_while_another_agent_still_writes`; `_kick` in `_burst_out` → `test_an_outburst_is_heard_while_another_agent_still_listens`; `_kick` in `apply` → `test_the_chairs_message_is_heard_at_once_and_answered_later`; newest seq in `_turn`'s `set_turn` → the same Chairs test; `hand_raised=False` in `_outburst_request` → `test_a_raised_hand_is_told_until_the_floor_is_given`; `agent.max_tokens` as the guard limit in `_burst_out` → `test_the_guard_is_not_asked_about_an_overlong_outburst`; preset from the context in `_speak` → `test_a_beat_keeps_the_mode_it_began_in`; `outburst_max_tokens` read once before the slot → `test_a_waiting_outburst_is_told_the_length_it_is_held_to`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Pin what holds between the engine's parts`.
+- Deviation: none. Open questions: none.
+
+### Task 2 — done (2026-12-22)
+
+- Added `engine/context.py` with `EngineDeps`, `EngineOptions`, `SalonContext` (`salon`, `running`, `member`, `awake_members`, `preset`, `awake_state`, `length_limit`, `prompt_input`, `action_context`); removed those from `salon_engine.py` and pointed it at `self.context`; updated `engine/__init__.py`.
+- Changed only the named test lines in `test_dashboard.py`, `test_engine.py`, `test_cast_changes.py`, `test_interruptions_in_the_engine.py`; they failed on `engine.context` before the change (the import already worked).
+- RF 5: fails with `use_options` doing nothing (`test_speakers_are_told_the_ceiling_in_force`, `test_new_options_keep_the_ceiling`); fails with it taking the new options whole, ceiling included (`test_new_options_keep_the_ceiling`).
+- RF 6: fails with `_speak` taking the preset from the context instead of its argument (`test_a_beat_keeps_the_mode_it_began_in`).
+- RF 8: fails with `hand_raised=False` in `SalonContext.prompt_input` (`test_a_raised_hand_is_told_until_the_floor_is_given`).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the engine's parts one view of their salon`.
+- Deviation: none. Open questions: none.
+
+### Task 3 — done (2026-12-22)
+
+- Added `engine/budget.py` with `Budget` (reservations, `RepairBudget`, `reply`, `verdict`, `at_cap`, `make_spent`, `refresh_spent`, cap pauses); removed the moved methods and `_after_call` from `salon_engine.py`; `SalonEngine` holds `self._budget`; `_heard` lost `seconds` and its docstring changed.
+- RF 4 (first half): fails with `release` removed from `Budget.verdict` (`test_reservations_are_released`: `assert 2 == 5`; `test_a_turn_without_a_guard_call_releases_its_guard_part` still passes).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the engine's token budget a module`.
+- Deviation: none. Open questions: none.
+
+### Task 4 — done (2026-12-22)
+
+- Added `engine/guarding.py` with `Withheld` and `Guard` (`part`, `check`, `withhold`, `note`); removed `_Withheld`, `_guard_part`, `_check`, `_withhold`, `_withheld_note` from `salon_engine.py`; `SalonEngine` holds `self._guard`; no test changes.
+- RF 4 (second half): fails with the first `release` removed from `Guard.check` (`test_a_turn_without_a_guard_call_releases_its_guard_part` failed; `test_reservations_are_released` still passed).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the guard a module`.
+- Deviation: none. Open questions: none.
+
+### Task 5 — done (2026-12-22)
+
+- Added `engine/measuring.py` with `Measuring` (`measure`, `take_stock`); removed `_measure`, `_take_stock` and the now-unused imports from `salon_engine.py`; `SalonEngine` holds `self._measuring`; no test changes.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give the arc's measures a module`.
+- Deviation: none. Open questions: none.
+
+### Task 6 — done (2026-12-22)
+
+- Added `engine/speaking.py` with `Speaking` (`turn`, `burst_out`, `_compose`, `_land`, `_turn_failed`, `_outburst_request`); removed `_speak`, `_turn`, `_land`, `_turn_failed`, `_burst_out`, `_outburst_request` and now-unused imports from `salon_engine.py`; `SalonEngine` holds `self._speaking`, still hands over `self._kick`, and `_listen_loop` calls `self._speaking.burst_out`; no test changes.
+- RF 1: fails with `wake_listeners()` removed from `Speaking.turn` (`test_a_message_is_heard_while_another_agent_still_writes`).
+- RF 2: fails with `wake_listeners()` removed from `Speaking.burst_out` (`test_an_outburst_is_heard_while_another_agent_still_listens`).
+- RF 6: fails with `Speaking.turn` taking the preset from the context (`test_a_beat_keeps_the_mode_it_began_in`).
+- RF 7: fails with `agent.max_tokens` as the limit given to `Guard.check` (`test_the_guard_is_not_asked_about_an_overlong_outburst`); fails with `outburst_max_tokens` read before the slot (`test_a_waiting_outburst_is_told_the_length_it_is_held_to`).
+- RF 3 (first half): fails with `set_turn` given `salon_store.last_seq` instead of `read_seq` (`test_the_chairs_message_is_heard_at_once_and_answered_later`).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1162 passed).
+- Commit: `Give speaking a module`; this log entry landed just after it (staged too late) in `Log the speaking split`.
+- Deviation: none. Open questions: none.
+
+### Task 7 — done (2026-12-22)
+
+- Added `engine/listening.py` with `Listening` (`tasks`, `start`, `wait`, `finish`, `_wake_or_skip`, `_loop`, `_heard`, `_outburst_target`, `_engage`, `_request`, `_unheard`, `_should_listen`); removed the listener methods from `salon_engine.py`; `SalonEngine` holds only `salon_id`, `context`, `listening`, `_budget`, `_measuring`, `_speaking`, and its methods; `guard` is a local in `__init__`; `_wake_listeners` is handed to `Speaking`; `listening.start()` is called in `run_beat` and `apply`; no logger in `salon_engine.py`.
+- Added `ENGINE_IMPORTS` and `test_the_engines_parts_import_only_what_they_stand_on` to `tests/test_layers.py`; saw it fail before the change; changed only the named lines in `test_listening.py` (3 `tasks`, 2 logger names) and `test_interruptions_in_the_engine.py` (1 `tasks`).
+- RF 3 (second half): fails with `self.listening.start()` removed from `SalonEngine.apply` (`test_the_chairs_message_is_heard_at_once_and_answered_later`).
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1163 passed).
+- Commit: `Give listening a module, and hold the engine's split by a test`.
+- Deviation: none. Open questions: none.

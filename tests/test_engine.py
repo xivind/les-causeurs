@@ -617,8 +617,8 @@ def test_new_options_keep_the_ceiling(db: SqliteDatabase) -> None:
 
     engine.use_options(EngineOptions(ceiling=1, rest_seconds=5.0))
 
-    assert engine.options.ceiling == 3
-    assert engine.options.rest_seconds == 5.0
+    assert engine.context.options.ceiling == 3
+    assert engine.context.options.rest_seconds == 5.0
 
 
 async def test_a_turn_without_a_guard_call_releases_its_guard_part(

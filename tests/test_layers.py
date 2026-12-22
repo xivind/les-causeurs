@@ -108,3 +108,44 @@ def test_only_the_store_imports_peewee() -> None:
             for module in modules:
                 if module.split(".")[0] in {"peewee", "playhouse"}:
                     pytest.fail(f"{path}:{node.lineno}: {name} imports {module}")
+
+
+ENGINE_IMPORTS: dict[str, set[str]] = {
+    "ceiling": set(),
+    "reply": set(),
+    "recorder": {"reply"},
+    "orders": {"recorder"},
+    "context": {"ceiling", "recorder"},
+    "budget": {"context", "reply"},
+    "guarding": {"budget", "context", "reply"},
+    "measuring": {"context"},
+    "speaking": {"budget", "ceiling", "context", "guarding", "reply"},
+    "listening": {"budget", "ceiling", "context", "reply"},
+    "salon_engine": {
+        "budget", "context", "guarding", "listening", "measuring", "orders", "speaking",
+    },
+}  # fmt: skip
+
+
+def _names(node: ast.Import | ast.ImportFrom) -> list[str]:
+    """The modules an import names, in either of its forms."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    return [node.module] if node.module is not None else []
+
+
+def test_the_engines_parts_import_only_what_they_stand_on() -> None:
+    """Speaking and listening never import each other: the engine hands each what it needs."""
+    found: dict[str, set[str]] = {}
+    for path in (SRC / "engine").glob("*.py"):
+        if path.stem == "__init__":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        found[path.stem] = {
+            name.removeprefix("causeurs.engine.")
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import | ast.ImportFrom)
+            for name in _names(node)
+            if name.startswith("causeurs.engine")
+        }
+    assert found == ENGINE_IMPORTS

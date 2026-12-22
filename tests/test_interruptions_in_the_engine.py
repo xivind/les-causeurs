@@ -267,7 +267,7 @@ async def test_no_one_cuts_in_on_silence(db: SqliteDatabase) -> None:
         isinstance(item, StatusUpdate) and item.kind == "interjected" for item in r.hub.published
     )
     assert member(salon.id, tom).last_picked_beat == 0
-    assert r.engine._busy == set()
+    assert r.engine.context.busy == set()
 
 
 async def test_a_polite_agent_does_not_cut_in(db: SqliteDatabase) -> None:
@@ -547,7 +547,7 @@ async def test_a_pause_stops_an_outburst_waiting_for_its_slot(db: SqliteDatabase
     await task
 
     assert not [request for request in client.all_requests if is_outburst_request(request)]
-    assert r.engine._listeners == {}
+    assert r.engine.listening.tasks == {}
     assert member(salon.id, tom).state != AgentState.COMPOSING
 
 
