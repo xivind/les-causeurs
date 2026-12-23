@@ -82,15 +82,20 @@ CONVERSATION_LENGTH_SET = "{label} now keeps at most {tokens} tokens of conversa
 CONVERSATION_LENGTH_SAME = "{label} already has that conversation length."
 SUMMARY_LENGTH_SET = "{label}'s summary may now take {tokens} tokens."
 SUMMARY_LENGTH_SAME = "{label} already has that summary length."
-SUMMARY_FAILED = "The Rapporteur's summary was lost. The next one covers what it missed."
+SUMMARY_FAILED = "The Rapporteur's summary was lost: {why}. The next one covers what it missed."
 SUMMARY_WITHHELD = (
     "The Rapporteur's summary was withheld by a guardrail. The next one covers what it missed."
 )
 SUMMARY_LET_GO = (
-    "The Rapporteur's summary was lost twice. That part of the conversation is left out of it."
+    "The Rapporteur's summary was lost twice, this time because {why}. "
+    "That part of the conversation is left out of it."
 )
 SUMMARY_EMPTY = "an empty reply"
-SUMMARY_TOO_LONG = "too long"
+SUMMARY_CUT_OFF = "it was cut off at {tokens} tokens, {reasoning} of them reasoning"
+SUMMARY_TOO_LONG = "it was {tokens} tokens, over the limit of {limit}"
+SUMMARY_CALL_FAILED = "the model call failed"
+SUMMARY_GUARD_FAILED = "the guard check failed"
+SUMMARY_BROKE_A_RULE = "a guardrail withheld it"
 ALREADY_RUNNING = "{other} is running. Pause or close it first."
 STILL_FINISHING = "{label} is still finishing its last calls. Try again in a moment."
 SALON_CLOSED = "{label} is closed."

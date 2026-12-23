@@ -15,7 +15,11 @@ from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in
 from causeurs.texts.toasts import (
+    SUMMARY_BROKE_A_RULE,
+    SUMMARY_CALL_FAILED,
+    SUMMARY_CUT_OFF,
     SUMMARY_FAILED,
+    SUMMARY_GUARD_FAILED,
     SUMMARY_LET_GO,
     SUMMARY_TOO_LONG,
     SUMMARY_WITHHELD,
@@ -78,20 +82,28 @@ class Summarizing:
             self._context.recorder.summary(SummaryStep.BEGAN, upto_seq)
             outcome = await self._budget.text(rapporteur, request, call_share)
             text = outcome.text
-            if text is None or estimate_tokens(text) > self._context.length_limit(
-                salon.summary_max_tokens
-            ):
+            limit = self._context.length_limit(salon.summary_max_tokens)
+            if text is None or estimate_tokens(text) > limit:
                 self._budget.release(guard_share)
-                why = SUMMARY_TOO_LONG if text is not None else outcome.detail
-                self._lose(salon, SummaryStep.FAILED, upto_seq, why, SUMMARY_FAILED)
+                if text is not None:
+                    why = SUMMARY_TOO_LONG.format(tokens=estimate_tokens(text), limit=limit)
+                elif outcome.failure == "cut_off":
+                    why = SUMMARY_CUT_OFF.format(
+                        tokens=outcome.usage.completion_tokens,
+                        reasoning=outcome.usage.reasoning_tokens,
+                    )
+                else:
+                    why = SUMMARY_CALL_FAILED
+                self._lose(salon, SummaryStep.FAILED, upto_seq, why, outcome.detail)
                 return False
             withheld = await self._guard.check_text(rapporteur, text, guard_share)
             if withheld is not None:
                 if withheld.category is None:
-                    self._lose(salon, SummaryStep.FAILED, upto_seq, withheld.detail, SUMMARY_FAILED)
+                    why, detail = SUMMARY_GUARD_FAILED, withheld.detail
+                    self._lose(salon, SummaryStep.FAILED, upto_seq, why, detail)
                 else:
                     rule = withheld.category.value
-                    self._lose(salon, SummaryStep.WITHHELD, upto_seq, rule, SUMMARY_WITHHELD)
+                    self._lose(salon, SummaryStep.WITHHELD, upto_seq, SUMMARY_BROKE_A_RULE, rule)
                 return False
             salon_store.set_summary(self._context.salon_id, text, upto_seq)
             self._context.recorder.summary(SummaryStep.WRITTEN, upto_seq)
@@ -102,16 +114,19 @@ class Summarizing:
         salon: SalonFacts,
         step: SummaryStep,
         upto_seq: int,
-        why: str | None,
-        toast: str,
+        why: str,
+        detail: str | None,
     ) -> None:
         """Note a summary that was not written, and let the part go if it was lost twice."""
-        logger.warning("Summary lost in %s: %s", salon_label(salon), why)
+        reason = f"{why} ({detail})" if detail else why
+        logger.warning("Summary lost in %s: %s", salon_label(salon), reason)
         running = self._context.running()
         let_go = running and self._last_loss_seq == salon.stretch.summary_seq
         if let_go:
             salon_store.set_summary(self._context.salon_id, salon.stretch.summary, upto_seq)
         self._context.recorder.summary(step, upto_seq)
         if running:
-            self._context.recorder.toast("warning", SUMMARY_LET_GO if let_go else toast)
+            toast = SUMMARY_WITHHELD if step is SummaryStep.WITHHELD else SUMMARY_FAILED
+            text = SUMMARY_LET_GO if let_go else toast
+            self._context.recorder.toast("warning", text.format(why=why))
             self._last_loss_seq = salon.stretch.summary_seq

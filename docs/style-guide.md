@@ -85,7 +85,7 @@ Three families. **Inter** for the interface and messages; **Fraunces** for the s
 - A small menu floats beside the button that opens it and closes with Escape, with a press outside it, and when its work is done. Settings of the thing on the page come in a panel from the right, over the page: `surface`, `shadow-panel`, the toast's width and a little more, the whole width on a phone. Each field there is saved on leaving it, as in Settings.
 - The bar above the conversation is coloured by what it asks of the Chair: `accent-tint` when they paused the salon themselves, `warning-tint` when the app stopped it, `surface-raised` when it is closed or archived.
 - Depth only where something floats: `shadow-toast`, `shadow-dialog`, `shadow-panel`.
-- Phone and desktop: one column on a phone with the Side bar as an offcanvas panel; on desktop the Side bar (`side-bar`, 280px) sits beside the salon. Pages other than the salon are at most `page-width` (1200px) wide; the landing page's wallpaper tile is `doodle-tile` (600px) square.
+- Phone and desktop: one column on a phone with the Side bar as an offcanvas panel; on desktop the Side bar (`side-bar`, 304px: the longest state, *Sharpening ears*, beside a token count in the hundreds of thousands) sits beside the salon. Pages other than the salon are at most `page-width` (1200px) wide; the landing page's wallpaper tile is `doodle-tile` (600px) square.
 - Breakpoints: `breakpoint-md` (768px) and `breakpoint-lg` (992px), Bootstrap's own. CSS cannot read a token inside a media query, so media queries write these values; the design scan checks that they do.
 
 ## Motion

@@ -255,17 +255,25 @@ async def test_the_next_reads_the_old_and_only_what_is_new(db: SqliteDatabase) -
 
 
 @pytest.mark.parametrize(
-    "bad",
+    ("bad", "why", "detail"),
     [
-        ModelCallError("HTTP 500"),
-        "x" * 5000,
-        "   ",
-        ChatResult("Half a summary", 100, 20, finish_reason="length"),
+        (ModelCallError("HTTP 500"), "the model call failed", " (HTTP 500)"),
+        ("x" * 5000, "it was 1250 tokens, over the limit of 900", ""),
+        ("   ", "the model call failed", " (an empty reply)"),
+        (
+            ChatResult("Half", 100, 2600, finish_reason="length", reasoning_tokens=2590),
+            "it was cut off at 2600 tokens, 2590 of them reasoning",
+            " (cut off)",
+        ),
     ],
     ids=["failed call", "too long", "blank", "cut off"],
 )
 async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
-    db: SqliteDatabase, bad: str | ChatResult | Exception
+    db: SqliteDatabase,
+    caplog: pytest.LogCaptureFixture,
+    bad: str | ChatResult | Exception,
+    why: str,
+    detail: str,
 ) -> None:
     salon, sally, tom = a_salon()
     client = FakeModelClient(summary_script=["Summary 1", bad])
@@ -279,7 +287,8 @@ async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
     assert lost.summary == "Summary 1"
     assert lost.summary_seq == old.summary_seq
     assert summary_steps(salon.id)[-1] == "failed"
-    assert r.toasts() == [Toast("warning", SUMMARY_FAILED)]
+    assert r.toasts() == [Toast("warning", SUMMARY_FAILED.format(why=why))]
+    assert f"Summary lost in The triangle of meaning: {why}{detail}\n" in caplog.text
     lost_request = client.summary_requests[1]
 
     await beats_until_stretch_moves(r, salon.id, 1)
@@ -306,7 +315,7 @@ async def test_a_withheld_summary_reaches_no_prompt(
 
     assert summary_steps(salon.id) == ["began", "withheld"]
     assert r.toasts() == [Toast("warning", SUMMARY_WITHHELD)]
-    assert "Summary lost in The triangle of meaning: hate" in caplog.text
+    assert "Summary lost in The triangle of meaning: a guardrail withheld it (hate)" in caplog.text
     assert get_salon(salon.id).stretch.summary == ""
     for request in client.all_requests:
         for message in request.messages:
@@ -452,8 +461,8 @@ async def test_a_part_lost_twice_is_let_go(db: SqliteDatabase) -> None:
     assert let_go.stretch.summary_seq > 0
     assert let_go.stretch.summary == ""
     assert r.toasts() == [
-        Toast("warning", SUMMARY_FAILED),
-        Toast("warning", SUMMARY_LET_GO),
+        Toast("warning", SUMMARY_FAILED.format(why="the model call failed")),
+        Toast("warning", SUMMARY_LET_GO.format(why="the model call failed")),
     ]
     assert len(client.summary_requests) == 2
 
@@ -600,7 +609,9 @@ async def test_too_long_is_measured_by_the_salons_own_length(db: SqliteDatabase)
 
     assert summary_steps(salon.id) == ["began", "failed"]
     assert get_salon(salon.id).stretch.summary == ""
-    assert r.toasts() == [Toast("warning", SUMMARY_FAILED)]
+    assert r.toasts() == [
+        Toast("warning", SUMMARY_FAILED.format(why="it was 320 tokens, over the limit of 300"))
+    ]
 
 
 async def test_the_prompt_only_grows_between_cuts(db: SqliteDatabase) -> None:
@@ -629,7 +640,7 @@ async def test_a_summary_whose_guard_call_fails_is_lost_not_withheld(db: SqliteD
 
     assert summary_steps(salon.id) == ["began", "failed"]
     assert get_salon(salon.id).stretch.summary == ""
-    assert r.toasts() == [Toast("warning", SUMMARY_FAILED)]
+    assert r.toasts() == [Toast("warning", SUMMARY_FAILED.format(why="the guard check failed"))]
 
 
 async def test_a_loss_while_the_salon_is_stopped_does_not_count(db: SqliteDatabase) -> None:
@@ -644,7 +655,7 @@ async def test_a_loss_while_the_salon_is_stopped_does_not_count(db: SqliteDataba
     await r.engine.run_beat()
 
     assert get_salon(salon.id).stretch.summary_seq == 0
-    assert r.toasts()[-1] == Toast("warning", SUMMARY_FAILED)
+    assert r.toasts()[-1] == Toast("warning", SUMMARY_FAILED.format(why="the model call failed"))
 
 
 async def test_letting_a_part_go_keeps_the_summary_so_far(db: SqliteDatabase) -> None:
