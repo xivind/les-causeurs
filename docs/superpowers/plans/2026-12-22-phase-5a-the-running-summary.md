@@ -304,3 +304,12 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 - Commit: `Store a running summary, and each salon's two lengths`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1175 passed).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 2: The lengths become salon settings, and the cut follows them
+
+- Done: `SalonSettings` gains the two lengths and `create_salon` copies them; `_LIMITS` and `SETTING_TEXTS` move the two keys from `prompt` to `salon` with the exact texts; `PromptSettings` loses the old two fields; `jump_start(events, limit, settings)` keeps `limit // 2`; the engine passes `salon.conversation_max_tokens`; `SalonService.add` reads and checks the two fields, defaults an absent one from `current_tuning().salon`, refuses an empty one.
+- Tests: new `test_a_new_salon_copies_the_lengths_or_takes_its_own` (`tests/test_summary_services.py`); named existing changes: `test_what_is_editable`, the three `jump_start` tests, `test_a_jump_names_the_cast_as_it_is`, `test_a_jump_restarts_the_prompt_once` (salon `conversation_max_tokens=60`; unused `PromptSettings` imports removed). Saw the seven fail first.
+- Commit: `Make the conversation's and the summary's length salon settings`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1176 passed).
+- Mutation: `keep = limit` in place of `keep = limit // 2` fails `test_a_jump_keeps_the_newest_events_within_the_keep_limit` (2 != 5).
+- Deviations: none. Left undone: none. Open questions: none.

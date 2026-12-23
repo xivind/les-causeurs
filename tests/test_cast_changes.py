@@ -24,7 +24,6 @@ from causeurs.engine.orders import Invite, Post, SetGoal, SetMode, SetTopic, Sno
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import AgentState, Mode, StreamKind
 from causeurs.facts.records import AgentFacts
-from causeurs.prompts.settings import PromptSettings
 from causeurs.store.agents import Agent, agent_facts
 from causeurs.store.salon import (
     NewMessage,
@@ -97,12 +96,9 @@ async def test_a_new_stretch_takes_the_topic_the_goal_and_the_mode(db: SqliteDat
 
 async def test_a_jump_names_the_cast_as_it_is(db: SqliteDatabase) -> None:
     sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
-    salon = make_salon(sally, tom)
+    salon = make_salon(sally, tom, conversation_max_tokens=60)
     client = FakeModelClient()
-    options = EngineOptions(
-        prompt=PromptSettings(conversation_max_tokens=60, conversation_keep_tokens=30)
-    )
-    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 12), options)
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 12))
 
     await r.engine.run_beat()
     assert r.engine.apply(Invite(ida.id)).ok

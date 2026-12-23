@@ -74,7 +74,7 @@ class SalonEngine:
                 return []
         salon = self.context.salon()
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
-        jump = jump_start(events, self.context.options.prompt)
+        jump = jump_start(events, salon.conversation_max_tokens, self.context.options.prompt)
         if jump is not None and jump != salon.stretch.start_seq:
             salon_store.set_stretch(self.salon_id, self._stretch(salon, jump))
             salon = self.context.salon()

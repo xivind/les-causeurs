@@ -52,6 +52,8 @@ class SalonSettings:
 
     token_cap: int = SALON_TOKEN_CAP
     max_agents: int = SALON_MAX_AGENTS
+    conversation_max_tokens: int = SALON_CONVERSATION_MAX_TOKENS
+    summary_max_tokens: int = SALON_SUMMARY_MAX_TOKENS
 
 
 @dataclass(frozen=True)

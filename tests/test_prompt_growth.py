@@ -20,7 +20,6 @@ from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import Mode, SalonChange
 from causeurs.modes import PRESETS
-from causeurs.prompts.settings import PromptSettings
 from causeurs.rules.floor import Director
 from causeurs.store.salon import Salon, add_salon_change, get_salon
 from causeurs.texts.prompt import EARLIER_OMITTED
@@ -106,12 +105,9 @@ async def test_listen_and_speaking_prompts_share_the_prefix(db: SqliteDatabase) 
 
 async def test_a_jump_restarts_the_prompt_once(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
-    salon = make_salon(sally, tom)
+    salon = make_salon(sally, tom, conversation_max_tokens=60)
     client = FakeModelClient()
-    options = EngineOptions(
-        prompt=PromptSettings(conversation_max_tokens=60, conversation_keep_tokens=30)
-    )
-    engine = rig(salon, client, ScriptedDirector([[sally.id, tom.id]] * 12), options)
+    engine = rig(salon, client, ScriptedDirector([[sally.id, tom.id]] * 12))
 
     starts = [1]
     for _ in range(12):

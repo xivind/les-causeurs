@@ -49,15 +49,6 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "prompt.quote_max_chars": SettingText(
         "Quote length", "How many characters of a message a quote or a reaction shows."
     ),
-    "prompt.conversation_max_tokens": SettingText(
-        "Conversation window",
-        "Past this many tokens, the older part of the conversation leaves every prompt in one "
-        "step.",
-    ),
-    "prompt.conversation_keep_tokens": SettingText(
-        "Conversation kept",
-        "How many tokens of the conversation stay after the older part leaves.",
-    ),
     "prompt.reasoning_allowance_tokens": SettingText(
         "Reasoning allowance",
         "Tokens added to every call's limit for hidden reasoning, so a short limit never leaves "
@@ -139,6 +130,17 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "salon.max_agents": SettingText(
         "Agent limit",
         "The most agents awake in a new salon; each one adds a listen call to every message.",
+    ),
+    "salon.conversation_max_tokens": SettingText(
+        "Conversation length",
+        "How many tokens of conversation the agents of a new salon read word for word. Past it, "
+        "the Rapporteur sums up the older part, and the newest half stays. Longer costs more: "
+        "every call sends it all.",
+    ),
+    "salon.summary_max_tokens": SettingText(
+        "Summary length",
+        "The most tokens the Rapporteur's summary may take in a new salon. Every call carries it "
+        "once there is one.",
     ),
     "guard.model": SettingText(
         "Guard model",

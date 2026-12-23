@@ -10,8 +10,6 @@ GUARD_MAX_TOKENS = 50
 @dataclass(frozen=True)
 class PromptSettings:
     quote_max_chars: int = 80
-    conversation_max_tokens: int = 6000
-    conversation_keep_tokens: int = 3000
     reasoning_allowance_tokens: int = 2000
     listen_max_tokens: int = 400
     listen_max_messages: int = 5

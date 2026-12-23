@@ -284,6 +284,8 @@ def create_salon(
             state=state.value,
             token_cap=settings.token_cap,
             max_agents=settings.max_agents,
+            conversation_max_tokens=settings.conversation_max_tokens,
+            summary_max_tokens=settings.summary_max_tokens,
             stretch_start_seq=1,
             stretch_topic=topic,
             stretch_mode=mode.value,

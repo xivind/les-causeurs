@@ -123,19 +123,17 @@ def test_render_conversation_only_appends() -> None:
 def test_no_jump_under_the_limit() -> None:
     events = [a_message(1), a_message(2)]
 
-    assert jump_start(events, SETTINGS) is None
+    assert jump_start(events, 3000, SETTINGS) is None
 
 
 def test_a_jump_keeps_the_newest_events_within_the_keep_limit() -> None:
     # "#1 A: " is 6 characters, so a 31-character text makes an entry of 10 tokens.
     events = [a_message(seq, "x" * 31, author="A") for seq in range(1, 7)]
-    settings = PromptSettings(conversation_max_tokens=50, conversation_keep_tokens=25)
 
-    assert jump_start(events, settings) == 5
+    assert jump_start(events, 50, SETTINGS) == 5
 
 
 def test_the_last_event_is_always_kept() -> None:
     events = [a_message(1, "x" * 400)]
-    settings = PromptSettings(conversation_max_tokens=10, conversation_keep_tokens=1)
 
-    assert jump_start(events, settings) == 1
+    assert jump_start(events, 10, SETTINGS) == 1

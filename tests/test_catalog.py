@@ -195,6 +195,8 @@ def test_what_is_editable() -> None:
         "agent.token_cap",
         "salon.token_cap",
         "salon.max_agents",
+        "salon.conversation_max_tokens",
+        "salon.summary_max_tokens",
         "guard.model",
         "guard.hate",
         "guard.sexual",
