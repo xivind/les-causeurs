@@ -128,6 +128,11 @@ a:hover { color: var(--accent-fill-hover); }
 .err, .warn { display: flex; gap: var(--space-1); align-items: center; margin-top: var(--space-1); }
 .err { color: var(--error-text); }
 .warn { color: var(--warning-text); }
+.works { display: flex; gap: var(--space-1); align-items: center; color: var(--ok-text); }
+.model-test { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.model-test .btn .under-way, .model-test .htmx-request .at-rest { display: none; }
+.model-test .htmx-request .under-way { display: inline; }
+.model-said .ico-sm { flex: none; }
 
 /* Tags: small neutral labels. */
 .tag { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--badge-height); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-muted); white-space: nowrap; }

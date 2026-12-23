@@ -16,6 +16,7 @@ from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
 from causeurs.services.backup import BackupError, write_backup
 from causeurs.services.gate import Gate
+from causeurs.services.model_check import ModelCheck
 from causeurs.services.salons import SalonService
 from causeurs.services.settings import SettingsService
 from causeurs.services.summary_trial import SummaryTrial
@@ -42,13 +43,14 @@ IN_MEMORY_SECRET = "in-memory-session-secret"
 
 @dataclass(frozen=True)
 class Parts:
-    """What the app is handed at start-up: the hub, the three services and the gate."""
+    """What the app is handed at start-up: the hub, the services and the gate."""
 
     hub: Hub
     agents: AgentService
     salons: SalonService
     settings: SettingsService
     gate: Gate
+    models: ModelCheck
 
 
 class WiringError(Exception):
@@ -77,7 +79,9 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
     salons.pause_running_salons()
     gate = Gate(settings.password, settings.session_secret, clock)
-    return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
+    return Parts(
+        hub, agents, salons, SettingsService(clock, salons), gate, ModelCheck(client, clock)
+    )
 
 
 @contextmanager
@@ -114,4 +118,6 @@ def build_in_memory(
     agents = AgentService(clock, client, rng)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)
     gate = Gate(password, IN_MEMORY_SECRET, clock)
-    return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
+    return Parts(
+        hub, agents, salons, SettingsService(clock, salons), gate, ModelCheck(client, clock)
+    )

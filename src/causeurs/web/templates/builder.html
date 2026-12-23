@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "_agent_parts.html" as parts %}
+{% from "_model_test.html" import model_test %}
 {% macro field_error(name) -%}{{ parts.said(name, errors[name]) }}{%- endmacro %}
 {% macro invalid(name) -%}
 {% if errors[name] %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-said"
@@ -128,6 +129,7 @@
           <p class="help small">The agent listens and speaks with this model.</p>
           {{ field_error("model") }}
         </div>
+        {{ model_test("agent", "#tech") }}
         <div class="tech-grid">
           {% for name in ["temperature", "max_tokens"] %}
           <div{{ saves() }}>
