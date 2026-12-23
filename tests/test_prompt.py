@@ -55,6 +55,7 @@ from causeurs.texts.prompt import (
     VERBOSITY_TEXTS,
     YOUR_TURN,
 )
+from causeurs.texts.summary import SUMMARY_IN_PROMPT
 
 SETTINGS = PromptSettings()
 CEILING = 2
@@ -468,6 +469,18 @@ def test_salon_section_lists_the_others_topic_mode_and_chair(db: SqliteDatabase)
         "The Chair is in the salon.\n"
         "In the salon: Tom Berg (linguist), Ida Holm, and you."
     )
+
+
+def test_the_salon_section_ends_with_the_summary(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    summary = "Sally holds that use decides."
+    with_summary = replace(salon, stretch=replace(salon.stretch, summary=summary))
+
+    without = build_request(prompt_for(agent, salon), SPECS, SETTINGS).messages[0].content
+    system = build_request(prompt_for(agent, with_summary), SPECS, SETTINGS).messages[0].content
+
+    assert system == f"{without}\n\n{SUMMARY_IN_PROMPT}\n{summary}"
+    assert system.endswith(f"{SUMMARY_IN_PROMPT}\n{summary}")
 
 
 def test_salon_section_without_topic_alone_and_unattended(db: SqliteDatabase) -> None:

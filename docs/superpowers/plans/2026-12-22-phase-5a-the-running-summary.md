@@ -321,3 +321,12 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 - Commit: `Let the Chair change a salon's lengths and the Rapporteur's effort`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1180 passed).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 4: What the Rapporteur reads, and what the agents read
+
+- Done: `texts/summary.py`; `prompts/summary.py` (`SUMMARY_TEMPERATURE`, `build_summary_request`); `prompts/conversation.oldest_within`; `salon_section` appends the summary after the cast, and the builder docstring names it.
+- Tests: `tests/test_summary_prompt.py` (`test_oldest_within`, `test_the_summary_request`, `test_the_summary_request_without_topic_goal_or_summary`), `test_the_salon_section_ends_with_the_summary` in `tests/test_prompt.py`. Saw them fail first.
+- RF 5: fails with the summary block in `salon_section` removed (system message lacks `SUMMARY_IN_PROMPT` and the summary).
+- Commit: `Write the summary's prompt and give it its place in the agents'`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1184 passed).
+- Deviations: none. Left undone: none. Open questions: none.

@@ -81,6 +81,21 @@ def render_conversation(
     return "\n".join(lines)
 
 
+def oldest_within(
+    events: Sequence[SalonEventFacts], limit: int, settings: PromptSettings
+) -> Sequence[SalonEventFacts]:
+    """The oldest events that fit the limit together; at least one, if there is any."""
+    taken: list[SalonEventFacts] = []
+    used = 0
+    for event in events:
+        cost = estimate_tokens(render_entry(event, settings))
+        if taken and used + cost > limit:
+            break
+        taken.append(event)
+        used += cost
+    return taken
+
+
 def jump_start(
     events: Sequence[SalonEventFacts], limit: int, settings: PromptSettings
 ) -> int | None:
