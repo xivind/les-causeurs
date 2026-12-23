@@ -82,6 +82,7 @@ from causeurs.store.salon import (
     salon_ids_in_states,
     salon_tokens,
     set_agent_state,
+    set_conversation_max_tokens,
     set_engagement,
     set_floor,
     set_goal,
@@ -91,6 +92,8 @@ from causeurs.store.salon import (
     set_mode,
     set_state,
     set_stretch,
+    set_summary,
+    set_summary_max_tokens,
     set_topic,
     set_turn,
     start_beat,
@@ -456,6 +459,58 @@ def test_salon_reads_and_writes_round_trip(db: SqliteDatabase) -> None:
     assert salon.stretch == Stretch(3, "A new topic", Mode.CHAIR_LED, False)
     assert salon_ids_in_states([SalonState.PAUSED]) == [salon_id]
     assert salon_ids_in_states([SalonState.RUNNING]) == []
+
+
+def test_a_stretch_keeps_its_summary(db: SqliteDatabase) -> None:
+    salon_id = a_salon()
+
+    fresh = get_salon(salon_id)
+    assert (fresh.stretch.summary, fresh.stretch.summary_seq) == ("", 0)
+
+    set_stretch(
+        salon_id, Stretch(3, "A new topic", Mode.CHAIR_LED, False, summary="So far", summary_seq=12)
+    )
+
+    stored = get_salon(salon_id).stretch
+    assert (stored.summary, stored.summary_seq) == ("So far", 12)
+
+
+def test_a_summary_is_stored_alone(db: SqliteDatabase) -> None:
+    salon_id = a_salon()
+    set_stretch(
+        salon_id, Stretch(3, "A new topic", Mode.CHAIR_LED, False, "A goal", (1, 2), "Old", 4)
+    )
+
+    set_summary(salon_id, "New text", 12)
+
+    assert get_salon(salon_id).stretch == Stretch(
+        3, "A new topic", Mode.CHAIR_LED, False, "A goal", (1, 2), "New text", 12
+    )
+
+
+def test_the_lengths_are_stored_per_salon(db: SqliteDatabase) -> None:
+    first = a_salon()
+    second = a_salon()
+
+    set_conversation_max_tokens(first, 4000)
+    assert (get_salon(first).conversation_max_tokens, get_salon(first).summary_max_tokens) == (
+        4000,
+        600,
+    )
+    assert (get_salon(second).conversation_max_tokens, get_salon(second).summary_max_tokens) == (
+        3000,
+        600,
+    )
+
+    set_summary_max_tokens(second, 900)
+    assert (get_salon(first).conversation_max_tokens, get_salon(first).summary_max_tokens) == (
+        4000,
+        600,
+    )
+    assert (get_salon(second).conversation_max_tokens, get_salon(second).summary_max_tokens) == (
+        3000,
+        900,
+    )
 
 
 def test_start_beat_and_last_picked(db: SqliteDatabase) -> None:

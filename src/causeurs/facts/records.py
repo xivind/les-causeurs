@@ -120,6 +120,8 @@ class Stretch:
     chair_present: bool
     goal: str = ""
     cast_ids: tuple[int, ...] = ()
+    summary: str = ""
+    summary_seq: int = 0
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,8 @@ class SalonFacts:
     state: SalonState
     token_cap: int
     max_agents: int
+    conversation_max_tokens: int
+    summary_max_tokens: int
     beat: int
     floor_agent_id: int | None
     stretch: Stretch

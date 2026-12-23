@@ -296,3 +296,11 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The summary and the two lengths are stored
+
+- Done: `Stretch.summary`, `Stretch.summary_seq`; `SALON_CONVERSATION_MAX_TOKENS`, `SALON_SUMMARY_MAX_TOKENS`; `SalonFacts` and `Salon` gain the two lengths; `Salon` gains `stretch_summary`, `stretch_summary_seq`; `salon_facts`, `set_stretch` read/write them; `set_summary`, `set_conversation_max_tokens`, `set_summary_max_tokens`; migration step 9.
+- Tests: `test_a_stretch_keeps_its_summary`, `test_a_summary_is_stored_alone`, `test_the_lengths_are_stored_per_salon` (`tests/test_store.py`), `test_step_9_adds_the_running_summary` (`tests/test_migrations.py`); saw them fail first. Existing migration tests updated as named (seven `== 9`; version 10 vs 9).
+- Commit: `Store a running summary, and each salon's two lengths`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1175 passed).
+- Deviations: none. Left undone: none. Open questions: none.

@@ -17,7 +17,13 @@ from peewee import (
     fn,
 )
 
-from causeurs.catalog.records import SALON_MAX_AGENTS, SALON_TOKEN_CAP, SalonSettings
+from causeurs.catalog.records import (
+    SALON_CONVERSATION_MAX_TOKENS,
+    SALON_MAX_AGENTS,
+    SALON_SUMMARY_MAX_TOKENS,
+    SALON_TOKEN_CAP,
+    SalonSettings,
+)
 from causeurs.facts.enums import (
     AgentKind,
     AgentState,
@@ -71,6 +77,10 @@ class Salon(BaseModel):
     stretch_goal = TextField(default="")
     max_agents = IntegerField(default=SALON_MAX_AGENTS)
     stretch_cast = TextField(default="[]")
+    stretch_summary = TextField(default="")
+    stretch_summary_seq = IntegerField(default=0)
+    conversation_max_tokens = IntegerField(default=SALON_CONVERSATION_MAX_TOKENS)
+    summary_max_tokens = IntegerField(default=SALON_SUMMARY_MAX_TOKENS)
 
 
 class Invitation(BaseModel):
@@ -207,6 +217,8 @@ def salon_facts(salon: Salon) -> SalonFacts:
         state=SalonState(salon.state),
         token_cap=salon.token_cap,
         max_agents=salon.max_agents,
+        conversation_max_tokens=salon.conversation_max_tokens,
+        summary_max_tokens=salon.summary_max_tokens,
         beat=salon.beat,
         floor_agent_id=salon.floor_agent_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
         stretch=Stretch(
@@ -216,6 +228,8 @@ def salon_facts(salon: Salon) -> SalonFacts:
             chair_present=salon.stretch_chair_present,
             goal=salon.stretch_goal,
             cast_ids=tuple(type_cast(list[int], json.loads(salon.stretch_cast))),
+            summary=salon.stretch_summary,
+            summary_seq=salon.stretch_summary_seq,
         ),
         goal=salon.goal,
     )
@@ -375,7 +389,16 @@ def set_stretch(salon_id: int, stretch: Stretch) -> None:
         stretch_chair_present=stretch.chair_present,
         stretch_goal=stretch.goal,
         stretch_cast=json.dumps(list(stretch.cast_ids)),
+        stretch_summary=stretch.summary,
+        stretch_summary_seq=stretch.summary_seq,
     ).where(Salon.id == salon_id).execute()
+
+
+def set_summary(salon_id: int, text: str, upto_seq: int) -> None:
+    """Store the running summary, and the last event it covers."""
+    Salon.update(stretch_summary=text, stretch_summary_seq=upto_seq).where(
+        Salon.id == salon_id
+    ).execute()
 
 
 def set_goal(salon_id: int, goal: str) -> None:
@@ -384,6 +407,14 @@ def set_goal(salon_id: int, goal: str) -> None:
 
 def set_token_cap(salon_id: int, token_cap: int) -> None:
     Salon.update(token_cap=token_cap).where(Salon.id == salon_id).execute()
+
+
+def set_conversation_max_tokens(salon_id: int, tokens: int) -> None:
+    Salon.update(conversation_max_tokens=tokens).where(Salon.id == salon_id).execute()
+
+
+def set_summary_max_tokens(salon_id: int, tokens: int) -> None:
+    Salon.update(summary_max_tokens=tokens).where(Salon.id == salon_id).execute()
 
 
 def set_max_agents(salon_id: int, max_agents: int) -> None:

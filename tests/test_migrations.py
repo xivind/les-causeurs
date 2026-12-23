@@ -102,13 +102,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (9)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (10)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db, T0)
 
     assert str(info.value) == (
-        "The database is at schema version 9, newer than this app (8). "
+        "The database is at schema version 10, newer than this app (9). "
         "Use a newer version of the app."
     )
 
@@ -243,7 +243,7 @@ def _a_version_2_database() -> SqliteDatabase:
 def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     db = _a_version_2_database()
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
@@ -353,7 +353,7 @@ def _a_version_3_database() -> SqliteDatabase:
 def test_step_4_adds_the_arcstate_table() -> None:
     db = _a_version_3_database()
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert "arcstate" in names
@@ -391,7 +391,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
     db = _a_version_4_database()
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     assert _fetch(db, "SELECT id, hue FROM agent ORDER BY id") == [
         (1, "rose"), (2, "rose"), (3, "rose"), (9, "ember"),
@@ -422,7 +422,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
 def test_step_5_matches_the_blueprint() -> None:
     db = _a_version_4_database()
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     rows = _fetch(db, "SELECT snapshot FROM agentchange ORDER BY id")
     assert list(json.loads(rows[0][0])) == list(BLUEPRINT_FIELDS)
@@ -447,7 +447,7 @@ def test_step_6_keeps_reactions_and_lets_the_chair_react() -> None:
     )
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     assert _fetch(db, "SELECT * FROM reaction") == [(7, 1, 9, "👏", now)]
     assert _fetch(db, "SELECT stretch_cast FROM salon") == [("[]",)]
@@ -486,7 +486,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
             "'2026-12-06T00:00:00.000000+00:00')",
         )
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     assert _fetch(db, "SELECT salon_id, turn_seq FROM invitation ORDER BY id") == [(1, 3), (2, 0)]
 
@@ -494,7 +494,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
 def test_step_8_adds_the_indexes() -> None:
     db = SqliteDatabase(":memory:")
 
-    assert migrate(db, T0) == 8
+    assert migrate(db, T0) == 9
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert {
@@ -502,3 +502,32 @@ def test_step_8_adds_the_indexes() -> None:
         "salonevent_salon_id_created_at_id",
         "agentchange_agent_id_created_at_id",
     } <= names
+
+
+def test_step_9_adds_the_running_summary() -> None:
+    db = _a_version_4_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:8])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 8)
+        assert migrate(db, T0) == 8
+    _run(
+        db,
+        "INSERT INTO salon SELECT 2, topic, mode, state, token_cap, beat, "
+        "floor_agent_id, stretch_start_seq, stretch_topic, stretch_mode, stretch_chair_present, "
+        "created_at, goal, stretch_goal, max_agents, stretch_cast FROM salon WHERE id = 1",
+    )
+    columns = (
+        "id, topic, mode, state, token_cap, beat, floor_agent_id, stretch_start_seq, "
+        "stretch_topic, stretch_mode, stretch_chair_present, created_at, goal, stretch_goal, "
+        "max_agents, stretch_cast"
+    )
+    before = _fetch(db, f"SELECT {columns} FROM salon ORDER BY id")
+
+    assert migrate(db, T0) == 9
+
+    assert _fetch(
+        db,
+        "SELECT stretch_summary, stretch_summary_seq, conversation_max_tokens, "
+        "summary_max_tokens FROM salon ORDER BY id",
+    ) == [("", 0, 3000, 600), ("", 0, 3000, 600)]
+    assert _fetch(db, f"SELECT {columns} FROM salon ORDER BY id") == before
