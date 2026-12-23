@@ -748,6 +748,27 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 LineGroup.STATUS,
             )
         ],
+        LineKey.SUMMARIZED: [
+            c(
+                _entry(1, StreamKind.SUMMARY, {"step": "written", "upto_seq": 4}),
+                "The Rapporteur summed up the earlier conversation.",
+                LineGroup.STATUS,
+            )
+        ],
+        LineKey.SUMMARY_WITHHELD: [
+            c(
+                _entry(1, StreamKind.SUMMARY, {"step": "withheld", "upto_seq": 4}),
+                "The Rapporteur's summary was withheld by a guardrail.",
+                LineGroup.STATUS,
+            )
+        ],
+        LineKey.SUMMARY_LOST: [
+            c(
+                _entry(1, StreamKind.SUMMARY, {"step": "failed", "upto_seq": 4}),
+                "The Rapporteur's summary was lost.",
+                LineGroup.STATUS,
+            )
+        ],
     }
     return cases
 

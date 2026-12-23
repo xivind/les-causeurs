@@ -24,6 +24,7 @@ from causeurs.facts.enums import (
     SalonChange,
     SalonState,
     StreamKind,
+    SummaryStep,
 )
 from causeurs.facts.records import (
     ChangeFacts,
@@ -385,6 +386,22 @@ def _remark_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     return _made(LineKey.REMARKED, LineGroup.STATUS, texts.REMARKED, {"about": about})
 
 
+_SUMMARY_LINES: Mapping[SummaryStep, tuple[LineKey, str]] = {
+    SummaryStep.WRITTEN: (LineKey.SUMMARIZED, texts.SUMMARIZED),
+    SummaryStep.WITHHELD: (LineKey.SUMMARY_WITHHELD, texts.SUMMARY_WITHHELD),
+    SummaryStep.FAILED: (LineKey.SUMMARY_LOST, texts.SUMMARY_LOST),
+}
+
+
+def _summary_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
+    step = SummaryStep(timed.entry.data["step"])
+    line = _SUMMARY_LINES.get(step)
+    if line is None:
+        return None
+    key, template = line
+    return _made(key, LineGroup.STATUS, template)
+
+
 _LIMIT_LINES: Mapping[Limit, tuple[LineKey, str]] = {
     Limit.TOKEN_CAP: (LineKey.TOKEN_CAP, texts.TOKEN_CAP),
     Limit.MAX_AGENTS: (LineKey.AGENT_LIMIT, texts.AGENT_LIMIT),
@@ -458,6 +475,7 @@ _ENTRY_LINES: Mapping[StreamKind, _EntryBuilder] = {
     StreamKind.REMARK: _remark_entry,
     StreamKind.LIMIT: _limit_entry,
     StreamKind.FAILED: _failed_entry,
+    StreamKind.SUMMARY: _summary_entry,
 }
 
 ENTRY_KINDS: frozenset[StreamKind] = frozenset(_ENTRY_LINES)

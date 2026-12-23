@@ -222,6 +222,9 @@ class LineKey(StrEnum):
     REMARKED_MIDPOINT = "remarked_midpoint"
     CONVERSATION_LENGTH = "conversation_length"
     SUMMARY_LENGTH = "summary_length"
+    SUMMARIZED = "summarized"
+    SUMMARY_WITHHELD = "summary_withheld"
+    SUMMARY_LOST = "summary_lost"
 
 
 class Stance(StrEnum):

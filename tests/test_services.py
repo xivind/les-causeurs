@@ -164,7 +164,12 @@ async def test_a_salon_runs_until_paused(db: SqliteDatabase) -> None:
     result = await salons.start(salon.id)
     await salons.wait()
 
-    assert result == OrderResult(True, "The triangle of meaning is running.")
+    assert result == OrderResult(
+        True,
+        "The triangle of meaning is running. The Rapporteur has no model, "
+        "so a long conversation gets no summary.",
+        warning=True,
+    )
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert await nothing_runs(salons)
     assert [message.text for message in Message.select()] == ["Line 1"]
@@ -343,7 +348,12 @@ async def test_an_engine_error_pauses_the_salon(db: SqliteDatabase) -> None:
     result = await salons.start(salon.id)
     await salons.wait()
 
-    assert result == OrderResult(True, "The triangle of meaning is running.")
+    assert result == OrderResult(
+        True,
+        "The triangle of meaning is running. The Rapporteur has no model, "
+        "so a long conversation gets no summary.",
+        warning=True,
+    )
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert await nothing_runs(salons)
     assert Toast("error", "The triangle of meaning paused: something went wrong.") in hub.published

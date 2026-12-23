@@ -2,16 +2,25 @@
 
 import random
 
-from factories import make_agent
+from factories import make_agent, make_salon
 from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector
 from peewee import SqliteDatabase
 
 from causeurs.catalog.records import SALON_SUMMARY_MAX_TOKENS
 from causeurs.engine.orders import OrderResult
-from causeurs.facts.enums import AgentKind, LineGroup, Mode, ReasoningEffort
+from causeurs.engine.recorder import Recorder
+from causeurs.facts.enums import (
+    AgentKind,
+    LineGroup,
+    Mode,
+    ReasoningEffort,
+    SalonState,
+    SummaryStep,
+)
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonService
 from causeurs.services.settings import SettingsService
+from causeurs.store.agents import built_in, set_model
 from causeurs.store.salon import get_salon
 
 FIELDS = {
@@ -110,3 +119,57 @@ def test_the_rapporteurs_effort(db: SqliteDatabase) -> None:
         False, "Reasoning effort must be one of: model_default, off, low, medium, high."
     )
     assert agents.built_ins()[0].reasoning_effort is ReasoningEffort.LOW
+
+
+async def test_a_first_start_without_a_rapporteur_warns_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    salons, _ = service()
+
+    first = await salons.start(salon.id, max_beats=1)
+    await salons.wait()
+    second = await salons.start(salon.id, max_beats=0)
+    await salons.wait()
+
+    assert first == OrderResult(
+        True,
+        "The triangle of meaning is running. The Rapporteur has no model, "
+        "so a long conversation gets no summary.",
+        warning=True,
+    )
+    assert second == OrderResult(True, "The triangle of meaning is running.")
+    assert first.ok
+    assert second.ok
+
+
+async def test_a_first_start_with_a_rapporteur_does_not_warn(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    set_model(built_in(AgentKind.RAPPORTEUR).id, "test-model")
+    salons, _ = service()
+
+    result = await salons.start(salon.id, max_beats=0)
+    await salons.wait()
+
+    assert result == OrderResult(True, "The triangle of meaning is running.")
+
+
+def test_the_lines_and_whether_it_writes_now(db: SqliteDatabase) -> None:
+    salon = make_salon(make_agent("Sally Fisher"), state=SalonState.PAUSED.value)
+    salons, clock = service()
+    recorder = Recorder(salon.id, RecordingHub(), clock)
+    assert salons.summarizing(salon.id) is False
+
+    recorder.summary(SummaryStep.BEGAN, 4)
+    assert salons.summarizing(salon.id) is True
+    recorder.summary(SummaryStep.WRITTEN, 4)
+    assert salons.summarizing(salon.id) is False
+    for step in (SummaryStep.WITHHELD, SummaryStep.FAILED):
+        recorder.summary(step, 4)
+
+    page = salons.stream(salon.id, [LineGroup.STATUS])
+    assert [line.text for line in page.lines] == [
+        "The Rapporteur's summary was lost.",
+        "The Rapporteur's summary was withheld by a guardrail.",
+        "The Rapporteur summed up the earlier conversation.",
+    ]

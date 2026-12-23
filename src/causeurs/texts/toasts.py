@@ -95,6 +95,9 @@ ALREADY_RUNNING = "{other} is running. Pause or close it first."
 STILL_FINISHING = "{label} is still finishing its last calls. Try again in a moment."
 SALON_CLOSED = "{label} is closed."
 SALON_RUNNING = "{label} is running."
+SALON_RUNNING_NO_SUMMARY = (
+    "{label} is running. The Rapporteur has no model, so a long conversation gets no summary."
+)
 ENGINE_FAILED = "{label} paused: something went wrong."
 SETTING_UNKNOWN = "There is no setting called {key}."
 SETTING_READ_ONLY = "{label} is read-only."

@@ -115,7 +115,7 @@ async def test_the_moves_change_the_salon_and_answer_with_the_parts(parts: Parts
         await parts.salons.wait()
 
     assert said == [
-        "Rivers is running.",
+        "Rivers is running. The Rapporteur has no model, so a long conversation gets no summary.",
         "You left Rivers; it carries on without you.",
         "You are back in Rivers.",
         "Rivers paused.",

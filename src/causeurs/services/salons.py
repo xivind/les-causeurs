@@ -22,6 +22,7 @@ from causeurs.engine.orders import (
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     RUNNING_STATES,
+    AgentKind,
     EventKind,
     Limit,
     LineGroup,
@@ -31,6 +32,7 @@ from causeurs.facts.enums import (
     SalonChange,
     SalonState,
     StreamKind,
+    SummaryStep,
     UsageKind,
 )
 from causeurs.facts.records import (
@@ -55,7 +57,7 @@ from causeurs.services.tuning import current_tuning
 from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
 from causeurs.store import views
-from causeurs.store.agents import find_member, members
+from causeurs.store.agents import built_in, find_member, members
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts import toasts
 
@@ -368,6 +370,10 @@ class SalonService:
         self._engine = engine
         self._running = salon_id
         self._task = asyncio.create_task(self._run(engine, label, max_beats))
+        if salon.beat == 0 and not built_in(AgentKind.RAPPORTEUR).model:
+            return OrderResult(
+                True, toasts.SALON_RUNNING_NO_SUMMARY.format(label=label), warning=True
+            )
         return OrderResult(True, toasts.SALON_RUNNING.format(label=label))
 
     def send(self, salon_id: int, order: Order) -> OrderResult:
@@ -490,6 +496,12 @@ class SalonService:
             usage=salon_store.usage_totals(salon_id),
             token_cap=salon.token_cap,
         )
+
+    def summarizing(self, salon_id: int) -> bool:
+        """Whether the Rapporteur is writing the running summary now."""
+        self._salon(salon_id)
+        summaries = entries_of_kind(salon_id, StreamKind.SUMMARY)
+        return bool(summaries) and summaries[-1].data.get("step") == SummaryStep.BEGAN.value
 
     def stream(
         self,

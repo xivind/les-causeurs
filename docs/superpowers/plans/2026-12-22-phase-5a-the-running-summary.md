@@ -344,3 +344,11 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 - Commit: `Have the Rapporteur sum up what leaves the conversation`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1208 passed).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 6: What the Chair is told
+
+- Done: `SALON_RUNNING_NO_SUMMARY`; `SalonService.start` warns with it (`warning=True`) when the salon has had no beat and the Rapporteur has no model; `SalonService.summarizing`; `LineKey` `SUMMARIZED`/`SUMMARY_WITHHELD`/`SUMMARY_LOST`; three STATUS lines; `stream_lines` maps `SUMMARY` entries and leaves `BEGAN` without a line.
+- Tests: `test_a_first_start_without_a_rapporteur_warns_once`, `test_a_first_start_with_a_rapporteur_does_not_warn`, `test_the_lines_and_whether_it_writes_now` (`tests/test_summary_services.py`); `_build_cases` gains the three keys (`tests/test_stream_lines.py`); named existing changes: `test_a_salon_runs_until_paused`, `test_an_engine_error_pauses_the_salon` (`tests/test_services.py`), `test_the_moves_change_the_salon_and_answer_with_the_parts` (`tests/test_live.py`). Saw them fail first.
+- Commit: `Tell the Chair about the summary`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1214 passed).
+- Deviations: none. Left undone: none. Open questions: none.
