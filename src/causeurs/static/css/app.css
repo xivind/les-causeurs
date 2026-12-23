@@ -613,7 +613,6 @@ a.seat-who:hover .voice-name { text-decoration: underline; }
 .setting-name { display: flex; align-items: center; gap: var(--space-2); }
 .tag-changed { background: var(--accent-tint); color: var(--accent); }
 .setting-control { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
-.setting-hint { text-align: right; }
 .setting-control .field { width: calc(var(--space-12) * 3 + var(--space-4)); }
 .setting-control .field.num { text-align: right; }
 .setting-control.wide .select, .setting-control.wide .field { width: 100%; }

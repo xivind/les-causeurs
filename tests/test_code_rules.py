@@ -75,7 +75,7 @@ WORDS_READ = frozenset(
         ("web/render.py", '<svg class="'),
     }
 )
-MARKUP_READ: Mapping[str, int] = {"web/render.py": 1, "web/live.py": 12, "web/dashboard.py": 4}
+MARKUP_READ: Mapping[str, int] = {"web/render.py": 1, "web/live.py": 13, "web/dashboard.py": 4}
 
 _Bindings = tuple[dict[str, tuple[str, str]], dict[str, str]]
 

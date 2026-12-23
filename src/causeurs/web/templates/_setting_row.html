@@ -39,10 +39,10 @@
     {% endif %}
     {% if row.error %}<p id="{{ row.id }}-error" class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ row.error }}</span></p>{% endif %}
     {% if row.kind != "locked" and row.hint %}
-    <span class="setting-hint small num muted">{{ row.hint }}</span>
+    <span class="small num muted">{{ row.hint }}</span>
     {% if row.changed %}<button type="button" class="link-button small" hx-delete="{{ row.url }}" aria-label="Reset to default: {{ row.label }}">Reset to default</button>{% endif %}
     {% endif %}
-    {% if row.note %}<span class="setting-hint small muted">{{ row.note }}</span>{% endif %}
+    {% if row.note %}<span class="small muted">{{ row.note }}</span>{% endif %}
     {% if row.test %}{{ model_test(row.test) }}{% endif %}
   </div>
 </div>

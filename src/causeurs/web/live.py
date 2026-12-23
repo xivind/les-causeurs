@@ -86,6 +86,7 @@ EMPHASIS_TAGS: Mapping[int, tuple[str, str]] = {
     2: ("<strong>", "</strong>"),
     3: ("<strong><em>", "</em></strong>"),
 }
+HEADING = re.compile(r"\s*#{1,6}\s+(?=\S)")
 LIST_ITEM = re.compile(r"\s*(?:[-*•]|(\d{1,3})[.)])\s+(?=\S)")
 
 
@@ -152,7 +153,9 @@ def said(text: str, agents: Sequence[AgentFacts]) -> Markup:
 
 
 def _part_of(line: str) -> str:
-    """The element a line of a message belongs in: a list's, or a paragraph."""
+    """The element a line of a message belongs in: a list's, a heading's, or a paragraph."""
+    if HEADING.match(line):
+        return "h"
     item = LIST_ITEM.match(line)
     if item is None:
         return "p"
@@ -160,21 +163,33 @@ def _part_of(line: str) -> str:
 
 
 def message_body(text: str, agents: Sequence[AgentFacts]) -> Markup:
-    """A whole message: its paragraphs, bullet lists and numbered lists. Only these are drawn;
-    anything else a model writes stays text."""
-    lines = [line for line in text.splitlines() if line.strip()]
-    if not any(LIST_ITEM.match(line) for line in lines):
+    """A whole message: its paragraphs, bullet lists and numbered lists, and a heading as a bold
+    line. Only these are drawn; anything else a model writes stays text."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.strip():
+            lines.append(line + "\n")
+        elif lines and _part_of(lines[-1]) == "p" and not lines[-1].endswith("\n\n"):
+            lines[-1] += "\n"
+    if all(_part_of(line) == "p" for line in lines):
         return Markup("<p>{}</p>").format(said(text, agents))
     parts = []
     for tag, group in groupby(lines, key=_part_of):
         own = list(group)
+        if tag == "h":
+            for line in own:
+                title = said(HEADING.sub("", line, count=1).rstrip("\n"), agents)
+                parts.append(Markup("<p><strong>{}</strong></p>").format(title))
+            continue
         if tag == "p":
-            parts.append(Markup("<p>{}</p>").format(said("\n".join(own), agents)))
+            parts.append(Markup("<p>{}</p>").format(said("".join(own).strip("\n"), agents)))
             continue
         first = LIST_ITEM.match(own[0])
         start = f' start="{int(first[1])}"' if first and first[1] else ""
         items = Markup("\n").join(
-            Markup("<li>{}</li>").format(said(LIST_ITEM.sub("", line, count=1), agents))
+            Markup("<li>{}</li>").format(
+                said(LIST_ITEM.sub("", line, count=1).rstrip("\n"), agents)
+            )
             for line in own
         )
         parts.append(Markup(f"<{tag}{start}>") + items + Markup(f"</{tag}>"))
