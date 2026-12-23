@@ -14,6 +14,7 @@ Keep:
 - who changed their mind, and why;
 - what the Chair asked for;
 - questions still open, and anything that was unclear.
+Leave out any of these there is nothing to say about.
 
 You may be given your summary so far. Write one new summary that covers both: keep what \
 still matters from the old one, and shorten what matters less now. Never lose a \
@@ -21,12 +22,14 @@ disagreement to save space.
 
 Report only what was said. Do not judge, advise or add anything.
 Write plain text. You may use **bold**, *italics* and lists; no headings and no emoji. \
-Keep it under {max_tokens} tokens. Reply with the summary and nothing else."""
+Write at most {max_words} words. A longer summary is thrown away, and the participants \
+then read nothing of this part: choose what matters most, in short sentences. \
+Reply with the summary and nothing else."""
 SUMMARY_SALON = "# The salon"
 SUMMARY_NO_TOPIC = "No topic is set."
 SUMMARY_CAST = "In the salon: {names}."
 SUMMARY_SO_FAR = "# Your summary so far"
 SUMMARY_NONE_YET = "You have not written a summary yet."
 SUMMARY_PART = "# What leaves their view now"
-SUMMARY_TURN = "Write the new summary."
+SUMMARY_TURN = "Write the new summary, in at most {max_words} words."
 SUMMARY_IN_PROMPT = "# What was said before\nThe Rapporteur's summary of the earlier conversation:"

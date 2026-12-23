@@ -20,12 +20,19 @@ class TrialRefused(Exception):
 
 
 @dataclass(frozen=True)
-class TrialSummary:
-    """One summary the Rapporteur tried to write; lost says why the app would not keep it."""
+class TrialPart:
+    """The part of the conversation about to be summed up, and by which model."""
 
     model: str
     first_seq: int
     last_seq: int
+
+
+@dataclass(frozen=True)
+class TrialSummary:
+    """What the Rapporteur wrote about a part; lost says why the app would not keep it."""
+
+    part: TrialPart
     text: str
     lost: str
     detail: str | None
@@ -42,8 +49,9 @@ class SummaryTrial:
 
     async def run(
         self, salon_id: int, parts: int, model: str | None = None, length: int | None = None
-    ) -> AsyncIterator[TrialSummary]:
-        """Up to that many summaries, each of the next part and the summary before it. A model
+    ) -> AsyncIterator[TrialPart | TrialSummary]:
+        """Up to that many summaries, each of the next part and the summary before it; each part
+        is told before its call, which can be slow. A model
         or a summary length given here stands in for the stored one."""
         salon = salon_store.find_salon(salon_id)
         if salon is None:
@@ -70,14 +78,14 @@ class SummaryTrial:
                 stretch=replace(salon.stretch, summary=summary),
             )
             request = build_summary_request(rapporteur, so_far, cast, window, settings)
+            part = TrialPart(rapporteur.model, window[0].seq, window[-1].seq)
+            yield part
             started = self._clock.now()
             outcome = await get_text(self._client, request)
             seconds = (self._clock.now() - started).total_seconds()
             lost = outcome.lost_because(settings.length_limit(summary_length))
             yield TrialSummary(
-                rapporteur.model,
-                window[0].seq,
-                window[-1].seq,
+                part,
                 outcome.text or "",
                 lost,
                 outcome.detail,

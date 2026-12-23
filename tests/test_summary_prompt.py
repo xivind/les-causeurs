@@ -76,7 +76,7 @@ def test_the_summary_request(db: SqliteDatabase) -> None:
     assert request == ChatRequest(
         model="summary-model",
         messages=(
-            ChatMessage("system", SUMMARY_SYSTEM.format(max_tokens=500)),
+            ChatMessage("system", SUMMARY_SYSTEM.format(max_words=333)),
             ChatMessage(
                 "user",
                 "\n\n".join(
@@ -97,7 +97,7 @@ def test_the_summary_request(db: SqliteDatabase) -> None:
                                 "#6 Tom Berg: Use is not ownership.",
                             ]
                         ),
-                        SUMMARY_TURN,
+                        SUMMARY_TURN.format(max_words=333),
                     ]
                 ),
             ),
@@ -124,7 +124,7 @@ def test_the_summary_request_without_topic_goal_or_summary(db: SqliteDatabase) -
     )
 
     system, user = request.messages
-    assert system.content == SUMMARY_SYSTEM.format(max_tokens=600)
+    assert system.content == SUMMARY_SYSTEM.format(max_words=400)
     assert user.content == "\n\n".join(
         [
             "\n".join(
@@ -136,7 +136,7 @@ def test_the_summary_request_without_topic_goal_or_summary(db: SqliteDatabase) -
             ),
             "\n".join([SUMMARY_SO_FAR, SUMMARY_NONE_YET]),
             "\n".join([SUMMARY_PART, "#1 Sally Fisher: Words point at thoughts."]),
-            SUMMARY_TURN,
+            SUMMARY_TURN.format(max_words=400),
         ]
     )
     assert request.model == "summary-model"

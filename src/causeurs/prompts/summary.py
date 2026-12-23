@@ -20,6 +20,7 @@ from causeurs.texts.summary import (
 )
 
 SUMMARY_TEMPERATURE = 0.3
+WORDS_PER_TOKEN = 2 / 3  # an English word and its space are six characters, a token four
 
 
 def build_summary_request(
@@ -30,6 +31,7 @@ def build_summary_request(
     settings: PromptSettings,
 ) -> ChatRequest:
     """Two messages: the Rapporteur's instructions, then the salon, the old summary and the part."""
+    max_words = int(salon.summary_max_tokens * WORDS_PER_TOKEN)
     salon_lines = [
         SUMMARY_SALON,
         TOPIC_LINE.format(topic=salon.topic) if salon.topic else SUMMARY_NO_TOPIC,
@@ -46,13 +48,13 @@ def build_summary_request(
             "\n".join(salon_lines),
             "\n".join(so_far_lines),
             "\n".join(part_lines),
-            SUMMARY_TURN,
+            SUMMARY_TURN.format(max_words=max_words),
         ]
     )
     return ChatRequest(
         model=rapporteur.model,
         messages=(
-            ChatMessage("system", SUMMARY_SYSTEM.format(max_tokens=salon.summary_max_tokens)),
+            ChatMessage("system", SUMMARY_SYSTEM.format(max_words=max_words)),
             ChatMessage("user", user),
         ),
         temperature=SUMMARY_TEMPERATURE,

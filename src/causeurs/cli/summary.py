@@ -11,7 +11,7 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from causeurs.services.summary_trial import SummaryTrial, TrialRefused, TrialSummary
+from causeurs.services.summary_trial import SummaryTrial, TrialPart, TrialRefused, TrialSummary
 from causeurs.texts import summary_trial as texts
 from causeurs.texts.errors import COMMAND_FAILED
 from causeurs.wiring import WiringError, summary_trial
@@ -35,16 +35,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def format_summary(number: int, summary: TrialSummary) -> str:
-    """The heading, the text as the model wrote it, why it would be lost, and the figures."""
-    lines = [
-        texts.HEADING.format(
-            number=number, first=summary.first_seq, last=summary.last_seq, model=summary.model
-        ),
-        "",
-    ]
-    if summary.text:
-        lines += [summary.text, ""]
+def format_summary(summary: TrialSummary) -> str:
+    """The text as the model wrote it, why it would be lost, and the figures."""
+    lines = [summary.text, ""] if summary.text else []
     if summary.lost:
         line = texts.LOST_DETAIL if summary.detail else texts.LOST
         lines.append(line.format(why=summary.lost, detail=summary.detail))
@@ -61,9 +54,15 @@ def format_summary(number: int, summary: TrialSummary) -> str:
 
 async def run(args: argparse.Namespace, trial: SummaryTrial, out: TextIO) -> None:
     number = 0
-    async for summary in trial.run(args.salon, args.parts, args.model, args.length):
-        number += 1
-        print(format_summary(number, summary), file=out, flush=True)
+    async for item in trial.run(args.salon, args.parts, args.model, args.length):
+        if isinstance(item, TrialPart):
+            number += 1
+            heading = texts.HEADING.format(
+                number=number, first=item.first_seq, last=item.last_seq, model=item.model
+            )
+            print(f"{heading}\n", file=out, flush=True)
+        else:
+            print(format_summary(item), file=out, flush=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

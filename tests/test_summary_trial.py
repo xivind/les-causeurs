@@ -15,7 +15,7 @@ from causeurs.cli.summary import parse_args, run
 from causeurs.facts.chat import ChatResult
 from causeurs.facts.enums import AgentKind
 from causeurs.facts.records import SalonFacts
-from causeurs.services.summary_trial import SummaryTrial, TrialRefused, TrialSummary
+from causeurs.services.summary_trial import SummaryTrial, TrialPart, TrialRefused, TrialSummary
 from causeurs.store import init_db
 from causeurs.store.agents import agent_facts, built_in, set_model
 from causeurs.store.db import database
@@ -49,9 +49,8 @@ async def tried(
     model, length = given.get("model"), given.get("length")
     assert model is None or isinstance(model, str)
     assert length is None or isinstance(length, int)
-    return [
-        summary async for summary in SummaryTrial(client, clock).run(salon_id, parts, model, length)
-    ]
+    items = SummaryTrial(client, clock).run(salon_id, parts, model, length)
+    return [item async for item in items if isinstance(item, TrialSummary)]
 
 
 async def test_each_summary_covers_the_next_part_and_builds_on_the_last(db: SqliteDatabase) -> None:
@@ -62,9 +61,9 @@ async def test_each_summary_covers_the_next_part_and_builds_on_the_last(db: Sqli
 
     first, second = await tried(client, salon.id)
 
-    assert (first.first_seq, first.last_seq) == (1, 2)
-    assert (second.first_seq, second.last_seq) == (3, 4)
-    assert (first.text, first.lost, first.model) == ("Summary 1", "", "record-model")
+    assert (first.part.first_seq, first.part.last_seq) == (1, 2)
+    assert (second.part.first_seq, second.part.last_seq) == (3, 4)
+    assert (first.text, first.lost, first.part.model) == ("Summary 1", "", "record-model")
     one, two = (request.messages[1].content for request in client.summary_requests)
     assert SUMMARY_NONE_YET in one
     assert "The stored summary" not in one
@@ -77,7 +76,7 @@ async def test_it_stops_when_the_conversation_ends(db: SqliteDatabase) -> None:
 
     summaries = await tried(FakeModelClient(), salon.id, parts=5)
 
-    assert [summary.last_seq for summary in summaries] == [2, 3]
+    assert [summary.part.last_seq for summary in summaries] == [2, 3]
 
 
 async def test_a_given_model_and_length_stand_in_for_the_stored_ones(db: SqliteDatabase) -> None:
@@ -86,8 +85,8 @@ async def test_a_given_model_and_length_stand_in_for_the_stored_ones(db: SqliteD
 
     (summary,) = await tried(client, salon.id, parts=1, model="other-model", length=200)
 
-    assert client.summary_requests[0].model == summary.model == "other-model"
-    assert "under 200 tokens" in client.summary_requests[0].messages[0].content
+    assert client.summary_requests[0].model == summary.part.model == "other-model"
+    assert "at most 133 words" in client.summary_requests[0].messages[0].content
     assert summary.lost == "it was 310 tokens, over the limit of 300"
     assert built_in(AgentKind.RAPPORTEUR).model == ""
 
@@ -103,13 +102,23 @@ async def test_a_lost_summary_is_shown_and_not_built_on(db: SqliteDatabase) -> N
 
     assert SUMMARY_NONE_YET in client.summary_requests[1].messages[1].content
     printed = out.getvalue()
-    assert "Summary 1, of #1 to #2, by record-model" in printed
+    assert printed.startswith("Summary 1, of #1 to #2, by record-model. This can take")
     assert (
         "The app would not keep this one: "
         "it was cut off at 2600 tokens, 2590 of them reasoning (cut off).\n"
         "900 tokens in, 2600 out (2590 of them reasoning), 0.0 s"
     ) in printed
-    assert "Summary 2, of #3 to #4, by record-model\n\nWhole\n" in printed
+    assert "by record-model. This can take a minute or more.\n\nWhole\n" in printed
+
+
+async def test_a_part_is_told_before_its_call(db: SqliteDatabase) -> None:
+    salon = a_conversation()
+    client = FakeModelClient()
+
+    told = await anext(SummaryTrial(client, FakeClock()).run(salon.id, 1))
+
+    assert told == TrialPart("record-model", 1, 2)
+    assert client.summary_requests == []
 
 
 @pytest.mark.parametrize(

@@ -596,7 +596,7 @@ async def test_a_length_changed_while_it_runs_holds_from_the_next_cut(
     seen = [seq for request in client.summary_requests for seq in line_seqs(request)]
     assert sorted(seen) == list(range(1, cut))
     first = client.summary_requests[0]
-    assert "under 300 tokens" in first.messages[0].content
+    assert "at most 200 words" in first.messages[0].content
     assert first.max_tokens == 300 + SETTINGS.reasoning_allowance_tokens
 
 
