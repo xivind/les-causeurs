@@ -58,4 +58,5 @@ def build_summary_request(
         temperature=SUMMARY_TEMPERATURE,
         max_tokens=salon.summary_max_tokens + settings.reasoning_allowance_tokens,
         reasoning_effort=reasoning_effort(rapporteur.reasoning_effort),
+        plain_text=True,
     )

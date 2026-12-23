@@ -158,7 +158,7 @@ class OpenAIModelClient:
                 messages=[_to_param(message) for message in request.messages],
                 temperature=request.temperature,
                 max_tokens=request.max_tokens,
-                response_format={"type": "json_object"},
+                response_format=openai.omit if request.plain_text else {"type": "json_object"},
                 extra_body=(
                     {"reasoning_effort": request.reasoning_effort}
                     if request.reasoning_effort

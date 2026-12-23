@@ -105,6 +105,7 @@ def test_the_summary_request(db: SqliteDatabase) -> None:
         temperature=SUMMARY_TEMPERATURE,
         max_tokens=500 + SETTINGS.reasoning_allowance_tokens,
         reasoning_effort="low",
+        plain_text=True,
     )
 
 

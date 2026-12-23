@@ -2,6 +2,7 @@
 
 import json
 import logging
+from dataclasses import replace
 from typing import Any
 
 import httpx2
@@ -117,6 +118,15 @@ async def test_sends_the_request_in_json_mode() -> None:
     assert body["max_tokens"] == 600
     assert body["response_format"] == {"type": "json_object"}
     assert "reasoning_effort" not in body
+
+
+async def test_a_request_for_plain_text_does_not_ask_for_json() -> None:
+    gateway = Gateway(ok("The summary."))
+
+    result = await gateway.client().chat(replace(REQUEST, plain_text=True))
+
+    assert result.text == "The summary."
+    assert "response_format" not in gateway.bodies[0]
 
 
 async def test_sends_reasoning_effort_only_when_set() -> None:

@@ -17,6 +17,7 @@ class ChatRequest:
     temperature: float
     max_tokens: int
     reasoning_effort: str | None = None
+    plain_text: bool = False
 
 
 @dataclass(frozen=True)
