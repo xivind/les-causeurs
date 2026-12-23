@@ -352,8 +352,8 @@ SECTION_TITLES: Mapping[str, str] = {
 SECTION_INTROS: Mapping[str, str] = {
     "models": "The models with a fixed job. Every agent listens and speaks with its own.",
     "rapporteur": (
-        "The salon's own voice: it takes no part in the floor, and remarks on how the "
-        "conversation is going."
+        "The salon's own voice: it takes no part in the floor. It sums up what the agents no "
+        "longer read word for word, and remarks on how the conversation is going."
     ),
     "calls": (
         "How many model calls run at once, and how much each may read and write. A running salon "
@@ -362,7 +362,7 @@ SECTION_INTROS: Mapping[str, str] = {
     "agents": (
         "A new agent starts with a copy of these. Changing one changes no agent you already have."
     ),
-    "salons": "What a new salon starts with. You can set both anew for each salon you make.",
+    "salons": "What a new salon starts with. You can set each anew for every salon you make.",
     "modes": (
         "Each mode is a preset, shared by every salon that uses it. A running salon takes up a "
         "change at its next beat."
@@ -378,7 +378,7 @@ THE_ARC_NOTE = "Read-only, except the Glasl ceiling and patience."
 SHARED = "Same in every mode"
 SHARED_NOTE = "How engagement and the arc are measured. Read-only."
 THE_GUARD = "The guard"
-ITS_MODEL = "Its model"
+HOW_IT_WRITES = "How it writes"
 CALLS = "Calls"
 LENGTHS = "Lengths"
 REACTIONS = "Reactions"
@@ -388,8 +388,13 @@ THE_HARD_LIMITS = "The hard limits"
 
 RAPPORTEUR_MODEL = SettingText(
     "Model",
-    "The model the Rapporteur writes with. It writes nothing with it yet: its "
-    "remarks are fixed texts until a later version.",
+    "The model that writes the summary of a long conversation. Without one there is no summary: "
+    "the older part just leaves what the agents read. The remarks are fixed texts and need none.",
+)
+RAPPORTEUR_EFFORT = SettingText(
+    "Reasoning effort",
+    "How hard the model thinks before it writes; model default sends nothing. The floor waits "
+    "while a summary is written.",
 )
 FLOOR_RULES: Mapping[str, str] = {
     "score": "By score",

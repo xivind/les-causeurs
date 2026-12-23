@@ -1,0 +1,8 @@
+{# The Rapporteur's running summary, or that there is none. While the panel is open it comes with
+   the tiles, and is drawn again only when it has changed (see app.js), so it can be read and copied. #}
+<section id="dash-summary" class="summary" aria-labelledby="dash-summary-title"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h3 id="dash-summary-title" class="heading panel-title">{{ icon("scroll-text") }}Summary so far</h3>
+  {% if summary %}<p class="small muted">The Rapporteur's summary. The agents read it in place of what was said.</p>
+  <div class="message">{{ summary }}</div>
+  {% else %}<p class="small muted">No summary yet. The Rapporteur writes one when the conversation outgrows its length, if it has a model.</p>{% endif %}
+</section>

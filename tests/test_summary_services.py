@@ -29,6 +29,8 @@ FIELDS = {
     "mode": "town_hall",
     "max_agents": "6",
     "token_cap": "200000",
+    "conversation_max_tokens": "3000",
+    "summary_max_tokens": "600",
 }
 
 
@@ -40,15 +42,14 @@ def service() -> tuple[SalonService, FakeClock]:
     )
 
 
-def test_a_new_salon_copies_the_lengths_or_takes_its_own(db: SqliteDatabase) -> None:
+def test_a_new_salon_keeps_the_lengths_it_was_given(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salons, clock = service()
     settings = SettingsService(clock, salons)
     settings.save("salon.conversation_max_tokens", "4000")
 
-    copied = salons.add(FIELDS, [str(sally.id), str(tom.id)])
-    assert copied.salon is not None
-    stored = get_salon(copied.salon.id)
+    copied = salons.create_salon("Rivers", Mode.TOWN_HALL, [sally.id, tom.id])
+    stored = get_salon(copied.id)
     assert (stored.conversation_max_tokens, stored.summary_max_tokens) == (
         4_000,
         SALON_SUMMARY_MAX_TOKENS,
@@ -63,7 +64,7 @@ def test_a_new_salon_copies_the_lengths_or_takes_its_own(db: SqliteDatabase) -> 
     assert (stored.conversation_max_tokens, stored.summary_max_tokens) == (8_000, 200)
 
     settings.save("salon.conversation_max_tokens", "5000")
-    assert get_salon(copied.salon.id).conversation_max_tokens == 4_000
+    assert get_salon(copied.id).conversation_max_tokens == 4_000
     assert get_salon(chosen.salon.id).conversation_max_tokens == 8_000
 
     refused = salons.add(
@@ -72,6 +73,8 @@ def test_a_new_salon_copies_the_lengths_or_takes_its_own(db: SqliteDatabase) -> 
     assert refused.errors == {
         "conversation_max_tokens": "Conversation length must be from 2,000 to 8,000."
     }
+    empty = salons.add({**FIELDS, "summary_max_tokens": ""}, [str(sally.id), str(tom.id)])
+    assert list(empty.errors) == ["summary_max_tokens"]
 
 
 def test_the_lengths_change_per_salon(db: SqliteDatabase) -> None:
@@ -92,6 +95,12 @@ def test_the_lengths_change_per_salon(db: SqliteDatabase) -> None:
     ) == (2_000, 1_000)
     assert salons.set_conversation_length(first.id, "2000") == OrderResult(
         False, "Who owns a river? already has that conversation length."
+    )
+    assert salons.set_summary_length(first.id, "1000") == OrderResult(
+        False, "Who owns a river? already has that summary length."
+    )
+    assert salons.set_conversation_length(first.id, "1999") == OrderResult(
+        False, "Conversation length must be from 2,000 to 8,000."
     )
     assert salons.set_summary_length(first.id, "2001") == OrderResult(
         False, "Summary length must be from 200 to 2,000."

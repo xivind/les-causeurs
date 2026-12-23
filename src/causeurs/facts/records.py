@@ -370,6 +370,7 @@ class SalonView:
     seats: tuple[Seat, ...]
     pause_reason: PauseReason | None
     gives_floor: bool
+    summarizing: bool
 
 
 @dataclass(frozen=True)

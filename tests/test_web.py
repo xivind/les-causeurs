@@ -20,6 +20,12 @@ from causeurs.web.app import create_app
 from causeurs.web.session import COOKIE
 from causeurs.wiring import Parts
 
+LIMITS = {
+    "max_agents": "6",
+    "token_cap": "200000",
+    "conversation_max_tokens": "3000",
+    "summary_max_tokens": "600",
+}
 GATED = (
     ("GET", "/salons"),
     ("GET", "/salons/new"),
@@ -53,6 +59,7 @@ GATED = (
     ("GET", "/settings/modes/babylon"),
     ("DELETE", "/settings/modes/babylon/values"),
     ("PUT", "/settings/rapporteur/model"),
+    ("PUT", "/settings/rapporteur/effort"),
     ("PUT", "/settings/values/guard.hate"),
     ("DELETE", "/settings/values/guard.hate"),
     ("DELETE", "/session"),
@@ -383,8 +390,8 @@ def a_salon(
 ) -> int:
     """A salon made through the screens, of two new agents unless a cast is given; its id."""
     ids = cast or [an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")]
-    data = {"topic": topic, "goal": goal, "mode": "montaigne", "max_agents": "6"}
-    form = {**data, "token_cap": "200000", "cast": [str(agent_id) for agent_id in ids]}
+    data = {"topic": topic, "goal": goal, "mode": "montaigne"}
+    form = {**data, **LIMITS, "cast": [str(agent_id) for agent_id in ids]}
     response = chair.post("/salons", data=form, headers=HTMX)
     assert response.status_code == 200
     return int(response.headers["HX-Push-Url"].rsplit("/", 1)[1])
@@ -430,12 +437,18 @@ def test_the_new_salon_page_offers_the_cast_the_modes_and_the_defaults(chair: Te
     assert 'value="500000"' in response.text
     assert "2 to 20. Default 6." in response.text
     assert "10,000 to 10,000,000. Default 500,000." in response.text
+    assert (
+        'name="conversation_max_tokens" class="field body num" inputmode="numeric" value="3000"'
+        in (response.text)
+    )
+    assert "the older part is summed up. 2,000 to 8,000. Default 3,000." in response.text
+    assert "summary may take. 200 to 2,000. Default 600." in response.text
 
 
 def test_creating_a_salon_opens_it_and_lists_it(chair: TestClient) -> None:
     hana, tom = an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")
     data = {"topic": "Who owns a river?", "goal": "A map", "mode": "montaigne"}
-    form = {**data, "max_agents": "6", "token_cap": "200000", "cast": [str(hana), str(tom)]}
+    form = {**data, **LIMITS, "cast": [str(hana), str(tom)]}
 
     response = chair.post("/salons", data=form, headers=HTMX)
 
@@ -494,7 +507,7 @@ def test_an_empty_overview_asks_for_nothing(chair: TestClient) -> None:
 
 def test_a_refused_salon_marks_its_fields_and_keeps_the_entries(chair: TestClient) -> None:
     hana = an_agent(chair, "Hana Sato")
-    form = {"topic": "Kept", "mode": "", "max_agents": "6", "token_cap": "200000"}
+    form = {"topic": "Kept", "mode": "", **LIMITS}
 
     response = chair.post("/salons", data={**form, "cast": [str(hana)]}, headers=HTMX)
 
@@ -618,7 +631,7 @@ def test_every_setting_is_shown_in_one_place(chair: TestClient) -> None:
         shown += rows if number == 0 else own
 
     expected = ["s-" + spec.key.replace(".", "-") for spec in CATALOG]
-    assert sorted(shown) == sorted([*expected, "s-rapporteur-model"])
+    assert sorted(shown) == sorted([*expected, "s-rapporteur-model", "s-rapporteur-effort"])
 
 
 def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
@@ -732,6 +745,19 @@ def test_the_guard_and_the_rapporteur_pick_from_the_model_list(chair: TestClient
     assert "Pick a model first." in none.text
     assert toast(picked) == {"kind": "ok", "text": "The Rapporteur now uses model-a."}
     assert '<option value="model-a" selected>' in chair.get("/settings/rapporteur").text
+
+
+def test_the_rapporteurs_effort_is_saved(chair: TestClient) -> None:
+    url = "/settings/rapporteur/effort"
+    saved = chair.put(url, data={"value": "low"}, headers=HTMX)
+    refused = chair.put(url, data={"value": "<b>huge</b>"}, headers=HTMX)
+
+    assert toast(saved) == {"kind": "ok", "text": "The Rapporteur now reasons at: low."}
+    assert rows_on(saved.text) == ["s-rapporteur-effort"]
+    assert '<option value="low" selected>Low</option>' in saved.text
+    assert "HX-Trigger" not in refused.headers
+    assert "Reasoning effort must be one of" in refused.text
+    assert '<option value="low" selected>' in chair.get("/settings/rapporteur").text
 
 
 def test_without_a_model_list_the_guard_model_is_typed(tmp_path: Path) -> None:

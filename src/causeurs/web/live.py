@@ -48,7 +48,10 @@ SETTINGS = "settings"
 EVERY_PART = (STATE, TOKENS, TYPING, SEATS, SETTINGS)
 REDRAWS_ALL = ("salon_state", "settings", "cast")
 
-MAX_AGENTS, TOKEN_CAP = "salon.max_agents", "salon.token_cap"
+LIMIT_KEYS: Mapping[str, str] = {
+    name: f"salon.{name}"
+    for name in ("max_agents", "token_cap", "conversation_max_tokens", "summary_max_tokens")
+}
 REACTIONS = ("👏", "🤔", "😂", "🔥", "👎")
 ENDED = (SalonState.CLOSED, SalonState.ARCHIVED)
 
@@ -213,6 +216,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "running": running,
         "started": salon.beat > 0 or bool(view.conversation) or running,
         "typists": composing if running else [],
+        "summarizing": view.summarizing and running,
         "open": salon.state not in ENDED,
         "awake": sum(1 for seat in view.seats if not seat.member.snoozed),
         "stored": {
@@ -221,11 +225,12 @@ def salon_context(view: SalonView) -> dict[str, Any]:
             "mode": salon.mode.value,
             "max_agents": str(salon.max_agents),
             "token_cap": str(salon.token_cap),
+            "conversation_max_tokens": str(salon.conversation_max_tokens),
+            "summary_max_tokens": str(salon.summary_max_tokens),
         },
-        "agent_limit": setting_label(MAX_AGENTS),
-        "cap_label": setting_label(TOKEN_CAP),
-        "agent_limits": limits(MAX_AGENTS),
-        "cap_limits": limits(TOKEN_CAP),
+        "limit_labels": {name: setting_label(key) for name, key in LIMIT_KEYS.items()},
+        "limits": {name: limits(key) for name, key in LIMIT_KEYS.items()},
+        "length_help": texts.LENGTH_HELP,
         "reactions": REACTIONS,
         "chair_name": CHAIR_NAME,
         "mode_lines": texts.MODE_LINES,
@@ -300,15 +305,18 @@ class _Page:
         if item.kind in REDRAWS_ALL:
             self._view = self._service.view(self._salon_id)
             return _event("update", parts_of(self._view, EVERY_PART))
-        if item.kind not in ("agent_state", "hand", "tokens", "floor"):
+        if item.kind not in ("agent_state", "hand", "tokens", "floor", "summary"):
             return ""
         self._view = replace(
             self._view,
             summary=self._service.summary(self._salon_id),
             seats=self._service.seats(self._salon_id),
+            summarizing=self._service.summarizing(self._salon_id),
         )
         if item.kind == "floor":
             return _event("update", parts_of(self._view, (SEATS,)))
+        if item.kind == "summary":
+            return _event("update", parts_of(self._view, (TYPING, SEATS)))
         parts = {"agent_state": (TYPING,), "tokens": (TOKENS,), "hand": ()}[item.kind]
         agent_id = item.payload["agent_id"]
         raised = agent_id if item.payload.get("raised") else None

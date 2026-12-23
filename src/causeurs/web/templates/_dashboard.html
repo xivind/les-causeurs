@@ -1,6 +1,7 @@
 {# The salon dashboard's insides, asked for each time the panel opens. #}
 <div id="dash-map" class="dash-tab" role="tabpanel" aria-labelledby="tab-map">
   <div id="dash-figures">{% include "_dashboard_figures.html" %}</div>
+  {% include "_dashboard_summary.html" %}
 </div>
 <div id="dash-stream" class="dash-tab" role="tabpanel" aria-labelledby="tab-stream" hidden>
   <div class="filters" role="group" aria-label="Show">

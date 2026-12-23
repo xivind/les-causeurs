@@ -83,6 +83,11 @@
     {%- else %}{% for agent in typists %}<b>{{ agent.name }}</b>{% if not loop.last %}{{ " and " if loop.revindex == 2 else ", " }}{% endif %}{% endfor %} {{ "is" if typists | length == 1 else "are" }} typing…{% endif -%}
   </span>
   {% endif %}
+  {% if summarizing %}
+  <span class="avatar sm house" aria-hidden="true">{{ icon("scroll-text", "ico-sm") }}</span>
+  <svg class="pen n1 house" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 11 C 5 3, 8 3, 10 9 S 15 14, 18 7 S 24 2, 26 8 S 32 13, 39 5"/></svg>
+  <span class="typing-names">The <b>Rapporteur</b> is summing up…</span>
+  {% endif %}
 </div>
 {%- endmacro %}
 
@@ -118,7 +123,7 @@
 {% set value = typed if typed_here else stored[name] %}
 {% set marks %}id="v-{{ name }}" name="value" class="field body{% if name in ("topic", "goal") %} area{% elif name != "mode" %} num{% endif %}{% if typed_here %} bad{% endif %}" hx-put="/salons/{{ salon.id }}/settings/{{ name }}"{% if typed_here %} aria-invalid="true"{% endif %} aria-describedby="set-{{ name }}-help"{% endset %}
 <div id="set-{{ name }}" class="salon-field"{% if not alone %}{{ swap() }}{% endif %} hx-target="this" hx-swap="outerHTML" hx-sync="this:replace">
-  <label class="field-label heading" for="v-{{ name }}">{{ {"topic": "Topic", "goal": "Goal", "mode": "Mode", "max_agents": agent_limit, "token_cap": cap_label}[name] }}</label>
+  <label class="field-label heading" for="v-{{ name }}">{{ limit_labels[name] or name | capitalize }}</label>
   {% if name == "mode" %}
   <span class="select"><select {{ marks }}>{% for mode in mode_lines %}<option value="{{ mode.value }}"{% if mode.value == value %} selected{% endif %}>{{ mode_names[mode] }}</option>{% endfor %}</select>{{ icon("chevron-down") }}</span>
   {% elif name in ("topic", "goal") %}
@@ -129,8 +134,9 @@
   {% if typed_here %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ refusal }}</span></p>{% endif %}
   <p id="set-{{ name }}-help" class="help small">
     {%- if name == "mode" %}{{ mode_lines[salon.mode] }}
-    {%- elif name == "max_agents" %}{{ awake }} present now, without the snoozed. {{ agent_limits }}.
-    {%- elif name == "token_cap" %}{{ used(alone=false) }} {{ cap_limits }}.
+    {%- elif name == "max_agents" %}{{ awake }} present now, without the snoozed. {{ limits[name] }}.
+    {%- elif name == "token_cap" %}{{ used(alone=false) }} {{ limits[name] }}.
+    {%- elif name in length_help %}{{ length_help[name] }} {{ limits[name] }}.
     {%- else %}Optional. Leave it empty to clear it.{% endif -%}
   </p>
 </div>
@@ -175,7 +181,7 @@
   <ul class="seat-list">{% for seat in view.seats %}{{ seat_row(seat) }}{% endfor %}</ul>
   <h3 class="label muted seats-title">ALSO HERE</h3>
   <ul class="seat-list">
-    <li class="seat"><span class="seat-who"><span class="avatar house" aria-hidden="true">{{ icon("scroll-text", "ico-sm") }}</span><span class="seat-words"><span class="voice-name">Rapporteur</span>{% if running %}<span class="small muted">Listening</span>{% endif %}</span></span></li>
+    <li class="seat{% if summarizing %} st-composing{% endif %}"><span class="seat-who"><span class="avatar house" aria-hidden="true">{{ icon("scroll-text", "ico-sm") }}</span><span class="seat-words"><span class="voice-name">Rapporteur</span>{% if summarizing %}<span class="seat-state small">{{ icon("pen-line", "ico-sm") }}Summing up</span>{% elif running %}<span class="small muted">Listening</span>{% endif %}</span></span></li>
     <li class="seat"><span class="seat-who"><span class="avatar chair" aria-hidden="true">{{ icon("armchair", "ico-sm") }}</span><span class="seat-words"><span class="voice-name">You</span><span class="small muted">{{ "Chair, away" if salon.state is sameas SalonState.RUNNING_UNATTENDED else "Chair" }}</span></span></span></li>
   </ul>
 </div>

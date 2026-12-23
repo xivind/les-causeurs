@@ -96,6 +96,8 @@ FIELDS = {
     "mode": "town_hall",
     "max_agents": "6",
     "token_cap": "200000",
+    "conversation_max_tokens": "3000",
+    "summary_max_tokens": "600",
 }
 
 

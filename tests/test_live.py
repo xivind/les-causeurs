@@ -10,7 +10,7 @@ import pytest
 from factories import T0
 from fastapi.testclient import TestClient
 from httpx2 import ASGITransport, AsyncClient
-from web_rigs import HTMX, PASSWORD, recorder
+from web_rigs import HTMX, PASSWORD, recorder, toast
 
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
@@ -20,6 +20,7 @@ from causeurs.facts.enums import (
     PauseReason,
     SalonChange,
     SalonState,
+    SummaryStep,
     UsageKind,
 )
 from causeurs.facts.records import ChangeView
@@ -263,7 +264,7 @@ async def test_a_state_a_count_and_a_toast_reach_the_page(parts: Parts) -> None:
     write.set_hand(get_agent(hana), raised=True)
     hand = await take(events)
     parts.hub.publish(Toast("success", "All\nwell."))
-    toast = await take(events)
+    told = await take(events)
     write.salon_change(SalonChange.CHAIR_LEFT, "")
     left = await take(events)
     write.set_salon_state(SalonState.PAUSED, PauseReason.SALON_CAP)
@@ -272,7 +273,7 @@ async def test_a_state_a_count_and_a_toast_reach_the_page(parts: Parts) -> None:
     assert "is typing…" in composing
     assert f'id="seat-{hana}"' in composing
     assert "rising" in hand
-    assert toast == 'event: toast\ndata: {"kind": "ok", "text": "All\\nwell."}\n\n'
+    assert told == 'event: toast\ndata: {"kind": "ok", "text": "All\\nwell."}\n\n'
     assert "You left the salon" in left
     assert "Paused: the salon&#39;s token cap is reached." in paused
     assert "is typing…" not in paused
@@ -294,6 +295,62 @@ async def test_the_floor_and_the_tokens_reach_the_page(parts: Parts) -> None:
     assert 'id="salon-tokens"' in tokens
     assert "1,234 of" in tokens
     assert "</svg>1.2k" in tokens
+
+
+async def test_the_rapporteur_shows_while_it_sums_up(parts: Parts, chair: TestClient) -> None:
+    salon_id, hana, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+    write.set_salon_state(SalonState.RUNNING)
+    events = open_stream(parts, salon_id)
+    await take(events)
+
+    write.summary(SummaryStep.BEGAN, 4)
+    began = await take(events)
+    opened = chair.get(f"/salons/{salon_id}").text
+    write.set_agent_state(get_agent(hana), AgentState.COMPOSING)
+    both = await take(events)
+    write.summary(SummaryStep.WRITTEN, 4)
+    written = await take(events)
+
+    for shown in (began, opened):
+        assert "The <b>Rapporteur</b> is summing up…" in shown
+        assert "</svg>Summing up</span>" in shown
+    assert "is typing…" in both
+    assert "is summing up…" in both
+    assert "summing up" not in written.lower()
+    write.summary(SummaryStep.BEGAN, 9)
+    write.set_salon_state(SalonState.PAUSED, PauseReason.CHAIR)
+    assert "summing up" not in chair.get(f"/salons/{salon_id}").text.lower()
+
+
+async def test_the_rapporteurs_tokens_need_no_seat(parts: Parts) -> None:
+    salon_id, hana, tom = a_salon(parts)
+    events = open_stream(parts, salon_id)
+    await take(events)
+
+    numbers = UsageNumbers(prompt_tokens=1200, cached_tokens=0, completion_tokens=34)
+    rapporteur = parts.agents.built_ins()[0]
+    recorder(parts, salon_id).record_usage(rapporteur, UsageKind.SPEAKING, numbers, 0.0)
+    tokens = await take(events)
+
+    assert "1,234 of" in tokens
+    for agent_id in (hana, tom):
+        assert f'id="seat-{agent_id}"' not in tokens
+
+
+def test_a_start_without_a_rapporteur_is_done_with_a_warning(
+    parts: Parts, chair: TestClient
+) -> None:
+    salon_id, _, _ = a_salon(parts)
+
+    answer = chair.put(f"/salons/{salon_id}/state", data={"state": "running"}, headers=HTMX)
+
+    assert toast(answer) == {
+        "kind": "warning",
+        "title": "Done",
+        "text": "Rivers is running. "
+        "The Rapporteur has no model, so a long conversation gets no summary.",
+    }
 
 
 async def test_a_quiet_stream_says_so(parts: Parts, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -38,7 +38,7 @@ from causeurs.prompts.conversation import jump_start, oldest_within, render_entr
 from causeurs.prompts.guard import guard_reservation
 from causeurs.prompts.settings import PromptSettings
 from causeurs.prompts.summary import build_summary_request
-from causeurs.prompts.tokens import reservation
+from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.store import agents as agent_store
 from causeurs.store import salon as salon_store
 from causeurs.store import views
@@ -739,3 +739,23 @@ async def test_the_summary_goes_before_the_listeners(
     await r.engine.run_beat()
 
     assert asked == [CallPriority.SPEAKING]
+
+
+async def test_a_window_is_as_long_as_the_salons_conversation(db: SqliteDatabase) -> None:
+    salon, sally, tom = a_salon(conversation_max_tokens=8000)
+    client = FakeModelClient()
+    r = rig(salon.id, client, a_director(sally, tom))
+    for _ in range(12):
+        await r.engine.run_beat()
+        await r.engine.listening.wait()
+    r.engine.apply(SetLength(Limit.CONVERSATION_LENGTH, 100))
+
+    await r.engine.run_beat()
+
+    first = client.summary_requests[0]
+    read = [
+        event for event in salon_store.events_from(salon.id, 1) if event.seq in line_seqs(first)
+    ]
+    following = salon_store.events_from(salon.id, read[-1].seq + 1)[0]
+    size = sum(estimate_tokens(render_entry(event, SETTINGS)) for event in read)
+    assert size <= 100 < size + estimate_tokens(render_entry(following, SETTINGS))

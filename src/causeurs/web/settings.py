@@ -146,20 +146,33 @@ def _rows(entries: Iterable[SettingEntry]) -> list[Row]:
     return [_row(entry) for entry in sorted(entries, key=lambda entry: not entry.spec.editable)]
 
 
-def _rapporteur_row(request: Request, typed: str | None = None, error: str = "") -> Row:
-    rapporteur = agent_service(request).built_ins()[0]
+def _rapporteur_row(
+    field: str, kind: str, text: texts.SettingText, value: str, error: str = ""
+) -> Row:
+    """One of the Rapporteur's own rows: kept with the agent, not among the settings."""
     return Row(
-        key="rapporteur.model",
-        url="/settings/rapporteur/model",
-        kind="model",
-        label=texts.RAPPORTEUR_MODEL.label,
-        explanation=texts.RAPPORTEUR_MODEL.explanation,
-        value=rapporteur.model if typed is None else typed,
-        shown=rapporteur.model,
+        key=f"{RAPPORTEUR}.{field}",
+        url=f"/settings/{RAPPORTEUR}/{field}",
+        kind=kind,
+        label=text.label,
+        explanation=text.explanation,
+        value=value,
+        shown=value,
         hint="",
         changed=False,
         error=error,
     )
+
+
+def _model_row(request: Request, typed: str | None = None, error: str = "") -> Row:
+    stored = agent_service(request).built_ins()[0].model
+    value = stored if typed is None else typed
+    return _rapporteur_row("model", "model", texts.RAPPORTEUR_MODEL, value, error)
+
+
+def _effort_row(request: Request, error: str = "") -> Row:
+    stored = agent_service(request).built_ins()[0].reasoning_effort.value
+    return _rapporteur_row("effort", "choice", texts.RAPPORTEUR_EFFORT, stored, error)
 
 
 def _mode_panels(entries: list[SettingEntry], mode: Mode) -> list[Panel]:
@@ -196,7 +209,7 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
     switches = [entry for entry in having("guard.") if entry.spec.kind is SettingKind.SWITCH]
     panels: Mapping[str, list[Panel]] = {
         "models": [Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL)))],
-        RAPPORTEUR: [Panel(texts.ITS_MODEL, [_rapporteur_row(request)])],
+        RAPPORTEUR: [Panel(texts.HOW_IT_WRITES, [_model_row(request), _effort_row(request)])],
         "calls": [
             Panel(texts.CALLS, _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
             Panel(texts.LENGTHS, _rows(having("prompt.", "guard.max_tokens"))),
@@ -310,8 +323,17 @@ async def set_rapporteur_model(request: Request) -> Response:
     typed = str((await request.form()).get("value", ""))
     result = agent_service(request).set_built_in_model(AgentKind.RAPPORTEUR, typed)
     if not result.ok:
-        return await _answer(request, _rapporteur_row(request, typed, result.text))
-    return await _answer(request, _rapporteur_row(request), toast_header("ok", result.text))
+        return await _answer(request, _model_row(request, typed, result.text))
+    return await _answer(request, _model_row(request), toast_header("ok", result.text))
+
+
+@router.put("/settings/rapporteur/effort", response_class=HTMLResponse)
+async def set_rapporteur_effort(request: Request) -> Response:
+    typed = str((await request.form()).get("value", ""))
+    result = agent_service(request).set_built_in_effort(AgentKind.RAPPORTEUR, typed)
+    if not result.ok:
+        return await _answer(request, _effort_row(request, result.text))
+    return await _answer(request, _effort_row(request), toast_header("ok", result.text))
 
 
 @router.put("/settings/values/{key}", response_class=HTMLResponse)

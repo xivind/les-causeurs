@@ -5,6 +5,7 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
+from dataclasses import fields as dataclass_fields
 
 from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
 from causeurs.catalog.values import SettingRefused, check_value
@@ -189,46 +190,22 @@ class SalonService:
         except ValueError:
             errors["mode"] = toasts.MODE_MISSING
         checked: dict[str, int] = {}
-        defaults = current_tuning().salon
-        for key, name in (("salon.max_agents", "max_agents"), ("salon.token_cap", "token_cap")):
+        for name in (limit.name for limit in dataclass_fields(SalonSettings)):
             try:
-                checked[name] = int(check_value(key, fields.get(name, "")))
+                checked[name] = int(check_value(f"salon.{name}", fields.get(name, "")))
             except SettingRefused as refused:
                 errors[name] = str(refused)
-        for key, name in (
-            ("salon.conversation_max_tokens", "conversation_max_tokens"),
-            ("salon.summary_max_tokens", "summary_max_tokens"),
-        ):
-            text = fields.get(name)
-            if text is None:
-                checked[name] = int(getattr(defaults, name))
-                continue
-            try:
-                checked[name] = int(check_value(key, text))
-            except SettingRefused as refused:
-                errors[name] = str(refused)
-        max_agents = checked.get("max_agents")
-        token_cap = checked.get("token_cap")
-        conversation_max_tokens = checked.get("conversation_max_tokens")
-        summary_max_tokens = checked.get("summary_max_tokens")
-        ids, cast_error = _check_cast(agent_ids, max_agents)
+        ids, cast_error = _check_cast(agent_ids, checked.get("max_agents"))
         if cast_error is not None:
             errors["cast"] = cast_error
-        if (
-            mode is None
-            or token_cap is None
-            or max_agents is None
-            or conversation_max_tokens is None
-            or summary_max_tokens is None
-            or errors
-        ):
+        if mode is None or errors:
             return SalonResult(False, toasts.SALON_NOT_CREATED, None, errors)
         salon = self.create_salon(
             fields.get("topic", "").strip(),
             mode,
             ids,
             fields.get("goal", "").strip(),
-            SalonSettings(token_cap, max_agents, conversation_max_tokens, summary_max_tokens),
+            SalonSettings(**checked),
         )
         label = toasts.salon_label(salon)
         logger.info("Salon created: %s", label)
@@ -249,6 +226,7 @@ class SalonService:
             seats=self.seats(salon_id),
             pause_reason=_pause_reason(salon_id),
             gives_floor=preset.floor_rule != "score",
+            summarizing=self.summarizing(salon_id),
         )
 
     def seats(self, salon_id: int) -> tuple[Seat, ...]:

@@ -9,13 +9,20 @@ from fastapi.testclient import TestClient
 from web_rigs import add_agents
 
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import ChangeKind, LineSource, Mode, Phase, SalonState
+from causeurs.facts.enums import ChangeKind, LineKey, LineSource, Mode, Phase, SalonState
 from causeurs.facts.records import SalonFigures, StreamCursor, UsageTotals
 from causeurs.services import salon_stream
 from causeurs.store import evolution as evolution_store
 from causeurs.store.agents import get_agent
-from causeurs.web.dashboard import cursor_text, figures_context, read_cursor, read_groups
-from causeurs.web.render import fragment
+from causeurs.store.salon import set_summary
+from causeurs.web.dashboard import (
+    LINE_ICONS,
+    cursor_text,
+    figures_context,
+    read_cursor,
+    read_groups,
+)
+from causeurs.web.render import fragment, icon
 from causeurs.wiring import Parts
 
 NAMES = ("Hana Sato", "Tom <b>Berg</b>", "Ida Holm")
@@ -256,3 +263,26 @@ def test_the_agent_page_names_its_salon_in_a_save_and_a_reset(
     assert [change.salon_id for change in newest_first[:-1]] == [salon_id] * (len(newest_first) - 1)
     chair.put(f"/agents/{hana}", data={"name": "Hana Sato", "model": "model-a", "politeness": "4"})
     assert evolution_store.changes(hana)[0].salon_id is None
+
+
+def test_the_summary_is_read_on_the_dashboard(
+    parts: Parts, chair: TestClient, salon_id: int
+) -> None:
+    before = chair.get(f"/salons/{salon_id}/dashboard").text
+    set_summary(salon_id, "**Hana** holds:\n- rivers are <i>shared</i>", 2)
+    page = chair.get(f"/salons/{salon_id}/dashboard").text
+    again = chair.get(f"/salons/{salon_id}/figures").text
+
+    assert "No summary yet." in before
+    assert "No summary yet." not in page
+    for shown in (page, again):
+        assert "<strong>Hana</strong> holds:" in shown
+        assert "<li>rivers are &lt;i&gt;shared&lt;/i&gt;</li>" in shown
+    assert "hx-swap-oob" not in page
+    assert re.search(r'<section id="dash-summary"[^>]* hx-swap-oob="true"', again)
+
+
+def test_every_line_has_an_icon_we_serve() -> None:
+    assert set(LINE_ICONS) == set(LineKey)
+    for name, _ in LINE_ICONS.values():
+        assert "<svg" in icon(name)
