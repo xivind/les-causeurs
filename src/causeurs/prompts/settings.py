@@ -1,5 +1,6 @@
 """The settings the prompt builder and the conversation renderer share."""
 
+import math
 from dataclasses import dataclass
 
 from causeurs.facts.enums import GuardCategory
@@ -15,6 +16,10 @@ class PromptSettings:
     listen_max_messages: int = 5
     outburst_max_tokens: int = 60
     length_slack: float = 1.5
+
+    def length_limit(self, limit: int) -> int:
+        """The most tokens a text of that length may run to, slack included."""
+        return math.floor(limit * self.length_slack)
 
 
 @dataclass(frozen=True)

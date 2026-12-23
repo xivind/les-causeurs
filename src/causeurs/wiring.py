@@ -1,9 +1,11 @@
 """The composition root: builds the store, the model client, the hub, the clock and the services."""
 
 import random
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from causeurs.clock import Clock, SystemClock
 from causeurs.engine import EngineOptions
@@ -12,11 +14,14 @@ from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.llm.simulated import ListenerOptions, SimulatedModelClient, SpeakerOptions
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
+from causeurs.services.backup import BackupError, write_backup
 from causeurs.services.gate import Gate
 from causeurs.services.salons import SalonService
 from causeurs.services.settings import SettingsService
+from causeurs.services.summary_trial import SummaryTrial
 from causeurs.settings import SettingsError, data_dir_from, load_settings
 from causeurs.store import init_db, open_database
+from causeurs.store.db import database
 from causeurs.store.migrations import MigrationError
 
 __all__ = [
@@ -29,6 +34,7 @@ __all__ = [
     "build",
     "build_in_memory",
     "data_dir",
+    "summary_trial",
 ]
 
 IN_MEMORY_SECRET = "in-memory-session-secret"
@@ -72,6 +78,27 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
     salons.pause_running_salons()
     gate = Gate(settings.password, settings.session_secret, clock)
     return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
+
+
+@contextmanager
+def summary_trial(env: Mapping[str, str]) -> Iterator[SummaryTrial]:
+    """The Rapporteur on its own, over a copy of the database: the app may be running, and
+    building its parts again would pause its salon."""
+    clock = SystemClock()
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "causeurs.db"
+        try:
+            settings = load_settings(env)
+            with path.open("wb") as copy:
+                write_backup(settings.data_dir, copy)
+            init_db(path, clock.now())
+        except (SettingsError, BackupError, MigrationError) as error:
+            raise WiringError(str(error)) from error
+        try:
+            client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
+            yield SummaryTrial(client, clock)
+        finally:
+            database.close()
 
 
 def build_in_memory(

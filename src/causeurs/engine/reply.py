@@ -8,9 +8,14 @@ from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.prompts.guard import GuardVerdict, parse_verdict
 from causeurs.prompts.reply import Reply, ReplyError, parse_reply
-from causeurs.prompts.tokens import reservation
+from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.texts.prompt import REPAIR_TEXT
-from causeurs.texts.toasts import SUMMARY_EMPTY
+from causeurs.texts.toasts import (
+    SUMMARY_CALL_FAILED,
+    SUMMARY_CUT_OFF,
+    SUMMARY_EMPTY,
+    SUMMARY_TOO_LONG,
+)
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,17 @@ class TextOutcome:
     detail: str | None = None
     reasoning_text: str = ""
     reasoning_dropped: bool = False
+
+    def lost_because(self, limit: int) -> str:
+        """Why there is no summary to keep, in words; empty when the text is good."""
+        if self.text is not None:
+            tokens = estimate_tokens(self.text)
+            return SUMMARY_TOO_LONG.format(tokens=tokens, limit=limit) if tokens > limit else ""
+        if self.failure == "cut_off":
+            return SUMMARY_CUT_OFF.format(
+                tokens=self.usage.completion_tokens, reasoning=self.usage.reasoning_tokens
+            )
+        return SUMMARY_CALL_FAILED
 
 
 @dataclass(frozen=True)

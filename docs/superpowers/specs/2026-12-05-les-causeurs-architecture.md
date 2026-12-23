@@ -204,7 +204,7 @@ How the code is split so it can grow (principles 4–6; settled 2026-12-12 in th
 ```
 src/causeurs/
   web/        presentation    routes, templates, SSE, toasts
-  cli/        presentation    simulate, demo
+  cli/        presentation    simulate, demo, summary
   services/   application     what the Chair and the app can do; the only way in from presentation
   engine/     application     the salon loop, agent loops, calls under the ceiling, the command queue
   actions/    application     one module per action or tool

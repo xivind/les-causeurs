@@ -11,17 +11,14 @@ from causeurs.facts.enums import AgentKind, SummaryStep
 from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.conversation import oldest_within
 from causeurs.prompts.summary import build_summary_request
-from causeurs.prompts.tokens import estimate_tokens, reservation
+from causeurs.prompts.tokens import reservation
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in
 from causeurs.texts.toasts import (
     SUMMARY_BROKE_A_RULE,
-    SUMMARY_CALL_FAILED,
-    SUMMARY_CUT_OFF,
     SUMMARY_FAILED,
     SUMMARY_GUARD_FAILED,
     SUMMARY_LET_GO,
-    SUMMARY_TOO_LONG,
     SUMMARY_WITHHELD,
     salon_label,
 )
@@ -83,17 +80,9 @@ class Summarizing:
             outcome = await self._budget.text(rapporteur, request, call_share)
             text = outcome.text
             limit = self._context.length_limit(salon.summary_max_tokens)
-            if text is None or estimate_tokens(text) > limit:
+            why = outcome.lost_because(limit)
+            if text is None or why:
                 self._budget.release(guard_share)
-                if text is not None:
-                    why = SUMMARY_TOO_LONG.format(tokens=estimate_tokens(text), limit=limit)
-                elif outcome.failure == "cut_off":
-                    why = SUMMARY_CUT_OFF.format(
-                        tokens=outcome.usage.completion_tokens,
-                        reasoning=outcome.usage.reasoning_tokens,
-                    )
-                else:
-                    why = SUMMARY_CALL_FAILED
                 self._lose(salon, SummaryStep.FAILED, upto_seq, why, outcome.detail)
                 return False
             withheld = await self._guard.check_text(rapporteur, text, guard_share)
