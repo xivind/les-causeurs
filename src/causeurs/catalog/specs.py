@@ -53,6 +53,7 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "engagement.wake_curious_from": (0, 10, False),
     "engagement.wake_engagement": (0.0, 10.0, False),
     "engagement.awake_min": (0, 20, False),
+    "agent.model": (None, None, True),
     "agent.max_tokens": (20, 4000, True),
     "agent.temperature": (0.0, 2.0, True),
     "agent.reasoning_effort": (None, None, True),

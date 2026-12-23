@@ -24,7 +24,7 @@
     </select>{{ icon("chevron-down") }}</span>
     {% elif row.kind == "model" and models.models %}
     <span class="select"><select id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" hx-put="{{ row.url }}"{{ marks }}>
-      {% if row.key == guard_model %}<option value=""{% if not row.value %} selected{% endif %}>{{ own_model }}</option>
+      {% if row.empty %}<option value=""{% if not row.value %} selected{% endif %}>{{ row.empty }}</option>
       {% elif not row.value %}<option value="" selected>Pick a model</option>{% endif %}
       {% if row.value and row.value not in models.models %}<option value="{{ row.value }}" selected>{{ row.value }}</option>{% endif %}
       {% for model in models.models %}
@@ -32,15 +32,17 @@
       {% endfor %}
     </select>{{ icon("chevron-down") }}</span>
     {% elif row.kind == "model" %}
-    <input id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" value="{{ row.value }}"{% if row.key == guard_model %} placeholder="{{ own_model }}"{% endif %} hx-put="{{ row.url }}"{{ marks }}>
+    <input id="{{ field }}" name="value" class="field body{% if row.error %} bad{% endif %}" value="{{ row.value }}"{% if row.empty %} placeholder="{{ row.empty }}"{% endif %} hx-put="{{ row.url }}"{{ marks }}>
     <p class="warn small">{{ icon("triangle-alert", "ico-sm") }}<span>{{ models.problem or "The endpoint offers no models." }} Type the model's name instead.</span></p>
     {% else %}
     <input id="{{ field }}" name="value" class="field body num{% if row.error %} bad{% endif %}" inputmode="{{ "numeric" if row.kind == "int" else "decimal" }}" autocomplete="off" value="{{ row.value }}" hx-put="{{ row.url }}"{{ marks }}>
     {% endif %}
     {% if row.error %}<p id="{{ row.id }}-error" class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}<span>{{ row.error }}</span></p>{% endif %}
-    {% if row.kind == "model" %}{{ model_test("guard" if row.key == guard_model else "rapporteur") }}{% endif %}
     {% if row.kind != "locked" and row.hint %}
-    <span class="setting-hint small num muted">{{ row.hint }}{% if row.changed %} <button type="button" class="link-button" hx-delete="{{ row.url }}" aria-label="Reset {{ row.label }} to its default">Reset</button>{% endif %}</span>
+    <span class="setting-hint small num muted">{{ row.hint }}</span>
+    {% if row.changed %}<button type="button" class="link-button small" hx-delete="{{ row.url }}" aria-label="Reset to default: {{ row.label }}">Reset to default</button>{% endif %}
     {% endif %}
+    {% if row.note %}<span class="setting-hint small muted">{{ row.note }}</span>{% endif %}
+    {% if row.test %}{{ model_test(row.test) }}{% endif %}
   </div>
 </div>

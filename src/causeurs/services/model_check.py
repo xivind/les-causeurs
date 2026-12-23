@@ -38,10 +38,12 @@ NO_REPAIR = RepairBudget(lambda _: False, lambda _: None)
 
 @dataclass(frozen=True)
 class CheckResult:
-    """Whether the model did what its role asks, and the line that says so."""
+    """Whether the model did what its role asks, and the line that says so; tested is False when
+    no call was made."""
 
     ok: bool
     text: str
+    tested: bool = True
 
 
 class ModelCheck:
@@ -53,14 +55,15 @@ class ModelCheck:
         self._clock = clock
 
     async def agent(self, fields: Mapping[str, str]) -> CheckResult:
-        """One turn as the first speaker in a salon, with the builder's fields as they are."""
+        """One turn as the first speaker in a salon, with the fields given and the stored
+        defaults for the rest."""
         tuning = current_tuning()
         given = {name: fields[name] for name in TECH_FIELDS if name in fields}
         blueprint, refusals = apply_fields(_blank(tuning.agent), given)
         if refusals:
-            return CheckResult(False, next(iter(refusals.values())))
+            return CheckResult(False, next(iter(refusals.values())), tested=False)
         if not blueprint.model:
-            return CheckResult(False, texts.PICK_A_MODEL)
+            return CheckResult(False, texts.PICK_A_MODEL, tested=False)
         agent = _agent(blueprint)
         prompt = PromptInput(
             agent,
@@ -86,7 +89,7 @@ class ModelCheck:
         """A verdict on a harmless sentence, by the guard's stored model."""
         tuning = current_tuning()
         if not tuning.guard.model:
-            return CheckResult(False, texts.OWN_MODEL)
+            return CheckResult(False, texts.PICK_A_MODEL, tested=False)
         author = _agent(_blank(tuning.agent))
         request = build_guard_request(texts.HARMLESS, author, tuning.guard, tuning.prompt)
         started = self._clock.now()
@@ -101,7 +104,7 @@ class ModelCheck:
         tuning = current_tuning()
         rapporteur = built_in(AgentKind.RAPPORTEUR)
         if not rapporteur.model:
-            return CheckResult(False, texts.PICK_A_MODEL)
+            return CheckResult(False, texts.PICK_A_MODEL, tested=False)
         salon = _salon()
         events = [
             SalonEventFacts(
@@ -170,12 +173,12 @@ def _is_json(text: str) -> bool:
 
 
 def _blank(tech: AgentTech) -> Blueprint:
-    """A new agent with the stored defaults and no model."""
+    """A new agent with the stored defaults."""
     return Blueprint(
         texts.NAME,
         Hue.ROSE,
         AgentProfile(),
-        "",
+        tech.model,
         tech.temperature,
         tech.max_tokens,
         tech.reasoning_effort,

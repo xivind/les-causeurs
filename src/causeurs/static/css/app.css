@@ -111,7 +111,8 @@ a:hover { color: var(--accent-fill-hover); }
   --bs-btn-hover-border-color: transparent;
   --bs-btn-active-border-color: transparent;
 }
-.link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.link-button { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.link-button:not(.small) { font: inherit; }
 .link-button:hover { color: var(--accent-fill-hover); }
 
 /* Fields */
@@ -128,11 +129,12 @@ a:hover { color: var(--accent-fill-hover); }
 .err, .warn { display: flex; gap: var(--space-1); align-items: center; margin-top: var(--space-1); }
 .err { color: var(--error-text); }
 .warn { color: var(--warning-text); }
-.works { display: flex; gap: var(--space-1); align-items: center; color: var(--ok-text); }
-.model-test { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
-.model-test .btn .under-way, .model-test .htmx-request .at-rest { display: none; }
-.model-test .htmx-request .under-way { display: inline; }
-.model-said .ico-sm { flex: none; }
+.model-test { display: inline-flex; align-items: center; gap: var(--space-1); }
+.model-test:disabled { color: var(--ink-muted); text-decoration: none; cursor: default; }
+.model-test .under-way, .model-test .spinner, .model-test.htmx-request .at-rest { display: none; }
+.model-test.htmx-request .under-way { display: inline; }
+.model-test.htmx-request .spinner { display: block; width: var(--icon-sm); height: var(--icon-sm); border: var(--ring) solid var(--line); border-top-color: var(--accent); border-radius: var(--radius-pill); animation: turn var(--duration-typing) var(--ease-steady) infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
 
 /* Tags: small neutral labels. */
 .tag { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--badge-height); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-muted); white-space: nowrap; }

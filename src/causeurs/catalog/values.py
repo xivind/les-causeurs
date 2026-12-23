@@ -11,7 +11,7 @@ from causeurs.facts.enums import Mode, ReasoningEffort
 from causeurs.modes.preset import ModeArc
 from causeurs.texts import toasts
 from causeurs.texts.agents import EFFORT_LABELS
-from causeurs.texts.settings import GUARD_MODEL_EMPTY
+from causeurs.texts.settings import AGENT_MODEL_EMPTY, GUARD_MODEL_EMPTY
 
 _ARC_FIELDS = frozenset(f.name for f in fields(ModeArc))
 
@@ -37,6 +37,8 @@ def value_text(key: str, value: SettingValue) -> str:
     """A setting's value in words: format_value, except where the stored text is a code."""
     if key == "guard.model" and value == "":
         return GUARD_MODEL_EMPTY
+    if key == "agent.model" and value == "":
+        return AGENT_MODEL_EMPTY
     if key == "agent.reasoning_effort":
         return EFFORT_LABELS[str(value)].lower()
     return format_value(value)

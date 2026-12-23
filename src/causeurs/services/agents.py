@@ -111,7 +111,7 @@ class AgentService:
             name=generate_name(self._rng, avoid=[agent.name for agent in agent_store.members()]),
             hue=least_used_hue(agent_store.member_hue_counts()),
             profile=AgentProfile(),
-            model="",
+            model=tech.model,
             temperature=tech.temperature,
             max_tokens=tech.max_tokens,
             reasoning_effort=tech.reasoning_effort,

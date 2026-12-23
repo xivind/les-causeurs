@@ -57,7 +57,7 @@ GATED = (
     ("POST", "/model-tests/guard"),
     ("POST", "/model-tests/rapporteur"),
     ("GET", "/settings"),
-    ("GET", "/settings/models"),
+    ("GET", "/settings/guardrails"),
     ("GET", "/settings/modes"),
     ("GET", "/settings/modes/babylon"),
     ("DELETE", "/settings/modes/babylon/values"),
@@ -604,7 +604,7 @@ def test_salon_text_is_escaped(chair: TestClient) -> None:
 
 
 MODES = ("babylon", "free_floor", "town_hall", "montaigne", "chair_led")
-SECTIONS = ("models", "rapporteur", "calls", "agents", "salons", "guardrails")
+SECTIONS = ("rapporteur", "calls", "agents", "salons", "guardrails")
 MENTION = "/settings/values/mode.free_floor.mention_bonus"
 
 
@@ -620,7 +620,7 @@ def rows_on(page: str) -> list[str]:
 
 
 def test_the_settings_open_on_their_first_section_and_mode(chair: TestClient) -> None:
-    assert chair.get("/settings").headers["location"] == "/settings/models"
+    assert chair.get("/settings").headers["location"] == "/settings/rapporteur"
     assert chair.get("/settings/modes").headers["location"] == "/settings/modes/babylon"
 
 
@@ -650,7 +650,7 @@ def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
 
 
 def test_every_dropdown_draws_our_own_arrow(chair: TestClient) -> None:
-    for path, count in (("/settings/agents", 1), ("/agents/new", 2)):
+    for path, count in (("/settings/agents", 2), ("/agents/new", 2)):
         page = chair.get(path).text
         assert page.count("<select") == page.count('<span class="select"><select') == count
         assert len(re.findall(r"</select><svg[^>]*>.*?</svg></span>", page)) == count
@@ -661,6 +661,23 @@ def test_a_field_holds_the_raw_value(chair: TestClient) -> None:
 
     assert 'value="100000"' in page
     assert "1,000 to 10,000,000 · default 100,000" in page
+
+
+def test_reset_to_default_shows_only_where_a_value_differs(chair: TestClient) -> None:
+    before = chair.get("/settings/agents").text
+    saved = chair.put("/settings/values/agent.max_tokens", data={"value": "500"}, headers=HTMX)
+    chair.post("/agents", data={"name": "Hana Sato", "model": "m", "max_tokens": "300"})
+    page = chair.get("/agents/new").text
+    links = re.findall(r'data-reset="f-(\w+)"[^>]*?( hidden)?>Reset to default</button>', page)
+
+    assert "Reset to default" not in before
+    assert saved.text.count(">Reset to default</button>") == 1
+    assert len(links) == 4
+    assert all(hidden for _, hidden in links)
+    agent_id = re.findall(r'href="/agents/(\d+)"', chair.get("/agents").text)[0]
+    page = chair.get(f"/agents/{agent_id}").text
+    links = re.findall(r'data-reset="f-(\w+)"[^>]*?( hidden)?>Reset to default</button>', page)
+    assert [name for name, hidden in links if not hidden] == ["max_tokens"]
 
 
 def test_saving_a_setting_answers_with_its_row_and_reset_takes_it_back(chair: TestClient) -> None:
@@ -742,7 +759,7 @@ def test_the_guard_and_the_rapporteur_pick_from_the_model_list(chair: TestClient
     none = chair.put("/settings/rapporteur/model", data={"value": ""}, headers=HTMX)
     picked = chair.put("/settings/rapporteur/model", data={"value": "model-a"}, headers=HTMX)
 
-    assert "Each agent&#39;s own model</option>" in chair.get("/settings/models").text
+    assert "Each agent&#39;s own model</option>" in chair.get("/settings/guardrails").text
     assert toast(guard) == {"kind": "ok", "text": "Guard model is now model-b."}
     assert '<option value="model-b" selected>' in guard.text
     assert "Pick a model first." in none.text
@@ -769,7 +786,7 @@ def test_without_a_model_list_the_guard_model_is_typed(tmp_path: Path) -> None:
     with TestClient(create_app(parts=parts), follow_redirects=False) as web:
         sign_in(web)
         web.put("/settings/values/guard.model", data={"value": "<i>m</i>"}, headers=HTMX)
-        page = web.get("/settings/models").text
+        page = web.get("/settings/guardrails").text
 
     assert "Type the model's name instead." in page
     assert 'value="&lt;i&gt;m&lt;/i&gt;"' in page

@@ -40,6 +40,7 @@ class RunSettings:
 class AgentTech:
     """The defaults for a new agent, and what a new agent gets."""
 
+    model: str = ""
     max_tokens: int = AGENT_MAX_TOKENS
     temperature: float = AGENT_TEMPERATURE
     reasoning_effort: ReasoningEffort = ReasoningEffort.MODEL_DEFAULT

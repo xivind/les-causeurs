@@ -25,7 +25,7 @@ from causeurs.texts.settings import SETTING_TEXTS, SettingText
 
 def test_the_records_hold_the_codes_defaults() -> None:
     assert RunSettings() == RunSettings(3, 2.0, 90.0, 4)
-    assert AgentTech() == AgentTech(300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000)
+    assert AgentTech() == AgentTech("", 300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000)
     assert SalonSettings() == SalonSettings(500_000, 6)
     assert Tuning().presets == PRESETS
     assert Tuning().prompt == PromptSettings()
@@ -56,7 +56,7 @@ def test_the_catalogue_follows_the_records() -> None:
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(ModeArc)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 199
+    assert len(CATALOG) == 200
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -189,6 +189,7 @@ def test_what_is_editable() -> None:
         "run.reaction_rest",
         "prompt.reasoning_allowance_tokens",
         "prompt.listen_max_tokens",
+        "agent.model",
         "agent.max_tokens",
         "agent.temperature",
         "agent.reasoning_effort",

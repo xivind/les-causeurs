@@ -1,7 +1,4 @@
-{# The Test button by a model's field: one real call in that role, and under it what came of it. #}
+{# The link under a model's field: one real call in that role; a toast says what came of it. #}
 {% macro model_test(role, include="") -%}
-<div class="model-test">
-  <button type="button" class="btn" hx-post="/model-tests/{{ role }}"{% if include %} hx-include="{{ include }}"{% endif %} hx-target="next .model-said" hx-select="unset" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="this" title="Makes one real call, which costs tokens">{{ icon("activity") }}<span class="at-rest">Test the model</span><span class="under-way">Testing…</span></button>
-  <div class="model-said" role="status"></div>
-</div>
+<button type="button" class="link-button small model-test" hx-post="/model-tests/{{ role }}"{% if include %} hx-include="{{ include }}"{% endif %} hx-swap="none" hx-sync="this:drop" hx-disabled-elt="this" title="Makes one real call, which costs tokens"><span class="at-rest">Test model</span><span class="under-way" role="status">Testing…</span><span class="spinner" aria-hidden="true"></span></button>
 {%- endmacro %}

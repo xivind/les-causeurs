@@ -1,5 +1,6 @@
 """Testing a model from the page it is picked on: what is asked of it, and what is said."""
 
+import json
 import random
 
 import pytest
@@ -111,7 +112,7 @@ async def test_the_rapporteur_is_tested_on_a_short_conversation() -> None:
     parts.agents.set_built_in_model(AgentKind.RAPPORTEUR, "record-x")
     parts.agents.set_built_in_effort(AgentKind.RAPPORTEUR, "off")
 
-    good, json, long, cut = [await parts.models.rapporteur() for _ in range(4)]
+    good, as_json, long, cut = [await parts.models.rapporteur() for _ in range(4)]
 
     assert good.ok
     request = client.summary_requests[0]
@@ -121,7 +122,7 @@ async def test_the_rapporteur_is_tested_on_a_short_conversation() -> None:
         True,
     )
     assert "#5 Ada Moe: A guardian is an owner" in request.messages[1].content
-    assert "it answered with JSON where the app asks for text" in json.text
+    assert "it answered with JSON where the app asks for text" in as_json.text
     assert "over the limit of 900" in long.text
     assert "it was cut off at 2600 tokens" in cut.text
 
@@ -133,28 +134,58 @@ async def test_without_a_model_nothing_is_called() -> None:
     assert (await models.agent({"model": " "})).text != ""
     assert (await models.agent({})).text == "Pick a model first."
     assert (await models.rapporteur()).text == "Pick a model first."
-    assert (await models.guard()).text == (
-        "The guard uses each agent's own model. Test it on the agent's page."
-    )
+    assert (await models.guard()).text == "Pick a model first."
+    assert not (await models.guard()).tested
     assert client.all_requests == client.guard_requests == client.summary_requests == []
 
 
-def test_every_model_field_has_its_button(chair: TestClient) -> None:
-    for path, role in (
-        ("/agents/new", "agent"),
-        ("/settings/models", "guard"),
-        ("/settings/rapporteur", "rapporteur"),
+async def test_the_default_model_is_tested_with_the_other_defaults() -> None:
+    client = FakeModelClient()
+    parts = parts_with(client)
+    parts.settings.save("agent.model", "model-d")
+    parts.settings.save("agent.reasoning_effort", "low")
+
+    assert (await parts.models.agent({})).ok
+    assert [(r.model, r.reasoning_effort) for r in client.requests] == [("model-d", "low")]
+
+
+def test_a_model_field_has_its_link_only_with_a_model_to_test(chair: TestClient) -> None:
+    def links(path: str, role: str) -> int:
+        return chair.get(path).text.count(f'hx-post="/model-tests/{role}"')
+
+    note = "Each agent&#39;s model is tested on the agent&#39;s own page."
+    assert links("/agents/new", "agent") == 1
+    for path, url, role in (
+        ("/settings/guardrails", "/settings/values/guard.model", "guard"),
+        ("/settings/agents", "/settings/values/agent.model", "agent-defaults"),
+        ("/settings/rapporteur", "/settings/rapporteur/model", "rapporteur"),
     ):
-        text = chair.get(path).text
-        assert text.count(f'hx-post="/model-tests/{role}"') == 1
-        # The new-agent form picks #main out of its answers, which would leave this one empty.
-        assert text.count('hx-target="next .model-said" hx-select="unset"') == 1
+        assert links(path, role) == 0
+        assert (note in chair.get(path).text) == (role == "guard")
+        saved = chair.put(url, data={"value": "model-a"}, headers={"HX-Request": "true"})
+        assert f'hx-post="/model-tests/{role}"' in saved.text
+        assert links(path, role) == 1
+        assert note not in chair.get(path).text
 
 
-def test_the_page_is_told_what_came_of_it(chair: TestClient) -> None:
-    good = chair.post("/model-tests/agent", data={"model": "<b>m</b>"}).text
-    bad = chair.post("/model-tests/rapporteur").text
+def test_a_toast_says_what_came_of_it(chair: TestClient) -> None:
+    def toast(role: str, **fields: str) -> tuple[int, str, str]:
+        answer = chair.post(f"/model-tests/{role}", data=fields)
+        said = json.loads(answer.headers["HX-Trigger"])["toast"]
+        return answer.status_code, said["kind"], said["text"]
 
-    assert 'class="works small"' in good
-    assert "&lt;b&gt;m&lt;/b&gt; works here" in good
-    assert 'class="warn small"' in bad
+    status, kind, text = toast("agent", model="model-a")
+    assert (status, kind) == (204, "ok")
+    assert text.startswith("model-a works here: ")
+    status, kind, text = toast("agent", model="model-a", max_tokens="lots")
+    assert (status, kind) == (204, "warning")
+    for role in ("agent-defaults", "guard", "rapporteur"):
+        assert toast(role) == (204, "warning", "Pick a model first.")
+
+
+async def test_a_failed_test_is_an_error() -> None:
+    client = FakeModelClient([ModelCallError("HTTP 404")])
+
+    result = await parts_with(client).models.agent({"model": "m"})
+
+    assert (result.ok, result.tested) == (False, True)

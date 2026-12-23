@@ -9,6 +9,10 @@
 {% macro saves(rests=False) -%}
 {% if agent %} hx-put="/agents/{{ agent.id }}{{ came_from }}" hx-trigger="change{% if rests %} delay:300ms{% endif %}" hx-include="this" hx-swap="none" hx-request='{"timeout": 10000}'{% endif %}
 {%- endmacro %}
+{# Shown only while the field holds something else; app.js follows what is typed. #}
+{% macro reset(name, default) -%}
+<button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ default }}" aria-label="Reset to default: {{ labels[name] }}"{% if values[name] == default %} hidden{% endif %}>Reset to default</button>
+{%- endmacro %}
 {% macro text_field(name, help="", optional=False) -%}
 <div{{ saves() }}>
   <label class="field-label heading" for="f-{{ name }}">{{ labels[name] }}{% if optional %} <span class="muted small">(optional)</span>{% endif %}</label>
@@ -127,15 +131,16 @@
           {% endif %}
           {% if models.problem %}<p class="warn small">{{ icon("triangle-alert", "ico-sm") }}{{ models.problem }} Type the model's name instead.</p>{% endif %}
           <p class="help small">The agent listens and speaks with this model.</p>
+          {{ model_test("agent", "#tech") }}
           {{ field_error("model") }}
         </div>
-        {{ model_test("agent", "#tech") }}
         <div class="tech-grid">
           {% for name in ["temperature", "max_tokens"] %}
           <div{{ saves() }}>
             <label class="field-label heading" for="f-{{ name }}">{{ labels[name] }}</label>
             <input id="f-{{ name }}" name="{{ name }}" class="field body num{% if errors[name] %} bad{% endif %}" inputmode="decimal" value="{{ values[name] }}"{{ invalid(name) }}>
-            <p class="help small">{{ tech[name].help }} <button type="button" class="link-button" data-reset="f-{{ name }}" data-default="{{ tech[name].default }}">Reset to default</button></p>
+            <p class="help small">{{ tech[name].help }}</p>
+            {{ reset(name, tech[name].default) }}
             {{ field_error(name) }}
           </div>
           {% endfor %}
@@ -146,13 +151,15 @@
               <option value="{{ value }}"{% if value == values.reasoning_effort %} selected{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>{{ icon("chevron-down") }}</span>
-            <p class="help small">{{ tech.reasoning_effort.help }} <button type="button" class="link-button" data-reset="f-reasoning_effort" data-default="{{ tech.reasoning_effort.default }}">Reset to default</button></p>
+            <p class="help small">{{ tech.reasoning_effort.help }}</p>
+            {{ reset("reasoning_effort", tech.reasoning_effort.default) }}
             {{ field_error("reasoning_effort") }}
           </div>
           <div{{ saves() }}>
             <label class="field-label heading" for="f-token_cap">{{ labels.token_cap }}</label>
             <input id="f-token_cap" name="token_cap" class="field body num{% if errors.token_cap %} bad{% endif %}" inputmode="numeric" value="{{ values.token_cap }}"{{ invalid("token_cap") }}>
-            <p class="help small">{{ tech.token_cap.help }} <button type="button" class="link-button" data-reset="f-token_cap" data-default="{{ tech.token_cap.default }}">Reset to default</button></p>
+            <p class="help small">{{ tech.token_cap.help }}</p>
+            {{ reset("token_cap", tech.token_cap.default) }}
             {{ field_error("token_cap") }}
           </div>
         </div>

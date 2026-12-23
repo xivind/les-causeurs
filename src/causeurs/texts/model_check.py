@@ -1,7 +1,6 @@
 """Trying a model from the page it is picked on: what it is given, and what the user is told."""
 
 PICK_A_MODEL = "Pick a model first."
-OWN_MODEL = "The guard uses each agent's own model. Test it on the agent's page."
 WORKS = "{model} works here: {figures}."
 FAILS = "{model} does not work here: {why}."
 FAILS_WITH_FIGURES = "{model} does not work here: {why}. It took {figures}."

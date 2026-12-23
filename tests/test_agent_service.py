@@ -123,6 +123,7 @@ def test_member_is_none_for_a_built_in_or_an_unknown_id() -> None:
 def test_the_draft() -> None:
     parts, _ = rig()
     parts.agents.create("Sally Fisher", "m")
+    parts.settings.save("agent.model", "model-d")
     parts.settings.save("agent.temperature", "1.2")
 
     draft = parts.agents.draft()
@@ -130,7 +131,7 @@ def test_the_draft() -> None:
     assert draft.name != "Sally Fisher"
     assert draft.hue is Hue.EMBER
     assert draft.profile == AgentProfile()
-    assert draft.model == ""
+    assert draft.model == "model-d"
     assert draft.temperature == 1.2
     assert draft.max_tokens == 300
 

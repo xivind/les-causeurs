@@ -14,6 +14,7 @@ class SettingText:
 
 
 GUARD_MODEL_EMPTY = "each agent's own model"
+AGENT_MODEL_EMPTY = "none"
 GUARDRAIL_OFF_TITLE = "Turn off the guardrail on {rule}?"
 GUARDRAIL_OFF_TEXT = (
     "Agents are no longer told this limit, and messages that break it are no longer withheld, "
@@ -108,6 +109,9 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     ),
     "engagement.awake_min": SettingText(
         "Awake at least", "An agent dozes off only while at least this many others stay awake."
+    ),
+    "agent.model": SettingText(
+        "Model", "The model a new agent listens and speaks with, unless you pick another for it."
     ),
     "agent.max_tokens": SettingText(
         "Max length",
@@ -341,16 +345,14 @@ ALL_SETTINGS = "All settings"
 NO_SETTINGS = "No such settings here."
 
 SECTION_TITLES: Mapping[str, str] = {
-    "models": "Models",
     "rapporteur": "The Rapporteur",
     "calls": "Calls and lengths",
-    "agents": "Defaults for new agents",
+    "agents": "Agent defaults",
     "salons": "Salons",
     "modes": "Modes",
     "guardrails": "Guardrails",
 }
 SECTION_INTROS: Mapping[str, str] = {
-    "models": "The models with a fixed job. Every agent listens and speaks with its own.",
     "rapporteur": (
         "The salon's own voice: it takes no part in the floor. It sums up what the agents no "
         "longer read word for word, and remarks on how the conversation is going."
@@ -378,11 +380,12 @@ THE_ARC_NOTE = "Read-only, except the Glasl ceiling and patience."
 SHARED = "Same in every mode"
 SHARED_NOTE = "How engagement and the arc are measured. Read-only."
 THE_GUARD = "The guard"
+GUARD_MODEL_NOTE = "Each agent's model is tested on the agent's own page."
 HOW_IT_WRITES = "How it writes"
 CALLS = "Calls"
 LENGTHS = "Lengths"
 REACTIONS = "Reactions"
-EVERY_NEW_AGENT = "Every new agent"
+MODEL_DEFAULTS = "Model defaults"
 EVERY_NEW_SALON = "Every new salon"
 THE_HARD_LIMITS = "The hard limits"
 

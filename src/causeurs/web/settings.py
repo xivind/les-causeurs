@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
@@ -26,6 +26,8 @@ router = APIRouter()
 MODES = "modes"
 RAPPORTEUR = "rapporteur"
 GUARD_MODEL = "guard.model"
+AGENT_MODEL = "agent.model"
+MODEL_ROLES: Mapping[str, str] = {GUARD_MODEL: "guard", AGENT_MODEL: "agent-defaults"}
 REACTION_REST = "run.reaction_rest"
 CEILING = "glasl_ceiling"
 FLOOR_READ_ONLY = ("floor_rule", "mention_raises_hand")
@@ -43,7 +45,9 @@ class Section:
 
 @dataclass(frozen=True)
 class Row:
-    """One setting as its row shows it; value is what the field holds, never a formatted number."""
+    """One setting as its row shows it; value is what the field holds, never a formatted number.
+    For a model: empty names the choice of none, if there is one, test the role it is tried in,
+    if there is a model to try, and note what is said when there is not."""
 
     key: str
     url: str
@@ -55,6 +59,9 @@ class Row:
     hint: str
     changed: bool
     error: str = ""
+    empty: str = ""
+    test: str = ""
+    note: str = ""
 
     @property
     def id(self) -> str:
@@ -73,7 +80,6 @@ class Panel:
 
 
 SECTION_ICONS: Mapping[str, str] = {
-    "models": "cpu",
     RAPPORTEUR: "scroll-text",
     "calls": "gauge",
     "agents": "user-round",
@@ -119,7 +125,7 @@ def _kind(spec: SettingSpec) -> str:
     """The control a row draws."""
     if not spec.editable:
         return "locked"
-    return "model" if spec.key == GUARD_MODEL else spec.kind.value
+    return "model" if spec.key in MODEL_ROLES else spec.kind.value
 
 
 def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
@@ -127,6 +133,7 @@ def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
     spec = entry.spec
     text = texts.SETTING_TEXTS[text_key(spec.key)]
     shown = value_text(spec.key, entry.value)
+    empty = value_text(spec.key, "") if spec.key in MODEL_ROLES else ""
     return Row(
         key=spec.key,
         url=f"/settings/values/{spec.key}",
@@ -138,6 +145,9 @@ def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
         hint=_hint(spec),
         changed=entry.overridden,
         error=error,
+        empty=empty[:1].upper() + empty[1:],
+        test=MODEL_ROLES.get(spec.key, "") if entry.value else "",
+        note=texts.GUARD_MODEL_NOTE if spec.key == GUARD_MODEL and not entry.value else "",
     )
 
 
@@ -167,7 +177,8 @@ def _rapporteur_row(
 def _model_row(request: Request, typed: str | None = None, error: str = "") -> Row:
     stored = agent_service(request).built_ins()[0].model
     value = stored if typed is None else typed
-    return _rapporteur_row("model", "model", texts.RAPPORTEUR_MODEL, value, error)
+    row = _rapporteur_row("model", "model", texts.RAPPORTEUR_MODEL, value, error)
+    return replace(row, test=RAPPORTEUR if stored else "")
 
 
 def _effort_row(request: Request, error: str = "") -> Row:
@@ -208,16 +219,18 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
 
     switches = [entry for entry in having("guard.") if entry.spec.kind is SettingKind.SWITCH]
     panels: Mapping[str, list[Panel]] = {
-        "models": [Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL)))],
         RAPPORTEUR: [Panel(texts.HOW_IT_WRITES, [_model_row(request), _effort_row(request)])],
         "calls": [
             Panel(texts.CALLS, _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
             Panel(texts.LENGTHS, _rows(having("prompt.", "guard.max_tokens"))),
             Panel(texts.REACTIONS, _rows(having(REACTION_REST))),
         ],
-        "agents": [Panel(texts.EVERY_NEW_AGENT, _rows(having("agent.")))],
+        "agents": [Panel(texts.MODEL_DEFAULTS, _rows(having("agent.")))],
         "salons": [Panel(texts.EVERY_NEW_SALON, _rows(having("salon.")))],
-        "guardrails": [Panel(texts.THE_HARD_LIMITS, _rows(switches))],
+        "guardrails": [
+            Panel(texts.THE_HARD_LIMITS, _rows(switches)),
+            Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL))),
+        ],
     }
     return _mode_panels(entries, mode) if section == MODES else panels[section]
 
@@ -230,16 +243,18 @@ async def _models(request: Request, wanted: bool) -> ModelChoices:
 async def _page(
     request: Request, section: str, mode: Mode, headers: dict[str, str] | None = None
 ) -> Response:
+    panels = _panels(request, section, mode)
+    picks = any(row.kind == "model" for panel in panels for row in panel.rows)
     context: dict[str, Any] = {
         "nav": "settings",
         "sections": SECTIONS,
         "current": section,
         "section": SECTIONS[section],
-        "panels": _panels(request, section, mode),
+        "panels": panels,
         "mode": mode if section == MODES else None,
         "mode_names": MODE_NAMES,
         "mode_line": MODE_LINES[mode],
-        **_row_context(await _models(request, section in ("models", RAPPORTEUR))),
+        **_row_context(await _models(request, picks)),
     }
     return page(request, "settings.html", context, headers=headers)
 
@@ -249,8 +264,6 @@ def _row_context(models: ModelChoices) -> dict[str, Any]:
     return {
         "models": models,
         "efforts": EFFORT_LABELS,
-        "own_model": texts.GUARD_MODEL_EMPTY[:1].upper() + texts.GUARD_MODEL_EMPTY[1:],
-        "guard_model": GUARD_MODEL,
     }
 
 

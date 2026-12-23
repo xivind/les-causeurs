@@ -154,6 +154,16 @@
       if (!same) field.dispatchEvent(new Event("change", { bubbles: true }));
     }
   });
+  /* The link is there only while its field holds something else than the default. */
+  function followReset(event) {
+    var button = event.target.id && document.querySelector('[data-reset="' + event.target.id + '"]');
+    if (!button) return;
+    var value = event.target.value.trim();
+    var number = value !== "" && Number(value) === Number(button.dataset.default);
+    button.hidden = value === button.dataset.default || number;
+  }
+  document.addEventListener("input", followReset);
+  document.addEventListener("change", followReset);
 
   /* An agent's fields save as they are left, one at a time. A field's default is the value that is
      stored, so a field that differs from it is not saved: refused, on its way, or still being typed.
