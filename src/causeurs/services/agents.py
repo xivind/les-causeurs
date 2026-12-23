@@ -12,9 +12,10 @@ from causeurs.catalog.blueprint import (
     least_used_hue,
 )
 from causeurs.catalog.records import AgentTech
+from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
-from causeurs.facts.enums import RUNNING_STATES, AgentKind, SalonState
+from causeurs.facts.enums import RUNNING_STATES, AgentKind, ReasoningEffort, SalonState
 from causeurs.facts.records import (
     AgentFacts,
     AgentProfile,
@@ -30,6 +31,7 @@ from causeurs.store import agents as agent_store
 from causeurs.store import evolution as evolution_store
 from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
+from causeurs.texts.agents import EFFORT_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +234,22 @@ class AgentService:
             return OrderResult(False, toasts.MODEL_MISSING)
         agent_store.set_model(agent.id, stripped)
         return OrderResult(True, toasts.BUILT_IN_MODEL_SET.format(name=agent.name, model=stripped))
+
+    def set_built_in_effort(self, kind: AgentKind, text: str) -> OrderResult:
+        """Give the built-in agent of that kind the reasoning effort, or say what is wrong."""
+        agent = agent_store.built_in(kind)
+        try:
+            value = check_value("agent.reasoning_effort", text)
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        effort = ReasoningEffort(str(value))
+        agent_store.set_reasoning_effort(agent.id, effort)
+        return OrderResult(
+            True,
+            toasts.BUILT_IN_EFFORT_SET.format(
+                name=agent.name, effort=EFFORT_LABELS[effort.value].lower()
+            ),
+        )
 
     def _refuse_a_taken_name(
         self, fields: Mapping[str, str], errors: dict[str, str], own_id: int | None = None

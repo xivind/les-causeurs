@@ -14,6 +14,7 @@ from causeurs.engine.orders import (
     Close,
     Order,
     OrderResult,
+    SetLength,
     SetMaxAgents,
     SetTokenCap,
     apply_order,
@@ -22,6 +23,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     RUNNING_STATES,
     EventKind,
+    Limit,
     LineGroup,
     Mode,
     PauseReason,
@@ -402,6 +404,24 @@ class SalonService:
         except SettingRefused as refused:
             return OrderResult(False, str(refused))
         return self.send(salon_id, SetMaxAgents(max_agents))
+
+    def set_conversation_length(self, salon_id: int, text: str) -> OrderResult:
+        """Change how much conversation the salon keeps word for word to what the Chair typed."""
+        self._salon(salon_id)
+        try:
+            tokens = int(check_value("salon.conversation_max_tokens", text))
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        return self.send(salon_id, SetLength(Limit.CONVERSATION_LENGTH, tokens))
+
+    def set_summary_length(self, salon_id: int, text: str) -> OrderResult:
+        """Change how long the salon's summary may be to what the Chair typed."""
+        self._salon(salon_id)
+        try:
+            tokens = int(check_value("salon.summary_max_tokens", text))
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        return self.send(salon_id, SetLength(Limit.SUMMARY_LENGTH, tokens))
 
     def retune(self) -> None:
         """Give the running engine the stored settings, unless its options are fixed."""

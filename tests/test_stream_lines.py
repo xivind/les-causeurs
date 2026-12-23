@@ -530,6 +530,28 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 LineGroup.CHANGES,
             )
         ],
+        LineKey.CONVERSATION_LENGTH: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.LIMIT,
+                    {"limit": "conversation_max_tokens", "before": 3000, "after": 8000},
+                ),
+                "You changed the conversation length from 3,000 to 8,000.",
+                LineGroup.CHANGES,
+            )
+        ],
+        LineKey.SUMMARY_LENGTH: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.LIMIT,
+                    {"limit": "summary_max_tokens", "before": 600, "after": 1000},
+                ),
+                "You changed the summary length from 600 to 1,000.",
+                LineGroup.CHANGES,
+            )
+        ],
         LineKey.AGENT_CHANGED: [
             c(
                 _change(1, ChangeKind.CHANGED, field="politeness", before=6, after=4, salon_id=3),

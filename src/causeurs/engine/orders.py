@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from causeurs.actions.reactions import is_emoji
 from causeurs.catalog.records import SALON_MIN_AGENTS
@@ -101,6 +102,14 @@ class SetMaxAgents:
 
 
 @dataclass(frozen=True)
+class SetLength:
+    """How long the salon's conversation or summary may get, in tokens."""
+
+    limit: Literal[Limit.CONVERSATION_LENGTH, Limit.SUMMARY_LENGTH]
+    tokens: int
+
+
+@dataclass(frozen=True)
 class React:
     message_seq: int
     emoji: str
@@ -121,6 +130,7 @@ Order = (
     | SetGoal
     | SetTokenCap
     | SetMaxAgents
+    | SetLength
     | React
 )
 
@@ -180,9 +190,10 @@ def _chair_move(
     | SetGoal
     | SetTokenCap
     | SetMaxAgents
+    | SetLength
     | React,
 ) -> OrderResult:
-    if isinstance(order, (SetTopic, SetMode, SetGoal, SetTokenCap, SetMaxAgents)):
+    if isinstance(order, (SetTopic, SetMode, SetGoal, SetTokenCap, SetMaxAgents, SetLength)):
         return _setting_move(recorder, salon, label, order)
     if isinstance(order, (Invite, Snooze, Wake)):
         return _cast_move(recorder, salon, label, order)
@@ -213,7 +224,7 @@ def _setting_move(
     recorder: Recorder,
     salon: SalonFacts,
     label: str,
-    order: SetTopic | SetMode | SetGoal | SetTokenCap | SetMaxAgents,
+    order: SetTopic | SetMode | SetGoal | SetTokenCap | SetMaxAgents | SetLength,
 ) -> OrderResult:
     match order:
         case SetTopic():
@@ -226,6 +237,8 @@ def _setting_move(
             return _set_token_cap(recorder, salon, order.token_cap)
         case SetMaxAgents():
             return _set_max_agents(recorder, salon, order.max_agents)
+        case SetLength():
+            return _set_length(recorder, salon, label, order)
     raise AssertionError("unknown order")
 
 
@@ -443,6 +456,27 @@ def _set_max_agents(recorder: Recorder, salon: SalonFacts, max_agents: int) -> O
     salon_store.set_max_agents(recorder.salon_id, max_agents)
     recorder.limit_changed(Limit.MAX_AGENTS, salon.max_agents, max_agents)
     return OrderResult(True, toasts.MAX_AGENTS_SET.format(label=label, max_agents=max_agents))
+
+
+def _set_length(recorder: Recorder, salon: SalonFacts, label: str, order: SetLength) -> OrderResult:
+    if order.limit is Limit.CONVERSATION_LENGTH:
+        before = salon.conversation_max_tokens
+        if order.tokens == before:
+            return OrderResult(False, toasts.CONVERSATION_LENGTH_SAME.format(label=label))
+        salon_store.set_conversation_max_tokens(recorder.salon_id, order.tokens)
+        recorder.limit_changed(Limit.CONVERSATION_LENGTH, before, order.tokens)
+        return OrderResult(
+            True,
+            toasts.CONVERSATION_LENGTH_SET.format(label=label, tokens=f"{order.tokens:,}"),
+        )
+    before = salon.summary_max_tokens
+    if order.tokens == before:
+        return OrderResult(False, toasts.SUMMARY_LENGTH_SAME.format(label=label))
+    salon_store.set_summary_max_tokens(recorder.salon_id, order.tokens)
+    recorder.limit_changed(Limit.SUMMARY_LENGTH, before, order.tokens)
+    return OrderResult(
+        True, toasts.SUMMARY_LENGTH_SET.format(label=label, tokens=f"{order.tokens:,}")
+    )
 
 
 def _react(recorder: Recorder, order: React) -> OrderResult:

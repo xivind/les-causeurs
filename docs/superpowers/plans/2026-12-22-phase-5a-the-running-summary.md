@@ -313,3 +313,11 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1176 passed).
 - Mutation: `keep = limit` in place of `keep = limit // 2` fails `test_a_jump_keeps_the_newest_events_within_the_keep_limit` (2 != 5).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 3: The Chair changes them, and the Rapporteur's reasoning effort
+
+- Done: `Limit` gains `CONVERSATION_LENGTH`/`SUMMARY_LENGTH`, `LineKey` gains `CONVERSATION_LENGTH`/`SUMMARY_LENGTH`; `SetLength` order stores the length, calls `limit_changed`, refuses a same length; `SalonService.set_conversation_length`/`set_summary_length`; `CONVERSATION_LENGTH_SET`/`SAME`, `SUMMARY_LENGTH_SET`/`SAME`, `BUILT_IN_EFFORT_SET`; stream texts and `_LIMIT_LINES`; `store/agents.set_reasoning_effort`; `AgentService.set_built_in_effort`.
+- Tests: `test_the_lengths_change_per_salon`, `test_the_rapporteurs_effort` (`tests/test_summary_services.py`); `_build_cases` gains the two limit keys (`tests/test_stream_lines.py`). Saw them fail first.
+- Commit: `Let the Chair change a salon's lengths and the Rapporteur's effort`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1180 passed).
+- Deviations: none. Left undone: none. Open questions: none.

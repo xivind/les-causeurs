@@ -137,6 +137,8 @@ class StreamKind(StrEnum):
 class Limit(StrEnum):
     TOKEN_CAP = "token_cap"
     MAX_AGENTS = "max_agents"
+    CONVERSATION_LENGTH = "conversation_max_tokens"
+    SUMMARY_LENGTH = "summary_max_tokens"
 
 
 class LineGroup(StrEnum):
@@ -208,6 +210,8 @@ class LineKey(StrEnum):
     PROBLEM_ENDED = "problem_ended"
     REMARKED = "remarked"
     REMARKED_MIDPOINT = "remarked_midpoint"
+    CONVERSATION_LENGTH = "conversation_length"
+    SUMMARY_LENGTH = "summary_length"
 
 
 class Stance(StrEnum):

@@ -385,22 +385,22 @@ def _remark_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     return _made(LineKey.REMARKED, LineGroup.STATUS, texts.REMARKED, {"about": about})
 
 
+_LIMIT_LINES: Mapping[Limit, tuple[LineKey, str]] = {
+    Limit.TOKEN_CAP: (LineKey.TOKEN_CAP, texts.TOKEN_CAP),
+    Limit.MAX_AGENTS: (LineKey.AGENT_LIMIT, texts.AGENT_LIMIT),
+    Limit.CONVERSATION_LENGTH: (LineKey.CONVERSATION_LENGTH, texts.CONVERSATION_LENGTH),
+    Limit.SUMMARY_LENGTH: (LineKey.SUMMARY_LENGTH, texts.SUMMARY_LENGTH),
+}
+
+
 def _limit_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     data = timed.entry.data
-    before = f"{data['before']:,}"
-    after = f"{data['after']:,}"
-    if Limit(data["limit"]) is Limit.TOKEN_CAP:
-        return _made(
-            LineKey.TOKEN_CAP,
-            LineGroup.CHANGES,
-            texts.TOKEN_CAP,
-            {"before": before, "after": after},
-        )
+    key, template = _LIMIT_LINES[Limit(data["limit"])]
     return _made(
-        LineKey.AGENT_LIMIT,
+        key,
         LineGroup.CHANGES,
-        texts.AGENT_LIMIT,
-        {"before": before, "after": after},
+        template,
+        {"before": f"{data['before']:,}", "after": f"{data['after']:,}"},
     )
 
 
