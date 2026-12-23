@@ -323,6 +323,36 @@ async def test_the_rapporteur_shows_while_it_sums_up(parts: Parts, chair: TestCl
     assert "summing up" not in chair.get(f"/salons/{salon_id}").text.lower()
 
 
+async def test_a_summary_is_a_line_that_opens(parts: Parts, chair: TestClient) -> None:
+    salon_id, hana, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+    for text in ("One", "Two"):
+        write.post_message(get_agent(hana), text, None, (), 1)
+    events = open_stream(parts, salon_id, 2)
+    assert 'class="cut"' not in await take(events)
+
+    write.summary(SummaryStep.WRITTEN, 1, "### Rivers\n<b>x</b> *flows*")
+    live = await take(events)
+    page = chair.get(f"/salons/{salon_id}").text
+    back = await take(open_stream(parts, salon_id, 2))
+
+    for shown in (live, back):
+        assert '<div hx-swap-oob="afterend:#m-1"><details id="cut-1" class="cut">' in shown
+    assert 'hx-swap-oob="afterend' not in page
+    assert page.index('id="m-1"') < page.index('id="cut-1"') < page.index('id="m-2"')
+    for shown in (live, back, page):
+        assert "The Rapporteur summed up the earlier conversation" in shown
+        assert "<p><strong>Rivers</strong></p>" in shown
+        assert "&lt;b&gt;x&lt;/b&gt; <em>flows</em>" in shown
+
+    away = open_stream(parts, salon_id, 0)
+    await take(away)
+    missed = [await take(away) for _ in range(2)]
+    assert 'id="m-1"' in missed[0]
+    assert missed[0].index('id="m-1"') < missed[0].index('id="cut-1"')
+    assert "cut-1" not in missed[1]
+
+
 async def test_the_rapporteurs_tokens_need_no_seat(parts: Parts) -> None:
     salon_id, hana, tom = a_salon(parts)
     events = open_stream(parts, salon_id)

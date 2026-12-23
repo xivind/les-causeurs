@@ -32,4 +32,8 @@ SUMMARY_SO_FAR = "# Your summary so far"
 SUMMARY_NONE_YET = "You have not written a summary yet."
 SUMMARY_PART = "# What leaves their view now"
 SUMMARY_TURN = "Write the new summary, in at most {max_words} words."
-SUMMARY_IN_PROMPT = "# What was said before\nThe Rapporteur's summary of the earlier conversation:"
+SUMMARY_IN_PROMPT = (
+    "# What was said before\n"
+    "The Rapporteur's summary of the earlier conversation. The exact words are gone, your own "
+    "too: speak of them in substance, and never give them as a quote."
+)

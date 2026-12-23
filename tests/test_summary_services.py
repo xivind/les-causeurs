@@ -11,17 +11,19 @@ from causeurs.engine.orders import OrderResult
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     AgentKind,
+    EventKind,
     LineGroup,
     Mode,
     ReasoningEffort,
     SalonState,
     SummaryStep,
 )
+from causeurs.facts.records import ChangeView, SummaryView
 from causeurs.services.agents import AgentService
 from causeurs.services.salons import SalonService
 from causeurs.services.settings import SettingsService
-from causeurs.store.agents import built_in, set_model
-from causeurs.store.salon import get_salon
+from causeurs.store.agents import agent_facts, built_in, set_model
+from causeurs.store.salon import events_from, get_salon
 
 FIELDS = {
     "topic": "Who owns a river?",
@@ -149,6 +151,29 @@ async def test_a_first_start_without_a_rapporteur_warns_once(db: SqliteDatabase)
     assert second == OrderResult(True, "The triangle of meaning is running.")
     assert first.ok
     assert second.ok
+
+
+def test_a_summary_stands_after_the_last_event_it_covers(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally, state=SalonState.PAUSED.value)
+    salons, clock = service()
+    recorder = Recorder(salon.id, RecordingHub(), clock)
+    for text in ("One", "Two", "Three"):
+        recorder.post_message(agent_facts(sally), text, None, (), 1)
+
+    recorder.summary(SummaryStep.BEGAN, 2)
+    recorder.summary(SummaryStep.WRITTEN, 2, "They **counted**.")
+    recorder.summary(SummaryStep.WRITTEN, 1)
+    recorder.summary(SummaryStep.FAILED, 3)
+    recorder.summary(SummaryStep.WRITTEN, 3, "To three.")
+
+    shown = [
+        entry.text if isinstance(entry, SummaryView) else entry.message.text
+        for entry in salons.view(salon.id).conversation
+        if not isinstance(entry, ChangeView)
+    ]
+    assert shown == ["One", "Two", "They **counted**.", "Three", "To three."]
+    assert [event.kind for event in events_from(salon.id, 1)] == [EventKind.MESSAGE] * 3
 
 
 async def test_a_first_start_with_a_rapporteur_does_not_warn(db: SqliteDatabase) -> None:

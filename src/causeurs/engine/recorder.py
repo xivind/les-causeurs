@@ -23,6 +23,7 @@ from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
 from causeurs.rules.arc import ArcChange, Remark
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
+from causeurs.texts.agents import EFFORT_LABELS
 from causeurs.texts.toasts import REASONING_REFUSED
 
 
@@ -214,7 +215,11 @@ class Recorder:
         )
         self.toast(
             "warning",
-            REASONING_REFUSED.format(name=agent.name, model=agent.model),
+            REASONING_REFUSED.format(
+                name=agent.name,
+                model=agent.model,
+                effort=EFFORT_LABELS[agent.reasoning_effort.value],
+            ),
         )
 
     def add_state(self, state: SalonStateFacts, change: ArcChange) -> None:
@@ -262,10 +267,12 @@ class Recorder:
         streams.add_entry(self.salon_id, None, StreamKind.SALON_STATE, data, now)
         self.hub.publish(StatusUpdate(self.salon_id, "salon_state", data))
 
-    def summary(self, step: SummaryStep, upto_seq: int) -> None:
-        """Note what became of a summary: an entry of the salon's own, then the screen."""
+    def summary(self, step: SummaryStep, upto_seq: int, text: str = "") -> None:
+        """Note what became of a summary: an entry of the salon's own, then the screen. A written
+        one is kept there with its text: the salon itself holds only the newest."""
         data = {"step": step.value, "upto_seq": upto_seq}
-        streams.add_entry(self.salon_id, None, StreamKind.SUMMARY, data, self.clock.now())
+        kept = {**data, "text": text} if text else data
+        streams.add_entry(self.salon_id, None, StreamKind.SUMMARY, kept, self.clock.now())
         self.hub.publish(StatusUpdate(self.salon_id, "summary", data))
 
     def settle(self) -> None:

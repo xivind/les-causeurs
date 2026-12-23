@@ -445,6 +445,15 @@ button.reaction:hover { border-color: var(--control-border); color: var(--ink); 
   .bubble:has(+ .under) { padding-bottom: var(--space-5); }
 }
 .change-line { padding: var(--space-2) var(--space-4); text-align: center; }
+.cut > summary { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-target); padding: 0 var(--space-4); list-style: none; cursor: pointer; }
+.cut > summary::-webkit-details-marker { display: none; }
+.cut > summary > * { flex: none; }
+.cut > summary > span:first-of-type { flex: 0 1 auto; text-align: center; }
+.cut > summary::before, .cut > summary::after { content: ""; flex: 1 1 0; border-top: var(--hairline) solid var(--line); }
+.cut > summary:hover { color: var(--ink); }
+.cut[open] .chev { transform: rotate(180deg); }
+.cut-text { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 var(--space-4) var(--space-3); padding: var(--space-3) var(--space-4); border: var(--hairline) solid var(--line); border-radius: var(--radius-lg); }
+.cut-text :is(p, li) { white-space: pre-wrap; overflow-wrap: anywhere; }
 .arriving { animation: arrive var(--duration-base) var(--ease-enter) both; }
 .landed { animation: land var(--duration-base) var(--ease-spring) both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(var(--space-2)); } }

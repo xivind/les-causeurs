@@ -13,7 +13,8 @@ CUT_OFF = (
 )
 REPLY_INVALID = "{name} skipped a turn: the reply was not valid."
 REASONING_REFUSED = (
-    "{name}'s model, {model}, refuses a reasoning setting; its calls go without one from now."
+    "{name}'s model, {model}, refuses the reasoning effort {effort}, so it reasons as it likes. "
+    "Pick another effort or another model."
 )
 LISTEN_CALL_FAILED = "{name} missed {seqs}: the model call failed."
 LISTEN_REPLY_INVALID = "{name} missed {seqs}: the reply was not valid."

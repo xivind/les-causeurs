@@ -711,6 +711,8 @@ async def test_each_step_is_told_to_the_browsers(db: SqliteDatabase) -> None:
         {"step": "began", "upto_seq": upto_seq},
         {"step": "written", "upto_seq": upto_seq},
     ]
+    kept = entries_of_kind(salon.id, StreamKind.SUMMARY)[-1]
+    assert kept.data["text"] == get_salon(salon.id).stretch.summary
 
 
 async def test_a_second_loss_as_the_salon_stops_lets_nothing_go(db: SqliteDatabase) -> None:

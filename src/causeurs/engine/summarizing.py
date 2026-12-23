@@ -95,7 +95,7 @@ class Summarizing:
                     self._lose(salon, SummaryStep.WITHHELD, upto_seq, SUMMARY_BROKE_A_RULE, rule)
                 return False
             salon_store.set_summary(self._context.salon_id, text, upto_seq)
-            self._context.recorder.summary(SummaryStep.WRITTEN, upto_seq)
+            self._context.recorder.summary(SummaryStep.WRITTEN, upto_seq, text)
             return True
 
     def _lose(

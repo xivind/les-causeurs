@@ -353,6 +353,16 @@ class ChangeView:
 
 
 @dataclass(frozen=True)
+class SummaryView:
+    """A summary, as a line in the conversation after the last event it covers. For the Chair:
+    it is no salon event, and agents have the summary in their prompt."""
+
+    upto_seq: int
+    text: str
+    at: datetime
+
+
+@dataclass(frozen=True)
 class Seat:
     """An agent in the Side bar: its place in the cast, and its tokens in this salon by kind."""
 
@@ -366,7 +376,7 @@ class SalonView:
 
     summary: SalonSummary
     last_event: int
-    conversation: tuple[MessageView | ChangeView, ...]
+    conversation: tuple[MessageView | ChangeView | SummaryView, ...]
     seats: tuple[Seat, ...]
     pause_reason: PauseReason | None
     gives_floor: bool

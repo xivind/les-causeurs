@@ -570,9 +570,12 @@ async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
 async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
-    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
-    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    dropped = ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)
+    r = rig(
+        salon.id, FakeModelClient([dropped, dropped]), ScriptedDirector([[sally.id], [sally.id]])
+    )
 
+    await r.engine.run_beat()
     await r.engine.run_beat()
 
     refused = [
@@ -582,8 +585,8 @@ async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) 
     assert r.toasts() == [
         Toast(
             "warning",
-            "Sally Fisher's model, test-model, refuses a reasoning setting; "
-            "its calls go without one from now.",
+            "Sally Fisher's model, test-model, refuses the reasoning effort Model default, "
+            "so it reasons as it likes. Pick another effort or another model.",
         )
     ]
 

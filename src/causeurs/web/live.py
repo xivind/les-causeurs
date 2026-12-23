@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequen
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
-from itertools import groupby
+from itertools import groupby, pairwise
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -23,9 +23,10 @@ from causeurs.facts.enums import (
     PauseReason,
     SalonChange,
     SalonState,
+    SummaryStep,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, ChangeView, SalonView, Seat
+from causeurs.facts.records import AgentFacts, ChangeView, MessageView, SalonView, Seat, SummaryView
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.rules.mentions import find_mentions
 from causeurs.services.salons import SalonService
@@ -201,6 +202,13 @@ def called(name: str) -> str:
     return CHAIR_SUBJECT if name == CHAIR_NAME else name.split(maxsplit=1)[0]
 
 
+def entry_id(entry: MessageView | ChangeView | SummaryView) -> str:
+    """The element of the page that shows this line of the conversation."""
+    if isinstance(entry, MessageView):
+        return f"m-{entry.message.seq}"
+    return f"cut-{entry.upto_seq}" if isinstance(entry, SummaryView) else f"c-{entry.seq}"
+
+
 def limits(key: str) -> str:
     """The lowest and highest value a setting takes, in words."""
     spec = spec_for(key)
@@ -257,6 +265,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "seat_look": seat_look,
         "at_cap": at_cap,
         "change_text": change_text,
+        "entry_id": entry_id,
         "state_names": texts.STATE_NAMES,
         "state_icons": STATE_ICONS,
         "running_states": RUNNING_STATES,
@@ -272,6 +281,18 @@ def parts_of(view: SalonView, parts: Collection[str], **more: Any) -> str:
     return fragment(
         "_salon_update.html", {**salon_context(view), "parts": parts, "oob": True, **more}
     )
+
+
+def summary_lines(view: SalonView) -> dict[str, str]:
+    """The line of each summary, by the element it goes after. The page leaves out one it shows."""
+    context = salon_context(view)
+    return {
+        entry_id(before): fragment(
+            "_salon_entry.html", {**context, "entry": entry, "after": entry_id(before)}
+        )
+        for before, entry in pairwise(view.conversation)
+        if isinstance(entry, SummaryView)
+    }
 
 
 def _event(name: str, data: str, number: int | None = None) -> str:
@@ -292,10 +313,12 @@ class _Page:
         self._service = service
         self._salon_id = salon_id
         self._view = service.view(salon_id)
+        self._cuts = summary_lines(self._view)
 
     def opening(self) -> str:
-        """The states and counters as they are now: a browser that was away missed them."""
-        return _event("update", parts_of(self._view, EVERY_PART))
+        """The states, the counters and the summaries as they are now: a browser that was away
+        missed them."""
+        return _event("update", parts_of(self._view, EVERY_PART) + "".join(self._cuts.values()))
 
     def show(self, item: HubItem) -> str:
         """The item as events for the browser; empty when the page does not show it."""
@@ -314,7 +337,9 @@ class _Page:
             context |= {"again": True, "landed": item.payload["emoji"]}
             return _event("update", fragment("_salon_entry.html", context), item.seq)
         context["arriving"] = True
-        return _event("message", fragment("_salon_entry.html", context), item.seq)
+        shown = _event("message", fragment("_salon_entry.html", context), item.seq)
+        cut = self._cuts.get(entry_id(entry))
+        return shown if cut is None else shown + _event("update", cut)
 
     def _status(self, item: StatusUpdate) -> str:
         if item.kind in REDRAWS_ALL:
@@ -331,7 +356,11 @@ class _Page:
         if item.kind == "floor":
             return _event("update", parts_of(self._view, (SEATS,)))
         if item.kind == "summary":
-            return _event("update", parts_of(self._view, (TYPING, SEATS)))
+            shown = parts_of(self._view, (TYPING, SEATS))
+            if item.payload["step"] == SummaryStep.WRITTEN.value:
+                lines = summary_lines(self._service.view(self._salon_id))
+                shown += "".join(lines.values())
+            return _event("update", shown)
         parts = {"agent_state": (TYPING,), "tokens": (TOKENS,), "hand": ()}[item.kind]
         agent_id = item.payload["agent_id"]
         raised = agent_id if item.payload.get("raised") else None

@@ -14,7 +14,14 @@ from causeurs.engine.reply import (
     get_verdict,
 )
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import RUNNING_STATES, AgentState, PauseReason, SalonState, UsageKind
+from causeurs.facts.enums import (
+    RUNNING_STATES,
+    AgentState,
+    PauseReason,
+    ReasoningEffort,
+    SalonState,
+    UsageKind,
+)
 from causeurs.facts.records import AgentFacts, SalonFacts
 from causeurs.store import salon as salon_store
 from causeurs.texts.toasts import AGENT_SPENT, BUDGET_PAUSED, SALON_CAP, salon_label
@@ -28,6 +35,7 @@ class Budget:
     def __init__(self, context: SalonContext) -> None:
         self._context = context
         self._reserved = 0
+        self._told_refused: set[tuple[str, ReasoningEffort]] = set()
         self._repair_budget = RepairBudget(self.may_start, self.release)
 
     def should_stop(self) -> bool:
@@ -91,7 +99,9 @@ class Budget:
         self._record_usage(agent, kind, outcome.usage, seconds)
         if outcome.reasoning_text:
             self._context.recorder.reasoning(agent, outcome.reasoning_text)
-        if outcome.reasoning_dropped:
+        refused = (agent.model, agent.reasoning_effort)
+        if outcome.reasoning_dropped and refused not in self._told_refused:
+            self._told_refused.add(refused)
             self._context.recorder.reasoning_refused(agent)
         if outcome.failure == "budget":
             self._pause_on_error(outcome.detail or "")

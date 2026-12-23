@@ -113,20 +113,24 @@ class OpenAIModelClient:
         self._client = client or AsyncOpenAI(
             base_url=base_url, api_key=api_key, timeout=timeout, max_retries=0
         )
-        self._refused_reasoning: set[str] = set()
+        self._refused_efforts: set[tuple[str, str | None]] = set()
 
     async def chat(self, request: ChatRequest) -> ChatResult:
-        if request.model in self._refused_reasoning:
-            request = replace(request, reasoning_effort=None)
-        try:
-            return await self._call_with_retry(request)
-        except _ReasoningRefused:
-            self._refused_reasoning.add(request.model)
-            logger.info(
-                "Model refuses reasoning_effort, sent without it from now: %s", request.model
-            )
-            result = await self._call_with_retry(replace(request, reasoning_effort=None))
-            return replace(result, reasoning_dropped=True)
+        """One call. A model may refuse one reasoning effort and take another, so only the one it
+        refused is left out from then on, and every result made without it says so."""
+        asked = (request.model, request.reasoning_effort)
+        if asked not in self._refused_efforts:
+            try:
+                return await self._call_with_retry(request)
+            except _ReasoningRefused:
+                self._refused_efforts.add(asked)
+                logger.info(
+                    "Model refuses reasoning_effort %s, sent without it from now: %s",
+                    request.reasoning_effort,
+                    request.model,
+                )
+        result = await self._call_with_retry(replace(request, reasoning_effort=None))
+        return replace(result, reasoning_dropped=True)
 
     async def models(self) -> list[str]:
         """The ids the endpoint's /v1/models returns for the key, sorted without regard to case."""

@@ -5,13 +5,21 @@ from typing import cast as type_cast
 
 from peewee import fn
 
-from causeurs.facts.enums import AuthorKind, EventKind, SalonChange, UsageKind
+from causeurs.facts.enums import (
+    AuthorKind,
+    EventKind,
+    SalonChange,
+    StreamKind,
+    SummaryStep,
+    UsageKind,
+)
 from causeurs.facts.records import (
     ChangeView,
     MessageFacts,
     MessageView,
     ReactionFacts,
     SalonEventFacts,
+    SummaryView,
 )
 from causeurs.rules.emoji import is_emoji_only
 from causeurs.store.agents import agent_names
@@ -23,11 +31,24 @@ from causeurs.store.salon import (
     TokenUsage,
     event_facts,
 )
+from causeurs.store.streams import entries_of_kind
 from causeurs.texts.prompt import CHAIR_NAME
 
 
-def conversation(salon_id: int) -> list[MessageView | ChangeView]:
-    """Every message and change to the salon, in the order of their salon events."""
+def _summary_views(salon_id: int) -> list[SummaryView]:
+    """The summaries whose text was kept, by the last event each covers."""
+    found = [
+        SummaryView(int(kept.data["upto_seq"]), str(kept.data["text"]), kept.created_at)
+        for kept in entries_of_kind(salon_id, StreamKind.SUMMARY)
+        if kept.data["step"] == SummaryStep.WRITTEN.value and kept.data.get("text")
+    ]
+    return sorted(found, key=lambda view: view.upto_seq)
+
+
+def conversation(salon_id: int) -> list[MessageView | ChangeView | SummaryView]:
+    """Every message and change to the salon, in the order of their salon events, and each
+    summary after the last event it covers."""
+    summaries = _summary_views(salon_id)
     messages = _message_views(salon_id)
     rows = (
         SalonEvent.select()
@@ -37,8 +58,10 @@ def conversation(salon_id: int) -> list[MessageView | ChangeView]:
         )
         .order_by(SalonEvent.seq)
     )
-    entries: list[MessageView | ChangeView] = []
+    entries: list[MessageView | ChangeView | SummaryView] = []
     for row in rows:
+        while summaries and summaries[0].upto_seq < row.seq:
+            entries.append(summaries.pop(0))
         event = event_facts(row)
         if event.kind is EventKind.MESSAGE:
             view = messages.get(int(event.data["seq"]))
@@ -46,7 +69,7 @@ def conversation(salon_id: int) -> list[MessageView | ChangeView]:
                 entries.append(view)
         else:
             entries.append(_change_view(row, event))
-    return entries
+    return entries + summaries
 
 
 def entry(salon_id: int, event_seq: int) -> MessageView | ChangeView | None:

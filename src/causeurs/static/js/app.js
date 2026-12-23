@@ -632,6 +632,7 @@
     var shown = event.detail.target;
     var fresh = event.detail.fragment.firstElementChild;
     if (shown.isEqualNode(fresh)) event.detail.shouldSwap = false;
+    if (fresh.matches(".cut") && document.getElementById(fresh.id)) event.detail.shouldSwap = false;
     if (shown.id === "say" && shown.dataset.open === fresh.dataset.open) {
       event.detail.shouldSwap = false;
       lockBox(fresh);
