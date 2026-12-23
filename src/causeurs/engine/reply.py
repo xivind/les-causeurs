@@ -10,6 +10,7 @@ from causeurs.prompts.guard import GuardVerdict, parse_verdict
 from causeurs.prompts.reply import Reply, ReplyError, parse_reply
 from causeurs.prompts.tokens import reservation
 from causeurs.texts.prompt import REPAIR_TEXT
+from causeurs.texts.toasts import SUMMARY_EMPTY
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,18 @@ class ReplyOutcome:
     """What one turn produced. reply is None when the turn failed; detail then says why."""
 
     reply: Reply | None
+    usage: UsageNumbers
+    failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
+    detail: str | None = None
+    reasoning_text: str = ""
+    reasoning_dropped: bool = False
+
+
+@dataclass(frozen=True)
+class TextOutcome:
+    """What one plain-text call produced. text is None when the call failed; detail says why."""
+
+    text: str | None
     usage: UsageNumbers
     failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
     detail: str | None = None
@@ -176,6 +189,46 @@ async def get_reply(
         detail=attempt.detail,
         reasoning_text=attempt.reasoning_text,
         reasoning_dropped=attempt.reasoning_dropped,
+    )
+
+
+async def get_text(client: ModelClient, request: ChatRequest) -> TextOutcome:
+    """Call the model for plain text: nothing to parse, so nothing to repair."""
+    try:
+        result = await client.chat(request)
+    except ModelCallError as error:
+        return TextOutcome(
+            None,
+            UsageNumbers(0, 0, 0),
+            failure="budget" if error.budget else "call",
+            detail=str(error),
+        )
+    usage = _usage(result)
+    reasoning_text = _reasoning_text(result)
+    reasoning_dropped = _dropped(result)
+
+    def failed(failure: Literal["call", "cut_off"], detail: str) -> TextOutcome:
+        return TextOutcome(
+            None,
+            usage,
+            failure=failure,
+            detail=detail,
+            reasoning_text=reasoning_text,
+            reasoning_dropped=reasoning_dropped,
+        )
+
+    if result.finish_reason == "length":
+        return failed("cut_off", "cut off")
+    if not result.text:
+        return failed("call", f"empty response (finish_reason: {result.finish_reason})")
+    text = result.text.strip()
+    if not text:
+        return failed("call", SUMMARY_EMPTY)
+    return TextOutcome(
+        text,
+        usage,
+        reasoning_text=reasoning_text,
+        reasoning_dropped=reasoning_dropped,
     )
 
 

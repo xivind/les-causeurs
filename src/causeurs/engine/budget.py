@@ -6,9 +6,11 @@ from causeurs.engine.context import SalonContext
 from causeurs.engine.reply import (
     RepairBudget,
     ReplyOutcome,
+    TextOutcome,
     UsageNumbers,
     VerdictOutcome,
     get_reply,
+    get_text,
     get_verdict,
 )
 from causeurs.facts.chat import ChatRequest
@@ -65,6 +67,26 @@ class Budget:
         started = self._context.deps.clock.now()
         outcome = await get_reply(self._context.deps.client, request, self._repair_budget)
         seconds = (self._context.deps.clock.now() - started).total_seconds()
+        self._finish(agent, kind, reserved, outcome, seconds)
+        return outcome
+
+    async def text(self, agent: AgentFacts, request: ChatRequest, reserved: int) -> TextOutcome:
+        """Make a call for plain text, on the same terms as a reply."""
+        started = self._context.deps.clock.now()
+        outcome = await get_text(self._context.deps.client, request)
+        seconds = (self._context.deps.clock.now() - started).total_seconds()
+        self._finish(agent, UsageKind.SPEAKING, reserved, outcome, seconds)
+        return outcome
+
+    def _finish(
+        self,
+        agent: AgentFacts,
+        kind: UsageKind,
+        reserved: int,
+        outcome: ReplyOutcome | TextOutcome,
+        seconds: float,
+    ) -> None:
+        """Release the reservation, record what the call cost and said, pause on a budget error."""
         self.release(reserved)
         self._record_usage(agent, kind, outcome.usage, seconds)
         if outcome.reasoning_text:
@@ -73,7 +95,6 @@ class Budget:
             self._context.recorder.reasoning_refused(agent)
         if outcome.failure == "budget":
             self._pause_on_error(outcome.detail or "")
-        return outcome
 
     async def verdict(
         self, agent: AgentFacts, request: ChatRequest, reserved: int

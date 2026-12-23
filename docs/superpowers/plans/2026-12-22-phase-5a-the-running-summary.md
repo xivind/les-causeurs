@@ -330,3 +330,17 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 - Commit: `Write the summary's prompt and give it its place in the agents'`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1184 passed).
 - Deviations: none. Left undone: none. Open questions: none.
+
+### Task 5: The Rapporteur writes the summary
+
+- Done: `StreamKind.SUMMARY`, `SummaryStep`; five summary texts; `TextOutcome`/`get_text`; `Budget.text` with the post-call logic extracted to `_finish`; `Guard.check_text`; `Recorder.summary` and `settle` noting `FAILED`; `engine/summarizing.py` (`Summarizing.catch_up`); `salon_engine._cut_if_due`, `_stretch` keeping the summary, `Summarizing` wired.
+- Tests: `tests/test_summarizing.py` (19 new tests), `tests/fakes.py` (`summary_script`, `summary_requests`, `is_summary_request`), `test_facts.py` last six kinds, `test_layers.py` `ENGINE_IMPORTS`/`salon_engine`. Saw them fail first.
+- RF 1: fails with `WRITTEN` noted before `set_summary`.
+- RF 2: fails with the guard's answer ignored; the length check dropped; `catch_up` True after a loss; a part never let go; let go at the first loss.
+- RF 3: fails with `may_start` skipped; the guard's share made 0; the guard's share not released; the cut made although `catch_up` is False.
+- RF 4: fails with each bound dropped (without the lower one it fails in 27s, not over a minute); every event given in place of `oldest_within`.
+- RF 5: fails with the summary dropped in `_stretch` (both prompt-growth and new-stretch tests).
+- RF 6: fails with `_cut_if_due` always True; the wait removed.
+- Commit: `Have the Rapporteur sum up what leaves the conversation`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1208 passed).
+- Deviations: none. Left undone: none. Open questions: none.

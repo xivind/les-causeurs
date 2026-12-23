@@ -11,6 +11,7 @@ from causeurs.engine.listening import Listening
 from causeurs.engine.measuring import Measuring
 from causeurs.engine.orders import Order, OrderResult, apply_order
 from causeurs.engine.speaking import Speaking
+from causeurs.engine.summarizing import Summarizing
 from causeurs.facts.enums import SalonState, StreamKind
 from causeurs.facts.records import AgentFacts, SalonFacts, Stretch
 from causeurs.prompts.conversation import jump_start
@@ -35,6 +36,7 @@ class SalonEngine:
         self._budget = Budget(self.context)
         guard = Guard(self.context, self._budget)
         self._measuring = Measuring(self.context)
+        self._summarizing = Summarizing(self.context, self._budget, guard)
         self._speaking = Speaking(self.context, self._budget, guard, self._wake_listeners)
         self.listening = Listening(self.context, self._budget, self._speaking.burst_out)
 
@@ -72,12 +74,9 @@ class SalonEngine:
             await self.listening.wait()
             if self._budget.should_stop():
                 return []
+        if not await self._cut_if_due():
+            return []
         salon = self.context.salon()
-        events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
-        jump = jump_start(events, salon.conversation_max_tokens, self.context.options.prompt)
-        if jump is not None and jump != salon.stretch.start_seq:
-            salon_store.set_stretch(self.salon_id, self._stretch(salon, jump))
-            salon = self.context.salon()
         preset = self.context.preset(salon)
         view = FloorView(
             preset,
@@ -123,6 +122,21 @@ class SalonEngine:
         )
         return picked + [agent.id for agent in interjecting]
 
+    async def _cut_if_due(self) -> bool:
+        """Cut a conversation grown too long, its older part summed up first; False when the beat
+        must not go on, because the salon stopped meanwhile."""
+        salon = self.context.salon()
+        events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
+        jump = jump_start(events, salon.conversation_max_tokens, self.context.options.prompt)
+        if jump is None or jump == salon.stretch.start_seq:
+            return True
+        if not await self._summarizing.catch_up(jump):
+            return False
+        salon = self.context.salon()
+        salon_store.set_stretch(self.salon_id, self._stretch(salon, jump))
+        await self.listening.wait()
+        return not self._budget.should_stop()
+
     async def _speak_all(self, turns: Sequence[Awaitable[None]]) -> None:
         """Wait for every speaking call, then raise the first error, if any."""
         outcomes = await asyncio.gather(*turns, return_exceptions=True)
@@ -148,6 +162,8 @@ class SalonEngine:
             salon.state is SalonState.RUNNING,
             salon.goal,
             awake,
+            salon.stretch.summary,
+            salon.stretch.summary_seq,
         )
 
     def refresh_stretch(self) -> None:

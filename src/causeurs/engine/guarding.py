@@ -51,6 +51,10 @@ class Guard:
         if text is None or estimate_tokens(text) > self._context.length_limit(limit):
             self._budget.release(reserved)
             return None
+        return await self.check_text(agent, text, reserved)
+
+    async def check_text(self, agent: AgentFacts, text: str, reserved: int) -> Withheld | None:
+        """Ask the guard about a text others will read; None when it may be read."""
         categories = self._context.options.guard.categories()
         if not categories:
             self._budget.release(reserved)

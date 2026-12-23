@@ -39,12 +39,13 @@ def test_new_enum_values() -> None:
     assert StreamKind.WITHHELD.value == "withheld"
     assert UsageKind.GUARD.value == "guard"
     assert AuthorKind.RAPPORTEUR.value == "rapporteur"
-    assert [kind.value for kind in StreamKind][-5:] == [
+    assert [kind.value for kind in StreamKind][-6:] == [
         "phase",
         "problem",
         "remark",
         "limit",
         "failed",
+        "summary",
     ]
 
 

@@ -132,6 +132,16 @@ class StreamKind(StrEnum):
     REMARK = "remark"
     LIMIT = "limit"
     FAILED = "failed"
+    SUMMARY = "summary"
+
+
+class SummaryStep(StrEnum):
+    """What became of one summary: begun, written, withheld by the guard, or failed."""
+
+    BEGAN = "began"
+    WRITTEN = "written"
+    WITHHELD = "withheld"
+    FAILED = "failed"
 
 
 class Limit(StrEnum):
