@@ -32,7 +32,6 @@ from causeurs.facts.enums import (
     SalonChange,
     SalonState,
     StreamKind,
-    SummaryStep,
     UsageKind,
 )
 from causeurs.facts.records import (
@@ -58,7 +57,7 @@ from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
 from causeurs.store import views
 from causeurs.store.agents import built_in, find_member, members
-from causeurs.store.streams import entries_of_kind
+from causeurs.store.streams import entries_of_kind, summary_under_way
 from causeurs.texts import toasts
 
 logger = logging.getLogger(__name__)
@@ -500,8 +499,7 @@ class SalonService:
     def summarizing(self, salon_id: int) -> bool:
         """Whether the Rapporteur is writing the running summary now."""
         self._salon(salon_id)
-        summaries = entries_of_kind(salon_id, StreamKind.SUMMARY)
-        return bool(summaries) and summaries[-1].data.get("step") == SummaryStep.BEGAN.value
+        return summary_under_way(salon_id) is not None
 
     def stream(
         self,

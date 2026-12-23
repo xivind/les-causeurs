@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from peewee import CharField, ForeignKeyField, TextField
 
-from causeurs.facts.enums import StreamKind
+from causeurs.facts.enums import StreamKind, SummaryStep
 from causeurs.facts.records import RowBound, StreamEntryFacts, TimedEntry
 from causeurs.store.agents import Agent
 from causeurs.store.db import BaseModel, UtcDateTimeField
@@ -55,6 +55,14 @@ def entries_of_kind(salon_id: int, kind: StreamKind) -> list[StreamEntryFacts]:
         (StreamEntry.salon == salon_id) & (StreamEntry.kind == kind.value)
     )
     return [_facts(row) for row in query.order_by(StreamEntry.id)]
+
+
+def summary_under_way(salon_id: int) -> int | None:
+    """The last event the summary now being written covers; None when none is being written."""
+    entries = entries_of_kind(salon_id, StreamKind.SUMMARY)
+    if not entries or entries[-1].data["step"] != SummaryStep.BEGAN.value:
+        return None
+    return int(entries[-1].data["upto_seq"])
 
 
 def entries_beyond(

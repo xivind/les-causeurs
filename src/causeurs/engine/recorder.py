@@ -23,7 +23,6 @@ from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
 from causeurs.rules.arc import ArcChange, Remark
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
-from causeurs.store.streams import entries_of_kind
 from causeurs.texts.toasts import REASONING_REFUSED
 
 
@@ -270,13 +269,13 @@ class Recorder:
         self.hub.publish(StatusUpdate(self.salon_id, "summary", data))
 
     def settle(self) -> None:
-        """Set every agent left composing back to listening: its call is gone."""
+        """End what was left under way, its call gone: agents composing, and a summary."""
         for member in salon_store.cast(self.salon_id):
             if member.state is AgentState.COMPOSING:
                 self.set_agent_state(member.agent, AgentState.LISTENING)
-        summaries = entries_of_kind(self.salon_id, StreamKind.SUMMARY)
-        if summaries and summaries[-1].data.get("step") == SummaryStep.BEGAN.value:
-            self.summary(SummaryStep.FAILED, int(summaries[-1].data["upto_seq"]))
+        upto_seq = streams.summary_under_way(self.salon_id)
+        if upto_seq is not None:
+            self.summary(SummaryStep.FAILED, upto_seq)
 
     def set_floor(self, agent_id: int | None) -> None:
         now = self.clock.now()

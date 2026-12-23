@@ -15,7 +15,6 @@ from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in
 from causeurs.texts.toasts import (
-    SUMMARY_EMPTY,
     SUMMARY_FAILED,
     SUMMARY_LET_GO,
     SUMMARY_TOO_LONG,
@@ -83,19 +82,16 @@ class Summarizing:
                 salon.summary_max_tokens
             ):
                 self._budget.release(guard_share)
-                why = SUMMARY_TOO_LONG if text is not None else (outcome.detail or SUMMARY_EMPTY)
+                why = SUMMARY_TOO_LONG if text is not None else outcome.detail
                 self._lose(salon, SummaryStep.FAILED, upto_seq, why, SUMMARY_FAILED)
                 return False
             withheld = await self._guard.check_text(rapporteur, text, guard_share)
             if withheld is not None:
-                step = SummaryStep.WITHHELD if withheld.category is not None else SummaryStep.FAILED
-                why = (
-                    withheld.category.value
-                    if withheld.category is not None
-                    else (withheld.detail or SUMMARY_EMPTY)
-                )
-                toast = SUMMARY_WITHHELD if withheld.category is not None else SUMMARY_FAILED
-                self._lose(salon, step, upto_seq, why, toast)
+                if withheld.category is None:
+                    self._lose(salon, SummaryStep.FAILED, upto_seq, withheld.detail, SUMMARY_FAILED)
+                else:
+                    rule = withheld.category.value
+                    self._lose(salon, SummaryStep.WITHHELD, upto_seq, rule, SUMMARY_WITHHELD)
                 return False
             salon_store.set_summary(self._context.salon_id, text, upto_seq)
             self._context.recorder.summary(SummaryStep.WRITTEN, upto_seq)
@@ -106,7 +102,7 @@ class Summarizing:
         salon: SalonFacts,
         step: SummaryStep,
         upto_seq: int,
-        why: str,
+        why: str | None,
         toast: str,
     ) -> None:
         """Note a summary that was not written, and let the part go if it was lost twice."""
@@ -118,4 +114,4 @@ class Summarizing:
         self._context.recorder.summary(step, upto_seq)
         if running:
             self._context.recorder.toast("warning", SUMMARY_LET_GO if let_go else toast)
-        self._last_loss_seq = salon.stretch.summary_seq
+            self._last_loss_seq = salon.stretch.summary_seq
