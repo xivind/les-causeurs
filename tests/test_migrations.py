@@ -102,13 +102,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (10)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (11)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db, T0)
 
     assert str(info.value) == (
-        "The database is at schema version 10, newer than this app (9). "
+        "The database is at schema version 11, newer than this app (10). "
         "Use a newer version of the app."
     )
 
@@ -243,7 +243,7 @@ def _a_version_2_database() -> SqliteDatabase:
 def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
     db = _a_version_2_database()
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     assert _fetch(db, "SELECT max_agents FROM salon") == [(6,)]
     assert _fetch(db, "SELECT COUNT(*) FROM salon") == [(1,)]
@@ -353,7 +353,7 @@ def _a_version_3_database() -> SqliteDatabase:
 def test_step_4_adds_the_arcstate_table() -> None:
     db = _a_version_3_database()
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert "arcstate" in names
@@ -391,7 +391,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
     db = _a_version_4_database()
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     assert _fetch(db, "SELECT id, hue FROM agent ORDER BY id") == [
         (1, "rose"), (2, "rose"), (3, "rose"), (9, "ember"),
@@ -422,7 +422,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
 def test_step_5_matches_the_blueprint() -> None:
     db = _a_version_4_database()
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     rows = _fetch(db, "SELECT snapshot FROM agentchange ORDER BY id")
     assert list(json.loads(rows[0][0])) == list(BLUEPRINT_FIELDS)
@@ -447,7 +447,7 @@ def test_step_6_keeps_reactions_and_lets_the_chair_react() -> None:
     )
     db.pragma("foreign_keys", 1)
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     assert _fetch(db, "SELECT * FROM reaction") == [(7, 1, 9, "👏", now)]
     assert _fetch(db, "SELECT stretch_cast FROM salon") == [("[]",)]
@@ -486,7 +486,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
             "'2026-12-06T00:00:00.000000+00:00')",
         )
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     assert _fetch(db, "SELECT salon_id, turn_seq FROM invitation ORDER BY id") == [(1, 3), (2, 0)]
 
@@ -494,7 +494,7 @@ def test_step_7_counts_every_old_message_as_read() -> None:
 def test_step_8_adds_the_indexes() -> None:
     db = SqliteDatabase(":memory:")
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     names = {row[0] for row in _fetch(db, "SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert {
@@ -523,7 +523,7 @@ def test_step_9_adds_the_running_summary() -> None:
     )
     before = _fetch(db, f"SELECT {columns} FROM salon ORDER BY id")
 
-    assert migrate(db, T0) == 9
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     assert _fetch(
         db,
@@ -531,3 +531,21 @@ def test_step_9_adds_the_running_summary() -> None:
         "summary_max_tokens FROM salon ORDER BY id",
     ) == [("", 0, 3000, 600), ("", 0, 3000, 600)]
     assert _fetch(db, f"SELECT {columns} FROM salon ORDER BY id") == before
+
+
+def test_step_10_goes_on_from_the_highest_salon() -> None:
+    db = _a_version_4_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:9])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 9)
+        migrate(db, T0)
+    others = [row[1] for row in _fetch(db, "PRAGMA table_info(salon)") if row[1] != "id"]
+    names = ", ".join(others)
+    _run(db, f"INSERT INTO salon (id, {names}) SELECT 12, {names} FROM salon LIMIT 1")
+
+    assert migrate(db, T0) == 10
+
+    assert _fetch(db, "SELECT last FROM salonnumber") == [(12,)]
+    empty = SqliteDatabase(":memory:")
+    migrate(empty, T0)
+    assert _fetch(empty, "SELECT last FROM salonnumber") == [(0,)]

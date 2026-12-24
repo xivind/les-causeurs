@@ -83,6 +83,13 @@ class Salon(BaseModel):
     summary_max_tokens = IntegerField(default=SALON_SUMMARY_MAX_TOKENS)
 
 
+class SalonNumber(BaseModel):
+    """The highest number a salon was given, in one row: a deleted salon's number is never given
+    again, so an old link leads nowhere rather than to another salon."""
+
+    last = IntegerField()
+
+
 class Invitation(BaseModel):
     salon = ForeignKeyField(Salon, on_delete="CASCADE")
     agent = ForeignKeyField(Agent, on_delete="CASCADE")
@@ -277,8 +284,10 @@ def create_salon(
     now: datetime,
 ) -> SalonFacts:
     """Store a new salon; its stretch is the salon's own topic, mode and chair presence."""
-    return salon_facts(
-        Salon.create(
+    with database.atomic():
+        SalonNumber.update(last=SalonNumber.last + 1).execute()
+        row = Salon.create(
+            id=SalonNumber.select(SalonNumber.last).scalar(),
             topic=topic,
             mode=mode.value,
             state=state.value,
@@ -293,7 +302,7 @@ def create_salon(
             stretch_goal="",
             created_at=now,
         )
-    )
+    return salon_facts(row)
 
 
 def invite(salon_id: int, agent_id: int) -> None:

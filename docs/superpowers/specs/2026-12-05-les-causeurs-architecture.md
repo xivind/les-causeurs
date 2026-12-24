@@ -61,6 +61,7 @@ Every decision on how the GUI looks rests on the design profile and its tokens; 
 ### 2. Persistence: SQLite with Peewee
 
 - One SQLite file in the data folder, WAL mode, accessed through Peewee (the owner's house ORM), only from `store/` (decision 15). Tests use a fresh in-memory database. Tables change through migrations (decision 16).
+- **A salon's number is never given twice** (settled 2026-12-24): the highest one given is stored, so a link to a deleted salon leads nowhere, not to another salon. Short numbers, no unguessable ids: there is one user, behind a password.
 - **The database holds everything the app reads or writes as text:** salons, agents (including memory, split into user-written and agent-written), messages, reactions, states, counters, each agent's stream and evolution log, boards, the extracted text of documents, and the Workspace's documents (including the Rapporteur's reports). The final summary is the Rapporteur's last message in the salon; the transcript is not stored but built at each download (settled 2026-12-22, phase 5).
 - **Disk holds only uploaded originals:** PDF, Word, PowerPoint and image files, which the app never changes. Anything downloaded (the transcript, a board as SVG, a Workspace document) is made from the database at that moment. (Settled 2026-12-10; before, the extracted markdown and the Workspace were files.)
 - Ownership: documents, avatar and memory belong to the agent and follow it into every salon; the Workspace and the Whiteboard belong to the salon.

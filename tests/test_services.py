@@ -770,6 +770,21 @@ def test_delete_a_paused_salon(db: SqliteDatabase, caplog: pytest.LogCaptureFixt
     assert invitation_counts() == {}
 
 
+def test_a_deleted_salons_number_is_not_given_again(db: SqliteDatabase) -> None:
+    cast = [make_agent("Sally Fisher").id, make_agent("Tom Berg").id]
+    hub, clock = RecordingHub(), FakeClock()
+    salons = SalonService(hub, clock, FakeModelClient(), ScriptedDirector([[]]))
+    first, second = [salons.create_salon("Rivers", Mode.TOWN_HALL, cast).id for _ in range(2)]
+
+    assert salons.delete(second).ok
+    third = salons.create_salon("Rivers", Mode.TOWN_HALL, cast).id
+    assert salons.delete(first).ok
+    assert salons.delete(third).ok
+
+    assert (first, second, third) == (1, 2, 3)
+    assert salons.create_salon("Rivers", Mode.TOWN_HALL, cast).id == 4
+
+
 def test_closed_and_archived_salons_are_deleted(db: SqliteDatabase) -> None:
     closed = make_salon(make_agent(), state=SalonState.CLOSED.value)
     archived = make_salon(make_agent("Tom Berg"), state=SalonState.ARCHIVED.value, topic="Another")

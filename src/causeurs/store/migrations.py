@@ -376,6 +376,15 @@ def _step_9(db: SqliteDatabase, now: datetime) -> None:
     )
 
 
+def _step_10(db: SqliteDatabase, now: datetime) -> None:
+    """The highest number a salon was given, so that no number is given twice."""
+    _execute(
+        db,
+        'CREATE TABLE "salonnumber" ("id" INTEGER NOT NULL PRIMARY KEY, "last" INTEGER NOT NULL)',
+    )
+    _execute(db, 'INSERT INTO "salonnumber" ("last") SELECT COALESCE(MAX("id"), 0) FROM "salon"')
+
+
 STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_1,
     _step_2,
@@ -386,6 +395,7 @@ STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_7,
     _step_8,
     _step_9,
+    _step_10,
 )
 SCHEMA_VERSION = len(STEPS)
 

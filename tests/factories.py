@@ -7,7 +7,7 @@ from typing import Any
 from causeurs.facts.enums import Mode, SalonState
 from causeurs.facts.records import AgentFacts, CastMember
 from causeurs.store.agents import Agent, agent_facts
-from causeurs.store.salon import Invitation, Report, Salon, cast
+from causeurs.store.salon import Invitation, Report, Salon, SalonNumber, cast
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
 
@@ -35,6 +35,7 @@ def make_salon(*agents: Agent, **fields: Any) -> Salon:
     values.setdefault("stretch_chair_present", values["state"] == SalonState.RUNNING.value)
     values.setdefault("stretch_cast", json.dumps([agent.id for agent in agents]))
     salon = Salon.create(**values)
+    SalonNumber.update(last=salon.id).execute()
     for agent in agents:
         Invitation.create(salon=salon, agent=agent)
     return salon
