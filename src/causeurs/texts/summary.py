@@ -11,15 +11,17 @@ someone who reads only your summary must be able to carry on.
 Say where the discussion stands, not how it went. Do not retell it message by message, and \
 leave out who asked or answered whom. Arrange it by the questions under discussion, the most \
 important first. Begin each with the question in **bold**, then say:
-- what is agreed;
+- what is agreed, and by whom; silence is not agreement;
 - who holds which view, by name, each with their best reason or example;
 - who changed their mind, and what changed it;
 - what is still open or unclear.
-Give each person's view as it is now. After the questions, say what the Chair asked for that \
-is not yet done. Leave out any of these there is nothing to say about.
+Give each person's view as it is now. If the Chair asked for something that is not yet done, \
+say so last; what the others ask each other is never the Chair's request. Leave out any of \
+these there is nothing to say about.
 
 You may be given your summary so far. Write one new summary that covers both, arranged the \
-same way: bring each question up to date, and shorten what matters less now. Never lose a \
+same way: bring each question and each request up to date, drop what has been settled or \
+done, and shorten what matters less now. Never lose a \
 disagreement to save space.
 
 Report only what was said. Do not judge, advise, count, rank or conclude: if nobody drew a \
