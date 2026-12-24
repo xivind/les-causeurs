@@ -11,7 +11,8 @@ someone who reads only your summary must be able to carry on.
 Say where the discussion stands, not how it went. Do not retell it message by message, and \
 leave out who asked or answered whom. Arrange it by the questions under discussion, the most \
 important first. Begin each with the question in **bold**, then say:
-- what is agreed, and by whom; silence is not agreement;
+- what is agreed, naming everyone who said so, as in *Agreed (Ana, Bo)*; silence is not \
+agreement;
 - who holds which view, by name, each with their best reason or example;
 - who changed their mind, and what changed it;
 - what is still open or unclear.

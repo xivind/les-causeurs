@@ -480,6 +480,8 @@ def test_a_seat_says_what_matters_most(parts: Parts) -> None:
     assert word(AgentState.LISTENING, snoozed=True) == "Snoozed"
     assert word(AgentState.LISTENING, used=cap) == "Cap reached"
     assert word(AgentState.SPENT, used=cap, snoozed=True) == "Snoozed"
+    # The cap was raised, and the next beat has not begun.
+    assert word(AgentState.SPENT) == "Hand up"
     for state in AgentState:
         assert word(state, running=False) == ""
         assert word(state, running=False, used=cap) == "Cap reached"

@@ -205,11 +205,11 @@ async def test_a_withheld_message_never_enters_the_salon(
 
 
 @pytest.mark.parametrize(
-    "guard_script",
+    ("guard_script", "why"),
     [
-        [ModelCallError("HTTP 500")],
-        ["not json", "still not json"],
-        [ChatResult('{"verdict": "pass"', 10, 50, finish_reason="length")],
+        ([ModelCallError("HTTP 500")], "HTTP 500"),
+        (["not json", "still not json"], "Invalid JSON: expected value at line 1 column 1"),
+        ([ChatResult('{"verdict": "pass"', 10, 50, finish_reason="length")], "cut off"),
     ],
     ids=["call", "invalid", "cut_off"],
 )
@@ -217,6 +217,7 @@ async def test_a_failed_guard_withholds(
     db: SqliteDatabase,
     caplog: pytest.LogCaptureFixture,
     guard_script: list[str | ChatResult | Exception],
+    why: str,
 ) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
@@ -231,7 +232,7 @@ async def test_a_failed_guard_withholds(
         {"text": "Line 1", "category": None, "after_seq": 0}
     ]
     assert r.toasts() == [
-        Toast("error", "A message from Sally Fisher was withheld: the guard check failed.")
+        Toast("error", f"A message from Sally Fisher was withheld: the guard check failed ({why}).")
     ]
     assert "Guard check failed for Sally Fisher:" in caplog.text
 

@@ -13,7 +13,7 @@ from causeurs.prompts.tokens import estimate_tokens
 from causeurs.store import salon as salon_store
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts.guard import GUARD_RULE_NAMES
-from causeurs.texts.toasts import GUARD_FAILED, MESSAGE_WITHHELD, salon_label
+from causeurs.texts.toasts import GUARD_FAILED_WHY, MESSAGE_WITHHELD, salon_label
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,9 @@ class Guard:
         if withheld.category is None:
             logger.warning("Guard check failed for %s: %s", agent.name, withheld.detail)
             if not withheld.budget:
-                self._context.recorder.toast("error", GUARD_FAILED.format(name=agent.name))
+                self._context.recorder.toast(
+                    "error", GUARD_FAILED_WHY.format(name=agent.name, why=withheld.detail)
+                )
             return
         logger.info(
             "Message withheld: %s in %s (guardrail: %s)",

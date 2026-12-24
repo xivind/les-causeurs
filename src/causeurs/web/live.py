@@ -113,9 +113,11 @@ def seat_look(seat: Seat, running: bool) -> tuple[str, str, str]:
         return _look_of(AgentState.SPENT)
     if not running:
         return NOTHING
-    if member.hand_raised_at is not None and member.state in HAND_SHOWS:
+    # Spent is stored until the next beat, also when the cap has just been raised.
+    state = AgentState.LISTENING if member.state is AgentState.SPENT else member.state
+    if member.hand_raised_at is not None and state in HAND_SHOWS:
         return HAND_UP
-    return _look_of(member.state)
+    return _look_of(state)
 
 
 def change_text(change: ChangeView) -> str:
