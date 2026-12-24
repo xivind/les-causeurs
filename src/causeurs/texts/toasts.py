@@ -83,6 +83,9 @@ CONVERSATION_LENGTH_SET = "{label} now keeps at most {tokens} tokens of conversa
 CONVERSATION_LENGTH_SAME = "{label} already has that conversation length."
 SUMMARY_LENGTH_SET = "{label}'s summary may now take {tokens} tokens."
 SUMMARY_LENGTH_SAME = "{label} already has that summary length."
+SUMMARY_PUBLISHED = (
+    "The Rapporteur published a summary. Read it on the salon dashboard, or scroll up to its line."
+)
 SUMMARY_FAILED = "The Rapporteur's summary was lost: {why}. The next one covers what it missed."
 SUMMARY_WITHHELD = (
     "The Rapporteur's summary was withheld by a guardrail. The next one covers what it missed."

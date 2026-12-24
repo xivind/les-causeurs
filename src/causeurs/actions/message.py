@@ -12,7 +12,8 @@ SPEC = ActionSpec(
     "message",
     (
         '  "message": "what you say to the salon, or null to stay silent"',
-        '  "quote": the number of a message you quote, or null',
+        '  "quote": null when you answer the latest message; the number of an earlier message only '
+        "when you go back to it",
         '  "mentions": ["names of the people you address with @"]',
     ),
 )

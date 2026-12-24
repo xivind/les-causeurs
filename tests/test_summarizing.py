@@ -50,6 +50,7 @@ from causeurs.texts.toasts import (
     SALON_CAP,
     SUMMARY_FAILED,
     SUMMARY_LET_GO,
+    SUMMARY_PUBLISHED,
     SUMMARY_WITHHELD,
 )
 
@@ -287,7 +288,10 @@ async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
     assert lost.summary == "Summary 1"
     assert lost.summary_seq == old.summary_seq
     assert summary_steps(salon.id)[-1] == "failed"
-    assert r.toasts() == [Toast("warning", SUMMARY_FAILED.format(why=why))]
+    assert r.toasts() == [
+        Toast("success", SUMMARY_PUBLISHED),
+        Toast("warning", SUMMARY_FAILED.format(why=why)),
+    ]
     assert f"Summary lost in The triangle of meaning: {why}{detail}\n" in caplog.text
     lost_request = client.summary_requests[1]
 

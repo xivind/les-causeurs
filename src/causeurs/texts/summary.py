@@ -8,19 +8,22 @@ The oldest part of the conversation is about to leave the participants' view. \
 Write the summary that takes its place. They will read it instead of what was said, so \
 someone who reads only your summary must be able to carry on.
 
-Keep:
-- the main points, and who made them, by name;
-- where people disagree, and what each side holds;
-- who changed their mind, and why;
-- what the Chair asked for;
-- questions still open, and anything that was unclear.
-Leave out any of these there is nothing to say about.
+Say where the discussion stands, not how it went. Do not retell it message by message, and \
+leave out who asked or answered whom. Arrange it by the questions under discussion, the most \
+important first. Begin each with the question in **bold**, then say:
+- what is agreed;
+- who holds which view, by name, each with their best reason or example;
+- who changed their mind, and what changed it;
+- what is still open or unclear.
+Give each person's view as it is now. After the questions, say what the Chair asked for that \
+is not yet done. Leave out any of these there is nothing to say about.
 
-You may be given your summary so far. Write one new summary that covers both: keep what \
-still matters from the old one, and shorten what matters less now. Never lose a \
+You may be given your summary so far. Write one new summary that covers both, arranged the \
+same way: bring each question up to date, and shorten what matters less now. Never lose a \
 disagreement to save space.
 
-Report only what was said. Do not judge, advise or add anything.
+Report only what was said. Do not judge, advise, count, rank or conclude: if nobody drew a \
+conclusion, there is none.
 Write plain text. You may use **bold**, *italics* and lists; no headings and no emoji. \
 Write at most {max_words} words. A longer summary is thrown away, and the participants \
 then read nothing of this part: choose what matters most, in short sentences. \

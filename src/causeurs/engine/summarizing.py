@@ -19,6 +19,7 @@ from causeurs.texts.toasts import (
     SUMMARY_FAILED,
     SUMMARY_GUARD_FAILED,
     SUMMARY_LET_GO,
+    SUMMARY_PUBLISHED,
     SUMMARY_WITHHELD,
     salon_label,
 )
@@ -96,6 +97,7 @@ class Summarizing:
                 return False
             salon_store.set_summary(self._context.salon_id, text, upto_seq)
             self._context.recorder.summary(SummaryStep.WRITTEN, upto_seq, text)
+            self._context.recorder.toast("success", SUMMARY_PUBLISHED)
             return True
 
     def _lose(
