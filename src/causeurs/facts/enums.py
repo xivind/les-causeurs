@@ -145,8 +145,10 @@ class SummaryStep(StrEnum):
 
 
 class Limit(StrEnum):
-    TOKEN_CAP = "token_cap"
+    """A salon's limits: each is the name of its field, and of its default among the settings."""
+
     MAX_AGENTS = "max_agents"
+    TOKEN_CAP = "token_cap"
     CONVERSATION_LENGTH = "conversation_max_tokens"
     SUMMARY_LENGTH = "summary_max_tokens"
 

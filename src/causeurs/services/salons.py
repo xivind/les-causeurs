@@ -15,9 +15,7 @@ from causeurs.engine.orders import (
     Close,
     Order,
     OrderResult,
-    SetLength,
-    SetMaxAgents,
-    SetTokenCap,
+    SetLimit,
     apply_order,
 )
 from causeurs.engine.recorder import Recorder
@@ -370,41 +368,14 @@ class SalonService:
         present = {member.agent.id for member in salon_store.cast(salon_id)}
         return [agent for agent in members() if agent.id not in present]
 
-    def set_token_cap(self, salon_id: int, text: str) -> OrderResult:
-        """Change the salon's token cap to what the Chair typed."""
+    def set_limit(self, salon_id: int, limit: Limit, text: str) -> OrderResult:
+        """Change one of the salon's limits to what the Chair typed."""
         self._salon(salon_id)
         try:
-            token_cap = int(check_value("salon.token_cap", text))
+            value = int(check_value(f"salon.{limit.value}", text))
         except SettingRefused as refused:
             return OrderResult(False, str(refused))
-        return self.send(salon_id, SetTokenCap(token_cap))
-
-    def set_max_agents(self, salon_id: int, text: str) -> OrderResult:
-        """Change the salon's agent limit to what the Chair typed."""
-        self._salon(salon_id)
-        try:
-            max_agents = int(check_value("salon.max_agents", text))
-        except SettingRefused as refused:
-            return OrderResult(False, str(refused))
-        return self.send(salon_id, SetMaxAgents(max_agents))
-
-    def set_conversation_length(self, salon_id: int, text: str) -> OrderResult:
-        """Change how much conversation the salon keeps word for word to what the Chair typed."""
-        self._salon(salon_id)
-        try:
-            tokens = int(check_value("salon.conversation_max_tokens", text))
-        except SettingRefused as refused:
-            return OrderResult(False, str(refused))
-        return self.send(salon_id, SetLength(Limit.CONVERSATION_LENGTH, tokens))
-
-    def set_summary_length(self, salon_id: int, text: str) -> OrderResult:
-        """Change how long the salon's summary may be to what the Chair typed."""
-        self._salon(salon_id)
-        try:
-            tokens = int(check_value("salon.summary_max_tokens", text))
-        except SettingRefused as refused:
-            return OrderResult(False, str(refused))
-        return self.send(salon_id, SetLength(Limit.SUMMARY_LENGTH, tokens))
+        return self.send(salon_id, SetLimit(limit, value))
 
     def retune(self) -> None:
         """Give the running engine the stored settings, unless its options are fixed."""

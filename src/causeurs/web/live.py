@@ -19,6 +19,7 @@ from causeurs.facts.enums import (
     RUNNING_STATES,
     AgentState,
     AuthorKind,
+    Limit,
     Mode,
     PauseReason,
     SalonChange,
@@ -49,10 +50,7 @@ SETTINGS = "settings"
 EVERY_PART = (STATE, TOKENS, TYPING, SEATS, SETTINGS)
 REDRAWS_ALL = ("salon_state", "settings", "cast")
 
-LIMIT_KEYS: Mapping[str, str] = {
-    name: f"salon.{name}"
-    for name in ("max_agents", "token_cap", "conversation_max_tokens", "summary_max_tokens")
-}
+LIMIT_KEYS: Mapping[str, str] = {limit.value: f"salon.{limit.value}" for limit in Limit}
 REACTIONS = ("👏", "🤔", "😂", "🔥", "👎")
 ENDED = (SalonState.CLOSED, SalonState.ARCHIVED)
 
@@ -246,10 +244,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
             "topic": salon.topic,
             "goal": salon.goal,
             "mode": salon.mode.value,
-            "max_agents": str(salon.max_agents),
-            "token_cap": str(salon.token_cap),
-            "conversation_max_tokens": str(salon.conversation_max_tokens),
-            "summary_max_tokens": str(salon.summary_max_tokens),
+            **{name: str(getattr(salon, name)) for name in LIMIT_KEYS},
         },
         "limit_labels": {name: setting_label(key) for name, key in LIMIT_KEYS.items()},
         "limits": {name: limits(key) for name, key in LIMIT_KEYS.items()},

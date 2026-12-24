@@ -29,6 +29,7 @@ from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
     EventKind,
+    Limit,
     Mode,
     Phase,
     Problem,
@@ -416,20 +417,8 @@ def set_goal(salon_id: int, goal: str) -> None:
     Salon.update(goal=goal).where(Salon.id == salon_id).execute()
 
 
-def set_token_cap(salon_id: int, token_cap: int) -> None:
-    Salon.update(token_cap=token_cap).where(Salon.id == salon_id).execute()
-
-
-def set_conversation_max_tokens(salon_id: int, tokens: int) -> None:
-    Salon.update(conversation_max_tokens=tokens).where(Salon.id == salon_id).execute()
-
-
-def set_summary_max_tokens(salon_id: int, tokens: int) -> None:
-    Salon.update(summary_max_tokens=tokens).where(Salon.id == salon_id).execute()
-
-
-def set_max_agents(salon_id: int, max_agents: int) -> None:
-    Salon.update(max_agents=max_agents).where(Salon.id == salon_id).execute()
+def set_limit(salon_id: int, limit: Limit, value: int) -> None:
+    Salon.update({limit.value: value}).where(Salon.id == salon_id).execute()
 
 
 def start_beat(salon_id: int) -> int:

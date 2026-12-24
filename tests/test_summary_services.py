@@ -12,6 +12,7 @@ from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     AgentKind,
     EventKind,
+    Limit,
     LineGroup,
     Mode,
     ReasoningEffort,
@@ -85,26 +86,26 @@ def test_the_lengths_change_per_salon(db: SqliteDatabase) -> None:
     first = salons.create_salon("Who owns a river?", Mode.TOWN_HALL, [sally.id, tom.id])
     second = salons.create_salon("Rivers", Mode.TOWN_HALL, [sally.id, tom.id])
 
-    assert salons.set_conversation_length(first.id, "2000") == OrderResult(
+    assert salons.set_limit(first.id, Limit.CONVERSATION_LENGTH, "2000") == OrderResult(
         True, "Who owns a river? now keeps at most 2,000 tokens of conversation word for word."
     )
-    assert salons.set_summary_length(first.id, "1000") == OrderResult(
+    assert salons.set_limit(first.id, Limit.SUMMARY_LENGTH, "1000") == OrderResult(
         True, "Who owns a river?'s summary may now take 1,000 tokens."
     )
     assert (
         get_salon(first.id).conversation_max_tokens,
         get_salon(first.id).summary_max_tokens,
     ) == (2_000, 1_000)
-    assert salons.set_conversation_length(first.id, "2000") == OrderResult(
+    assert salons.set_limit(first.id, Limit.CONVERSATION_LENGTH, "2000") == OrderResult(
         False, "Who owns a river? already has that conversation length."
     )
-    assert salons.set_summary_length(first.id, "1000") == OrderResult(
+    assert salons.set_limit(first.id, Limit.SUMMARY_LENGTH, "1000") == OrderResult(
         False, "Who owns a river? already has that summary length."
     )
-    assert salons.set_conversation_length(first.id, "1999") == OrderResult(
+    assert salons.set_limit(first.id, Limit.CONVERSATION_LENGTH, "1999") == OrderResult(
         False, "Conversation length must be from 2,000 to 8,000."
     )
-    assert salons.set_summary_length(first.id, "2001") == OrderResult(
+    assert salons.set_limit(first.id, Limit.SUMMARY_LENGTH, "2001") == OrderResult(
         False, "Summary length must be from 200 to 2,000."
     )
     assert (

@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
 
 from causeurs.actions.reactions import is_emoji
 from causeurs.catalog.records import SALON_MIN_AGENTS
@@ -92,21 +91,9 @@ class SetGoal:
 
 
 @dataclass(frozen=True)
-class SetTokenCap:
-    token_cap: int
-
-
-@dataclass(frozen=True)
-class SetMaxAgents:
-    max_agents: int
-
-
-@dataclass(frozen=True)
-class SetLength:
-    """How long the salon's conversation or summary may get, in tokens."""
-
-    limit: Literal[Limit.CONVERSATION_LENGTH, Limit.SUMMARY_LENGTH]
-    tokens: int
+class SetLimit:
+    limit: Limit
+    value: int
 
 
 @dataclass(frozen=True)
@@ -128,9 +115,7 @@ Order = (
     | SetTopic
     | SetMode
     | SetGoal
-    | SetTokenCap
-    | SetMaxAgents
-    | SetLength
+    | SetLimit
     | React
 )
 
@@ -188,12 +173,10 @@ def _chair_move(
     | SetTopic
     | SetMode
     | SetGoal
-    | SetTokenCap
-    | SetMaxAgents
-    | SetLength
+    | SetLimit
     | React,
 ) -> OrderResult:
-    if isinstance(order, (SetTopic, SetMode, SetGoal, SetTokenCap, SetMaxAgents, SetLength)):
+    if isinstance(order, (SetTopic, SetMode, SetGoal, SetLimit)):
         return _setting_move(recorder, salon, label, order)
     if isinstance(order, (Invite, Snooze, Wake)):
         return _cast_move(recorder, salon, label, order)
@@ -224,7 +207,7 @@ def _setting_move(
     recorder: Recorder,
     salon: SalonFacts,
     label: str,
-    order: SetTopic | SetMode | SetGoal | SetTokenCap | SetMaxAgents | SetLength,
+    order: SetTopic | SetMode | SetGoal | SetLimit,
 ) -> OrderResult:
     match order:
         case SetTopic():
@@ -233,12 +216,8 @@ def _setting_move(
             return _set_mode(recorder, salon, label, order.mode)
         case SetGoal():
             return _set_goal(recorder, salon, order.goal)
-        case SetTokenCap():
-            return _set_token_cap(recorder, salon, order.token_cap)
-        case SetMaxAgents():
-            return _set_max_agents(recorder, salon, order.max_agents)
-        case SetLength():
-            return _set_length(recorder, salon, label, order)
+        case SetLimit():
+            return _set_limit(recorder, salon, label, order)
     raise AssertionError("unknown order")
 
 
@@ -434,49 +413,30 @@ def _awake(salon_id: int) -> int:
     return sum(1 for member in salon_store.cast(salon_id) if not member.snoozed)
 
 
-def _set_token_cap(recorder: Recorder, salon: SalonFacts, token_cap: int) -> OrderResult:
-    label = toasts.salon_label(salon)
-    if token_cap == salon.token_cap:
-        return OrderResult(False, toasts.TOKEN_CAP_SAME.format(label=label))
-    spent = salon_store.salon_tokens(recorder.salon_id)
-    if token_cap <= spent:
-        return OrderResult(False, toasts.TOKEN_CAP_SPENT.format(label=label, tokens=f"{spent:,}"))
-    salon_store.set_token_cap(recorder.salon_id, token_cap)
-    recorder.limit_changed(Limit.TOKEN_CAP, salon.token_cap, token_cap)
-    return OrderResult(True, toasts.TOKEN_CAP_SET.format(label=label, cap=f"{token_cap:,}"))
+def _set_limit(recorder: Recorder, salon: SalonFacts, label: str, order: SetLimit) -> OrderResult:
+    before: int = getattr(salon, order.limit.value)
+    if order.value == before:
+        return OrderResult(False, toasts.LIMIT_SAME[order.limit].format(label=label))
+    refusal = _limit_in_use(recorder.salon_id, label, order)
+    if refusal:
+        return OrderResult(False, refusal)
+    salon_store.set_limit(recorder.salon_id, order.limit, order.value)
+    recorder.limit_changed(order.limit, before, order.value)
+    value = f"{order.value:,}"
+    return OrderResult(True, toasts.LIMIT_SET[order.limit].format(label=label, value=value))
 
 
-def _set_max_agents(recorder: Recorder, salon: SalonFacts, max_agents: int) -> OrderResult:
-    label = toasts.salon_label(salon)
-    if max_agents == salon.max_agents:
-        return OrderResult(False, toasts.MAX_AGENTS_SAME.format(label=label))
-    count = _awake(recorder.salon_id)
-    if max_agents < count:
-        return OrderResult(False, toasts.MAX_AGENTS_FEWER.format(label=label, count=count))
-    salon_store.set_max_agents(recorder.salon_id, max_agents)
-    recorder.limit_changed(Limit.MAX_AGENTS, salon.max_agents, max_agents)
-    return OrderResult(True, toasts.MAX_AGENTS_SET.format(label=label, max_agents=max_agents))
-
-
-def _set_length(recorder: Recorder, salon: SalonFacts, label: str, order: SetLength) -> OrderResult:
-    if order.limit is Limit.CONVERSATION_LENGTH:
-        before = salon.conversation_max_tokens
-        if order.tokens == before:
-            return OrderResult(False, toasts.CONVERSATION_LENGTH_SAME.format(label=label))
-        salon_store.set_conversation_max_tokens(recorder.salon_id, order.tokens)
-        recorder.limit_changed(Limit.CONVERSATION_LENGTH, before, order.tokens)
-        return OrderResult(
-            True,
-            toasts.CONVERSATION_LENGTH_SET.format(label=label, tokens=f"{order.tokens:,}"),
-        )
-    before = salon.summary_max_tokens
-    if order.tokens == before:
-        return OrderResult(False, toasts.SUMMARY_LENGTH_SAME.format(label=label))
-    salon_store.set_summary_max_tokens(recorder.salon_id, order.tokens)
-    recorder.limit_changed(Limit.SUMMARY_LENGTH, before, order.tokens)
-    return OrderResult(
-        True, toasts.SUMMARY_LENGTH_SET.format(label=label, tokens=f"{order.tokens:,}")
-    )
+def _limit_in_use(salon_id: int, label: str, order: SetLimit) -> str:
+    """Why the salon is already past that limit; empty when it is not."""
+    if order.limit is Limit.TOKEN_CAP:
+        spent = salon_store.salon_tokens(salon_id)
+        if order.value <= spent:
+            return toasts.TOKEN_CAP_SPENT.format(label=label, tokens=f"{spent:,}")
+    if order.limit is Limit.MAX_AGENTS:
+        count = _awake(salon_id)
+        if order.value < count:
+            return toasts.MAX_AGENTS_FEWER.format(label=label, count=count)
+    return ""
 
 
 def _react(recorder: Recorder, order: React) -> OrderResult:

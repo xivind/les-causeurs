@@ -22,7 +22,7 @@ from rigs import Rig, rig
 
 from causeurs.engine import EngineDeps, SalonEngine
 from causeurs.engine.ceiling import CallPriority
-from causeurs.engine.orders import Pause, Post, SetLength, SetTopic, Snooze
+from causeurs.engine.orders import Pause, Post, SetLimit, SetTopic, Snooze
 from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
     AgentKind,
@@ -371,7 +371,7 @@ async def test_a_summary_over_the_cap_pauses_the_salon(db: SqliteDatabase) -> No
     r = rig(salon.id, client, a_director(sally, tom))
     await stop_before_cut(r, salon.id)
     spent = salon_store.salon_tokens(salon.id)
-    salon_store.set_token_cap(salon.id, spent + 1200)
+    salon_store.set_limit(salon.id, Limit.TOKEN_CAP, spent + 1200)
 
     await r.engine.run_beat()
 
@@ -556,7 +556,7 @@ async def test_the_guards_share_is_reserved_with_the_call(db: SqliteDatabase) ->
         r.engine.context.options.prompt,
     )
     spent = salon_store.salon_tokens(salon.id)
-    salon_store.set_token_cap(salon.id, spent + reservation(request) + part // 2)
+    salon_store.set_limit(salon.id, Limit.TOKEN_CAP, spent + reservation(request) + part // 2)
 
     await r.engine.run_beat()
 
@@ -647,8 +647,8 @@ async def test_a_length_changed_while_it_runs_holds_from_the_next_cut(
     assert get_salon(salon.id).stretch.start_seq == 1
     assert client.summary_requests == []
 
-    r.engine.apply(SetLength(Limit.CONVERSATION_LENGTH, 60))
-    r.engine.apply(SetLength(Limit.SUMMARY_LENGTH, 300))
+    r.engine.apply(SetLimit(Limit.CONVERSATION_LENGTH, 60))
+    r.engine.apply(SetLimit(Limit.SUMMARY_LENGTH, 300))
     await r.engine.run_beat()
 
     cut = get_salon(salon.id).stretch.start_seq
@@ -834,7 +834,7 @@ async def test_a_window_is_as_long_as_the_salons_conversation(db: SqliteDatabase
     for _ in range(12):
         await r.engine.run_beat()
         await r.engine.listening.wait()
-    r.engine.apply(SetLength(Limit.CONVERSATION_LENGTH, 100))
+    r.engine.apply(SetLimit(Limit.CONVERSATION_LENGTH, 100))
 
     await r.engine.run_beat()
 

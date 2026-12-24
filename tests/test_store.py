@@ -13,6 +13,7 @@ from causeurs.facts.enums import (
     AgentState,
     AuthorKind,
     EventKind,
+    Limit,
     Mode,
     Phase,
     Problem,
@@ -82,18 +83,17 @@ from causeurs.store.salon import (
     salon_ids_in_states,
     salon_tokens,
     set_agent_state,
-    set_conversation_max_tokens,
     set_engagement,
     set_floor,
     set_goal,
     set_hand,
     set_heard,
     set_last_picked,
+    set_limit,
     set_mode,
     set_state,
     set_stretch,
     set_summary,
-    set_summary_max_tokens,
     set_topic,
     set_turn,
     start_beat,
@@ -492,7 +492,7 @@ def test_the_lengths_are_stored_per_salon(db: SqliteDatabase) -> None:
     first = a_salon()
     second = a_salon()
 
-    set_conversation_max_tokens(first, 4000)
+    set_limit(first, Limit.CONVERSATION_LENGTH, 4000)
     assert (get_salon(first).conversation_max_tokens, get_salon(first).summary_max_tokens) == (
         4000,
         600,
@@ -502,7 +502,7 @@ def test_the_lengths_are_stored_per_salon(db: SqliteDatabase) -> None:
         600,
     )
 
-    set_summary_max_tokens(second, 900)
+    set_limit(second, Limit.SUMMARY_LENGTH, 900)
     assert (get_salon(first).conversation_max_tokens, get_salon(first).summary_max_tokens) == (
         4000,
         600,

@@ -8,7 +8,7 @@ from factories import T0
 from fastapi.testclient import TestClient
 from web_rigs import add_agents, recorder, toast
 
-from causeurs.facts.enums import Mode, PauseReason, SalonState, UsageKind
+from causeurs.facts.enums import Limit, Mode, PauseReason, SalonState, UsageKind
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import NewUsage, cast, find_message, get_salon, record_usage
 from causeurs.web.live import stream
@@ -237,7 +237,7 @@ def test_whom_to_invite(chair: TestClient, parts: Parts, salon_id: int, agents: 
 def test_nobody_is_offered_when_the_salon_is_full(
     chair: TestClient, parts: Parts, salon_id: int, agents: list[int]
 ) -> None:
-    parts.salons.set_max_agents(salon_id, "2")
+    parts.salons.set_limit(salon_id, Limit.MAX_AGENTS, "2")
     url = f"/salons/{salon_id}/cast"
 
     menu = chair.get(url).text
@@ -396,7 +396,7 @@ async def test_the_stream_draws_the_settings_and_the_cast_again(
         return seen
 
     await drawn('id="set-token_cap"')
-    parts.salons.set_token_cap(salon_id, "90000")
+    parts.salons.set_limit(salon_id, Limit.TOKEN_CAP, "90000")
     assert 'value="90000"' in await drawn('id="set-token_cap"')
     recorder(parts, salon_id).invite(get_agent(agents[2]))
     assert "Ida Holm" in await drawn(f'id="seat-{agents[2]}"')

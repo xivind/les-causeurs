@@ -23,7 +23,7 @@ from causeurs.engine.orders import (
     Snooze,
     Wake,
 )
-from causeurs.facts.enums import RUNNING_STATES, Mode, SalonState
+from causeurs.facts.enums import RUNNING_STATES, Limit, Mode, SalonState
 from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.salon import ALL_SALONS, LENGTH_HELP, MODE_LINES, NO_SALON, STATE_NAMES
@@ -242,14 +242,8 @@ async def react(request: Request, salon_id: int, seq: int) -> Response:
 
 def _change(service: SalonService, salon_id: int, name: str, value: str) -> OrderResult | None:
     """Change one setting of the salon; None when there is no such setting or mode."""
-    limits_set = {
-        "max_agents": service.set_max_agents,
-        "token_cap": service.set_token_cap,
-        "conversation_max_tokens": service.set_conversation_length,
-        "summary_max_tokens": service.set_summary_length,
-    }
-    if name in limits_set:
-        return limits_set[name](salon_id, value)
+    if name in LIMIT_KEYS:
+        return service.set_limit(salon_id, Limit(name), value)
     match name:
         case "topic":
             return service.send(salon_id, SetTopic(value))

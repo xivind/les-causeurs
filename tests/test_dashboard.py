@@ -10,9 +10,9 @@ from fakes import FakeClock, FakeModelClient
 from peewee import SqliteDatabase
 
 from causeurs.engine import EngineOptions
-from causeurs.engine.orders import SetMaxAgents, SetTokenCap, apply_order
+from causeurs.engine.orders import SetLimit, apply_order
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import ChangeKind, Mode, Phase, StreamKind, UsageKind
+from causeurs.facts.enums import ChangeKind, Limit, Mode, Phase, StreamKind, UsageKind
 from causeurs.facts.records import SalonFigures, SalonStateFacts, UsageTotals
 from causeurs.hub import Hub, HubItem, StatusUpdate
 from causeurs.modes import PRESETS
@@ -55,9 +55,9 @@ def test_a_limit_change_is_remembered(db: SqliteDatabase) -> None:
     recorder = Recorder(salon.id, hub, clock)
     start = clock.now()
 
-    first = apply_order(recorder, SetTokenCap(600_000), PRESETS)
+    first = apply_order(recorder, SetLimit(Limit.TOKEN_CAP, 600_000), PRESETS)
     clock.advance(5)
-    second = apply_order(recorder, SetMaxAgents(4), PRESETS)
+    second = apply_order(recorder, SetLimit(Limit.MAX_AGENTS, 4), PRESETS)
 
     assert first.ok
     assert second.ok
@@ -72,7 +72,7 @@ def test_a_limit_change_is_remembered(db: SqliteDatabase) -> None:
     assert settings == [("settings", {}), ("settings", {})]
     assert salon_store.events_from(salon.id, 1) == []
 
-    refused = apply_order(recorder, SetTokenCap(600_000), PRESETS)
+    refused = apply_order(recorder, SetLimit(Limit.TOKEN_CAP, 600_000), PRESETS)
 
     assert not refused.ok
     assert len(streams.entries_of_kind(salon.id, StreamKind.LIMIT)) == 2

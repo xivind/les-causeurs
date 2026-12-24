@@ -1,8 +1,9 @@
 """The admin's feedback, in words the user sees; never salon content."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from causeurs.facts.enums import Limit
 from causeurs.facts.records import SalonFacts
 
 DONE_TITLE = "Done"
@@ -78,16 +79,22 @@ GOAL_SAME = "The goal is already set to that."
 GOAL_CLEARED_RESULT = "The goal is cleared."
 MODE_SET = "The mode is now {mode}."
 MODE_SAME = "{label} is already in {mode}."
-TOKEN_CAP_SET = "{label} may now use {cap} tokens."
-TOKEN_CAP_SAME = "{label} already has that token cap."
 TOKEN_CAP_SPENT = "{label} has already used {tokens} tokens. Set a higher cap."
-MAX_AGENTS_SET = "{label} now takes at most {max_agents} agents awake."
-MAX_AGENTS_SAME = "{label} already has that agent limit."
 MAX_AGENTS_FEWER = "{label} has {count} agents awake. Snooze some first."
-CONVERSATION_LENGTH_SET = "{label} now keeps at most {tokens} tokens of conversation word for word."
-CONVERSATION_LENGTH_SAME = "{label} already has that conversation length."
-SUMMARY_LENGTH_SET = "{label}'s summary may now take {tokens} tokens."
-SUMMARY_LENGTH_SAME = "{label} already has that summary length."
+LIMIT_SET: Mapping[Limit, str] = {
+    Limit.MAX_AGENTS: "{label} now takes at most {value} agents awake.",
+    Limit.TOKEN_CAP: "{label} may now use {value} tokens.",
+    Limit.CONVERSATION_LENGTH: (
+        "{label} now keeps at most {value} tokens of conversation word for word."
+    ),
+    Limit.SUMMARY_LENGTH: "{label}'s summary may now take {value} tokens.",
+}
+LIMIT_SAME: Mapping[Limit, str] = {
+    Limit.MAX_AGENTS: "{label} already has that agent limit.",
+    Limit.TOKEN_CAP: "{label} already has that token cap.",
+    Limit.CONVERSATION_LENGTH: "{label} already has that conversation length.",
+    Limit.SUMMARY_LENGTH: "{label} already has that summary length.",
+}
 SUMMARY_PUBLISHED = (
     "The Rapporteur published a summary. Read it on the salon dashboard, or scroll up to its line."
 )
