@@ -12,6 +12,7 @@ from causeurs.facts.enums import (
     Limit,
     PauseReason,
     Problem,
+    ReasoningEffort,
     SalonChange,
     SalonState,
     StreamKind,
@@ -24,7 +25,7 @@ from causeurs.rules.arc import ArcChange, Remark
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.texts.agents import EFFORT_LABELS
-from causeurs.texts.toasts import REASONING_REFUSED
+from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, REASONING_REFUSED
 
 
 class Recorder:
@@ -204,22 +205,21 @@ class Recorder:
         )
         self.set_agent_state(agent, AgentState.LISTENING)
 
-    def reasoning_refused(self, agent: AgentFacts) -> None:
-        """The model refused the reasoning setting: note it, and say so once."""
+    def reasoning_refused(
+        self, agent: AgentFacts, effort: ReasoningEffort, *, listening: bool
+    ) -> None:
+        """The model refused that reasoning effort: note it, and say so once."""
         streams.add_entry(
             self.salon_id,
             agent.id,
             StreamKind.REASONING_REFUSED,
-            {"model": agent.model},
+            {"model": agent.model, "effort": effort.value},
             self.clock.now(),
         )
+        text = LISTEN_REASONING_REFUSED if listening else REASONING_REFUSED
         self.toast(
             "warning",
-            REASONING_REFUSED.format(
-                name=agent.name,
-                model=agent.model,
-                effort=EFFORT_LABELS[agent.reasoning_effort.value],
-            ),
+            text.format(name=agent.name, model=agent.model, effort=EFFORT_LABELS[effort.value]),
         )
 
     def add_state(self, state: SalonStateFacts, change: ArcChange) -> None:
@@ -267,12 +267,11 @@ class Recorder:
         streams.add_entry(self.salon_id, None, StreamKind.SALON_STATE, data, now)
         self.hub.publish(StatusUpdate(self.salon_id, "salon_state", data))
 
-    def summary(self, step: SummaryStep, upto_seq: int, text: str = "") -> None:
-        """Note what became of a summary: an entry of the salon's own, then the screen. A written
-        one is kept there with its text: the salon itself holds only the newest."""
+    def summary(self, step: SummaryStep, upto_seq: int, running: str | None = None) -> None:
+        """Note what became of a summary: an entry of the salon's own, then the screen. A running
+        summary given with it is stored in the same step, as reaching that event."""
+        streams.add_summary(self.salon_id, step, upto_seq, running, self.clock.now())
         data = {"step": step.value, "upto_seq": upto_seq}
-        kept = {**data, "text": text} if text else data
-        streams.add_entry(self.salon_id, None, StreamKind.SUMMARY, kept, self.clock.now())
         self.hub.publish(StatusUpdate(self.salon_id, "summary", data))
 
     def settle(self) -> None:
@@ -328,9 +327,15 @@ class Recorder:
         )
 
     def withheld(
-        self, agent: AgentFacts, text: str, category: GuardCategory | None, after_seq: int
+        self,
+        agent: AgentFacts,
+        text: str,
+        category: GuardCategory | None,
+        after_seq: int,
+        why: str = "",
     ) -> None:
-        """Keep a withheld message in the agent's own stream; the salon never sees it."""
+        """Keep a withheld message in the agent's own stream; the salon never sees it. why says
+        what failed when no rule was broken."""
         streams.add_entry(
             self.salon_id,
             agent.id,
@@ -339,6 +344,7 @@ class Recorder:
                 "text": text,
                 "category": category.value if category is not None else None,
                 "after_seq": after_seq,
+                **({"why": why} if why else {}),
             },
             self.clock.now(),
         )

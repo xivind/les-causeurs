@@ -16,7 +16,7 @@ from causeurs.catalog.values import tuning_from
 from causeurs.engine import EngineOptions
 from causeurs.engine.orders import GiveFloor
 from causeurs.facts.chat import ChatRequest, ChatResult
-from causeurs.facts.enums import AgentState, SalonState, StreamKind
+from causeurs.facts.enums import AgentState, SalonState, StreamKind, UsageKind
 from causeurs.hub import SalonUpdate, StatusUpdate, Toast
 from causeurs.llm.client import ModelCallError
 from causeurs.prompts.settings import GuardSettings
@@ -27,6 +27,7 @@ from causeurs.store.salon import (
     Invitation,
     Message,
     NewMessage,
+    NewUsage,
     Reaction,
     SalonEvent,
     TokenUsage,
@@ -36,6 +37,7 @@ from causeurs.store.salon import (
     floor_facts,
     get_salon,
     messages,
+    record_usage,
     salon_tokens,
     set_state,
 )
@@ -567,28 +569,95 @@ async def test_a_cut_off_reply_is_a_warning_and_costs_its_tokens(
     assert "Reply cut off for Sally Fisher: 400 tokens, 380 of them reasoning" in caplog.text
 
 
-async def test_a_refused_reasoning_setting_is_reported_once(db: SqliteDatabase) -> None:
-    sally = make_agent("Sally Fisher")
-    salon = make_salon(sally)
-    dropped = ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)
-    r = rig(
-        salon.id, FakeModelClient([dropped, dropped]), ScriptedDirector([[sally.id], [sally.id]])
-    )
+class RefusingClient(FakeModelClient):
+    """A model that takes no call at one reasoning effort."""
 
-    await r.engine.run_beat()
-    await r.engine.run_beat()
+    refuses = "low"
 
-    refused = [
-        entry for entry in entries(salon.id, sally.id) if entry.kind == StreamKind.REASONING_REFUSED
-    ]
-    assert [dict(entry.data) for entry in refused] == [{"model": "test-model"}]
-    assert r.toasts() == [
-        Toast(
-            "warning",
-            "Sally Fisher's model, test-model, refuses the reasoning effort Model default, "
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        refused = request.reasoning_effort if request.reasoning_effort == self.refuses else None
+        return replace(await super().chat(request), refused_effort=refused)
+
+
+@pytest.mark.parametrize(
+    ("setting", "refuses", "effort", "said"),
+    [
+        (
+            "high",
+            "high",
+            "high",
+            "Sally Fisher's model, test-model, refuses the reasoning effort High, "
             "so it reasons as it likes. Pick another effort or another model.",
-        )
+        ),
+        (
+            "off",
+            "none",
+            "off",
+            "Sally Fisher's model, test-model, refuses the reasoning effort Off, "
+            "so it reasons as it likes. Pick another effort or another model.",
+        ),
+        (
+            "model_default",
+            "low",
+            "low",
+            "Sally Fisher's model, test-model, refuses the reasoning effort Low, which "
+            "Sally Fisher listens with, so it reasons as it likes while it listens. "
+            "Pick another model, or turn reasoning off.",
+        ),
+    ],
+)
+async def test_the_effort_refused_is_the_one_told_and_once(
+    db: SqliteDatabase, setting: str, refuses: str, effort: str, said: str
+) -> None:
+    """Listening lowers the agent's effort, so what is refused may not be what the agent has."""
+    sally = make_agent("Sally Fisher", reasoning_effort=setting)
+    tom = make_agent("Tom Berg", model="other-model")
+    salon = make_salon(sally, tom)
+    client = RefusingClient()
+    client.refuses = refuses
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 3))
+
+    for _ in range(3):
+        await r.engine.run_beat()
+        await r.engine.listening.wait()
+
+    ours = [toast for toast in r.toasts() if toast.text.startswith("Sally")]
+    assert ours == [Toast("warning", said)]
+    refused = [
+        dict(entry.data)
+        for entry in entries(salon.id, sally.id)
+        if entry.kind == StreamKind.REASONING_REFUSED
     ]
+    assert refused == [{"model": "test-model", "effort": effort}]
+
+
+async def test_a_raised_cap_brings_an_agent_back_at_once(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([]))
+    r.engine.context.recorder.set_agent_state(get_agent(tom.id), AgentState.SPENT)
+    r.engine.context.recorder.post_message(get_agent(sally.id), "Hello", None, (), 0)
+
+    r.engine.caps_changed()
+    await r.engine.listening.wait()
+
+    assert [agent_name(request) for request in client.listen_requests] == ["Tom Berg"]
+    assert member(salon.id, tom).state is not AgentState.SPENT
+
+
+async def test_a_lowered_cap_waits_for_the_next_beat(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg", token_cap=1000)
+    salon = make_salon(sally, tom)
+    record_usage(salon.id, NewUsage(tom.id, UsageKind.SPEAKING, 1000, 0, 0, T0))
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([[]]))
+
+    r.engine.caps_changed()
+    before = member(salon.id, tom).state
+    await r.engine.run_beat()
+
+    assert before is not AgentState.SPENT
+    assert member(salon.id, tom).state is AgentState.SPENT
 
 
 async def test_reasoning_tokens_are_published(db: SqliteDatabase) -> None:

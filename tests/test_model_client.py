@@ -359,8 +359,7 @@ async def test_a_refused_reasoning_field_is_dropped_and_remembered(
     assert gateway.bodies[0]["reasoning_effort"] == "low"
     assert "reasoning_effort" not in gateway.bodies[1]
     assert "reasoning_effort" not in gateway.bodies[2]
-    assert first.reasoning_dropped is True
-    assert second.reasoning_dropped is True
+    assert first.refused_effort == second.refused_effort == "low"
     assert caplog.messages == [
         "Model refuses reasoning_effort low, sent without it from now: test-model"
     ]
@@ -378,7 +377,7 @@ async def test_another_effort_is_still_sent() -> None:
     low = await client.chat(reasoning_request())
 
     assert gateway.bodies[2]["reasoning_effort"] == "low"
-    assert low.reasoning_dropped is False
+    assert low.refused_effort is None
 
 
 async def test_another_model_still_gets_the_field() -> None:

@@ -12,7 +12,7 @@ from causeurs.catalog.blueprint import (
     least_used_hue,
 )
 from causeurs.catalog.records import AgentTech
-from causeurs.catalog.values import SettingRefused, check_value
+from causeurs.catalog.values import SettingRefused, check_value, format_value
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
 from causeurs.facts.enums import RUNNING_STATES, AgentKind, ReasoningEffort, SalonState
@@ -26,6 +26,7 @@ from causeurs.facts.records import (
 )
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.names import generate_name
+from causeurs.services.salons import SalonService
 from causeurs.services.tuning import current_tuning
 from causeurs.store import agents as agent_store
 from causeurs.store import evolution as evolution_store
@@ -64,10 +65,13 @@ class ModelChoices:
 class AgentService:
     """The agents' service: the list, the builder, the log and the built-in agents."""
 
-    def __init__(self, clock: Clock, client: ModelClient, rng: random.Random) -> None:
+    def __init__(
+        self, clock: Clock, client: ModelClient, rng: random.Random, salons: SalonService
+    ) -> None:
         self._clock = clock
         self._client = client
         self._rng = rng
+        self._salons = salons
 
     def create(
         self,
@@ -148,6 +152,7 @@ class AgentService:
             agent_id, blueprint, changes, self._clock.now(), salon_id
         )
         logger.info("Agent saved: %s (%d changes)", facts.name, len(changes))
+        self._salons.caps_changed()
         template = (
             toasts.AGENT_SAVED_LIVE
             if salon_store.salons_of(agent_id, RUNNING_STATES)
@@ -179,6 +184,7 @@ class AgentService:
                 )
         facts = evolution_store.reset_agent(agent_id, first, self._clock.now(), salon_id)
         logger.info("Agent reset: %s", facts.name)
+        self._salons.caps_changed()
         return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
 
     def duplicate(self, agent_id: int) -> AgentResult:
@@ -248,6 +254,21 @@ class AgentService:
             True,
             toasts.BUILT_IN_EFFORT_SET.format(
                 name=agent.name, effort=EFFORT_LABELS[effort.value].lower()
+            ),
+        )
+
+    def set_built_in_temperature(self, kind: AgentKind, text: str) -> OrderResult:
+        """Give the built-in agent of that kind the temperature, or say what is wrong."""
+        agent = agent_store.built_in(kind)
+        try:
+            temperature = float(check_value("agent.temperature", text))
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        agent_store.set_temperature(agent.id, temperature)
+        return OrderResult(
+            True,
+            toasts.BUILT_IN_TEMPERATURE_SET.format(
+                name=agent.name, temperature=format_value(temperature)
             ),
         )
 

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import introduced, reasoning_effort
-from causeurs.prompts.conversation import render_entry
+from causeurs.prompts.conversation import oldest_within, render_entry
 from causeurs.prompts.settings import PromptSettings
 from causeurs.texts.prompt import GOAL_LINE, TOPIC_LINE
 from causeurs.texts.summary import (
@@ -19,8 +19,19 @@ from causeurs.texts.summary import (
     SUMMARY_TURN,
 )
 
-SUMMARY_TEMPERATURE = 0.3
 WORDS_PER_TOKEN = 2 / 3  # an English word and its space are six characters, a token four
+
+
+def next_summary(
+    rapporteur: AgentFacts,
+    salon: SalonFacts,
+    cast: Sequence[AgentFacts],
+    events: Sequence[SalonEventFacts],
+    settings: PromptSettings,
+) -> tuple[Sequence[SalonEventFacts], ChatRequest]:
+    """The oldest part of the events not yet summed up that one call reads, and the call."""
+    part = oldest_within(events, salon.conversation_max_tokens, settings)
+    return part, build_summary_request(rapporteur, salon, cast, part, settings)
 
 
 def build_summary_request(
@@ -57,7 +68,7 @@ def build_summary_request(
             ChatMessage("system", SUMMARY_SYSTEM.format(max_words=max_words)),
             ChatMessage("user", user),
         ),
-        temperature=SUMMARY_TEMPERATURE,
+        temperature=rapporteur.temperature,
         max_tokens=salon.summary_max_tokens + settings.reasoning_allowance_tokens,
         reasoning_effort=reasoning_effort(rapporteur.reasoning_effort),
         plain_text=True,

@@ -9,9 +9,10 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from causeurs.catalog.confirm import CEILING_CONFIRM_ABOVE, Confirmation
+from causeurs.catalog.records import RAPPORTEUR_TEMPERATURE
 from causeurs.catalog.specs import SettingEntry, SettingKind, SettingSpec, SettingValue, text_key
 from causeurs.catalog.values import format_value, value_text
-from causeurs.facts.enums import AgentKind, Mode
+from causeurs.facts.enums import AgentKind, Mode, ReasoningEffort
 from causeurs.services.agents import ModelChoices
 from causeurs.texts import settings as texts
 from causeurs.texts.agents import EFFORT_LABELS
@@ -28,6 +29,10 @@ RAPPORTEUR = "rapporteur"
 GUARD_MODEL = "guard.model"
 AGENT_MODEL = "agent.model"
 MODEL_ROLES: Mapping[str, str] = {GUARD_MODEL: "guard", AGENT_MODEL: "agent-defaults"}
+RAPPORTEUR_DEFAULTS: Mapping[str, str] = {
+    "temperature": format_value(RAPPORTEUR_TEMPERATURE),
+    "effort": ReasoningEffort.MODEL_DEFAULT.value,
+}
 REACTION_REST = "run.reaction_rest"
 CEILING = "glasl_ceiling"
 FLOOR_READ_ONLY = ("floor_rule", "mention_raises_hand")
@@ -183,7 +188,29 @@ def _model_row(request: Request, typed: str | None = None, error: str = "") -> R
 
 def _effort_row(request: Request, error: str = "") -> Row:
     stored = agent_service(request).built_ins()[0].reasoning_effort.value
-    return _rapporteur_row("effort", "choice", texts.RAPPORTEUR_EFFORT, stored, error)
+    row = _rapporteur_row("effort", "choice", texts.RAPPORTEUR_EFFORT, stored, error)
+    default = value_text("agent.reasoning_effort", RAPPORTEUR_DEFAULTS["effort"])
+    return replace(
+        row,
+        hint=texts.DEFAULT.format(default=default),
+        changed=stored != RAPPORTEUR_DEFAULTS["effort"],
+    )
+
+
+def _temperature_row(request: Request, typed: str | None = None, error: str = "") -> Row:
+    stored = agent_service(request).built_ins()[0].temperature
+    value = _field_text(stored) if typed is None else typed
+    row = _rapporteur_row("temperature", "float", texts.RAPPORTEUR_TEMPERATURE, value, error)
+    default = RAPPORTEUR_DEFAULTS["temperature"]
+    return replace(
+        row,
+        hint=texts.LIMITS_THEN_DEFAULT.format(limits=limits("agent.temperature"), default=default),
+        changed=stored != RAPPORTEUR_TEMPERATURE,
+    )
+
+
+def _rapporteur_rows(request: Request) -> list[Row]:
+    return [_model_row(request), _temperature_row(request), _effort_row(request)]
 
 
 def _mode_panels(entries: list[SettingEntry], mode: Mode) -> list[Panel]:
@@ -219,7 +246,7 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
 
     switches = [entry for entry in having("guard.") if entry.spec.kind is SettingKind.SWITCH]
     panels: Mapping[str, list[Panel]] = {
-        RAPPORTEUR: [Panel(texts.HOW_IT_WRITES, [_model_row(request), _effort_row(request)])],
+        RAPPORTEUR: [Panel(texts.HOW_IT_WRITES, _rapporteur_rows(request))],
         "calls": [
             Panel(texts.CALLS, _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
             Panel(texts.LENGTHS, _rows(having("prompt.", "guard.max_tokens"))),
@@ -340,13 +367,38 @@ async def set_rapporteur_model(request: Request) -> Response:
     return await _answer(request, _model_row(request), toast_header("ok", result.text))
 
 
-@router.put("/settings/rapporteur/effort", response_class=HTMLResponse)
-async def set_rapporteur_effort(request: Request) -> Response:
-    typed = str((await request.form()).get("value", ""))
+async def _set_effort(request: Request, typed: str) -> Response:
     result = agent_service(request).set_built_in_effort(AgentKind.RAPPORTEUR, typed)
     if not result.ok:
         return await _answer(request, _effort_row(request, result.text))
     return await _answer(request, _effort_row(request), toast_header("ok", result.text))
+
+
+async def _set_temperature(request: Request, typed: str) -> Response:
+    result = agent_service(request).set_built_in_temperature(AgentKind.RAPPORTEUR, typed)
+    if not result.ok:
+        return await _answer(request, _temperature_row(request, typed, result.text))
+    return await _answer(request, _temperature_row(request), toast_header("ok", result.text))
+
+
+@router.put("/settings/rapporteur/effort", response_class=HTMLResponse)
+async def set_rapporteur_effort(request: Request) -> Response:
+    return await _set_effort(request, str((await request.form()).get("value", "")))
+
+
+@router.delete("/settings/rapporteur/effort", response_class=HTMLResponse)
+async def reset_rapporteur_effort(request: Request) -> Response:
+    return await _set_effort(request, RAPPORTEUR_DEFAULTS["effort"])
+
+
+@router.put("/settings/rapporteur/temperature", response_class=HTMLResponse)
+async def set_rapporteur_temperature(request: Request) -> Response:
+    return await _set_temperature(request, str((await request.form()).get("value", "")))
+
+
+@router.delete("/settings/rapporteur/temperature", response_class=HTMLResponse)
+async def reset_rapporteur_temperature(request: Request) -> Response:
+    return await _set_temperature(request, RAPPORTEUR_DEFAULTS["temperature"])
 
 
 @router.put("/settings/values/{key}", response_class=HTMLResponse)

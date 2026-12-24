@@ -23,6 +23,7 @@ from causeurs.facts.enums import (
     UsageKind,
 )
 from causeurs.facts.records import AgentFacts, SalonFacts
+from causeurs.prompts.builder import effort_sent
 from causeurs.store import salon as salon_store
 from causeurs.texts.toasts import AGENT_SPENT, BUDGET_PAUSED, SALON_CAP, salon_label
 
@@ -35,7 +36,7 @@ class Budget:
     def __init__(self, context: SalonContext) -> None:
         self._context = context
         self._reserved = 0
-        self._told_refused: set[tuple[str, ReasoningEffort]] = set()
+        self._told_refused: set[tuple[str, ReasoningEffort, bool]] = set()
         self._repair_budget = RepairBudget(self.may_start, self.release)
 
     def should_stop(self) -> bool:
@@ -99,12 +100,19 @@ class Budget:
         self._record_usage(agent, kind, outcome.usage, seconds)
         if outcome.reasoning_text:
             self._context.recorder.reasoning(agent, outcome.reasoning_text)
-        refused = (agent.model, agent.reasoning_effort)
-        if outcome.reasoning_dropped and refused not in self._told_refused:
-            self._told_refused.add(refused)
-            self._context.recorder.reasoning_refused(agent)
+        if outcome.refused_effort is not None:
+            self._tell_refused(agent, effort_sent(outcome.refused_effort))
         if outcome.failure == "budget":
             self._pause_on_error(outcome.detail or "")
+
+    def _tell_refused(self, agent: AgentFacts, effort: ReasoningEffort) -> None:
+        """Say once that the model refuses that effort, which is not always the agent's own:
+        listening lowers it."""
+        listening = effort != agent.reasoning_effort
+        refused = (agent.model, effort, listening)
+        if refused not in self._told_refused:
+            self._told_refused.add(refused)
+            self._context.recorder.reasoning_refused(agent, effort, listening=listening)
 
     async def verdict(
         self, agent: AgentFacts, request: ChatRequest, reserved: int
@@ -124,12 +132,16 @@ class Budget:
 
     def refresh_spent(self) -> None:
         """Spent follows the cap: a raised cap brings an agent back, a lowered one benches it."""
+        self.bring_back()
+        for member in salon_store.cast(self._context.salon_id):
+            if member.state != AgentState.SPENT and self.at_cap(member.agent):
+                self.make_spent(member.agent)
+
+    def bring_back(self) -> None:
+        """Every spent agent whose cap was raised takes part again."""
         for member in salon_store.cast(self._context.salon_id):
             agent = member.agent
-            at_cap = self.at_cap(agent)
-            if at_cap and member.state != AgentState.SPENT:
-                self.make_spent(agent)
-            elif not at_cap and member.state == AgentState.SPENT:
+            if member.state == AgentState.SPENT and not self.at_cap(agent):
                 self._context.recorder.set_agent_state(agent, self._context.awake_state(agent.id))
 
     def make_spent(self, agent: AgentFacts) -> None:

@@ -111,6 +111,9 @@ async def stop_before_cut(r: Rig, salon_id: int) -> int:
     pytest.fail("no cut came")
 
 
+CUT_OFF = ChatResult("Half", 10, 7, finish_reason="length")
+
+
 class HoldingClient(FakeModelClient):
     """Holds the engine so a test can act while the summary call is in flight."""
 
@@ -196,11 +199,15 @@ class FailingGuardClient(FakeModelClient):
 
 
 class FailingFirstPartClient(FakeModelClient):
-    """Fails every summary request that holds the first event."""
+    """Sums up no part that holds the first event: every such reply is cut off, or as given."""
+
+    fails: ChatResult | ModelCallError = CUT_OFF
 
     async def _summary_chat(self, request: ChatRequest) -> ChatResult:
         if re.search(r"^#1 ", request.messages[1].content, re.MULTILINE):
-            raise ModelCallError("HTTP 500")
+            if isinstance(self.fails, ModelCallError):
+                raise self.fails
+            return self.fails
         return await super()._summary_chat(request)
 
 
@@ -256,25 +263,24 @@ async def test_the_next_reads_the_old_and_only_what_is_new(db: SqliteDatabase) -
 
 
 @pytest.mark.parametrize(
-    ("bad", "why", "detail"),
+    ("bad", "why"),
     [
-        (ModelCallError("HTTP 500"), "the model call failed", " (HTTP 500)"),
-        ("x" * 5000, "it was 1250 tokens, over the limit of 900", ""),
-        ("   ", "the model call failed", " (an empty reply)"),
+        (ModelCallError("HTTP 429"), "the model call failed (HTTP 429)"),
+        ("x" * 5000, "it was 1250 tokens, over the limit of 900"),
+        ("   ", "an empty reply, finish reason: None"),
+        ('{"summary": "x"}', "it answered with JSON where the app asks for text"),
         (
             ChatResult("Half", 100, 2600, finish_reason="length", reasoning_tokens=2590),
             "it was cut off at 2600 tokens, 2590 of them reasoning",
-            " (cut off)",
         ),
     ],
-    ids=["failed call", "too long", "blank", "cut off"],
+    ids=["failed call", "too long", "blank", "json", "cut off"],
 )
 async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
     db: SqliteDatabase,
     caplog: pytest.LogCaptureFixture,
     bad: str | ChatResult | Exception,
     why: str,
-    detail: str,
 ) -> None:
     salon, sally, tom = a_salon()
     client = FakeModelClient(summary_script=["Summary 1", bad])
@@ -292,7 +298,7 @@ async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
         Toast("success", SUMMARY_PUBLISHED),
         Toast("warning", SUMMARY_FAILED.format(why=why)),
     ]
-    assert f"Summary lost in The triangle of meaning: {why}{detail}\n" in caplog.text
+    assert f"Summary lost in The triangle of meaning: {why}\n" in caplog.text
     lost_request = client.summary_requests[1]
 
     await beats_until_stretch_moves(r, salon.id, 1)
@@ -319,7 +325,7 @@ async def test_a_withheld_summary_reaches_no_prompt(
 
     assert summary_steps(salon.id) == ["began", "withheld"]
     assert r.toasts() == [Toast("warning", SUMMARY_WITHHELD)]
-    assert "Summary lost in The triangle of meaning: a guardrail withheld it (hate)" in caplog.text
+    assert "Summary lost in The triangle of meaning: a guardrail withheld it" in caplog.text
     assert get_salon(salon.id).stretch.summary == ""
     for request in client.all_requests:
         for message in request.messages:
@@ -409,6 +415,7 @@ async def test_a_long_gap_is_read_whole_a_window_at_a_time(db: SqliteDatabase) -
     seen = [seq for request in client.summary_requests for seq in line_seqs(request)]
     assert sorted(seen) == list(range(1, cut))
     assert "Summary 1" in client.summary_requests[1].messages[1].content
+    assert r.toasts() == [Toast("success", SUMMARY_PUBLISHED)]
 
 
 async def test_a_gap_half_read_goes_on_at_the_next_cut(db: SqliteDatabase) -> None:
@@ -464,9 +471,10 @@ async def test_a_part_lost_twice_is_let_go(db: SqliteDatabase) -> None:
     let_go = get_salon(salon.id)
     assert let_go.stretch.summary_seq > 0
     assert let_go.stretch.summary == ""
+    why = "it was cut off at 7 tokens, 0 of them reasoning"
     assert r.toasts() == [
-        Toast("warning", SUMMARY_FAILED.format(why="the model call failed")),
-        Toast("warning", SUMMARY_LET_GO.format(why="the model call failed")),
+        Toast("warning", SUMMARY_FAILED.format(why=why)),
+        Toast("warning", SUMMARY_LET_GO.format(why=why)),
     ]
     assert len(client.summary_requests) == 2
 
@@ -477,6 +485,54 @@ async def test_a_part_lost_twice_is_let_go(db: SqliteDatabase) -> None:
     stored = get_salon(salon.id).stretch
     assert stored.summary != ""
     assert stored.summary_seq == stored.start_seq - 1
+
+
+async def test_a_part_is_not_let_go_because_calls_fail(db: SqliteDatabase) -> None:
+    """A rate limit says nothing about the part: it is read as soon as a call gets through."""
+    salon, sally, tom = a_salon()
+    client = FailingFirstPartClient()
+    client.fails = ModelCallError("HTTP 429")
+    r = rig(salon.id, client, a_director(sally, tom))
+
+    await beats_until_stretch_moves(r, salon.id, 3)
+
+    assert get_salon(salon.id).stretch.summary_seq == 0
+    lost = Toast("warning", SUMMARY_FAILED.format(why="the model call failed (HTTP 429)"))
+    assert r.toasts() == [lost] * 3
+    client.fails = ChatResult("Read at last", 10, 7)
+    await beats_until_stretch_moves(r, salon.id, 1)
+    assert line_seqs(client.summary_requests[3])[0] == 1
+    stored = get_salon(salon.id).stretch
+    assert stored.summary_seq == stored.start_seq - 1
+    assert r.toasts()[3:] == [Toast("success", SUMMARY_PUBLISHED)]
+
+
+async def test_a_part_is_not_let_go_because_the_guards_calls_fail(db: SqliteDatabase) -> None:
+    salon, sally, tom = a_salon()
+    client = FailingGuardClient(summary_script=["Unchecked"] * 3)
+    client.fail_text = "Unchecked"
+    r = rig(salon.id, client, a_director(sally, tom))
+
+    await beats_until_stretch_moves(r, salon.id, 3)
+
+    assert get_salon(salon.id).stretch.summary_seq == 0
+
+
+async def test_the_summary_and_its_record_are_stored_together(
+    db: SqliteDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    salon, _, _ = a_salon()
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([]))
+
+    def broken(*args: Any) -> None:
+        raise RuntimeError("the app died")
+
+    monkeypatch.setattr("causeurs.store.streams.add_entry", broken)
+    with pytest.raises(RuntimeError):
+        r.engine.context.recorder.summary(SummaryStep.WRITTEN, 5, "Summary 1")
+
+    assert get_salon(salon.id).stretch.summary == ""
+    assert get_salon(salon.id).stretch.summary_seq == 0
 
 
 async def test_the_guards_share_is_reserved_with_the_call(db: SqliteDatabase) -> None:
@@ -644,13 +700,21 @@ async def test_a_summary_whose_guard_call_fails_is_lost_not_withheld(db: SqliteD
 
     assert summary_steps(salon.id) == ["began", "failed"]
     assert get_salon(salon.id).stretch.summary == ""
-    assert r.toasts() == [Toast("warning", SUMMARY_FAILED.format(why="the guard check failed"))]
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            SUMMARY_FAILED.format(why="the guard check failed: the model call failed (HTTP 500)"),
+        )
+    ]
 
 
 async def test_a_loss_while_the_salon_is_stopped_does_not_count(db: SqliteDatabase) -> None:
     """Paused by a budget error, resumed, then lost once: the part is kept for one more try."""
     salon, sally, tom = a_salon()
-    script = [ModelCallError("HTTP 402 (budget)", budget=True), ModelCallError("HTTP 500")]
+    script: list[ChatResult | Exception] = [
+        ModelCallError("HTTP 402 (budget)", budget=True),
+        CUT_OFF,
+    ]
     r = rig(salon.id, FakeModelClient(summary_script=script), a_director(sally, tom))
     await stop_before_cut(r, salon.id)
     await r.engine.run_beat()
@@ -659,12 +723,14 @@ async def test_a_loss_while_the_salon_is_stopped_does_not_count(db: SqliteDataba
     await r.engine.run_beat()
 
     assert get_salon(salon.id).stretch.summary_seq == 0
-    assert r.toasts()[-1] == Toast("warning", SUMMARY_FAILED.format(why="the model call failed"))
+    assert r.toasts()[-1] == Toast(
+        "warning", SUMMARY_FAILED.format(why="it was cut off at 7 tokens, 0 of them reasoning")
+    )
 
 
 async def test_letting_a_part_go_keeps_the_summary_so_far(db: SqliteDatabase) -> None:
     salon, sally, tom = a_salon()
-    lost = ModelCallError("HTTP 500")
+    lost = CUT_OFF
     client = FakeModelClient(summary_script=["Summary 1", lost, lost])
     r = rig(salon.id, client, a_director(sally, tom))
     await beats_until_stretch_moves(r, salon.id, 1)
@@ -721,7 +787,10 @@ async def test_each_step_is_told_to_the_browsers(db: SqliteDatabase) -> None:
 
 async def test_a_second_loss_as_the_salon_stops_lets_nothing_go(db: SqliteDatabase) -> None:
     salon, sally, tom = a_salon()
-    script = [ModelCallError("HTTP 500"), ModelCallError("HTTP 402 (budget)", budget=True)]
+    script: list[ChatResult | Exception] = [
+        CUT_OFF,
+        ModelCallError("HTTP 402 (budget)", budget=True),
+    ]
     r = rig(salon.id, FakeModelClient(summary_script=script), a_director(sally, tom))
     await beats_until_stretch_moves(r, salon.id, 1)
     await stop_before_cut(r, salon.id)

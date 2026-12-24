@@ -8,7 +8,7 @@ from causeurs.facts.enums import EventKind
 from causeurs.facts.records import SalonEventFacts
 from causeurs.prompts.conversation import oldest_within
 from causeurs.prompts.settings import PromptSettings
-from causeurs.prompts.summary import SUMMARY_TEMPERATURE, build_summary_request
+from causeurs.prompts.summary import build_summary_request
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import get_salon, set_summary
 from causeurs.texts.prompt import GOAL_LINE, TOPIC_LINE
@@ -49,6 +49,7 @@ def test_the_summary_request(db: SqliteDatabase) -> None:
         "The Rapporteur",
         role="",
         kind="rapporteur",
+        temperature=0.4,
         model="summary-model",
         reasoning_effort="low",
     )
@@ -102,7 +103,7 @@ def test_the_summary_request(db: SqliteDatabase) -> None:
                 ),
             ),
         ),
-        temperature=SUMMARY_TEMPERATURE,
+        temperature=0.4,
         max_tokens=500 + SETTINGS.reasoning_allowance_tokens,
         reasoning_effort="low",
         plain_text=True,
@@ -111,7 +112,9 @@ def test_the_summary_request(db: SqliteDatabase) -> None:
 
 def test_the_summary_request_without_topic_goal_or_summary(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
-    rapporteur_row = make_agent("The Rapporteur", role="", kind="rapporteur", model="summary-model")
+    rapporteur_row = make_agent(
+        "The Rapporteur", role="", kind="rapporteur", model="summary-model", temperature=0.4
+    )
     salon_row = make_salon(sally, topic="", goal="")
     events = [a_message(1, "Sally Fisher", "Words point at thoughts.")]
 
@@ -141,5 +144,5 @@ def test_the_summary_request_without_topic_goal_or_summary(db: SqliteDatabase) -
     )
     assert request.model == "summary-model"
     assert request.reasoning_effort is None
-    assert request.temperature == SUMMARY_TEMPERATURE
+    assert request.temperature == 0.4
     assert request.max_tokens == 600 + SETTINGS.reasoning_allowance_tokens

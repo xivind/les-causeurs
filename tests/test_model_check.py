@@ -30,9 +30,11 @@ async def test_an_agent_is_tested_with_the_pages_fields() -> None:
     )
 
     assert result.ok
-    assert result.text == ("model-x works here: 2.0 s and 340 tokens, 0 of them reasoning.")
+    assert result.text == ("model-x works here: 4.0 s and 680 tokens, 0 of them reasoning.")
     (request,) = client.requests
     assert (request.model, request.reasoning_effort) == ("model-x", "low")
+    (listen,) = client.listen_requests
+    assert (listen.model, listen.reasoning_effort) == ("model-x", "low")
     assert request.max_tokens == 250 + parts.settings.tuning().prompt.reasoning_allowance_tokens
     assert not request.plain_text
     assert all_salons() == []
@@ -49,9 +51,9 @@ async def test_an_agent_is_tested_with_the_pages_fields() -> None:
             "It took 0.0 s and 2,700 tokens, 2,590 of them reasoning.",
         ),
         (
-            ChatResult('{"message": "Hi"}', 9, 1, reasoning_dropped=True),
-            "m works here: 0.0 s and 10 tokens, 0 of them reasoning. "
-            "It refuses the reasoning setting, so its calls go without one.",
+            ChatResult('{"message": "Hi"}', 9, 1, refused_effort="high"),
+            "m works here: 0.0 s and 130 tokens, 0 of them reasoning. "
+            "It refuses the reasoning effort High, so those calls go without one.",
         ),
     ],
 )
@@ -70,7 +72,7 @@ async def test_a_reply_that_does_not_fit_is_not_repaired() -> None:
     result = await parts_with(client).models.agent({"model": "m"})
 
     assert not result.ok
-    assert "its reply was not in the form the app asks for (" in result.text
+    assert "the reply was not in the form the app asks for." in result.text
     assert len(client.requests) == 1
 
 
@@ -122,6 +124,8 @@ async def test_the_rapporteur_is_tested_on_a_short_conversation() -> None:
         True,
     )
     assert "#5 Ada Moe: A guardian is an owner" in request.messages[1].content
+    assert "In the salon: Ada Moe" in request.messages[1].content
+    assert "Olav Lie" in request.messages[1].content.split("\n\n")[0]
     assert "it answered with JSON where the app asks for text" in as_json.text
     assert "over the limit of 900" in long.text
     assert "it was cut off at 2600 tokens" in cut.text
@@ -189,3 +193,22 @@ async def test_a_failed_test_is_an_error() -> None:
     result = await parts_with(client).models.agent({"model": "m"})
 
     assert (result.ok, result.tested) == (False, True)
+
+
+async def test_a_model_that_cannot_listen_does_not_pass() -> None:
+    client = FakeModelClient(listen_scripts={"Ada Moe": [ModelCallError("HTTP 400")]})
+
+    result = await parts_with(client).models.agent({"model": "m"})
+
+    assert not result.ok
+    assert "it can speak, but not listen: the model call failed (HTTP 400)" in result.text
+
+
+async def test_an_effort_refused_only_when_listening_is_told() -> None:
+    heard = ChatResult('{"reports": []}', 9, 1, refused_effort="low")
+    client = FakeModelClient(listen_scripts={"Ada Moe": [heard]})
+
+    result = await parts_with(client).models.agent({"model": "m"})
+
+    assert result.ok
+    assert "It refuses the reasoning effort Low, so those calls go without one." in result.text

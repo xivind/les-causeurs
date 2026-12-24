@@ -411,6 +411,11 @@ class SalonService:
         if self._options is None and self._engine is not None:
             self._engine.use_options(EngineOptions.from_tuning(current_tuning()))
 
+    def caps_changed(self) -> None:
+        """Tell the running engine, if any, that an agent's token cap may have changed."""
+        if self._engine is not None:
+            self._engine.caps_changed()
+
     async def wait(self) -> None:
         """Wait until the running engine, if any, has ended."""
         task = self._task

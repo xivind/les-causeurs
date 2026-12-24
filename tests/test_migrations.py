@@ -102,13 +102,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (11)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (12)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db, T0)
 
     assert str(info.value) == (
-        "The database is at schema version 11, newer than this app (10). "
+        "The database is at schema version 12, newer than this app (11). "
         "Use a newer version of the app."
     )
 
@@ -254,7 +254,7 @@ def test_step_3_adds_settings_max_agents_and_the_built_in_agents() -> None:
         "SELECT name, kind, model, temperature, max_tokens, reasoning_effort, token_cap "
         "FROM agent WHERE kind != 'member' ORDER BY id",
     ) == [
-        ("The Rapporteur", "rapporteur", "", 0.8, 300, "model_default", 100000),
+        ("The Rapporteur", "rapporteur", "", 0.3, 300, "model_default", 100000),
         ("The auto Chair", "chair", "", 0.8, 300, "model_default", 100000),
     ]
     assert _fetch(db, "SELECT COUNT(*) FROM agent WHERE kind = 'member'") == [(1,)]
@@ -543,9 +543,25 @@ def test_step_10_goes_on_from_the_highest_salon() -> None:
     names = ", ".join(others)
     _run(db, f"INSERT INTO salon (id, {names}) SELECT 12, {names} FROM salon LIMIT 1")
 
-    assert migrate(db, T0) == 10
+    assert migrate(db, T0) == SCHEMA_VERSION
 
     assert _fetch(db, "SELECT last FROM salonnumber") == [(12,)]
     empty = SqliteDatabase(":memory:")
     migrate(empty, T0)
     assert _fetch(empty, "SELECT last FROM salonnumber") == [(0,)]
+
+
+def test_step_11_gives_the_rapporteur_its_temperature() -> None:
+    db = _a_version_4_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:10])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 10)
+        migrate(db, T0)
+    others = "SELECT id, temperature FROM agent WHERE kind != 'rapporteur' ORDER BY id"
+    before = _fetch(db, others)
+
+    assert migrate(db, T0) == 11
+
+    assert _fetch(db, "SELECT temperature FROM agent WHERE kind = 'rapporteur'") == [(0.3,)]
+    assert before
+    assert _fetch(db, others) == before

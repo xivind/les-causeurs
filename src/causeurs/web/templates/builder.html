@@ -9,9 +9,9 @@
 {% macro saves(rests=False) -%}
 {% if agent %} hx-put="/agents/{{ agent.id }}{{ came_from }}" hx-trigger="change{% if rests %} delay:300ms{% endif %}" hx-include="this" hx-swap="none" hx-request='{"timeout": 10000}'{% endif %}
 {%- endmacro %}
-{# Shown only while the field holds something else; app.js follows what is typed. #}
+{# Hidden until app.js finds that the field holds something else: it alone decides. #}
 {% macro reset(name, default) -%}
-<button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ default }}" aria-label="Reset to default: {{ labels[name] }}"{% if values[name] == default %} hidden{% endif %}>Reset to default</button>
+<button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ default }}" aria-label="Reset to default: {{ labels[name] }}" hidden>Reset to default</button>
 {%- endmacro %}
 {% macro text_field(name, help="", optional=False) -%}
 <div{{ saves() }}>

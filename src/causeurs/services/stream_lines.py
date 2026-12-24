@@ -341,12 +341,12 @@ def _withheld_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     name = _agent_atom(context, timed.entry.agent_id)
     category = timed.entry.data.get("category")
     if category is None:
-        return _made(
-            LineKey.GUARD_FAILED,
-            LineGroup.MESSAGES,
-            toast_texts.GUARD_FAILED,
-            {"name": name},
-        )
+        why = timed.entry.data.get("why")  # an entry from before 2026-12-24 has none
+        if why is None:
+            template, fields = toast_texts.GUARD_FAILED, {"name": name}
+        else:
+            template, fields = toast_texts.GUARD_FAILED_WHY, {"name": name, "why": why}
+        return _made(LineKey.GUARD_FAILED, LineGroup.MESSAGES, template, fields)
     return _made(
         LineKey.WITHHELD,
         LineGroup.MESSAGES,

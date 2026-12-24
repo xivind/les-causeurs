@@ -63,8 +63,6 @@ WORDS_READ = frozenset(
     {
         ("cli/tokens.py", ": written from tokens.json by python -m causeurs.cli.tokens css */"),
         ("cli/tokens.py", "@media (prefers-color-scheme: dark) {"),
-        ("engine/reply.py", "cut off"),
-        ("engine/reply.py", "empty response (finish_reason: "),
         ("llm/simulated.py", "You are listening, "),
         ("llm/simulated.py", "You are listening, (.+?)\\. New: ([^.]*)\\."),
         ("llm/simulated.py", "provoked you, "),

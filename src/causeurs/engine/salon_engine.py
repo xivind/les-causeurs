@@ -171,6 +171,12 @@ class SalonEngine:
         salon = self.context.salon()
         salon_store.set_stretch(self.salon_id, self._stretch(salon, salon.stretch.start_seq))
 
+    def caps_changed(self) -> None:
+        """An agent whose cap was raised hears the salon again at once; a cap lowered below what
+        is used benches the agent at the next beat, so that no turn under way is cut short."""
+        self._budget.bring_back()
+        self.listening.start()
+
     def _wake_listeners(self) -> None:
         self.listening.start()
 

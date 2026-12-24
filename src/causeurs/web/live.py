@@ -113,11 +113,9 @@ def seat_look(seat: Seat, running: bool) -> tuple[str, str, str]:
         return _look_of(AgentState.SPENT)
     if not running:
         return NOTHING
-    # Spent is stored until the next beat, also when the cap has just been raised.
-    state = AgentState.LISTENING if member.state is AgentState.SPENT else member.state
-    if member.hand_raised_at is not None and state in HAND_SHOWS:
+    if member.hand_raised_at is not None and member.state in HAND_SHOWS:
         return HAND_UP
-    return _look_of(state)
+    return _look_of(member.state)
 
 
 def change_text(change: ChangeView) -> str:
@@ -285,15 +283,16 @@ def parts_of(view: SalonView, parts: Collection[str], **more: Any) -> str:
     )
 
 
-def summary_lines(view: SalonView) -> dict[str, str]:
-    """The line of each summary, by the element it goes after. The page leaves out one it shows."""
+def summary_lines(view: SalonView, only_seq: int | None = None) -> dict[str, str]:
+    """The line of each summary, or only of the one up to that event, by the element it goes
+    after. The page leaves out one it shows."""
     context = salon_context(view)
     return {
         entry_id(before): fragment(
             "_salon_entry.html", {**context, "entry": entry, "after": entry_id(before)}
         )
         for before, entry in pairwise(view.conversation)
-        if isinstance(entry, SummaryView)
+        if isinstance(entry, SummaryView) and only_seq in (None, entry.upto_seq)
     }
 
 
@@ -360,7 +359,8 @@ class _Page:
         if item.kind == "summary":
             shown = parts_of(self._view, (TYPING, SEATS))
             if item.payload["step"] == SummaryStep.WRITTEN.value:
-                lines = summary_lines(self._service.view(self._salon_id))
+                view = self._service.view(self._salon_id)
+                lines = summary_lines(view, item.payload["upto_seq"])
                 shown += "".join(lines.values())
             return _event("update", shown)
         parts = {"agent_state": (TYPING,), "tokens": (TOKENS,), "hand": ()}[item.kind]

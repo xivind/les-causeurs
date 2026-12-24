@@ -75,8 +75,8 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
         raise WiringError(str(error)) from error
     hub = Hub()
     client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
-    agents = AgentService(clock, client, random.Random())
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
+    agents = AgentService(clock, client, random.Random(), salons)
     salons.pause_running_salons()
     gate = Gate(settings.password, settings.session_secret, clock)
     return Parts(
@@ -115,8 +115,8 @@ def build_in_memory(
     """Build the parts over an in-memory database, with no settings and the given fakes."""
     init_db(":memory:", clock.now())
     hub = Hub()
-    agents = AgentService(clock, client, rng)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)
+    agents = AgentService(clock, client, rng, salons)
     gate = Gate(password, IN_MEMORY_SECRET, clock)
     return Parts(
         hub, agents, salons, SettingsService(clock, salons), gate, ModelCheck(client, clock)

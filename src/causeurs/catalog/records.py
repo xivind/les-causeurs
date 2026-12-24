@@ -36,6 +36,9 @@ class RunSettings:
     reaction_rest: int = REACTION_REST
 
 
+RAPPORTEUR_TEMPERATURE = 0.3
+
+
 @dataclass(frozen=True)
 class AgentTech:
     """The defaults for a new agent, and what a new agent gets."""

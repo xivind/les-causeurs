@@ -17,7 +17,6 @@ NOTHING_SAID = "nothing has been said in that salon"
 
 HEADING = "Summary {number}, of #{first} to #{last}, by {model}. This can take a minute or more."
 LOST = "The app would not keep this one: {why}."
-LOST_DETAIL = "The app would not keep this one: {why} ({detail})."
 FIGURES = (
     "{prompt_tokens} tokens in, {completion_tokens} out ({reasoning_tokens} of them reasoning), "
     "{seconds:.1f} s"

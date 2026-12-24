@@ -385,6 +385,11 @@ def _step_10(db: SqliteDatabase, now: datetime) -> None:
     _execute(db, 'INSERT INTO "salonnumber" ("last") SELECT COALESCE(MAX("id"), 0) FROM "salon"')
 
 
+def _step_11(db: SqliteDatabase, now: datetime) -> None:
+    """The Rapporteur's own temperature, which it wrote at before it could be set."""
+    _execute(db, "UPDATE agent SET temperature = 0.3 WHERE kind = 'rapporteur'")
+
+
 STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_1,
     _step_2,
@@ -396,6 +401,7 @@ STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_8,
     _step_9,
     _step_10,
+    _step_11,
 )
 SCHEMA_VERSION = len(STEPS)
 

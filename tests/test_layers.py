@@ -121,7 +121,7 @@ ENGINE_IMPORTS: dict[str, set[str]] = {
     "measuring": {"context"},
     "speaking": {"budget", "ceiling", "context", "guarding", "reply"},
     "listening": {"budget", "ceiling", "context", "reply"},
-    "summarizing": {"budget", "ceiling", "context", "guarding"},
+    "summarizing": {"budget", "ceiling", "context", "guarding", "reply"},
     "salon_engine": {
         "budget", "context", "guarding", "listening", "measuring", "orders", "speaking",
         "summarizing",

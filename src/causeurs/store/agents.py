@@ -87,6 +87,12 @@ def set_model(agent_id: int, model: str) -> AgentFacts:
     return get_agent(agent_id)
 
 
+def set_temperature(agent_id: int, temperature: float) -> AgentFacts:
+    """Store the agent's temperature."""
+    Agent.update(temperature=temperature).where(Agent.id == agent_id).execute()
+    return get_agent(agent_id)
+
+
 def set_reasoning_effort(agent_id: int, effort: ReasoningEffort) -> AgentFacts:
     """Store the agent's reasoning effort."""
     Agent.update(reasoning_effort=effort.value).where(Agent.id == agent_id).execute()

@@ -12,6 +12,7 @@ from causeurs.catalog.blueprint import blueprint_of, blueprint_values
 from causeurs.engine.orders import Close, OrderResult, Post
 from causeurs.facts.enums import (
     AgentKind,
+    AgentState,
     ChangeAuthor,
     ChangeKind,
     Hue,
@@ -23,7 +24,8 @@ from causeurs.facts.records import AgentProfile, Blueprint
 from causeurs.llm.client import ModelCallError
 from causeurs.services.agents import AgentNotFound, AgentResult, ModelChoices
 from causeurs.store.agents import get_agent
-from causeurs.store.salon import set_state, start_beat
+from causeurs.store.salon import cast as cast_of
+from causeurs.store.salon import set_agent_state, set_state, start_beat
 from causeurs.wiring import Parts, build_in_memory
 
 HANA_FIELDS = {
@@ -611,3 +613,25 @@ def test_set_a_built_in_model() -> None:
     assert parts.agents.built_ins()[1].model == ""
     with pytest.raises(ValueError, match="a member is not a built-in agent"):
         parts.agents.set_built_in_model(AgentKind.MEMBER, "m")
+
+
+@pytest.mark.parametrize("how", ["save", "reset"])
+async def test_a_raised_cap_reaches_the_running_salon_at_once(how: str) -> None:
+    parts, _ = rig()
+    sally = parts.agents.create("Sally Fisher", "m")
+    tom = parts.agents.create("Tom Berg", "m")
+    if how == "reset":
+        parts.agents.save(tom.id, {"token_cap": "2000"})
+    salon = parts.salons.create_salon("Rivers", Mode.CHAIR_LED, [sally.id, tom.id])
+    await parts.salons.start(salon.id)
+    set_agent_state(salon.id, tom.id, AgentState.SPENT)
+
+    if how == "save":
+        parts.agents.save(tom.id, {"token_cap": "200000"})
+    else:
+        parts.agents.reset(tom.id)
+
+    states = {member.agent.id: member.state for member in cast_of(salon.id)}
+    parts.salons.send(salon.id, Close())
+    await parts.salons.wait()
+    assert states[tom.id] is not AgentState.SPENT

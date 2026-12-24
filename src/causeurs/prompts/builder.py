@@ -255,6 +255,11 @@ def reasoning_effort(effort: ReasoningEffort) -> str | None:
     return effort.value
 
 
+def effort_sent(sent: str) -> ReasoningEffort:
+    """The setting that sends that field."""
+    return ReasoningEffort.OFF if sent == "none" else ReasoningEffort(sent)
+
+
 def listen_effort(effort: ReasoningEffort) -> ReasoningEffort:
     """Listening is cheap work: everything but off is lowered to low."""
     if effort == ReasoningEffort.OFF:

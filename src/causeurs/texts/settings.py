@@ -394,6 +394,10 @@ RAPPORTEUR_MODEL = SettingText(
     "The model that writes the summary of a long conversation. Without one there is no summary: "
     "the older part just leaves what the agents read. The remarks are fixed texts and need none.",
 )
+RAPPORTEUR_TEMPERATURE = SettingText(
+    "Temperature",
+    "How freely the model writes. Low keeps the summary close to what was said.",
+)
 RAPPORTEUR_EFFORT = SettingText(
     "Reasoning effort",
     "How hard the model thinks before it writes; model default sends nothing. The floor waits "

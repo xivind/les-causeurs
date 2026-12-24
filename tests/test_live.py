@@ -353,6 +353,22 @@ async def test_a_summary_is_a_line_that_opens(parts: Parts, chair: TestClient) -
     assert "cut-1" not in missed[1]
 
 
+async def test_a_new_summary_sends_only_its_own_line(parts: Parts) -> None:
+    salon_id, hana, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+    for text in ("One", "Two", "Three"):
+        write.post_message(get_agent(hana), text, None, (), 1)
+    write.summary(SummaryStep.WRITTEN, 1, "The first")
+    events = open_stream(parts, salon_id, 3)
+    assert 'id="cut-1"' in await take(events)
+
+    write.summary(SummaryStep.WRITTEN, 2, "The second")
+    live = await take(events)
+
+    assert 'id="cut-2"' in live
+    assert "cut-1" not in live
+
+
 async def test_the_rapporteurs_tokens_need_no_seat(parts: Parts) -> None:
     salon_id, hana, tom = a_salon(parts)
     events = open_stream(parts, salon_id)
@@ -480,8 +496,6 @@ def test_a_seat_says_what_matters_most(parts: Parts) -> None:
     assert word(AgentState.LISTENING, snoozed=True) == "Snoozed"
     assert word(AgentState.LISTENING, used=cap) == "Cap reached"
     assert word(AgentState.SPENT, used=cap, snoozed=True) == "Snoozed"
-    # The cap was raised, and the next beat has not begun.
-    assert word(AgentState.SPENT) == "Hand up"
     for state in AgentState:
         assert word(state, running=False) == ""
         assert word(state, running=False, used=cap) == "Cap reached"

@@ -39,8 +39,7 @@ def format_summary(summary: TrialSummary) -> str:
     """The text as the model wrote it, why it would be lost, and the figures."""
     lines = [summary.text, ""] if summary.text else []
     if summary.lost:
-        line = texts.LOST_DETAIL if summary.detail else texts.LOST
-        lines.append(line.format(why=summary.lost, detail=summary.detail))
+        lines.append(texts.LOST.format(why=summary.lost))
     lines.append(
         texts.FIGURES.format(
             prompt_tokens=summary.usage.prompt_tokens,

@@ -105,7 +105,7 @@ async def test_a_lost_summary_is_shown_and_not_built_on(db: SqliteDatabase) -> N
     assert printed.startswith("Summary 1, of #1 to #2, by record-model. This can take")
     assert (
         "The app would not keep this one: "
-        "it was cut off at 2600 tokens, 2590 of them reasoning (cut off).\n"
+        "it was cut off at 2600 tokens, 2590 of them reasoning.\n"
         "900 tokens in, 2600 out (2590 of them reasoning), 0.0 s"
     ) in printed
     assert "by record-model. This can take a minute or more.\n\nWhole\n" in printed

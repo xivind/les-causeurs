@@ -120,7 +120,8 @@ def test_the_lengths_change_per_salon(db: SqliteDatabase) -> None:
 
 
 def test_the_rapporteurs_effort(db: SqliteDatabase) -> None:
-    agents = AgentService(FakeClock(), FakeModelClient(), random.Random(0))
+    salons, clock = service()
+    agents = AgentService(clock, FakeModelClient(), random.Random(0), salons)
 
     assert agents.set_built_in_effort(AgentKind.RAPPORTEUR, "low") == OrderResult(
         True, "The Rapporteur now reasons at: low."

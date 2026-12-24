@@ -130,7 +130,7 @@ class OpenAIModelClient:
                     request.model,
                 )
         result = await self._call_with_retry(replace(request, reasoning_effort=None))
-        return replace(result, reasoning_dropped=True)
+        return replace(result, refused_effort=request.reasoning_effort)
 
     async def models(self) -> list[str]:
         """The ids the endpoint's /v1/models returns for the key, sorted without regard to case."""

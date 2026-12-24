@@ -256,7 +256,18 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 _entry(1, StreamKind.WITHHELD, {"text": "X.", "category": None, "after_seq": 1}, 2),
                 "A message from Carl Mendes was withheld: the guard check failed.",
                 LineGroup.MESSAGES,
-            )
+            ),
+            c(
+                _entry(
+                    1,
+                    StreamKind.WITHHELD,
+                    {"text": "X.", "category": None, "after_seq": 1, "why": "it was cut off"},
+                    2,
+                ),
+                "A message from Carl Mendes was withheld, because the guard check failed: "
+                "it was cut off.",
+                LineGroup.MESSAGES,
+            ),
         ],
         LineKey.TOO_LONG: [
             c(

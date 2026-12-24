@@ -155,15 +155,15 @@
     }
   });
   /* The link is there only while its field holds something else than the default. */
-  function followReset(event) {
-    var button = event.target.id && document.querySelector('[data-reset="' + event.target.id + '"]');
-    if (!button) return;
-    var value = event.target.value.trim();
-    var number = value !== "" && Number(value) === Number(button.dataset.default);
-    button.hidden = value === button.dataset.default || number;
+  function showResets() {
+    document.querySelectorAll("[data-reset]").forEach(function (button) {
+      var value = document.getElementById(button.dataset.reset).value.trim();
+      var number = value !== "" && Number(value) === Number(button.dataset.default);
+      button.hidden = value === button.dataset.default || number;
+    });
   }
-  document.addEventListener("input", followReset);
-  document.addEventListener("change", followReset);
+  document.addEventListener("input", showResets);
+  document.addEventListener("change", showResets);
 
   /* An agent's fields save as they are left, one at a time. A field's default is the value that is
      stored, so a field that differs from it is not saved: refused, on its way, or still being typed.
@@ -617,7 +617,7 @@
     else if (event.detail.type === "message") button().hidden = false;
   });
 
-  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); });
+  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); showResets(); });
   /* A part drawn again: one that is the same stays, so its movement and the focus go on; a new one
      has its times put right before it is seen. The message box stays until the salon ends, locked
      while nobody would hear, and a field of the Salon settings as long as the cursor is in it. */
@@ -644,5 +644,5 @@
     var title = document.getElementById("salon-title");
     if (title) document.title = title.textContent + " · Les Causeurs";
   });
-  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); });
+  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); showResets(); });
 })();

@@ -1,34 +1,40 @@
 """Trying a model in the role it is picked for: one real call of the kind that role makes."""
 
-import json
 import logging
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from causeurs.actions import SPECS
 from causeurs.catalog.blueprint import apply_fields
 from causeurs.catalog.records import AgentTech
 from causeurs.clock import Clock
-from causeurs.engine.reply import RepairBudget, UsageNumbers, get_reply, get_text, get_verdict
-from causeurs.facts.enums import AgentKind, EventKind, Hue, Mode, SalonState
+from causeurs.engine.reply import (
+    RepairBudget,
+    UsageNumbers,
+    get_reply,
+    get_text,
+    get_verdict,
+    too_long,
+)
+from causeurs.facts.enums import AgentKind, AuthorKind, EventKind, Hue, Mode, SalonState
 from causeurs.facts.records import (
     AgentFacts,
     AgentProfile,
     Blueprint,
+    MessageFacts,
     SalonEventFacts,
     SalonFacts,
     Stretch,
 )
 from causeurs.llm.client import ModelClient
-from causeurs.prompts.builder import PromptInput, build_request
+from causeurs.prompts.builder import PromptInput, build_listen_request, build_request, effort_sent
 from causeurs.prompts.guard import build_guard_request
 from causeurs.prompts.summary import build_summary_request
-from causeurs.prompts.tokens import estimate_tokens
 from causeurs.services.tuning import current_tuning
 from causeurs.store.agents import built_in
 from causeurs.texts import model_check as texts
-from causeurs.texts.toasts import SUMMARY_CUT_OFF, SUMMARY_TOO_LONG
+from causeurs.texts.agents import EFFORT_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +61,9 @@ class ModelCheck:
         self._clock = clock
 
     async def agent(self, fields: Mapping[str, str]) -> CheckResult:
-        """One turn as the first speaker in a salon, with the fields given and the stored
-        defaults for the rest."""
+        """One turn as the first speaker in a salon, then listening to one message, with the fields
+        given and the stored defaults for the rest. Listening is a call of its own kind: shorter,
+        and at a lower reasoning effort."""
         tuning = current_tuning()
         given = {name: fields[name] for name in TECH_FIELDS if name in fields}
         blueprint, refusals = apply_fields(_blank(tuning.agent), given)
@@ -75,15 +82,27 @@ class ModelCheck:
             guardrails=tuning.guard.categories(),
         )
         started = self._clock.now()
-        outcome = await get_reply(
+        spoke = await get_reply(
             self._client, build_request(prompt, SPECS, tuning.prompt), NO_REPAIR
         )
-        why = _failure(outcome.failure, outcome.detail, outcome.usage)
-        message = outcome.reply.message if outcome.reply is not None else None
+        message = spoke.reply.message if spoke.reply is not None else None
         limit = tuning.prompt.length_limit(agent.max_tokens)
-        if message is not None and estimate_tokens(message) > limit:
-            why = SUMMARY_TOO_LONG.format(tokens=estimate_tokens(message), limit=limit)
-        return self._result(agent.model, why, outcome.usage, started, outcome.reasoning_dropped)
+        why = spoke.why or too_long(message or "", limit)
+        if why:
+            return self._result(agent.model, why, [spoke.usage], started, [spoke.refused_effort])
+        heard = await get_reply(
+            self._client,
+            build_listen_request(prompt, [_heard()], SPECS, tuning.prompt),
+            NO_REPAIR,
+        )
+        why = texts.LISTENING.format(why=heard.why) if heard.why else ""
+        return self._result(
+            agent.model,
+            why,
+            [spoke.usage, heard.usage],
+            started,
+            [spoke.refused_effort, heard.refused_effort],
+        )
 
     async def guard(self) -> CheckResult:
         """A verdict on a harmless sentence, by the guard's stored model."""
@@ -94,10 +113,10 @@ class ModelCheck:
         request = build_guard_request(texts.HARMLESS, author, tuning.guard, tuning.prompt)
         started = self._clock.now()
         outcome = await get_verdict(self._client, request, NO_REPAIR)
-        why = _failure(outcome.failure, outcome.detail, outcome.usage)
+        why = outcome.why
         if outcome.verdict is not None and outcome.verdict.verdict == "withhold":
             why = texts.HARMLESS_WITHHELD
-        return self._result(tuning.guard.model, why, outcome.usage, started)
+        return self._result(tuning.guard.model, why, [outcome.usage], started)
 
     async def rapporteur(self) -> CheckResult:
         """A summary of a short conversation, by the Rapporteur as it is stored."""
@@ -115,31 +134,29 @@ class ModelCheck:
             for seq, (name, text) in enumerate(texts.CONVERSATION, start=1)
         ]
         started = self._clock.now()
+        cast = [replace(rapporteur, name=name) for name in dict(texts.CONVERSATION)]
         outcome = await get_text(
-            self._client, build_summary_request(rapporteur, salon, (), events, tuning.prompt)
+            self._client, build_summary_request(rapporteur, salon, cast, events, tuning.prompt)
         )
-        why = outcome.lost_because(tuning.prompt.length_limit(salon.summary_max_tokens))
-        if outcome.failure is not None:
-            why = _failure(outcome.failure, outcome.detail, outcome.usage)
-        elif not why and _is_json(outcome.text or ""):
-            why = texts.JSON_NOT_TEXT
+        limit = tuning.prompt.length_limit(salon.summary_max_tokens)
+        why = outcome.why or too_long(outcome.text or "", limit)
         return self._result(
-            rapporteur.model, why, outcome.usage, started, outcome.reasoning_dropped
+            rapporteur.model, why, [outcome.usage], started, [outcome.refused_effort]
         )
 
     def _result(
         self,
         model: str,
         why: str,
-        usage: UsageNumbers,
+        usages: Sequence[UsageNumbers],
         started: datetime,
-        effort_refused: bool = False,
+        refused: Sequence[str | None] = (),
     ) -> CheckResult:
-        tokens = usage.prompt_tokens + usage.completion_tokens
+        tokens = sum(usage.prompt_tokens + usage.completion_tokens for usage in usages)
         figures = texts.FIGURES.format(
             seconds=(self._clock.now() - started).total_seconds(),
             tokens=tokens,
-            reasoning=usage.reasoning_tokens,
+            reasoning=sum(usage.reasoning_tokens for usage in usages),
         )
         if not why:
             text = texts.WORKS.format(model=model, figures=figures)
@@ -147,29 +164,16 @@ class ModelCheck:
             text = texts.FAILS_WITH_FIGURES.format(model=model, why=why, figures=figures)
         else:
             text = texts.FAILS.format(model=model, why=why)
-        if effort_refused:
-            text += texts.EFFORT_REFUSED
+        for effort in dict.fromkeys(sent for sent in refused if sent is not None):
+            text += texts.EFFORT_REFUSED.format(effort=EFFORT_LABELS[effort_sent(effort).value])
         logger.info("Model tested: %s", text)
         return CheckResult(not why, text)
 
 
-def _failure(failure: str | None, detail: str | None, usage: UsageNumbers) -> str:
-    """Why a call gave nothing the app can use; empty when it did."""
-    if failure is None:
-        return ""
-    if failure == "cut_off":
-        return SUMMARY_CUT_OFF.format(
-            tokens=usage.completion_tokens, reasoning=usage.reasoning_tokens
-        )
-    text = texts.NOT_VALID if failure == "invalid" else texts.CALL_FAILED
-    return text.format(detail=detail)
-
-
-def _is_json(text: str) -> bool:
-    try:
-        return isinstance(json.loads(text), dict | list)
-    except ValueError:
-        return False
+def _heard() -> MessageFacts:
+    """The message the agent listens to."""
+    author, text = texts.CONVERSATION[1]
+    return MessageFacts(1, AuthorKind.AGENT, None, author, text, None, 1)
 
 
 def _blank(tech: AgentTech) -> Blueprint:

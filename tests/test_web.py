@@ -634,7 +634,9 @@ def test_every_setting_is_shown_in_one_place(chair: TestClient) -> None:
         shown += rows if number == 0 else own
 
     expected = ["s-" + spec.key.replace(".", "-") for spec in CATALOG]
-    assert sorted(shown) == sorted([*expected, "s-rapporteur-model", "s-rapporteur-effort"])
+    assert sorted(shown) == sorted(
+        [*expected, *(f"s-rapporteur-{field}" for field in ("model", "temperature", "effort"))]
+    )
 
 
 def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
@@ -666,18 +668,41 @@ def test_a_field_holds_the_raw_value(chair: TestClient) -> None:
 def test_reset_to_default_shows_only_where_a_value_differs(chair: TestClient) -> None:
     before = chair.get("/settings/agents").text
     saved = chair.put("/settings/values/agent.max_tokens", data={"value": "500"}, headers=HTMX)
-    chair.post("/agents", data={"name": "Hana Sato", "model": "m", "max_tokens": "300"})
     page = chair.get("/agents/new").text
     links = re.findall(r'data-reset="f-(\w+)"[^>]*?( hidden)?>Reset to default</button>', page)
 
     assert "Reset to default" not in before
     assert saved.text.count(">Reset to default</button>") == 1
     assert len(links) == 4
-    assert all(hidden for _, hidden in links)
-    agent_id = re.findall(r'href="/agents/(\d+)"', chair.get("/agents").text)[0]
-    page = chair.get(f"/agents/{agent_id}").text
-    links = re.findall(r'data-reset="f-(\w+)"[^>]*?( hidden)?>Reset to default</button>', page)
-    assert [name for name, hidden in links if not hidden] == ["max_tokens"]
+    assert all(hidden for _, hidden in links)  # app.js alone shows one
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "default"),
+    [("temperature", "0.9", 'value="0.3"'), ("effort", "off", 'value="model_default" selected')],
+)
+def test_the_rapporteurs_own_settings_go_back_to_their_defaults(
+    chair: TestClient, field: str, value: str, default: str
+) -> None:
+    url = f"/settings/rapporteur/{field}"
+    before = chair.get("/settings/rapporteur").text
+    saved = chair.put(url, data={"value": value}, headers=HTMX).text
+    kept = chair.get("/settings/rapporteur").text
+    reset = chair.delete(url, headers=HTMX).text
+
+    assert default in before
+    assert "Reset to default" not in before
+    assert f'hx-delete="{url}"' in saved
+    assert f'hx-delete="{url}"' in kept
+    assert default in reset
+    assert "Reset to default" not in reset
+
+
+def test_a_temperature_out_of_range_is_refused(chair: TestClient) -> None:
+    answer = chair.put("/settings/rapporteur/temperature", data={"value": "9"}, headers=HTMX)
+
+    assert "Temperature must be from 0 to 2." in answer.text
+    assert 'value="0.3"' in chair.get("/settings/rapporteur").text
 
 
 def test_saving_a_setting_answers_with_its_row_and_reset_takes_it_back(chair: TestClient) -> None:
