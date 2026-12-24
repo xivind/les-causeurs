@@ -56,7 +56,7 @@ def test_the_catalogue_follows_the_records() -> None:
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(ModeArc)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 200
+    assert len(CATALOG) == 201
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -204,6 +204,7 @@ def test_what_is_editable() -> None:
         "guard.threats",
         "guard.private_persons",
         "guard.dangerous",
+        "guard.temperature",
         "mode.wait_weight",
         "mode.intensity_weight",
         "mode.hand_bonus",

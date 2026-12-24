@@ -42,7 +42,7 @@
     <span class="small num muted">{{ row.hint }}</span>
     {% if row.changed %}<button type="button" class="link-button small" hx-delete="{{ row.url }}" aria-label="Reset to default: {{ row.label }}">Reset to default</button>{% endif %}
     {% endif %}
-    {% if row.note %}<span class="small muted">{{ row.note }}</span>{% endif %}
+    {% if row.note %}<span class="setting-note small muted">{{ row.note }}</span>{% endif %}
     {% if row.test %}{{ model_test(row.test) }}{% endif %}
   </div>
 </div>

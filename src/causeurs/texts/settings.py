@@ -172,6 +172,10 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
         "Guard length",
         "The most tokens the guard's verdict may write, on top of the reasoning allowance.",
     ),
+    "guard.temperature": SettingText(
+        "Guard temperature",
+        "How freely the guard's model picks its answer. Raise it only if the model refuses 0.",
+    ),
     "arc.window": SettingText(
         "Window", "How many of the latest messages the salon's state is measured over."
     ),
@@ -381,6 +385,9 @@ SHARED = "Same in every mode"
 SHARED_NOTE = "How engagement and the arc are measured. Read-only."
 THE_GUARD = "The guard"
 GUARD_MODEL_NOTE = "Each agent's model is tested on the agent's own page."
+GUARD_TEMPERATURE_NOTE = (
+    "0 keeps the guard as steady as it can be: the same message should get the same verdict."
+)
 HOW_IT_WRITES = "How it writes"
 CALLS = "Calls"
 LENGTHS = "Lengths"

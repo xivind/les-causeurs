@@ -33,6 +33,7 @@ class GuardSettings:
     private_persons: bool = True
     dangerous: bool = True
     max_tokens: int = GUARD_MAX_TOKENS
+    temperature: float = 0.0
 
     def categories(self) -> tuple[GuardCategory, ...]:
         """The categories switched on, in the enum's order."""

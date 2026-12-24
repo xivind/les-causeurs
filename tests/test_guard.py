@@ -454,3 +454,14 @@ async def test_every_call_states_the_hard_limits(db: SqliteDatabase) -> None:
         assert HARD_LIMITS_HEAD in system
         for category in GuardCategory:
             assert f"- {GUARD_RULES[category]}" in system
+
+
+def test_the_guard_judges_at_its_own_temperature(db: SqliteDatabase) -> None:
+    author = get_agent(make_agent("Sally Fisher", temperature=1.4).id)
+
+    asked = [
+        build_guard_request("Hello", author, guard, PromptSettings()).temperature
+        for guard in (GuardSettings(), GuardSettings(temperature=1.0))
+    ]
+
+    assert asked == [0.0, 1.0]

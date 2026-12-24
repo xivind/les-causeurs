@@ -839,3 +839,18 @@ def test_unknown_settings_are_a_404_page(chair: TestClient) -> None:
         response = chair.request(method, path)
         assert response.status_code == 404, path
         assert "No such settings here." in response.text
+
+
+def test_the_guards_temperature_says_why_it_is_0(chair: TestClient) -> None:
+    url = "/settings/values/guard.temperature"
+    why = "0 keeps the guard as steady as it can be: the same message should get the same verdict."
+    before = chair.get("/settings/guardrails").text
+    saved = chair.put(url, data={"value": "1"}, headers=HTMX).text
+    reset = chair.delete(url, headers=HTMX).text
+
+    assert "0 to 2 · default 0<" in before
+    for shown in (before, saved, reset):
+        assert why in shown
+    assert f'hx-delete="{url}"' in saved
+    assert ">Changed<" in saved
+    assert f'hx-delete="{url}"' not in before + reset

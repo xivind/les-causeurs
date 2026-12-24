@@ -69,6 +69,7 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "guard.private_persons": (None, None, True),
     "guard.dangerous": (None, None, True),
     "guard.max_tokens": (10, 500, False),
+    "guard.temperature": (0.0, 2.0, True),
     "arc.window": (1, 50, False),
     "arc.sides_min": (0.0, 1.0, False),
     "arc.disagreement_high": (0.0, 1.0, False),

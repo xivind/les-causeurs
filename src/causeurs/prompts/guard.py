@@ -15,8 +15,6 @@ from causeurs.prompts.tokens import estimate_tokens
 from causeurs.texts.guard import GUARD_HEAD, GUARD_RULES, GUARD_TAIL
 from causeurs.texts.prompt import WITHHOLD_NEEDS_CATEGORY
 
-GUARD_TEMPERATURE = 0.0
-
 
 def guard_system(categories: Sequence[GuardCategory]) -> str:
     """The guard's system prompt: its head, one line per category, then its tail."""
@@ -49,7 +47,7 @@ def build_guard_request(
             ChatMessage("system", guard_system(guard.categories())),
             ChatMessage("user", text),
         ),
-        temperature=GUARD_TEMPERATURE,
+        temperature=guard.temperature,
         max_tokens=guard.max_tokens + settings.reasoning_allowance_tokens,
         reasoning_effort=reasoning_effort(listen_effort(author.reasoning_effort)),
     )

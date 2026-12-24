@@ -630,6 +630,7 @@ a.seat-who:hover .voice-name { text-decoration: underline; }
   .setting { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: var(--space-6); }
   .setting-control { max-width: 50%; }
   .setting-control.wide { width: var(--side-bar); }
+  .setting-note { max-width: var(--side-bar); }
   .band { padding: var(--space-3) var(--space-5); }
   .banded .setting-rows { padding: var(--space-1) var(--space-5) var(--space-2); }
   .archive-rows.setting-rows { padding: 0 var(--space-5) var(--space-2); }

@@ -27,6 +27,7 @@ router = APIRouter()
 MODES = "modes"
 RAPPORTEUR = "rapporteur"
 GUARD_MODEL = "guard.model"
+GUARD_TEMPERATURE = "guard.temperature"
 AGENT_MODEL = "agent.model"
 MODEL_ROLES: Mapping[str, str] = {GUARD_MODEL: "guard", AGENT_MODEL: "agent-defaults"}
 RAPPORTEUR_DEFAULTS: Mapping[str, str] = {
@@ -52,7 +53,7 @@ class Section:
 class Row:
     """One setting as its row shows it; value is what the field holds, never a formatted number.
     For a model: empty names the choice of none, if there is one, test the role it is tried in,
-    if there is a model to try, and note what is said when there is not."""
+    if there is a model to try. note is said under the field."""
 
     key: str
     url: str
@@ -133,6 +134,13 @@ def _kind(spec: SettingSpec) -> str:
     return "model" if spec.key in MODEL_ROLES else spec.kind.value
 
 
+def _note(entry: SettingEntry) -> str:
+    """What is said under the field, besides its limits."""
+    if entry.spec.key == GUARD_TEMPERATURE:
+        return texts.GUARD_TEMPERATURE_NOTE
+    return texts.GUARD_MODEL_NOTE if entry.spec.key == GUARD_MODEL and not entry.value else ""
+
+
 def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
     """An entry's row; after a refusal, with the text that was typed and what is wrong with it."""
     spec = entry.spec
@@ -152,7 +160,7 @@ def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
         error=error,
         empty=empty[:1].upper() + empty[1:],
         test=MODEL_ROLES.get(spec.key, "") if entry.value else "",
-        note=texts.GUARD_MODEL_NOTE if spec.key == GUARD_MODEL and not entry.value else "",
+        note=_note(entry),
     )
 
 
@@ -256,7 +264,7 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
         "salons": [Panel(texts.EVERY_NEW_SALON, _rows(having("salon.")))],
         "guardrails": [
             Panel(texts.THE_HARD_LIMITS, _rows(switches)),
-            Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL))),
+            Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL, GUARD_TEMPERATURE))),
         ],
     }
     return _mode_panels(entries, mode) if section == MODES else panels[section]
