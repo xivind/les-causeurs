@@ -158,7 +158,7 @@
   function showResets() {
     document.querySelectorAll("[data-reset]").forEach(function (button) {
       var value = document.getElementById(button.dataset.reset).value.trim();
-      var number = value !== "" && Number(value) === Number(button.dataset.default);
+      var number = value !== "" && Number(value.replace(/[\s,]/g, "")) === Number(button.dataset.default);
       button.hidden = value === button.dataset.default || number;
     });
   }

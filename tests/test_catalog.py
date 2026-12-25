@@ -252,7 +252,21 @@ def test_a_whole_number_is_checked() -> None:
         check_value("salon.token_cap", "20000000")
 
 
+@pytest.mark.parametrize(
+    "text", ["1000000", "1 000 000", "1 000000", "1\u00a0000\u202f000", "1,000,000"]
+)
+def test_a_whole_number_may_be_grouped(text: str) -> None:
+    assert check_value("salon.token_cap", text) == 1_000_000
+
+
+@pytest.mark.parametrize("text", ["1,5", "1,00,000", "20,0000", "1.000.000", ",", " "])
+def test_a_comma_that_groups_nothing_is_refused(text: str) -> None:
+    with pytest.raises(SettingRefused, match=r"^Salon token cap must be a whole number\.$"):
+        check_value("salon.token_cap", text)
+
+
 def test_a_number_is_checked() -> None:
+    assert check_value("agent.temperature", " 0. 7 ") == 0.7
     assert check_value("mode.babylon.mention_bonus", "2.5") == 2.5
     for text in ("lots", "nan"):
         with pytest.raises(SettingRefused, match=r"^Babylon: Mention must be a number\.$"):

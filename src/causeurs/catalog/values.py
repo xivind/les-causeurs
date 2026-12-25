@@ -1,6 +1,7 @@
 """Checking a setting's text, and applying the valid overrides to the code's defaults."""
 
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import fields, replace
 from typing import Any
@@ -18,6 +19,9 @@ _ARC_FIELDS = frozenset(f.name for f in fields(ModeArc))
 
 class SettingRefused(Exception):
     """A setting's value is refused; the message is the text the user sees."""
+
+
+_GROUPED = re.compile(r"\d{1,3}(,\d{3})+")
 
 
 def format_value(value: SettingValue) -> str:
@@ -45,8 +49,9 @@ def value_text(key: str, value: SettingValue) -> str:
 
 
 def _whole_number(text: str, label: str) -> int:
+    """The number, also when its thousands are set apart by commas, as the app writes them."""
     try:
-        return int(text)
+        return int(text.replace(",", "") if _GROUPED.fullmatch(text) else text)
     except ValueError:
         raise SettingRefused(toasts.SETTING_NOT_WHOLE.format(label=label)) from None
 
@@ -77,6 +82,8 @@ def check_value(key: str, text: str) -> SettingValue:
     if not spec.editable:
         raise SettingRefused(toasts.SETTING_READ_ONLY.format(label=label))
     stripped = text.strip()
+    if spec.kind in (SettingKind.INT, SettingKind.FLOAT):
+        stripped = "".join(text.split())  # 1 000 000 is a number, whatever kind of space it has
     if spec.kind == SettingKind.INT:
         value: SettingValue = _whole_number(stripped, label)
     elif spec.kind == SettingKind.FLOAT:
