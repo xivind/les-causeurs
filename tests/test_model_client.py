@@ -2,6 +2,7 @@
 
 import json
 import logging
+from dataclasses import replace
 from typing import Any
 
 import httpx2
@@ -117,6 +118,15 @@ async def test_sends_the_request_in_json_mode() -> None:
     assert body["max_tokens"] == 600
     assert body["response_format"] == {"type": "json_object"}
     assert "reasoning_effort" not in body
+
+
+async def test_a_request_for_plain_text_does_not_ask_for_json() -> None:
+    gateway = Gateway(ok("The summary."))
+
+    result = await gateway.client().chat(replace(REQUEST, plain_text=True))
+
+    assert result.text == "The summary."
+    assert "response_format" not in gateway.bodies[0]
 
 
 async def test_sends_reasoning_effort_only_when_set() -> None:
@@ -349,11 +359,25 @@ async def test_a_refused_reasoning_field_is_dropped_and_remembered(
     assert gateway.bodies[0]["reasoning_effort"] == "low"
     assert "reasoning_effort" not in gateway.bodies[1]
     assert "reasoning_effort" not in gateway.bodies[2]
-    assert first.reasoning_dropped is True
-    assert second.reasoning_dropped is False
+    assert first.refused_effort == second.refused_effort == "low"
     assert caplog.messages == [
-        "Model refuses reasoning_effort, sent without it from now: test-model"
+        "Model refuses reasoning_effort low, sent without it from now: test-model"
     ]
+
+
+async def test_another_effort_is_still_sent() -> None:
+    gateway = Gateway(
+        status(400, body={"error": {"message": "reasoning_effort none is not supported"}}),
+        ok(),
+        ok(),
+    )
+    client = gateway.client()
+
+    await client.chat(replace(reasoning_request(), reasoning_effort="none"))
+    low = await client.chat(reasoning_request())
+
+    assert gateway.bodies[2]["reasoning_effort"] == "low"
+    assert low.refused_effort is None
 
 
 async def test_another_model_still_gets_the_field() -> None:

@@ -256,7 +256,18 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 _entry(1, StreamKind.WITHHELD, {"text": "X.", "category": None, "after_seq": 1}, 2),
                 "A message from Carl Mendes was withheld: the guard check failed.",
                 LineGroup.MESSAGES,
-            )
+            ),
+            c(
+                _entry(
+                    1,
+                    StreamKind.WITHHELD,
+                    {"text": "X.", "category": None, "after_seq": 1, "why": "it was cut off"},
+                    2,
+                ),
+                "A message from Carl Mendes was withheld, because the guard check failed: "
+                "it was cut off.",
+                LineGroup.MESSAGES,
+            ),
         ],
         LineKey.TOO_LONG: [
             c(
@@ -530,6 +541,28 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 LineGroup.CHANGES,
             )
         ],
+        LineKey.CONVERSATION_LENGTH: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.LIMIT,
+                    {"limit": "conversation_max_tokens", "before": 3000, "after": 8000},
+                ),
+                "You changed the conversation length from 3,000 to 8,000.",
+                LineGroup.CHANGES,
+            )
+        ],
+        LineKey.SUMMARY_LENGTH: [
+            c(
+                _entry(
+                    1,
+                    StreamKind.LIMIT,
+                    {"limit": "summary_max_tokens", "before": 600, "after": 1000},
+                ),
+                "You changed the summary length from 600 to 1,000.",
+                LineGroup.CHANGES,
+            )
+        ],
         LineKey.AGENT_CHANGED: [
             c(
                 _change(1, ChangeKind.CHANGED, field="politeness", before=6, after=4, salon_id=3),
@@ -723,6 +756,27 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     1, StreamKind.REMARK, {"problem": None, "episode_start": 1, "message_seq": 2}
                 ),
                 "The Rapporteur remarked on the halfway point.",
+                LineGroup.STATUS,
+            )
+        ],
+        LineKey.SUMMARIZED: [
+            c(
+                _entry(1, StreamKind.SUMMARY, {"step": "written", "upto_seq": 4}),
+                "The Rapporteur summed up the earlier conversation.",
+                LineGroup.STATUS,
+            )
+        ],
+        LineKey.SUMMARY_WITHHELD: [
+            c(
+                _entry(1, StreamKind.SUMMARY, {"step": "withheld", "upto_seq": 4}),
+                "The Rapporteur's summary was withheld by a guardrail.",
+                LineGroup.STATUS,
+            )
+        ],
+        LineKey.SUMMARY_LOST: [
+            c(
+                _entry(1, StreamKind.SUMMARY, {"step": "failed", "upto_seq": 4}),
+                "The Rapporteur's summary was lost.",
                 LineGroup.STATUS,
             )
         ],

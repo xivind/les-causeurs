@@ -2,8 +2,8 @@
 
 Order (least-changing first): the ground rules, the hard limits and the reply format → who the
 agent is, its temperament, positions, motivation and assumptions → its knowledge → (memory,
-phase 5) → this salon as the stretch began → the conversation → the ending. A test pins it; do
-not change it without the reviewer.
+phase 5) → this salon as the stretch began, with the running summary → the conversation → the
+ending. A test pins it; do not change it without the reviewer.
 """
 
 from collections.abc import Sequence
@@ -60,6 +60,7 @@ from causeurs.texts.prompt import (
     TRAIT_TEXTS,
     YOUR_TURN,
 )
+from causeurs.texts.summary import SUMMARY_IN_PROMPT
 from causeurs.texts.toasts import seqs_text
 
 _LOW_MAX = 3
@@ -206,6 +207,10 @@ def salon_section(prompt: PromptInput) -> str:
         lines.append(IN_THE_SALON.format(names=names))
     else:
         lines.append(ALONE)
+    if stretch.summary:
+        lines.append("")
+        lines.append(SUMMARY_IN_PROMPT)
+        lines.append(stretch.summary)
     return "\n".join(lines)
 
 
@@ -248,6 +253,11 @@ def reasoning_effort(effort: ReasoningEffort) -> str | None:
     if effort == ReasoningEffort.OFF:
         return "none"
     return effort.value
+
+
+def effort_sent(sent: str) -> ReasoningEffort:
+    """The setting that sends that field."""
+    return ReasoningEffort.OFF if sent == "none" else ReasoningEffort(sent)
 
 
 def listen_effort(effort: ReasoningEffort) -> ReasoningEffort:

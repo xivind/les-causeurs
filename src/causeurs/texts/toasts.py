@@ -1,8 +1,9 @@
 """The admin's feedback, in words the user sees; never salon content."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from causeurs.facts.enums import Limit
 from causeurs.facts.records import SalonFacts
 
 DONE_TITLE = "Done"
@@ -13,7 +14,12 @@ CUT_OFF = (
 )
 REPLY_INVALID = "{name} skipped a turn: the reply was not valid."
 REASONING_REFUSED = (
-    "{name}'s model, {model}, refuses a reasoning setting; its calls go without one from now."
+    "{name}'s model, {model}, refuses the reasoning effort {effort}, so it reasons as it likes. "
+    "Pick another effort or another model."
+)
+LISTEN_REASONING_REFUSED = (
+    "{name}'s model, {model}, refuses the reasoning effort {effort}, which {name} listens with, "
+    "so it reasons as it likes while it listens. Pick another model, or turn reasoning off."
 )
 LISTEN_CALL_FAILED = "{name} missed {seqs}: the model call failed."
 LISTEN_REPLY_INVALID = "{name} missed {seqs}: the reply was not valid."
@@ -37,6 +43,7 @@ OUTBURST_CALL_FAILED = "{name}'s outburst was lost: the model call failed."
 OUTBURST_REPLY_INVALID = "{name}'s outburst was lost: the reply was not valid."
 MESSAGE_WITHHELD = "A message from {name} was withheld (guardrail: {rule})."
 GUARD_FAILED = "A message from {name} was withheld: the guard check failed."
+GUARD_FAILED_WHY = "A message from {name} was withheld, because the guard check failed: {why}."
 PAUSED = "{label} paused."
 NOT_RUNNING = "{label} is not running."
 CLOSED = "{label} closed."
@@ -72,16 +79,40 @@ GOAL_SAME = "The goal is already set to that."
 GOAL_CLEARED_RESULT = "The goal is cleared."
 MODE_SET = "The mode is now {mode}."
 MODE_SAME = "{label} is already in {mode}."
-TOKEN_CAP_SET = "{label} may now use {cap} tokens."
-TOKEN_CAP_SAME = "{label} already has that token cap."
 TOKEN_CAP_SPENT = "{label} has already used {tokens} tokens. Set a higher cap."
-MAX_AGENTS_SET = "{label} now takes at most {max_agents} agents awake."
-MAX_AGENTS_SAME = "{label} already has that agent limit."
 MAX_AGENTS_FEWER = "{label} has {count} agents awake. Snooze some first."
+LIMIT_SET: Mapping[Limit, str] = {
+    Limit.MAX_AGENTS: "{label} now takes at most {value} agents awake.",
+    Limit.TOKEN_CAP: "{label} may now use {value} tokens.",
+    Limit.CONVERSATION_LENGTH: (
+        "{label} now keeps at most {value} tokens of conversation word for word."
+    ),
+    Limit.SUMMARY_LENGTH: "{label}'s summary may now take {value} tokens.",
+}
+LIMIT_SAME: Mapping[Limit, str] = {
+    Limit.MAX_AGENTS: "{label} already has that agent limit.",
+    Limit.TOKEN_CAP: "{label} already has that token cap.",
+    Limit.CONVERSATION_LENGTH: "{label} already has that conversation length.",
+    Limit.SUMMARY_LENGTH: "{label} already has that summary length.",
+}
+SUMMARY_PUBLISHED = (
+    "The Rapporteur published a summary. Read it on the salon dashboard, or scroll up to its line."
+)
+SUMMARY_FAILED = "The Rapporteur's summary was lost: {why}. The next one covers what it missed."
+SUMMARY_WITHHELD = (
+    "The Rapporteur's summary was withheld by a guardrail. The next one covers what it missed."
+)
+SUMMARY_LET_GO = (
+    "The Rapporteur's summary was lost twice, this time because {why}. "
+    "That part of the conversation is left out of it."
+)
 ALREADY_RUNNING = "{other} is running. Pause or close it first."
 STILL_FINISHING = "{label} is still finishing its last calls. Try again in a moment."
 SALON_CLOSED = "{label} is closed."
 SALON_RUNNING = "{label} is running."
+SALON_RUNNING_NO_SUMMARY = (
+    "{label} is running. The Rapporteur has no model, so a long conversation gets no summary."
+)
 ENGINE_FAILED = "{label} paused: something went wrong."
 SETTING_UNKNOWN = "There is no setting called {key}."
 SETTING_READ_ONLY = "{label} is read-only."
@@ -110,6 +141,8 @@ READ_ONLY = "{label} is archived. Restore it first."
 SALON_DELETED = "{label} is deleted."
 MODEL_MISSING = "Pick a model first."
 BUILT_IN_MODEL_SET = "{name} now uses {model}."
+BUILT_IN_TEMPERATURE_SET = "{name} now writes at temperature {temperature}."
+BUILT_IN_EFFORT_SET = "{name} now reasons at: {effort}."
 AGENT_CREATED = "{name} is created."
 AGENT_SAVED = "{name} is saved."
 AGENT_SAVED_LIVE = "{name} is saved. The change applies from the next call."

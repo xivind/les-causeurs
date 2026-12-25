@@ -5,6 +5,7 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
+from dataclasses import fields as dataclass_fields
 
 from causeurs.catalog.records import SALON_MIN_AGENTS, SalonSettings
 from causeurs.catalog.values import SettingRefused, check_value
@@ -14,14 +15,15 @@ from causeurs.engine.orders import (
     Close,
     Order,
     OrderResult,
-    SetMaxAgents,
-    SetTokenCap,
+    SetLimit,
     apply_order,
 )
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     RUNNING_STATES,
+    AgentKind,
     EventKind,
+    Limit,
     LineGroup,
     Mode,
     PauseReason,
@@ -53,8 +55,8 @@ from causeurs.services.tuning import current_tuning
 from causeurs.services.watch import Watch, watching
 from causeurs.store import salon as salon_store
 from causeurs.store import views
-from causeurs.store.agents import find_member, members
-from causeurs.store.streams import entries_of_kind
+from causeurs.store.agents import built_in, find_member, members
+from causeurs.store.streams import entries_of_kind, summary_under_way
 from causeurs.texts import toasts
 
 logger = logging.getLogger(__name__)
@@ -186,24 +188,22 @@ class SalonService:
         except ValueError:
             errors["mode"] = toasts.MODE_MISSING
         checked: dict[str, int] = {}
-        for key, name in (("salon.max_agents", "max_agents"), ("salon.token_cap", "token_cap")):
+        for name in (limit.name for limit in dataclass_fields(SalonSettings)):
             try:
-                checked[name] = int(check_value(key, fields.get(name, "")))
+                checked[name] = int(check_value(f"salon.{name}", fields.get(name, "")))
             except SettingRefused as refused:
                 errors[name] = str(refused)
-        max_agents = checked.get("max_agents")
-        token_cap = checked.get("token_cap")
-        ids, cast_error = _check_cast(agent_ids, max_agents)
+        ids, cast_error = _check_cast(agent_ids, checked.get("max_agents"))
         if cast_error is not None:
             errors["cast"] = cast_error
-        if mode is None or token_cap is None or max_agents is None or errors:
+        if mode is None or errors:
             return SalonResult(False, toasts.SALON_NOT_CREATED, None, errors)
         salon = self.create_salon(
             fields.get("topic", "").strip(),
             mode,
             ids,
             fields.get("goal", "").strip(),
-            SalonSettings(token_cap, max_agents),
+            SalonSettings(**checked),
         )
         label = toasts.salon_label(salon)
         logger.info("Salon created: %s", label)
@@ -224,6 +224,7 @@ class SalonService:
             seats=self.seats(salon_id),
             pause_reason=_pause_reason(salon_id),
             gives_floor=preset.floor_rule != "score",
+            summarizing=self.summarizing(salon_id),
         )
 
     def seats(self, salon_id: int) -> tuple[Seat, ...]:
@@ -344,6 +345,10 @@ class SalonService:
         self._engine = engine
         self._running = salon_id
         self._task = asyncio.create_task(self._run(engine, label, max_beats))
+        if salon.beat == 0 and not built_in(AgentKind.RAPPORTEUR).model:
+            return OrderResult(
+                True, toasts.SALON_RUNNING_NO_SUMMARY.format(label=label), warning=True
+            )
         return OrderResult(True, toasts.SALON_RUNNING.format(label=label))
 
     def send(self, salon_id: int, order: Order) -> OrderResult:
@@ -363,28 +368,24 @@ class SalonService:
         present = {member.agent.id for member in salon_store.cast(salon_id)}
         return [agent for agent in members() if agent.id not in present]
 
-    def set_token_cap(self, salon_id: int, text: str) -> OrderResult:
-        """Change the salon's token cap to what the Chair typed."""
+    def set_limit(self, salon_id: int, limit: Limit, text: str) -> OrderResult:
+        """Change one of the salon's limits to what the Chair typed."""
         self._salon(salon_id)
         try:
-            token_cap = int(check_value("salon.token_cap", text))
+            value = int(check_value(f"salon.{limit.value}", text))
         except SettingRefused as refused:
             return OrderResult(False, str(refused))
-        return self.send(salon_id, SetTokenCap(token_cap))
-
-    def set_max_agents(self, salon_id: int, text: str) -> OrderResult:
-        """Change the salon's agent limit to what the Chair typed."""
-        self._salon(salon_id)
-        try:
-            max_agents = int(check_value("salon.max_agents", text))
-        except SettingRefused as refused:
-            return OrderResult(False, str(refused))
-        return self.send(salon_id, SetMaxAgents(max_agents))
+        return self.send(salon_id, SetLimit(limit, value))
 
     def retune(self) -> None:
         """Give the running engine the stored settings, unless its options are fixed."""
         if self._options is None and self._engine is not None:
             self._engine.use_options(EngineOptions.from_tuning(current_tuning()))
+
+    def caps_changed(self) -> None:
+        """Tell the running engine, if any, that an agent's token cap may have changed."""
+        if self._engine is not None:
+            self._engine.caps_changed()
 
     async def wait(self) -> None:
         """Wait until the running engine, if any, has ended."""
@@ -448,6 +449,11 @@ class SalonService:
             usage=salon_store.usage_totals(salon_id),
             token_cap=salon.token_cap,
         )
+
+    def summarizing(self, salon_id: int) -> bool:
+        """Whether the Rapporteur is writing the running summary now."""
+        self._salon(salon_id)
+        return summary_under_way(salon_id) is not None
 
     def stream(
         self,

@@ -154,6 +154,16 @@
       if (!same) field.dispatchEvent(new Event("change", { bubbles: true }));
     }
   });
+  /* The link is there only while its field holds something else than the default. */
+  function showResets() {
+    document.querySelectorAll("[data-reset]").forEach(function (button) {
+      var value = document.getElementById(button.dataset.reset).value.trim();
+      var number = value !== "" && Number(value.replace(/[\s,]/g, "")) === Number(button.dataset.default);
+      button.hidden = value === button.dataset.default || number;
+    });
+  }
+  document.addEventListener("input", showResets);
+  document.addEventListener("change", showResets);
 
   /* An agent's fields save as they are left, one at a time. A field's default is the value that is
      stored, so a field that differs from it is not saved: refused, on its way, or still being typed.
@@ -607,7 +617,7 @@
     else if (event.detail.type === "message") button().hidden = false;
   });
 
-  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); });
+  document.addEventListener("DOMContentLoaded", function () { localTimes(document); castNote(); showCurrentTab(); followList(); showResets(); });
   /* A part drawn again: one that is the same stays, so its movement and the focus go on; a new one
      has its times put right before it is seen. The message box stays until the salon ends, locked
      while nobody would hear, and a field of the Salon settings as long as the cursor is in it. */
@@ -622,6 +632,7 @@
     var shown = event.detail.target;
     var fresh = event.detail.fragment.firstElementChild;
     if (shown.isEqualNode(fresh)) event.detail.shouldSwap = false;
+    if (fresh.matches(".cut") && document.getElementById(fresh.id)) event.detail.shouldSwap = false;
     if (shown.id === "say" && shown.dataset.open === fresh.dataset.open) {
       event.detail.shouldSwap = false;
       lockBox(fresh);
@@ -633,5 +644,5 @@
     var title = document.getElementById("salon-title");
     if (title) document.title = title.textContent + " · Les Causeurs";
   });
-  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); });
+  document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); showResets(); });
 })();

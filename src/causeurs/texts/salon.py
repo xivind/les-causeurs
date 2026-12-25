@@ -40,6 +40,11 @@ SEAT_WORDS: Mapping[AgentState, str] = {
 HAND_UP = "Hand up"
 SNOOZED = "Snoozed"
 
+LENGTH_HELP: Mapping[str, str] = {
+    "conversation_max_tokens": "Tokens the agents read word for word; the older part is summed up.",
+    "summary_max_tokens": "Tokens the Rapporteur's summary may take.",
+}
+
 CHANGE_TEXTS: Mapping[SalonChange, str] = {
     SalonChange.CHAIR_LEFT: "You left the salon; it carried on without you.",
     SalonChange.CHAIR_RETURNED: "You came back.",

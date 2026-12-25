@@ -1,0 +1,10 @@
+"""Why a call gave nothing the app can use: one wording for every place that says it."""
+
+CUT_OFF = "it was cut off at {tokens} tokens, {reasoning} of them reasoning"
+TOO_LONG = "it was {tokens} tokens, over the limit of {limit}"
+CALL_FAILED = "the model call failed ({detail})"
+NOT_VALID = "the reply was not in the form the app asks for"
+EMPTY_REPLY = "an empty reply, finish reason: {reason}"
+JSON_NOT_TEXT = "it answered with JSON where the app asks for text"
+GUARD_CHECK_FAILED = "the guard check failed: {why}"
+GUARDRAIL = "a guardrail withheld it"

@@ -10,7 +10,7 @@ import pytest
 from factories import T0
 from fastapi.testclient import TestClient
 from httpx2 import ASGITransport, AsyncClient
-from web_rigs import HTMX, PASSWORD, recorder
+from web_rigs import HTMX, PASSWORD, recorder, toast
 
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
@@ -20,6 +20,7 @@ from causeurs.facts.enums import (
     PauseReason,
     SalonChange,
     SalonState,
+    SummaryStep,
     UsageKind,
 )
 from causeurs.facts.records import ChangeView
@@ -115,7 +116,7 @@ async def test_the_moves_change_the_salon_and_answer_with_the_parts(parts: Parts
         await parts.salons.wait()
 
     assert said == [
-        "Rivers is running.",
+        "Rivers is running. The Rapporteur has no model, so a long conversation gets no summary.",
         "You left Rivers; it carries on without you.",
         "You are back in Rivers.",
         "Rivers paused.",
@@ -263,7 +264,7 @@ async def test_a_state_a_count_and_a_toast_reach_the_page(parts: Parts) -> None:
     write.set_hand(get_agent(hana), raised=True)
     hand = await take(events)
     parts.hub.publish(Toast("success", "All\nwell."))
-    toast = await take(events)
+    told = await take(events)
     write.salon_change(SalonChange.CHAIR_LEFT, "")
     left = await take(events)
     write.set_salon_state(SalonState.PAUSED, PauseReason.SALON_CAP)
@@ -272,7 +273,7 @@ async def test_a_state_a_count_and_a_toast_reach_the_page(parts: Parts) -> None:
     assert "is typing…" in composing
     assert f'id="seat-{hana}"' in composing
     assert "rising" in hand
-    assert toast == 'event: toast\ndata: {"kind": "ok", "text": "All\\nwell."}\n\n'
+    assert told == 'event: toast\ndata: {"kind": "ok", "text": "All\\nwell."}\n\n'
     assert "You left the salon" in left
     assert "Paused: the salon&#39;s token cap is reached." in paused
     assert "is typing…" not in paused
@@ -294,6 +295,108 @@ async def test_the_floor_and_the_tokens_reach_the_page(parts: Parts) -> None:
     assert 'id="salon-tokens"' in tokens
     assert "1,234 of" in tokens
     assert "</svg>1.2k" in tokens
+
+
+async def test_the_rapporteur_shows_while_it_sums_up(parts: Parts, chair: TestClient) -> None:
+    salon_id, hana, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+    write.set_salon_state(SalonState.RUNNING)
+    events = open_stream(parts, salon_id)
+    await take(events)
+
+    write.summary(SummaryStep.BEGAN, 4)
+    began = await take(events)
+    opened = chair.get(f"/salons/{salon_id}").text
+    write.set_agent_state(get_agent(hana), AgentState.COMPOSING)
+    both = await take(events)
+    write.summary(SummaryStep.WRITTEN, 4)
+    written = await take(events)
+
+    for shown in (began, opened):
+        assert "The <b>Rapporteur</b> is summing up…" in shown
+        assert "</svg>Summing up</span>" in shown
+    assert "is typing…" in both
+    assert "is summing up…" in both
+    assert "summing up" not in written.lower()
+    write.summary(SummaryStep.BEGAN, 9)
+    write.set_salon_state(SalonState.PAUSED, PauseReason.CHAIR)
+    assert "summing up" not in chair.get(f"/salons/{salon_id}").text.lower()
+
+
+async def test_a_summary_is_a_line_that_opens(parts: Parts, chair: TestClient) -> None:
+    salon_id, hana, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+    for text in ("One", "Two"):
+        write.post_message(get_agent(hana), text, None, (), 1)
+    events = open_stream(parts, salon_id, 2)
+    assert 'class="cut"' not in await take(events)
+
+    write.summary(SummaryStep.WRITTEN, 1, "### Rivers\n<b>x</b> *flows*")
+    live = await take(events)
+    page = chair.get(f"/salons/{salon_id}").text
+    back = await take(open_stream(parts, salon_id, 2))
+
+    for shown in (live, back):
+        assert '<div hx-swap-oob="afterend:#m-1"><details id="cut-1" class="cut">' in shown
+    assert 'hx-swap-oob="afterend' not in page
+    assert page.index('id="m-1"') < page.index('id="cut-1"') < page.index('id="m-2"')
+    for shown in (live, back, page):
+        assert "The Rapporteur summed up the earlier conversation" in shown
+        assert "<p><strong>Rivers</strong></p>" in shown
+        assert "&lt;b&gt;x&lt;/b&gt; <em>flows</em>" in shown
+
+    away = open_stream(parts, salon_id, 0)
+    await take(away)
+    missed = [await take(away) for _ in range(2)]
+    assert 'id="m-1"' in missed[0]
+    assert missed[0].index('id="m-1"') < missed[0].index('id="cut-1"')
+    assert "cut-1" not in missed[1]
+
+
+async def test_a_new_summary_sends_only_its_own_line(parts: Parts) -> None:
+    salon_id, hana, _ = a_salon(parts)
+    write = recorder(parts, salon_id)
+    for text in ("One", "Two", "Three"):
+        write.post_message(get_agent(hana), text, None, (), 1)
+    write.summary(SummaryStep.WRITTEN, 1, "The first")
+    events = open_stream(parts, salon_id, 3)
+    assert 'id="cut-1"' in await take(events)
+
+    write.summary(SummaryStep.WRITTEN, 2, "The second")
+    live = await take(events)
+
+    assert 'id="cut-2"' in live
+    assert "cut-1" not in live
+
+
+async def test_the_rapporteurs_tokens_need_no_seat(parts: Parts) -> None:
+    salon_id, hana, tom = a_salon(parts)
+    events = open_stream(parts, salon_id)
+    await take(events)
+
+    numbers = UsageNumbers(prompt_tokens=1200, cached_tokens=0, completion_tokens=34)
+    rapporteur = parts.agents.built_ins()[0]
+    recorder(parts, salon_id).record_usage(rapporteur, UsageKind.SPEAKING, numbers, 0.0)
+    tokens = await take(events)
+
+    assert "1,234 of" in tokens
+    for agent_id in (hana, tom):
+        assert f'id="seat-{agent_id}"' not in tokens
+
+
+def test_a_start_without_a_rapporteur_is_done_with_a_warning(
+    parts: Parts, chair: TestClient
+) -> None:
+    salon_id, _, _ = a_salon(parts)
+
+    answer = chair.put(f"/salons/{salon_id}/state", data={"state": "running"}, headers=HTMX)
+
+    assert toast(answer) == {
+        "kind": "warning",
+        "title": "Done",
+        "text": "Rivers is running. "
+        "The Rapporteur has no model, so a long conversation gets no summary.",
+    }
 
 
 async def test_a_quiet_stream_says_so(parts: Parts, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -472,6 +575,10 @@ def test_emphasis(text: str, expected: str) -> None:
         ("* one\n• two", "<ul><li>one</li>\n<li>two</li></ul>"),
         ("1. one\n\n2. two", '<ol start="1"><li>one</li>\n<li>two</li></ol>'),
         ("So:\n\n3) three\nDone.", '<p>So:</p>\n<ol start="3"><li>three</li></ol>\n<p>Done.</p>'),
+        ("A.\n\nB.\nC.\n\n- d", "<p>A.\n\nB.\nC.</p>\n<ul><li>d</li></ul>"),
+        ("### Open\n- one", "<p><strong>Open</strong></p>\n<ul><li>one</li></ul>"),
+        ("# <i>A</i>\nB", "<p><strong>&lt;i&gt;A&lt;/i&gt;</strong></p>\n<p>B</p>"),
+        ("#5 is right\n#tag", "<p>#5 is right\n#tag</p>"),
         ("- <img src=x>", "<ul><li>&lt;img src=x&gt;</li></ul>"),
         ("- - -", "<ul><li>- -</li></ul>"),
         ("-no\n1789. A year\n*loud* start", "<p>-no\n1789. A year\n<em>loud</em> start</p>"),

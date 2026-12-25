@@ -353,6 +353,43 @@ def _step_8(db: SqliteDatabase, now: datetime) -> None:
         _execute(db, statement)
 
 
+STEP_9_CONVERSATION_MAX_TOKENS = 3000
+STEP_9_SUMMARY_MAX_TOKENS = 600
+
+
+def _step_9(db: SqliteDatabase, now: datetime) -> None:
+    """The running summary, the last event it covers, and each salon's two lengths."""
+    migrator = SqliteMigrator(db)
+    run_operations(
+        migrator.add_column("salon", "stretch_summary", TextField(default="")),
+        migrator.add_column("salon", "stretch_summary_seq", IntegerField(default=0)),
+        migrator.add_column(
+            "salon",
+            "conversation_max_tokens",
+            IntegerField(default=STEP_9_CONVERSATION_MAX_TOKENS),
+        ),
+        migrator.add_column(
+            "salon",
+            "summary_max_tokens",
+            IntegerField(default=STEP_9_SUMMARY_MAX_TOKENS),
+        ),
+    )
+
+
+def _step_10(db: SqliteDatabase, now: datetime) -> None:
+    """The highest number a salon was given, so that no number is given twice."""
+    _execute(
+        db,
+        'CREATE TABLE "salonnumber" ("id" INTEGER NOT NULL PRIMARY KEY, "last" INTEGER NOT NULL)',
+    )
+    _execute(db, 'INSERT INTO "salonnumber" ("last") SELECT COALESCE(MAX("id"), 0) FROM "salon"')
+
+
+def _step_11(db: SqliteDatabase, now: datetime) -> None:
+    """The Rapporteur's own temperature, which it wrote at before it could be set."""
+    _execute(db, "UPDATE agent SET temperature = 0.3 WHERE kind = 'rapporteur'")
+
+
 STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_1,
     _step_2,
@@ -362,6 +399,9 @@ STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_6,
     _step_7,
     _step_8,
+    _step_9,
+    _step_10,
+    _step_11,
 )
 SCHEMA_VERSION = len(STEPS)
 

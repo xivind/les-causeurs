@@ -21,6 +21,8 @@ AGENT_TOKEN_CAP = 100_000
 SALON_TOKEN_CAP = 500_000
 SALON_MAX_AGENTS = 6
 SALON_MIN_AGENTS = 2
+SALON_CONVERSATION_MAX_TOKENS = 3000
+SALON_SUMMARY_MAX_TOKENS = 600
 
 
 @dataclass(frozen=True)
@@ -34,10 +36,14 @@ class RunSettings:
     reaction_rest: int = REACTION_REST
 
 
+RAPPORTEUR_TEMPERATURE = 0.3
+
+
 @dataclass(frozen=True)
 class AgentTech:
     """The defaults for a new agent, and what a new agent gets."""
 
+    model: str = ""
     max_tokens: int = AGENT_MAX_TOKENS
     temperature: float = AGENT_TEMPERATURE
     reasoning_effort: ReasoningEffort = ReasoningEffort.MODEL_DEFAULT
@@ -50,6 +56,8 @@ class SalonSettings:
 
     token_cap: int = SALON_TOKEN_CAP
     max_agents: int = SALON_MAX_AGENTS
+    conversation_max_tokens: int = SALON_CONVERSATION_MAX_TOKENS
+    summary_max_tokens: int = SALON_SUMMARY_MAX_TOKENS
 
 
 @dataclass(frozen=True)

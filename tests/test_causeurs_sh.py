@@ -127,5 +127,15 @@ def test_usage_lists_every_command() -> None:
     )
 
     assert result.returncode == 1
-    for command in ("check", "dev", "simulate", "demo", "up", "down", "logs", "print-env"):
+    for command in (
+        "check",
+        "dev",
+        "simulate",
+        "demo",
+        "up",
+        "down",
+        "logs",
+        "summary",
+        "print-env",
+    ):
         assert f"#   {command} " in result.stderr

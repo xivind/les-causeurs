@@ -49,7 +49,7 @@ Single user, reached with a password — no usernames.
 The product's own rules, settled with the owner on 2026-12-06. The architecture's principles are in its own document.
 
 1. **Agents are autonomous.** Only the agent itself, through its own reply, or the user changes an agent. The engine, the Director and the Rapporteur never do; the engine only carries out what an agent asked for. Every change is logged. An agent's blueprint can be copied; how it evolved cannot.
-2. **Spend is capped outside the app first.** The money cap is the gateway's or provider's budget; the app's token caps are a second layer, and nothing assumes they are the only one. Every model call — speaking, listening, repair attempts, retries, the Rapporteur, utility jobs — carries a maximum length and is counted. What goes into a prompt is bounded too, since a maximum length caps only the output. A cap counts as working only once a simulation shows it trips.
+2. **Spend is capped outside the app first.** The money cap is the gateway's or provider's budget; the app's token caps are a second layer, and nothing assumes they are the only one. Every model call — speaking, listening, repair attempts, retries, the Rapporteur, utility jobs — carries a maximum length and is counted; a test the user starts by hand belongs to no salon and tells its cost instead. What goes into a prompt is bounded too, since a maximum length caps only the output. A cap counts as working only once a simulation shows it trips.
 3. **The Chair is never surprised.** A salon never starts, stops or changes of its own accord without a toast saying why. A failed call skips a turn and the salon carries on; only a budget error — the money is gone — stops the salon.
 4. **Behaviour comes from settings that cost nothing to try.** Every number that shapes how the salon behaves is a named setting with limits and a default, tried with `simulate` before it is tried with tokens.
 
@@ -266,10 +266,10 @@ Hard limits that hold in every mode, Babylon included, and at any Glasl ceiling:
 Three levels:
 
 1. **Global settings**, reached from the salon overview, hold everything:
-   - The model endpoint, and the models with fixed jobs: a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents; it joins the settings in phase 5, which first uses it), and the **guard model** (by default each agent's own model). There is no shared listening model: each agent listens with its own.
-   - The Rapporteur's configuration: its model first, the rest with phase 5.
+   - The model endpoint, and the models with fixed jobs: a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents; it joins the settings in phase 5, which first uses it), and the **guard model** (by default each agent's own model), with its temperature (0 by default, so that the same message should get the same verdict). There is no shared listening model: each agent listens with its own.
+   - The Rapporteur's configuration: its model, temperature and reasoning effort.
    - The ceiling on model calls in flight, the maximum length of a listen call, the allowance for reasoning, and the size above which an agent's knowledge gets a warning.
-   - **Defaults for new agents:** max length, temperature, reasoning effort and the token cap. A new agent gets a copy; changing a default changes no existing agent (product principle 1).
+   - **Agent defaults:** model (none at first), max length, temperature, reasoning effort and the token cap. A new agent gets a copy; changing a default changes no existing agent (product principle 1).
    - **The five modes**, each a preset showing every setting with a one-line explanation. The floor settings (who speaks) are editable, with limits, defaults and a reset; the arc settings are shown read-only, except the Glasl ceiling (a value above 5 needs a confirmation) and patience.
    - **The guardrails:** a switch per category, on by default; turning one off needs a confirmation.
 2. **Salon settings** have a global default and may be overridden per salon: the Workspace on or off, the maximum number of agents, the caps, how much conversation the agents read word for word, and how long the summary may be. A cast takes at least two agents (a conversation needs two) and at most the maximum number; building a cast shows that each added agent means more listen calls per message.

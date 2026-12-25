@@ -257,7 +257,7 @@ async def test_an_empty_reply_fails_the_call_with_its_tokens() -> None:
     outcome = await get_reply(client, REQUEST, NO_CAP)
 
     assert outcome.failure == "call"
-    assert outcome.detail == "empty response (finish_reason: stop)"
+    assert outcome.detail == "an empty reply, finish reason: stop"
     assert outcome.usage == UsageNumbers(100, 0, 30)
 
 
@@ -284,12 +284,12 @@ async def test_a_cut_off_repair_is_cut_off() -> None:
     assert outcome.usage == UsageNumbers(200, 0, 420)
 
 
-async def test_reasoning_dropped_is_passed_on() -> None:
-    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, reasoning_dropped=True)])
+async def test_a_refused_effort_is_passed_on() -> None:
+    client = FakeModelClient([ChatResult('{"message": "Hi"}', 100, 20, refused_effort="high")])
 
     outcome = await get_reply(client, REQUEST, NO_CAP)
 
-    assert outcome.reasoning_dropped is True
+    assert outcome.refused_effort == "high"
 
 
 async def test_a_repair_reserves_its_tokens_and_releases_them() -> None:

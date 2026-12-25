@@ -8,7 +8,7 @@ from factories import T0
 from fastapi.testclient import TestClient
 from web_rigs import add_agents, recorder, toast
 
-from causeurs.facts.enums import Mode, PauseReason, SalonState, UsageKind
+from causeurs.facts.enums import Limit, Mode, PauseReason, SalonState, UsageKind
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import NewUsage, cast, find_message, get_salon, record_usage
 from causeurs.web.live import stream
@@ -159,6 +159,8 @@ def test_a_setting_is_saved_and_shown_wherever_it_is_read(
     mode = chair.put(f"{url}/mode", data={"value": "babylon"})
     limit = chair.put(f"{url}/max_agents", data={"value": "8"})
     cap = chair.put(f"{url}/token_cap", data={"value": "90000"})
+    conversation = chair.put(f"{url}/conversation_max_tokens", data={"value": "2000"})
+    summary = chair.put(f"{url}/summary_max_tokens", data={"value": "900"})
 
     salon = get_salon(salon_id)
     assert (salon.topic, salon.goal, salon.mode) == (
@@ -167,7 +169,11 @@ def test_a_setting_is_saved_and_shown_wherever_it_is_read(
         Mode.BABYLON,
     )
     assert (salon.max_agents, salon.token_cap) == (8, 90000)
-    assert [toast(answer)["kind"] for answer in (topic, goal, mode, limit, cap)] == ["ok"] * 5
+    assert (salon.conversation_max_tokens, salon.summary_max_tokens) == (2000, 900)
+    answers = (topic, goal, mode, limit, cap, conversation, summary)
+    assert [toast(answer)["kind"] for answer in answers] == ["ok"] * 7
+    assert 'value="2000"' in conversation.text
+    assert "the older part is summed up. 2,000 to 8,000." in conversation.text
     assert toast(mode)["text"] == "The mode is now Babylon."
     for answer, name in ((topic, "topic"), (goal, "goal"), (cap, "token_cap")):
         assert f'<div id="set-{name}" class="salon-field" hx-target' in answer.text
@@ -186,7 +192,11 @@ def test_a_refused_setting_keeps_what_was_typed_and_says_why(
     before = get_salon(salon_id)
     url = f"/salons/{salon_id}/settings"
 
-    for name, typed in (("token_cap", "12"), ("max_agents", "<i>many</i>")):
+    for name, typed in (
+        ("token_cap", "12"),
+        ("max_agents", "<i>many</i>"),
+        ("summary_max_tokens", "9"),
+    ):
         answer = chair.put(f"{url}/{name}", data={"value": typed})
         refusal = toast(answer)
         assert refusal["kind"] == "warning"
@@ -227,7 +237,7 @@ def test_whom_to_invite(chair: TestClient, parts: Parts, salon_id: int, agents: 
 def test_nobody_is_offered_when_the_salon_is_full(
     chair: TestClient, parts: Parts, salon_id: int, agents: list[int]
 ) -> None:
-    parts.salons.set_max_agents(salon_id, "2")
+    parts.salons.set_limit(salon_id, Limit.MAX_AGENTS, "2")
     url = f"/salons/{salon_id}/cast"
 
     menu = chair.get(url).text
@@ -386,7 +396,7 @@ async def test_the_stream_draws_the_settings_and_the_cast_again(
         return seen
 
     await drawn('id="set-token_cap"')
-    parts.salons.set_token_cap(salon_id, "90000")
+    parts.salons.set_limit(salon_id, Limit.TOKEN_CAP, "90000")
     assert 'value="90000"' in await drawn('id="set-token_cap"')
     recorder(parts, salon_id).invite(get_agent(agents[2]))
     assert "Ida Holm" in await drawn(f'id="seat-{agents[2]}"')

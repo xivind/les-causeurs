@@ -1,9 +1,11 @@
 """The composition root: builds the store, the model client, the hub, the clock and the services."""
 
 import random
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from causeurs.clock import Clock, SystemClock
 from causeurs.engine import EngineOptions
@@ -12,11 +14,15 @@ from causeurs.llm.client import ModelClient, OpenAIModelClient
 from causeurs.llm.simulated import ListenerOptions, SimulatedModelClient, SpeakerOptions
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
+from causeurs.services.backup import BackupError, write_backup
 from causeurs.services.gate import Gate
+from causeurs.services.model_check import ModelCheck
 from causeurs.services.salons import SalonService
 from causeurs.services.settings import SettingsService
+from causeurs.services.summary_trial import SummaryTrial
 from causeurs.settings import SettingsError, data_dir_from, load_settings
 from causeurs.store import init_db, open_database
+from causeurs.store.db import database
 from causeurs.store.migrations import MigrationError
 
 __all__ = [
@@ -29,6 +35,7 @@ __all__ = [
     "build",
     "build_in_memory",
     "data_dir",
+    "summary_trial",
 ]
 
 IN_MEMORY_SECRET = "in-memory-session-secret"
@@ -36,13 +43,14 @@ IN_MEMORY_SECRET = "in-memory-session-secret"
 
 @dataclass(frozen=True)
 class Parts:
-    """What the app is handed at start-up: the hub, the three services and the gate."""
+    """What the app is handed at start-up: the hub, the services and the gate."""
 
     hub: Hub
     agents: AgentService
     salons: SalonService
     settings: SettingsService
     gate: Gate
+    models: ModelCheck
 
 
 class WiringError(Exception):
@@ -67,11 +75,34 @@ def build(env: Mapping[str, str], in_memory: bool = False) -> Parts:
         raise WiringError(str(error)) from error
     hub = Hub()
     client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
-    agents = AgentService(clock, client, random.Random())
     salons = SalonService(hub, clock, client, RulesDirector(random.Random()))
+    agents = AgentService(clock, client, random.Random(), salons)
     salons.pause_running_salons()
     gate = Gate(settings.password, settings.session_secret, clock)
-    return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
+    return Parts(
+        hub, agents, salons, SettingsService(clock, salons), gate, ModelCheck(client, clock)
+    )
+
+
+@contextmanager
+def summary_trial(env: Mapping[str, str]) -> Iterator[SummaryTrial]:
+    """The Rapporteur on its own, over a copy of the database: the app may be running, and
+    building its parts again would pause its salon."""
+    clock = SystemClock()
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "causeurs.db"
+        try:
+            settings = load_settings(env)
+            with path.open("wb") as copy:
+                write_backup(settings.data_dir, copy)
+            init_db(path, clock.now())
+        except (SettingsError, BackupError, MigrationError) as error:
+            raise WiringError(str(error)) from error
+        try:
+            client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
+            yield SummaryTrial(client, clock)
+        finally:
+            database.close()
 
 
 def build_in_memory(
@@ -84,7 +115,9 @@ def build_in_memory(
     """Build the parts over an in-memory database, with no settings and the given fakes."""
     init_db(":memory:", clock.now())
     hub = Hub()
-    agents = AgentService(clock, client, rng)
     salons = SalonService(hub, clock, client, RulesDirector(rng), options)
+    agents = AgentService(clock, client, rng, salons)
     gate = Gate(password, IN_MEMORY_SECRET, clock)
-    return Parts(hub, agents, salons, SettingsService(clock, salons), gate)
+    return Parts(
+        hub, agents, salons, SettingsService(clock, salons), gate, ModelCheck(client, clock)
+    )

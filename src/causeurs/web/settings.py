@@ -2,16 +2,17 @@
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from causeurs.catalog.confirm import CEILING_CONFIRM_ABOVE, Confirmation
+from causeurs.catalog.records import RAPPORTEUR_TEMPERATURE
 from causeurs.catalog.specs import SettingEntry, SettingKind, SettingSpec, SettingValue, text_key
 from causeurs.catalog.values import format_value, value_text
-from causeurs.facts.enums import AgentKind, Mode
+from causeurs.facts.enums import AgentKind, Mode, ReasoningEffort
 from causeurs.services.agents import ModelChoices
 from causeurs.texts import settings as texts
 from causeurs.texts.agents import EFFORT_LABELS
@@ -26,6 +27,13 @@ router = APIRouter()
 MODES = "modes"
 RAPPORTEUR = "rapporteur"
 GUARD_MODEL = "guard.model"
+GUARD_TEMPERATURE = "guard.temperature"
+AGENT_MODEL = "agent.model"
+MODEL_ROLES: Mapping[str, str] = {GUARD_MODEL: "guard", AGENT_MODEL: "agent-defaults"}
+RAPPORTEUR_DEFAULTS: Mapping[str, str] = {
+    "temperature": format_value(RAPPORTEUR_TEMPERATURE),
+    "effort": ReasoningEffort.MODEL_DEFAULT.value,
+}
 REACTION_REST = "run.reaction_rest"
 CEILING = "glasl_ceiling"
 FLOOR_READ_ONLY = ("floor_rule", "mention_raises_hand")
@@ -43,7 +51,9 @@ class Section:
 
 @dataclass(frozen=True)
 class Row:
-    """One setting as its row shows it; value is what the field holds, never a formatted number."""
+    """One setting as its row shows it; value is what the field holds, never a formatted number.
+    For a model: empty names the choice of none, if there is one, test the role it is tried in,
+    if there is a model to try. note is said under the field."""
 
     key: str
     url: str
@@ -55,6 +65,9 @@ class Row:
     hint: str
     changed: bool
     error: str = ""
+    empty: str = ""
+    test: str = ""
+    note: str = ""
 
     @property
     def id(self) -> str:
@@ -73,7 +86,6 @@ class Panel:
 
 
 SECTION_ICONS: Mapping[str, str] = {
-    "models": "cpu",
     RAPPORTEUR: "scroll-text",
     "calls": "gauge",
     "agents": "user-round",
@@ -119,7 +131,14 @@ def _kind(spec: SettingSpec) -> str:
     """The control a row draws."""
     if not spec.editable:
         return "locked"
-    return "model" if spec.key == GUARD_MODEL else spec.kind.value
+    return "model" if spec.key in MODEL_ROLES else spec.kind.value
+
+
+def _note(entry: SettingEntry) -> str:
+    """What is said under the field, besides its limits."""
+    if entry.spec.key == GUARD_TEMPERATURE:
+        return texts.GUARD_TEMPERATURE_NOTE
+    return texts.GUARD_MODEL_NOTE if entry.spec.key == GUARD_MODEL and not entry.value else ""
 
 
 def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
@@ -127,6 +146,7 @@ def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
     spec = entry.spec
     text = texts.SETTING_TEXTS[text_key(spec.key)]
     shown = value_text(spec.key, entry.value)
+    empty = value_text(spec.key, "") if spec.key in MODEL_ROLES else ""
     return Row(
         key=spec.key,
         url=f"/settings/values/{spec.key}",
@@ -138,6 +158,9 @@ def _row(entry: SettingEntry, typed: str | None = None, error: str = "") -> Row:
         hint=_hint(spec),
         changed=entry.overridden,
         error=error,
+        empty=empty[:1].upper() + empty[1:],
+        test=MODEL_ROLES.get(spec.key, "") if entry.value else "",
+        note=_note(entry),
     )
 
 
@@ -146,20 +169,56 @@ def _rows(entries: Iterable[SettingEntry]) -> list[Row]:
     return [_row(entry) for entry in sorted(entries, key=lambda entry: not entry.spec.editable)]
 
 
-def _rapporteur_row(request: Request, typed: str | None = None, error: str = "") -> Row:
-    rapporteur = agent_service(request).built_ins()[0]
+def _rapporteur_row(
+    field: str, kind: str, text: texts.SettingText, value: str, error: str = ""
+) -> Row:
+    """One of the Rapporteur's own rows: kept with the agent, not among the settings."""
     return Row(
-        key="rapporteur.model",
-        url="/settings/rapporteur/model",
-        kind="model",
-        label=texts.RAPPORTEUR_MODEL.label,
-        explanation=texts.RAPPORTEUR_MODEL.explanation,
-        value=rapporteur.model if typed is None else typed,
-        shown=rapporteur.model,
+        key=f"{RAPPORTEUR}.{field}",
+        url=f"/settings/{RAPPORTEUR}/{field}",
+        kind=kind,
+        label=text.label,
+        explanation=text.explanation,
+        value=value,
+        shown=value,
         hint="",
         changed=False,
         error=error,
     )
+
+
+def _model_row(request: Request, typed: str | None = None, error: str = "") -> Row:
+    stored = agent_service(request).built_ins()[0].model
+    value = stored if typed is None else typed
+    row = _rapporteur_row("model", "model", texts.RAPPORTEUR_MODEL, value, error)
+    return replace(row, test=RAPPORTEUR if stored else "")
+
+
+def _effort_row(request: Request, error: str = "") -> Row:
+    stored = agent_service(request).built_ins()[0].reasoning_effort.value
+    row = _rapporteur_row("effort", "choice", texts.RAPPORTEUR_EFFORT, stored, error)
+    default = value_text("agent.reasoning_effort", RAPPORTEUR_DEFAULTS["effort"])
+    return replace(
+        row,
+        hint=texts.DEFAULT.format(default=default),
+        changed=stored != RAPPORTEUR_DEFAULTS["effort"],
+    )
+
+
+def _temperature_row(request: Request, typed: str | None = None, error: str = "") -> Row:
+    stored = agent_service(request).built_ins()[0].temperature
+    value = _field_text(stored) if typed is None else typed
+    row = _rapporteur_row("temperature", "float", texts.RAPPORTEUR_TEMPERATURE, value, error)
+    default = RAPPORTEUR_DEFAULTS["temperature"]
+    return replace(
+        row,
+        hint=texts.LIMITS_THEN_DEFAULT.format(limits=limits("agent.temperature"), default=default),
+        changed=stored != RAPPORTEUR_TEMPERATURE,
+    )
+
+
+def _rapporteur_rows(request: Request) -> list[Row]:
+    return [_model_row(request), _temperature_row(request), _effort_row(request)]
 
 
 def _mode_panels(entries: list[SettingEntry], mode: Mode) -> list[Panel]:
@@ -195,16 +254,18 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
 
     switches = [entry for entry in having("guard.") if entry.spec.kind is SettingKind.SWITCH]
     panels: Mapping[str, list[Panel]] = {
-        "models": [Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL)))],
-        RAPPORTEUR: [Panel(texts.ITS_MODEL, [_rapporteur_row(request)])],
+        RAPPORTEUR: [Panel(texts.HOW_IT_WRITES, _rapporteur_rows(request))],
         "calls": [
             Panel(texts.CALLS, _rows(e for e in having("run.") if e.spec.key != REACTION_REST)),
             Panel(texts.LENGTHS, _rows(having("prompt.", "guard.max_tokens"))),
             Panel(texts.REACTIONS, _rows(having(REACTION_REST))),
         ],
-        "agents": [Panel(texts.EVERY_NEW_AGENT, _rows(having("agent.")))],
+        "agents": [Panel(texts.MODEL_DEFAULTS, _rows(having("agent.")))],
         "salons": [Panel(texts.EVERY_NEW_SALON, _rows(having("salon.")))],
-        "guardrails": [Panel(texts.THE_HARD_LIMITS, _rows(switches))],
+        "guardrails": [
+            Panel(texts.THE_HARD_LIMITS, _rows(switches)),
+            Panel(texts.THE_GUARD, _rows(having(GUARD_MODEL, GUARD_TEMPERATURE))),
+        ],
     }
     return _mode_panels(entries, mode) if section == MODES else panels[section]
 
@@ -217,16 +278,18 @@ async def _models(request: Request, wanted: bool) -> ModelChoices:
 async def _page(
     request: Request, section: str, mode: Mode, headers: dict[str, str] | None = None
 ) -> Response:
+    panels = _panels(request, section, mode)
+    picks = any(row.kind == "model" for panel in panels for row in panel.rows)
     context: dict[str, Any] = {
         "nav": "settings",
         "sections": SECTIONS,
         "current": section,
         "section": SECTIONS[section],
-        "panels": _panels(request, section, mode),
+        "panels": panels,
         "mode": mode if section == MODES else None,
         "mode_names": MODE_NAMES,
         "mode_line": MODE_LINES[mode],
-        **_row_context(await _models(request, section in ("models", RAPPORTEUR))),
+        **_row_context(await _models(request, picks)),
     }
     return page(request, "settings.html", context, headers=headers)
 
@@ -236,8 +299,6 @@ def _row_context(models: ModelChoices) -> dict[str, Any]:
     return {
         "models": models,
         "efforts": EFFORT_LABELS,
-        "own_model": texts.GUARD_MODEL_EMPTY[:1].upper() + texts.GUARD_MODEL_EMPTY[1:],
-        "guard_model": GUARD_MODEL,
     }
 
 
@@ -310,8 +371,42 @@ async def set_rapporteur_model(request: Request) -> Response:
     typed = str((await request.form()).get("value", ""))
     result = agent_service(request).set_built_in_model(AgentKind.RAPPORTEUR, typed)
     if not result.ok:
-        return await _answer(request, _rapporteur_row(request, typed, result.text))
-    return await _answer(request, _rapporteur_row(request), toast_header("ok", result.text))
+        return await _answer(request, _model_row(request, typed, result.text))
+    return await _answer(request, _model_row(request), toast_header("ok", result.text))
+
+
+async def _set_effort(request: Request, typed: str) -> Response:
+    result = agent_service(request).set_built_in_effort(AgentKind.RAPPORTEUR, typed)
+    if not result.ok:
+        return await _answer(request, _effort_row(request, result.text))
+    return await _answer(request, _effort_row(request), toast_header("ok", result.text))
+
+
+async def _set_temperature(request: Request, typed: str) -> Response:
+    result = agent_service(request).set_built_in_temperature(AgentKind.RAPPORTEUR, typed)
+    if not result.ok:
+        return await _answer(request, _temperature_row(request, typed, result.text))
+    return await _answer(request, _temperature_row(request), toast_header("ok", result.text))
+
+
+@router.put("/settings/rapporteur/effort", response_class=HTMLResponse)
+async def set_rapporteur_effort(request: Request) -> Response:
+    return await _set_effort(request, str((await request.form()).get("value", "")))
+
+
+@router.delete("/settings/rapporteur/effort", response_class=HTMLResponse)
+async def reset_rapporteur_effort(request: Request) -> Response:
+    return await _set_effort(request, RAPPORTEUR_DEFAULTS["effort"])
+
+
+@router.put("/settings/rapporteur/temperature", response_class=HTMLResponse)
+async def set_rapporteur_temperature(request: Request) -> Response:
+    return await _set_temperature(request, str((await request.form()).get("value", "")))
+
+
+@router.delete("/settings/rapporteur/temperature", response_class=HTMLResponse)
+async def reset_rapporteur_temperature(request: Request) -> Response:
+    return await _set_temperature(request, RAPPORTEUR_DEFAULTS["temperature"])
 
 
 @router.put("/settings/values/{key}", response_class=HTMLResponse)

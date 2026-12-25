@@ -1,6 +1,5 @@
 """What the engine's parts share about one salon: its facts as they are now, and who is busy."""
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -98,7 +97,7 @@ class SalonContext:
 
     def length_limit(self, limit: int) -> int:
         """The most tokens a message may run to, slack included."""
-        return math.floor(limit * self.options.prompt.length_slack)
+        return self.options.prompt.length_limit(limit)
 
     def prompt_input(self, agent: AgentFacts, withheld: GuardCategory | None = None) -> PromptInput:
         """What a prompt for the agent is built from: the salon as it is now. The rest of

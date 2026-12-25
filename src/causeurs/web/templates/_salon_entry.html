@@ -1,4 +1,5 @@
-{# One line of the conversation: a message, the Rapporteur's remark, or a change to the salon.
+{# One line of the conversation: a message, the Rapporteur's remark, a change to the salon, or a
+   summary, which opens on a press; "after" puts it behind a line already shown.
    "arriving" moves it in; "again" draws a message in the place of the one shown. Under a message:
    its reactions, and until the salon is closed, Reply and React: they show while it runs, as the
    message box is open then (see app.css). #}
@@ -9,8 +10,14 @@
 {% macro whom(message) -%}
 {% if message.author_kind is sameas AuthorKind.CHAIR %}yourself{% elif message.author_kind is sameas AuthorKind.RAPPORTEUR %}the Rapporteur{% else %}{{ message.author_name }}{% endif %}
 {%- endmacro %}
-{% if entry.change is defined %}
-<p class="change-line small muted{% if arriving %} arriving{% endif %}">{{ change_text(entry) }} {{ moment(entry.at) }}</p>
+{% if entry.upto_seq is defined %}
+{% if after %}<div hx-swap-oob="afterend:#{{ after }}">{% endif %}<details id="{{ entry_id(entry) }}" class="cut">
+  <summary class="small muted">{{ icon("scroll-text", "ico-sm") }}<span>The Rapporteur summed up the earlier conversation</span> {{ moment(entry.at) }}<span class="chev">{{ icon("chevron-down", "ico-sm") }}</span></summary>
+  <div class="cut-text"><p class="small muted">The agents read this in place of everything above it, until the next summary.</p>
+  <div class="message">{{ message_body(entry.text) }}</div></div>
+</details>{% if after %}</div>{% endif %}
+{% elif entry.change is defined %}
+<p id="{{ entry_id(entry) }}" class="change-line small muted{% if arriving %} arriving{% endif %}">{{ change_text(entry) }} {{ moment(entry.at) }}</p>
 {% else %}
 {% set message = entry.message %}
 {% set agent = agents.get(message.author_id) %}

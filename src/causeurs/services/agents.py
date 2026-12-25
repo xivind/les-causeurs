@@ -12,9 +12,10 @@ from causeurs.catalog.blueprint import (
     least_used_hue,
 )
 from causeurs.catalog.records import AgentTech
+from causeurs.catalog.values import SettingRefused, check_value, format_value
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
-from causeurs.facts.enums import RUNNING_STATES, AgentKind, SalonState
+from causeurs.facts.enums import RUNNING_STATES, AgentKind, ReasoningEffort, SalonState
 from causeurs.facts.records import (
     AgentFacts,
     AgentProfile,
@@ -25,11 +26,13 @@ from causeurs.facts.records import (
 )
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.names import generate_name
+from causeurs.services.salons import SalonService
 from causeurs.services.tuning import current_tuning
 from causeurs.store import agents as agent_store
 from causeurs.store import evolution as evolution_store
 from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
+from causeurs.texts.agents import EFFORT_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +65,13 @@ class ModelChoices:
 class AgentService:
     """The agents' service: the list, the builder, the log and the built-in agents."""
 
-    def __init__(self, clock: Clock, client: ModelClient, rng: random.Random) -> None:
+    def __init__(
+        self, clock: Clock, client: ModelClient, rng: random.Random, salons: SalonService
+    ) -> None:
         self._clock = clock
         self._client = client
         self._rng = rng
+        self._salons = salons
 
     def create(
         self,
@@ -109,7 +115,7 @@ class AgentService:
             name=generate_name(self._rng, avoid=[agent.name for agent in agent_store.members()]),
             hue=least_used_hue(agent_store.member_hue_counts()),
             profile=AgentProfile(),
-            model="",
+            model=tech.model,
             temperature=tech.temperature,
             max_tokens=tech.max_tokens,
             reasoning_effort=tech.reasoning_effort,
@@ -146,6 +152,7 @@ class AgentService:
             agent_id, blueprint, changes, self._clock.now(), salon_id
         )
         logger.info("Agent saved: %s (%d changes)", facts.name, len(changes))
+        self._salons.caps_changed()
         template = (
             toasts.AGENT_SAVED_LIVE
             if salon_store.salons_of(agent_id, RUNNING_STATES)
@@ -177,6 +184,7 @@ class AgentService:
                 )
         facts = evolution_store.reset_agent(agent_id, first, self._clock.now(), salon_id)
         logger.info("Agent reset: %s", facts.name)
+        self._salons.caps_changed()
         return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
 
     def duplicate(self, agent_id: int) -> AgentResult:
@@ -232,6 +240,37 @@ class AgentService:
             return OrderResult(False, toasts.MODEL_MISSING)
         agent_store.set_model(agent.id, stripped)
         return OrderResult(True, toasts.BUILT_IN_MODEL_SET.format(name=agent.name, model=stripped))
+
+    def set_built_in_effort(self, kind: AgentKind, text: str) -> OrderResult:
+        """Give the built-in agent of that kind the reasoning effort, or say what is wrong."""
+        agent = agent_store.built_in(kind)
+        try:
+            value = check_value("agent.reasoning_effort", text)
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        effort = ReasoningEffort(str(value))
+        agent_store.set_reasoning_effort(agent.id, effort)
+        return OrderResult(
+            True,
+            toasts.BUILT_IN_EFFORT_SET.format(
+                name=agent.name, effort=EFFORT_LABELS[effort.value].lower()
+            ),
+        )
+
+    def set_built_in_temperature(self, kind: AgentKind, text: str) -> OrderResult:
+        """Give the built-in agent of that kind the temperature, or say what is wrong."""
+        agent = agent_store.built_in(kind)
+        try:
+            temperature = float(check_value("agent.temperature", text))
+        except SettingRefused as refused:
+            return OrderResult(False, str(refused))
+        agent_store.set_temperature(agent.id, temperature)
+        return OrderResult(
+            True,
+            toasts.BUILT_IN_TEMPERATURE_SET.format(
+                name=agent.name, temperature=format_value(temperature)
+            ),
+        )
 
     def _refuse_a_taken_name(
         self, fields: Mapping[str, str], errors: dict[str, str], own_id: int | None = None

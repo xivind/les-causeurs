@@ -81,15 +81,34 @@ def render_conversation(
     return "\n".join(lines)
 
 
-def jump_start(events: Sequence[SalonEventFacts], settings: PromptSettings) -> int | None:
-    """The seq a jump would start at, or None while the whole conversation fits."""
+def oldest_within(
+    events: Sequence[SalonEventFacts], limit: int, settings: PromptSettings
+) -> Sequence[SalonEventFacts]:
+    """The oldest events that fit the limit together; at least one, if there is any."""
+    taken: list[SalonEventFacts] = []
+    used = 0
+    for event in events:
+        cost = estimate_tokens(render_entry(event, settings))
+        if taken and used + cost > limit:
+            break
+        taken.append(event)
+        used += cost
+    return taken
+
+
+def jump_start(
+    events: Sequence[SalonEventFacts], limit: int, settings: PromptSettings
+) -> int | None:
+    """The seq a jump would start at, or None while the whole conversation fits the limit; a
+    jump keeps the newest half of it."""
     costs = [estimate_tokens(render_entry(event, settings)) for event in events]
-    if sum(costs) <= settings.conversation_max_tokens:
+    if sum(costs) <= limit:
         return None
+    keep = limit // 2
     kept = 0
     earliest = events[-1].seq
     for event, cost in zip(reversed(events), reversed(costs), strict=True):
-        if kept and kept + cost > settings.conversation_keep_tokens:
+        if kept and kept + cost > keep:
             break
         kept += cost
         earliest = event.seq

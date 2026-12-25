@@ -96,6 +96,8 @@ FIELDS = {
     "mode": "town_hall",
     "max_agents": "6",
     "token_cap": "200000",
+    "conversation_max_tokens": "3000",
+    "summary_max_tokens": "600",
 }
 
 
@@ -164,7 +166,12 @@ async def test_a_salon_runs_until_paused(db: SqliteDatabase) -> None:
     result = await salons.start(salon.id)
     await salons.wait()
 
-    assert result == OrderResult(True, "The triangle of meaning is running.")
+    assert result == OrderResult(
+        True,
+        "The triangle of meaning is running. The Rapporteur has no model, "
+        "so a long conversation gets no summary.",
+        warning=True,
+    )
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert await nothing_runs(salons)
     assert [message.text for message in Message.select()] == ["Line 1"]
@@ -343,7 +350,12 @@ async def test_an_engine_error_pauses_the_salon(db: SqliteDatabase) -> None:
     result = await salons.start(salon.id)
     await salons.wait()
 
-    assert result == OrderResult(True, "The triangle of meaning is running.")
+    assert result == OrderResult(
+        True,
+        "The triangle of meaning is running. The Rapporteur has no model, "
+        "so a long conversation gets no summary.",
+        warning=True,
+    )
     assert get_salon(salon.id).state is SalonState.PAUSED
     assert await nothing_runs(salons)
     assert Toast("error", "The triangle of meaning paused: something went wrong.") in hub.published
@@ -756,6 +768,21 @@ def test_delete_a_paused_salon(db: SqliteDatabase, caplog: pytest.LogCaptureFixt
         "Salon deleted: The triangle of meaning"
     ]
     assert invitation_counts() == {}
+
+
+def test_a_deleted_salons_number_is_not_given_again(db: SqliteDatabase) -> None:
+    cast = [make_agent("Sally Fisher").id, make_agent("Tom Berg").id]
+    hub, clock = RecordingHub(), FakeClock()
+    salons = SalonService(hub, clock, FakeModelClient(), ScriptedDirector([[]]))
+    first, second = [salons.create_salon("Rivers", Mode.TOWN_HALL, cast).id for _ in range(2)]
+
+    assert salons.delete(second).ok
+    third = salons.create_salon("Rivers", Mode.TOWN_HALL, cast).id
+    assert salons.delete(first).ok
+    assert salons.delete(third).ok
+
+    assert (first, second, third) == (1, 2, 3)
+    assert salons.create_salon("Rivers", Mode.TOWN_HALL, cast).id == 4
 
 
 def test_closed_and_archived_salons_are_deleted(db: SqliteDatabase) -> None:

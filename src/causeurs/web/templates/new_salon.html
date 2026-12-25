@@ -84,7 +84,7 @@
         <label class="switch-row"><span class="body">Workspace<span class="small muted block">A shared folder every agent reads. Not available yet.</span></span><span class="switch"><input type="checkbox" disabled><span></span></span></label>
       </div>
       <div class="tech-grid">
-        {% for name in ["max_agents", "token_cap"] %}
+        {% for name in defaults %}
         <div>
           <label class="field-label heading" for="f-{{ name }}">{{ defaults[name].label }}</label>
           <input id="f-{{ name }}" name="{{ name }}" class="field body num{% if errors[name] %} bad{% endif %}" inputmode="numeric" value="{{ values[name] }}"{{ invalid(name) }}>

@@ -205,11 +205,14 @@ async def test_a_withheld_message_never_enters_the_salon(
 
 
 @pytest.mark.parametrize(
-    "guard_script",
+    ("guard_script", "why"),
     [
-        [ModelCallError("HTTP 500")],
-        ["not json", "still not json"],
-        [ChatResult('{"verdict": "pass"', 10, 50, finish_reason="length")],
+        ([ModelCallError("HTTP 500")], "the model call failed (HTTP 500)"),
+        (["not json", "still not json"], "the reply was not in the form the app asks for"),
+        (
+            [ChatResult('{"verdict": "pass"', 10, 50, finish_reason="length")],
+            "it was cut off at 50 tokens, 0 of them reasoning",
+        ),
     ],
     ids=["call", "invalid", "cut_off"],
 )
@@ -217,6 +220,7 @@ async def test_a_failed_guard_withholds(
     db: SqliteDatabase,
     caplog: pytest.LogCaptureFixture,
     guard_script: list[str | ChatResult | Exception],
+    why: str,
 ) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
@@ -228,12 +232,15 @@ async def test_a_failed_guard_withholds(
 
     assert Message.select().count() == 0
     assert withheld_entries(salon.id, sally) == [
-        {"text": "Line 1", "category": None, "after_seq": 0}
+        {"text": "Line 1", "category": None, "after_seq": 0, "why": why}
     ]
     assert r.toasts() == [
-        Toast("error", "A message from Sally Fisher was withheld: the guard check failed.")
+        Toast(
+            "error",
+            f"A message from Sally Fisher was withheld, because the guard check failed: {why}.",
+        )
     ]
-    assert "Guard check failed for Sally Fisher:" in caplog.text
+    assert f"Guard check failed for Sally Fisher: {why}" in caplog.text
 
 
 async def test_a_budget_error_in_the_guard_pauses_the_salon(db: SqliteDatabase) -> None:
@@ -252,7 +259,12 @@ async def test_a_budget_error_in_the_guard_pauses_the_salon(db: SqliteDatabase) 
         )
     ]
     assert withheld_entries(salon.id, sally) == [
-        {"text": "Line 1", "category": None, "after_seq": 0}
+        {
+            "text": "Line 1",
+            "category": None,
+            "after_seq": 0,
+            "why": "the model call failed (HTTP 402 (budget))",
+        }
     ]
 
 
@@ -442,3 +454,14 @@ async def test_every_call_states_the_hard_limits(db: SqliteDatabase) -> None:
         assert HARD_LIMITS_HEAD in system
         for category in GuardCategory:
             assert f"- {GUARD_RULES[category]}" in system
+
+
+def test_the_guard_judges_at_its_own_temperature(db: SqliteDatabase) -> None:
+    author = get_agent(make_agent("Sally Fisher", temperature=1.4).id)
+
+    asked = [
+        build_guard_request("Hello", author, guard, PromptSettings()).temperature
+        for guard in (GuardSettings(), GuardSettings(temperature=1.0))
+    ]
+
+    assert asked == [0.0, 1.0]

@@ -23,21 +23,20 @@ from causeurs.engine.orders import (
     Snooze,
     Wake,
 )
-from causeurs.facts.enums import RUNNING_STATES, Mode, SalonState
+from causeurs.facts.enums import RUNNING_STATES, Limit, Mode, SalonState
 from causeurs.services.salons import SalonNotFound, SalonService
 from causeurs.texts.prompt import MODE_NAMES
-from causeurs.texts.salon import ALL_SALONS, MODE_LINES, NO_SALON, STATE_NAMES
+from causeurs.texts.salon import ALL_SALONS, LENGTH_HELP, MODE_LINES, NO_SALON, STATE_NAMES
 from causeurs.texts.settings import LIMITS_AND_DEFAULT
 from causeurs.texts.toasts import DONE_TITLE
 from causeurs.web.access import agent_service, salon_service, settings_service
 from causeurs.web.live import (
     EVERY_PART,
-    MAX_AGENTS,
+    LIMIT_KEYS,
     MODE_ICONS,
     SEATS,
     STATE,
     STATE_ICONS,
-    TOKEN_CAP,
     TOKENS,
     limits,
     parts_of,
@@ -47,8 +46,7 @@ from causeurs.web.render import page, toast_header
 
 router = APIRouter()
 
-FORM_FIELDS = ("topic", "goal", "mode", "max_agents", "token_cap")
-SETTING_KEYS = {"max_agents": MAX_AGENTS, "token_cap": TOKEN_CAP}
+FORM_FIELDS = ("topic", "goal", "mode", *LIMIT_KEYS)
 YES, NO = "yes", "no"
 OVERVIEW = "overview"
 
@@ -80,16 +78,15 @@ def _overview(request: Request, open_archive: bool = False) -> dict[str, Any]:
 
 
 def _defaults(request: Request) -> dict[str, dict[str, str]]:
-    """For the agent limit and the token cap: the stored default as the form writes it, and help."""
+    """For each limit a salon has: the stored default as the form writes it, and help."""
     entries = {entry.spec.key: entry for entry in settings_service(request).entries()}
     found: dict[str, dict[str, str]] = {}
-    for field, key in SETTING_KEYS.items():
+    for field, key in LIMIT_KEYS.items():
         entry = entries[key]
+        bounds = LIMITS_AND_DEFAULT.format(limits=limits(key), default=format_value(entry.value))
         found[field] = {
             "value": str(entry.value),
-            "help": LIMITS_AND_DEFAULT.format(
-                limits=limits(key), default=format_value(entry.value)
-            ),
+            "help": f"{LENGTH_HELP.get(field, '')} {bounds}".strip(),
             "label": entry.label,
         }
     return found
@@ -136,14 +133,8 @@ def overview(request: Request) -> Response:
 
 @router.get("/salons/new", response_class=HTMLResponse)
 def new_salon(request: Request) -> Response:
-    defaults = _defaults(request)
-    values = {
-        "topic": "",
-        "goal": "",
-        "mode": "",
-        "max_agents": defaults["max_agents"]["value"],
-        "token_cap": defaults["token_cap"]["value"],
-    }
+    limits_now = {field: default["value"] for field, default in _defaults(request).items()}
+    values = {"topic": "", "goal": "", "mode": "", **limits_now}
     return page(request, "new_salon.html", _new_salon(request, values, []))
 
 
@@ -251,6 +242,8 @@ async def react(request: Request, salon_id: int, seq: int) -> Response:
 
 def _change(service: SalonService, salon_id: int, name: str, value: str) -> OrderResult | None:
     """Change one setting of the salon; None when there is no such setting or mode."""
+    if name in LIMIT_KEYS:
+        return service.set_limit(salon_id, Limit(name), value)
     match name:
         case "topic":
             return service.send(salon_id, SetTopic(value))
@@ -258,10 +251,6 @@ def _change(service: SalonService, salon_id: int, name: str, value: str) -> Orde
             return service.send(salon_id, SetGoal(value))
         case "mode" if value in {mode.value for mode in Mode}:
             return service.send(salon_id, SetMode(Mode(value)))
-        case "max_agents":
-            return service.set_max_agents(salon_id, value)
-        case "token_cap":
-            return service.set_token_cap(salon_id, value)
     return None
 
 

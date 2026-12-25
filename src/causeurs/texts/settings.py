@@ -14,6 +14,7 @@ class SettingText:
 
 
 GUARD_MODEL_EMPTY = "each agent's own model"
+AGENT_MODEL_EMPTY = "none"
 GUARDRAIL_OFF_TITLE = "Turn off the guardrail on {rule}?"
 GUARDRAIL_OFF_TEXT = (
     "Agents are no longer told this limit, and messages that break it are no longer withheld, "
@@ -48,15 +49,6 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     ),
     "prompt.quote_max_chars": SettingText(
         "Quote length", "How many characters of a message a quote or a reaction shows."
-    ),
-    "prompt.conversation_max_tokens": SettingText(
-        "Conversation window",
-        "Past this many tokens, the older part of the conversation leaves every prompt in one "
-        "step.",
-    ),
-    "prompt.conversation_keep_tokens": SettingText(
-        "Conversation kept",
-        "How many tokens of the conversation stay after the older part leaves.",
     ),
     "prompt.reasoning_allowance_tokens": SettingText(
         "Reasoning allowance",
@@ -118,6 +110,9 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "engagement.awake_min": SettingText(
         "Awake at least", "An agent dozes off only while at least this many others stay awake."
     ),
+    "agent.model": SettingText(
+        "Model", "The model a new agent listens and speaks with, unless you pick another for it."
+    ),
     "agent.max_tokens": SettingText(
         "Max length",
         "The longest message a new agent may write, in tokens; a longer one is a skipped turn.",
@@ -139,6 +134,17 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "salon.max_agents": SettingText(
         "Agent limit",
         "The most agents awake in a new salon; each one adds a listen call to every message.",
+    ),
+    "salon.conversation_max_tokens": SettingText(
+        "Conversation length",
+        "How many tokens of conversation the agents of a new salon read word for word. Past it, "
+        "the Rapporteur sums up the older part, and the newest half stays. Longer costs more: "
+        "every call sends it all.",
+    ),
+    "salon.summary_max_tokens": SettingText(
+        "Summary length",
+        "The most tokens the Rapporteur's summary may take in a new salon. Every call carries it "
+        "once there is one.",
     ),
     "guard.model": SettingText(
         "Guard model",
@@ -165,6 +171,10 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "guard.max_tokens": SettingText(
         "Guard length",
         "The most tokens the guard's verdict may write, on top of the reasoning allowance.",
+    ),
+    "guard.temperature": SettingText(
+        "Guard temperature",
+        "How freely the guard's model picks its answer. Raise it only if the model refuses 0.",
     ),
     "arc.window": SettingText(
         "Window", "How many of the latest messages the salon's state is measured over."
@@ -339,19 +349,17 @@ ALL_SETTINGS = "All settings"
 NO_SETTINGS = "No such settings here."
 
 SECTION_TITLES: Mapping[str, str] = {
-    "models": "Models",
     "rapporteur": "The Rapporteur",
     "calls": "Calls and lengths",
-    "agents": "Defaults for new agents",
+    "agents": "Agent defaults",
     "salons": "Salons",
     "modes": "Modes",
     "guardrails": "Guardrails",
 }
 SECTION_INTROS: Mapping[str, str] = {
-    "models": "The models with a fixed job. Every agent listens and speaks with its own.",
     "rapporteur": (
-        "The salon's own voice: it takes no part in the floor, and remarks on how the "
-        "conversation is going."
+        "The salon's own voice: it takes no part in the floor. It sums up what the agents no "
+        "longer read word for word, and remarks on how the conversation is going."
     ),
     "calls": (
         "How many model calls run at once, and how much each may read and write. A running salon "
@@ -360,7 +368,7 @@ SECTION_INTROS: Mapping[str, str] = {
     "agents": (
         "A new agent starts with a copy of these. Changing one changes no agent you already have."
     ),
-    "salons": "What a new salon starts with. You can set both anew for each salon you make.",
+    "salons": "What a new salon starts with. You can set each anew for every salon you make.",
     "modes": (
         "Each mode is a preset, shared by every salon that uses it. A running salon takes up a "
         "change at its next beat."
@@ -376,18 +384,31 @@ THE_ARC_NOTE = "Read-only, except the Glasl ceiling and patience."
 SHARED = "Same in every mode"
 SHARED_NOTE = "How engagement and the arc are measured. Read-only."
 THE_GUARD = "The guard"
-ITS_MODEL = "Its model"
+GUARD_MODEL_NOTE = "Each agent's model is tested on the agent's own page."
+GUARD_TEMPERATURE_NOTE = (
+    "0 keeps the guard as steady as it can be: the same message should get the same verdict."
+)
+HOW_IT_WRITES = "How it writes"
 CALLS = "Calls"
 LENGTHS = "Lengths"
 REACTIONS = "Reactions"
-EVERY_NEW_AGENT = "Every new agent"
+MODEL_DEFAULTS = "Model defaults"
 EVERY_NEW_SALON = "Every new salon"
 THE_HARD_LIMITS = "The hard limits"
 
 RAPPORTEUR_MODEL = SettingText(
     "Model",
-    "The model the Rapporteur writes with. It writes nothing with it yet: its "
-    "remarks are fixed texts until a later version.",
+    "The model that writes the summary of a long conversation. Without one there is no summary: "
+    "the older part just leaves what the agents read. The remarks are fixed texts and need none.",
+)
+RAPPORTEUR_TEMPERATURE = SettingText(
+    "Temperature",
+    "How freely the model writes. Low keeps the summary close to what was said.",
+)
+RAPPORTEUR_EFFORT = SettingText(
+    "Reasoning effort",
+    "How hard the model thinks before it writes; model default sends nothing. The floor waits "
+    "while a summary is written.",
 )
 FLOOR_RULES: Mapping[str, str] = {
     "score": "By score",

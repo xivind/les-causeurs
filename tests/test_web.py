@@ -20,6 +20,12 @@ from causeurs.web.app import create_app
 from causeurs.web.session import COOKIE
 from causeurs.wiring import Parts
 
+LIMITS = {
+    "max_agents": "6",
+    "token_cap": "200000",
+    "conversation_max_tokens": "3000",
+    "summary_max_tokens": "600",
+}
 GATED = (
     ("GET", "/salons"),
     ("GET", "/salons/new"),
@@ -47,12 +53,16 @@ GATED = (
     ("POST", "/agents/1/copies"),
     ("GET", "/agents/1/log"),
     ("PUT", "/agents/1/version"),
+    ("POST", "/model-tests/agent"),
+    ("POST", "/model-tests/guard"),
+    ("POST", "/model-tests/rapporteur"),
     ("GET", "/settings"),
-    ("GET", "/settings/models"),
+    ("GET", "/settings/guardrails"),
     ("GET", "/settings/modes"),
     ("GET", "/settings/modes/babylon"),
     ("DELETE", "/settings/modes/babylon/values"),
     ("PUT", "/settings/rapporteur/model"),
+    ("PUT", "/settings/rapporteur/effort"),
     ("PUT", "/settings/values/guard.hate"),
     ("DELETE", "/settings/values/guard.hate"),
     ("DELETE", "/session"),
@@ -383,8 +393,8 @@ def a_salon(
 ) -> int:
     """A salon made through the screens, of two new agents unless a cast is given; its id."""
     ids = cast or [an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")]
-    data = {"topic": topic, "goal": goal, "mode": "montaigne", "max_agents": "6"}
-    form = {**data, "token_cap": "200000", "cast": [str(agent_id) for agent_id in ids]}
+    data = {"topic": topic, "goal": goal, "mode": "montaigne"}
+    form = {**data, **LIMITS, "cast": [str(agent_id) for agent_id in ids]}
     response = chair.post("/salons", data=form, headers=HTMX)
     assert response.status_code == 200
     return int(response.headers["HX-Push-Url"].rsplit("/", 1)[1])
@@ -430,12 +440,18 @@ def test_the_new_salon_page_offers_the_cast_the_modes_and_the_defaults(chair: Te
     assert 'value="500000"' in response.text
     assert "2 to 20. Default 6." in response.text
     assert "10,000 to 10,000,000. Default 500,000." in response.text
+    assert (
+        'name="conversation_max_tokens" class="field body num" inputmode="numeric" value="3000"'
+        in (response.text)
+    )
+    assert "the older part is summed up. 2,000 to 8,000. Default 3,000." in response.text
+    assert "summary may take. 200 to 2,000. Default 600." in response.text
 
 
 def test_creating_a_salon_opens_it_and_lists_it(chair: TestClient) -> None:
     hana, tom = an_agent(chair, "Hana Sato"), an_agent(chair, "Tom Berg")
     data = {"topic": "Who owns a river?", "goal": "A map", "mode": "montaigne"}
-    form = {**data, "max_agents": "6", "token_cap": "200000", "cast": [str(hana), str(tom)]}
+    form = {**data, **LIMITS, "cast": [str(hana), str(tom)]}
 
     response = chair.post("/salons", data=form, headers=HTMX)
 
@@ -494,7 +510,7 @@ def test_an_empty_overview_asks_for_nothing(chair: TestClient) -> None:
 
 def test_a_refused_salon_marks_its_fields_and_keeps_the_entries(chair: TestClient) -> None:
     hana = an_agent(chair, "Hana Sato")
-    form = {"topic": "Kept", "mode": "", "max_agents": "6", "token_cap": "200000"}
+    form = {"topic": "Kept", "mode": "", **LIMITS}
 
     response = chair.post("/salons", data={**form, "cast": [str(hana)]}, headers=HTMX)
 
@@ -588,7 +604,7 @@ def test_salon_text_is_escaped(chair: TestClient) -> None:
 
 
 MODES = ("babylon", "free_floor", "town_hall", "montaigne", "chair_led")
-SECTIONS = ("models", "rapporteur", "calls", "agents", "salons", "guardrails")
+SECTIONS = ("rapporteur", "calls", "agents", "salons", "guardrails")
 MENTION = "/settings/values/mode.free_floor.mention_bonus"
 
 
@@ -604,7 +620,7 @@ def rows_on(page: str) -> list[str]:
 
 
 def test_the_settings_open_on_their_first_section_and_mode(chair: TestClient) -> None:
-    assert chair.get("/settings").headers["location"] == "/settings/models"
+    assert chair.get("/settings").headers["location"] == "/settings/rapporteur"
     assert chair.get("/settings/modes").headers["location"] == "/settings/modes/babylon"
 
 
@@ -618,7 +634,9 @@ def test_every_setting_is_shown_in_one_place(chair: TestClient) -> None:
         shown += rows if number == 0 else own
 
     expected = ["s-" + spec.key.replace(".", "-") for spec in CATALOG]
-    assert sorted(shown) == sorted([*expected, "s-rapporteur-model"])
+    assert sorted(shown) == sorted(
+        [*expected, *(f"s-rapporteur-{field}" for field in ("model", "temperature", "effort"))]
+    )
 
 
 def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
@@ -634,7 +652,7 @@ def test_a_mode_shows_who_speaks_before_the_arc(chair: TestClient) -> None:
 
 
 def test_every_dropdown_draws_our_own_arrow(chair: TestClient) -> None:
-    for path, count in (("/settings/agents", 1), ("/agents/new", 2)):
+    for path, count in (("/settings/agents", 2), ("/agents/new", 2)):
         page = chair.get(path).text
         assert page.count("<select") == page.count('<span class="select"><select') == count
         assert len(re.findall(r"</select><svg[^>]*>.*?</svg></span>", page)) == count
@@ -645,6 +663,46 @@ def test_a_field_holds_the_raw_value(chair: TestClient) -> None:
 
     assert 'value="100000"' in page
     assert "1,000 to 10,000,000 · default 100,000" in page
+
+
+def test_reset_to_default_shows_only_where_a_value_differs(chair: TestClient) -> None:
+    before = chair.get("/settings/agents").text
+    saved = chair.put("/settings/values/agent.max_tokens", data={"value": "500"}, headers=HTMX)
+    page = chair.get("/agents/new").text
+    links = re.findall(r'data-reset="f-(\w+)"[^>]*?( hidden)?>Reset to default</button>', page)
+
+    assert "Reset to default" not in before
+    assert saved.text.count(">Reset to default</button>") == 1
+    assert len(links) == 4
+    assert all(hidden for _, hidden in links)  # app.js alone shows one
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "default"),
+    [("temperature", "0.9", 'value="0.3"'), ("effort", "off", 'value="model_default" selected')],
+)
+def test_the_rapporteurs_own_settings_go_back_to_their_defaults(
+    chair: TestClient, field: str, value: str, default: str
+) -> None:
+    url = f"/settings/rapporteur/{field}"
+    before = chair.get("/settings/rapporteur").text
+    saved = chair.put(url, data={"value": value}, headers=HTMX).text
+    kept = chair.get("/settings/rapporteur").text
+    reset = chair.delete(url, headers=HTMX).text
+
+    assert default in before
+    assert "Reset to default" not in before
+    assert f'hx-delete="{url}"' in saved
+    assert f'hx-delete="{url}"' in kept
+    assert default in reset
+    assert "Reset to default" not in reset
+
+
+def test_a_temperature_out_of_range_is_refused(chair: TestClient) -> None:
+    answer = chair.put("/settings/rapporteur/temperature", data={"value": "9"}, headers=HTMX)
+
+    assert "Temperature must be from 0 to 2." in answer.text
+    assert 'value="0.3"' in chair.get("/settings/rapporteur").text
 
 
 def test_saving_a_setting_answers_with_its_row_and_reset_takes_it_back(chair: TestClient) -> None:
@@ -726,12 +784,25 @@ def test_the_guard_and_the_rapporteur_pick_from_the_model_list(chair: TestClient
     none = chair.put("/settings/rapporteur/model", data={"value": ""}, headers=HTMX)
     picked = chair.put("/settings/rapporteur/model", data={"value": "model-a"}, headers=HTMX)
 
-    assert "Each agent&#39;s own model</option>" in chair.get("/settings/models").text
+    assert "Each agent&#39;s own model</option>" in chair.get("/settings/guardrails").text
     assert toast(guard) == {"kind": "ok", "text": "Guard model is now model-b."}
     assert '<option value="model-b" selected>' in guard.text
     assert "Pick a model first." in none.text
     assert toast(picked) == {"kind": "ok", "text": "The Rapporteur now uses model-a."}
     assert '<option value="model-a" selected>' in chair.get("/settings/rapporteur").text
+
+
+def test_the_rapporteurs_effort_is_saved(chair: TestClient) -> None:
+    url = "/settings/rapporteur/effort"
+    saved = chair.put(url, data={"value": "low"}, headers=HTMX)
+    refused = chair.put(url, data={"value": "<b>huge</b>"}, headers=HTMX)
+
+    assert toast(saved) == {"kind": "ok", "text": "The Rapporteur now reasons at: low."}
+    assert rows_on(saved.text) == ["s-rapporteur-effort"]
+    assert '<option value="low" selected>Low</option>' in saved.text
+    assert "HX-Trigger" not in refused.headers
+    assert "Reasoning effort must be one of" in refused.text
+    assert '<option value="low" selected>' in chair.get("/settings/rapporteur").text
 
 
 def test_without_a_model_list_the_guard_model_is_typed(tmp_path: Path) -> None:
@@ -740,7 +811,7 @@ def test_without_a_model_list_the_guard_model_is_typed(tmp_path: Path) -> None:
     with TestClient(create_app(parts=parts), follow_redirects=False) as web:
         sign_in(web)
         web.put("/settings/values/guard.model", data={"value": "<i>m</i>"}, headers=HTMX)
-        page = web.get("/settings/models").text
+        page = web.get("/settings/guardrails").text
 
     assert "Type the model's name instead." in page
     assert 'value="&lt;i&gt;m&lt;/i&gt;"' in page
@@ -768,3 +839,18 @@ def test_unknown_settings_are_a_404_page(chair: TestClient) -> None:
         response = chair.request(method, path)
         assert response.status_code == 404, path
         assert "No such settings here." in response.text
+
+
+def test_the_guards_temperature_says_why_it_is_0(chair: TestClient) -> None:
+    url = "/settings/values/guard.temperature"
+    why = "0 keeps the guard as steady as it can be: the same message should get the same verdict."
+    before = chair.get("/settings/guardrails").text
+    saved = chair.put(url, data={"value": "1"}, headers=HTMX).text
+    reset = chair.delete(url, headers=HTMX).text
+
+    assert "0 to 2 · default 0<" in before
+    for shown in (before, saved, reset):
+        assert why in shown
+    assert f'hx-delete="{url}"' in saved
+    assert ">Changed<" in saved
+    assert f'hx-delete="{url}"' not in before + reset

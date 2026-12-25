@@ -24,6 +24,7 @@ from causeurs.facts.enums import (
     SalonChange,
     SalonState,
     StreamKind,
+    SummaryStep,
 )
 from causeurs.facts.records import (
     ChangeFacts,
@@ -340,12 +341,12 @@ def _withheld_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     name = _agent_atom(context, timed.entry.agent_id)
     category = timed.entry.data.get("category")
     if category is None:
-        return _made(
-            LineKey.GUARD_FAILED,
-            LineGroup.MESSAGES,
-            toast_texts.GUARD_FAILED,
-            {"name": name},
-        )
+        why = timed.entry.data.get("why")  # an entry from before 2026-12-24 has none
+        if why is None:
+            template, fields = toast_texts.GUARD_FAILED, {"name": name}
+        else:
+            template, fields = toast_texts.GUARD_FAILED_WHY, {"name": name, "why": why}
+        return _made(LineKey.GUARD_FAILED, LineGroup.MESSAGES, template, fields)
     return _made(
         LineKey.WITHHELD,
         LineGroup.MESSAGES,
@@ -385,22 +386,38 @@ def _remark_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     return _made(LineKey.REMARKED, LineGroup.STATUS, texts.REMARKED, {"about": about})
 
 
+_SUMMARY_LINES: Mapping[SummaryStep, tuple[LineKey, str]] = {
+    SummaryStep.WRITTEN: (LineKey.SUMMARIZED, texts.SUMMARIZED),
+    SummaryStep.WITHHELD: (LineKey.SUMMARY_WITHHELD, texts.SUMMARY_WITHHELD),
+    SummaryStep.FAILED: (LineKey.SUMMARY_LOST, texts.SUMMARY_LOST),
+}
+
+
+def _summary_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
+    step = SummaryStep(timed.entry.data["step"])
+    line = _SUMMARY_LINES.get(step)
+    if line is None:
+        return None
+    key, template = line
+    return _made(key, LineGroup.STATUS, template)
+
+
+_LIMIT_LINES: Mapping[Limit, tuple[LineKey, str]] = {
+    Limit.TOKEN_CAP: (LineKey.TOKEN_CAP, texts.TOKEN_CAP),
+    Limit.MAX_AGENTS: (LineKey.AGENT_LIMIT, texts.AGENT_LIMIT),
+    Limit.CONVERSATION_LENGTH: (LineKey.CONVERSATION_LENGTH, texts.CONVERSATION_LENGTH),
+    Limit.SUMMARY_LENGTH: (LineKey.SUMMARY_LENGTH, texts.SUMMARY_LENGTH),
+}
+
+
 def _limit_entry(timed: TimedEntry, context: LineContext) -> _Made | None:
     data = timed.entry.data
-    before = f"{data['before']:,}"
-    after = f"{data['after']:,}"
-    if Limit(data["limit"]) is Limit.TOKEN_CAP:
-        return _made(
-            LineKey.TOKEN_CAP,
-            LineGroup.CHANGES,
-            texts.TOKEN_CAP,
-            {"before": before, "after": after},
-        )
+    key, template = _LIMIT_LINES[Limit(data["limit"])]
     return _made(
-        LineKey.AGENT_LIMIT,
+        key,
         LineGroup.CHANGES,
-        texts.AGENT_LIMIT,
-        {"before": before, "after": after},
+        template,
+        {"before": f"{data['before']:,}", "after": f"{data['after']:,}"},
     )
 
 
@@ -458,6 +475,7 @@ _ENTRY_LINES: Mapping[StreamKind, _EntryBuilder] = {
     StreamKind.REMARK: _remark_entry,
     StreamKind.LIMIT: _limit_entry,
     StreamKind.FAILED: _failed_entry,
+    StreamKind.SUMMARY: _summary_entry,
 }
 
 ENTRY_KINDS: frozenset[StreamKind] = frozenset(_ENTRY_LINES)

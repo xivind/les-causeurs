@@ -13,6 +13,7 @@ from causeurs.facts.enums import Hue, LineGroup, LineKey, LineSource, Phase
 from causeurs.facts.records import SalonFigures, StreamCursor, StreamLine, StreamPage
 from causeurs.texts.arc import GLASL_STAGES, PHASE_NAMES
 from causeurs.web.access import salon_service
+from causeurs.web.live import message_body
 from causeurs.web.render import fragment
 
 router = APIRouter()
@@ -60,6 +61,8 @@ LINE_ICONS: Mapping[LineKey, tuple[str, str]] = {
     LineKey.FLOOR: ("mic-vocal", ""),
     LineKey.TOKEN_CAP: ("gauge", ""),
     LineKey.AGENT_LIMIT: ("users-round", ""),
+    LineKey.CONVERSATION_LENGTH: ("gauge", ""),
+    LineKey.SUMMARY_LENGTH: ("gauge", ""),
     LineKey.AGENT_CHANGED: ("user-round-pen", ""),
     LineKey.AGENT_TEXT_CHANGED: ("user-round-pen", ""),
     LineKey.AGENT_RESET: ("rotate-ccw", ""),
@@ -78,6 +81,9 @@ LINE_ICONS: Mapping[LineKey, tuple[str, str]] = {
     LineKey.PROBLEM_ENDED: ("check", ""),
     LineKey.REMARKED: ("scroll-text", ""),
     LineKey.REMARKED_MIDPOINT: ("scroll-text", ""),
+    LineKey.SUMMARIZED: ("scroll-text", ""),
+    LineKey.SUMMARY_WITHHELD: ("message-square-off", ""),
+    LineKey.SUMMARY_LOST: ("message-square-off", ""),
 }
 
 
@@ -174,6 +180,14 @@ def figures_context(figures: SalonFigures) -> dict[str, Any]:
     }
 
 
+def _summary_context(request: Request, salon_id: int) -> dict[str, Any]:
+    """The running summary, drawn as a message is: a model wrote it, so it is escaped as one."""
+    service = salon_service(request)
+    text = service.summary(salon_id).salon.stretch.summary
+    agents = [seat.member.agent for seat in service.seats(salon_id)]
+    return {"summary": message_body(text, agents) if text else None}
+
+
 def _lines_context(
     request: Request, salon_id: int, groups: Collection[LineGroup], page: StreamPage
 ) -> dict[str, Any]:
@@ -202,6 +216,7 @@ def dashboard(request: Request, salon_id: int) -> Response:
     page = service.stream(salon_id, set(LineGroup))
     context = {
         **figures_context(figures),
+        **_summary_context(request, salon_id),
         **_lines_context(request, salon_id, set(LineGroup), page),
     }
     return HTMLResponse(fragment("_dashboard.html", context))
@@ -209,9 +224,13 @@ def dashboard(request: Request, salon_id: int) -> Response:
 
 @router.get("/salons/{salon_id}/figures", response_class=HTMLResponse)
 def figures(request: Request, salon_id: int) -> Response:
-    """The tiles, as they are now."""
-    context = figures_context(salon_service(request).figures(salon_id))
-    return HTMLResponse(fragment("_dashboard_figures.html", context))
+    """The tiles as they are now, and the summary to take the place of the one shown."""
+    context = {
+        **figures_context(salon_service(request).figures(salon_id)),
+        **_summary_context(request, salon_id),
+    }
+    tiles = fragment("_dashboard_figures.html", context)
+    return HTMLResponse(tiles + fragment("_dashboard_summary.html", {**context, "oob": True}))
 
 
 @router.get("/salons/{salon_id}/stream", response_class=HTMLResponse)

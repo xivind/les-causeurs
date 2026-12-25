@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequen
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
-from itertools import groupby
+from itertools import groupby, pairwise
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -19,13 +19,15 @@ from causeurs.facts.enums import (
     RUNNING_STATES,
     AgentState,
     AuthorKind,
+    Limit,
     Mode,
     PauseReason,
     SalonChange,
     SalonState,
+    SummaryStep,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, ChangeView, SalonView, Seat
+from causeurs.facts.records import AgentFacts, ChangeView, MessageView, SalonView, Seat, SummaryView
 from causeurs.hub import HubItem, SalonUpdate, StatusUpdate, Toast
 from causeurs.rules.mentions import find_mentions
 from causeurs.services.salons import SalonService
@@ -48,7 +50,7 @@ SETTINGS = "settings"
 EVERY_PART = (STATE, TOKENS, TYPING, SEATS, SETTINGS)
 REDRAWS_ALL = ("salon_state", "settings", "cast")
 
-MAX_AGENTS, TOKEN_CAP = "salon.max_agents", "salon.token_cap"
+LIMIT_KEYS: Mapping[str, str] = {limit.value: f"salon.{limit.value}" for limit in Limit}
 REACTIONS = ("👏", "🤔", "😂", "🔥", "👎")
 ENDED = (SalonState.CLOSED, SalonState.ARCHIVED)
 
@@ -83,6 +85,7 @@ EMPHASIS_TAGS: Mapping[int, tuple[str, str]] = {
     2: ("<strong>", "</strong>"),
     3: ("<strong><em>", "</em></strong>"),
 }
+HEADING = re.compile(r"\s*#{1,6}\s+(?=\S)")
 LIST_ITEM = re.compile(r"\s*(?:[-*•]|(\d{1,3})[.)])\s+(?=\S)")
 
 
@@ -149,7 +152,9 @@ def said(text: str, agents: Sequence[AgentFacts]) -> Markup:
 
 
 def _part_of(line: str) -> str:
-    """The element a line of a message belongs in: a list's, or a paragraph."""
+    """The element a line of a message belongs in: a list's, a heading's, or a paragraph."""
+    if HEADING.match(line):
+        return "h"
     item = LIST_ITEM.match(line)
     if item is None:
         return "p"
@@ -157,21 +162,33 @@ def _part_of(line: str) -> str:
 
 
 def message_body(text: str, agents: Sequence[AgentFacts]) -> Markup:
-    """A whole message: its paragraphs, bullet lists and numbered lists. Only these are drawn;
-    anything else a model writes stays text."""
-    lines = [line for line in text.splitlines() if line.strip()]
-    if not any(LIST_ITEM.match(line) for line in lines):
+    """A whole message: its paragraphs, bullet lists and numbered lists, and a heading as a bold
+    line. Only these are drawn; anything else a model writes stays text."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.strip():
+            lines.append(line + "\n")
+        elif lines and _part_of(lines[-1]) == "p" and not lines[-1].endswith("\n\n"):
+            lines[-1] += "\n"
+    if all(_part_of(line) == "p" for line in lines):
         return Markup("<p>{}</p>").format(said(text, agents))
     parts = []
     for tag, group in groupby(lines, key=_part_of):
         own = list(group)
+        if tag == "h":
+            for line in own:
+                title = said(HEADING.sub("", line, count=1).rstrip("\n"), agents)
+                parts.append(Markup("<p><strong>{}</strong></p>").format(title))
+            continue
         if tag == "p":
-            parts.append(Markup("<p>{}</p>").format(said("\n".join(own), agents)))
+            parts.append(Markup("<p>{}</p>").format(said("".join(own).strip("\n"), agents)))
             continue
         first = LIST_ITEM.match(own[0])
         start = f' start="{int(first[1])}"' if first and first[1] else ""
         items = Markup("\n").join(
-            Markup("<li>{}</li>").format(said(LIST_ITEM.sub("", line, count=1), agents))
+            Markup("<li>{}</li>").format(
+                said(LIST_ITEM.sub("", line, count=1).rstrip("\n"), agents)
+            )
             for line in own
         )
         parts.append(Markup(f"<{tag}{start}>") + items + Markup(f"</{tag}>"))
@@ -181,6 +198,13 @@ def message_body(text: str, agents: Sequence[AgentFacts]) -> Markup:
 def called(name: str) -> str:
     """Who reacted, in few words: an agent by first name, the Chair as "You"."""
     return CHAIR_SUBJECT if name == CHAIR_NAME else name.split(maxsplit=1)[0]
+
+
+def entry_id(entry: MessageView | ChangeView | SummaryView) -> str:
+    """The element of the page that shows this line of the conversation."""
+    if isinstance(entry, MessageView):
+        return f"m-{entry.message.seq}"
+    return f"cut-{entry.upto_seq}" if isinstance(entry, SummaryView) else f"c-{entry.seq}"
 
 
 def limits(key: str) -> str:
@@ -213,19 +237,18 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "running": running,
         "started": salon.beat > 0 or bool(view.conversation) or running,
         "typists": composing if running else [],
+        "summarizing": view.summarizing and running,
         "open": salon.state not in ENDED,
         "awake": sum(1 for seat in view.seats if not seat.member.snoozed),
         "stored": {
             "topic": salon.topic,
             "goal": salon.goal,
             "mode": salon.mode.value,
-            "max_agents": str(salon.max_agents),
-            "token_cap": str(salon.token_cap),
+            **{name: str(getattr(salon, name)) for name in LIMIT_KEYS},
         },
-        "agent_limit": setting_label(MAX_AGENTS),
-        "cap_label": setting_label(TOKEN_CAP),
-        "agent_limits": limits(MAX_AGENTS),
-        "cap_limits": limits(TOKEN_CAP),
+        "limit_labels": {name: setting_label(key) for name, key in LIMIT_KEYS.items()},
+        "limits": {name: limits(key) for name, key in LIMIT_KEYS.items()},
+        "length_help": texts.LENGTH_HELP,
         "reactions": REACTIONS,
         "chair_name": CHAIR_NAME,
         "mode_lines": texts.MODE_LINES,
@@ -237,6 +260,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "seat_look": seat_look,
         "at_cap": at_cap,
         "change_text": change_text,
+        "entry_id": entry_id,
         "state_names": texts.STATE_NAMES,
         "state_icons": STATE_ICONS,
         "running_states": RUNNING_STATES,
@@ -252,6 +276,19 @@ def parts_of(view: SalonView, parts: Collection[str], **more: Any) -> str:
     return fragment(
         "_salon_update.html", {**salon_context(view), "parts": parts, "oob": True, **more}
     )
+
+
+def summary_lines(view: SalonView, only_seq: int | None = None) -> dict[str, str]:
+    """The line of each summary, or only of the one up to that event, by the element it goes
+    after. The page leaves out one it shows."""
+    context = salon_context(view)
+    return {
+        entry_id(before): fragment(
+            "_salon_entry.html", {**context, "entry": entry, "after": entry_id(before)}
+        )
+        for before, entry in pairwise(view.conversation)
+        if isinstance(entry, SummaryView) and only_seq in (None, entry.upto_seq)
+    }
 
 
 def _event(name: str, data: str, number: int | None = None) -> str:
@@ -272,10 +309,12 @@ class _Page:
         self._service = service
         self._salon_id = salon_id
         self._view = service.view(salon_id)
+        self._cuts = summary_lines(self._view)
 
     def opening(self) -> str:
-        """The states and counters as they are now: a browser that was away missed them."""
-        return _event("update", parts_of(self._view, EVERY_PART))
+        """The states, the counters and the summaries as they are now: a browser that was away
+        missed them."""
+        return _event("update", parts_of(self._view, EVERY_PART) + "".join(self._cuts.values()))
 
     def show(self, item: HubItem) -> str:
         """The item as events for the browser; empty when the page does not show it."""
@@ -294,21 +333,31 @@ class _Page:
             context |= {"again": True, "landed": item.payload["emoji"]}
             return _event("update", fragment("_salon_entry.html", context), item.seq)
         context["arriving"] = True
-        return _event("message", fragment("_salon_entry.html", context), item.seq)
+        shown = _event("message", fragment("_salon_entry.html", context), item.seq)
+        cut = self._cuts.get(entry_id(entry))
+        return shown if cut is None else shown + _event("update", cut)
 
     def _status(self, item: StatusUpdate) -> str:
         if item.kind in REDRAWS_ALL:
             self._view = self._service.view(self._salon_id)
             return _event("update", parts_of(self._view, EVERY_PART))
-        if item.kind not in ("agent_state", "hand", "tokens", "floor"):
+        if item.kind not in ("agent_state", "hand", "tokens", "floor", "summary"):
             return ""
         self._view = replace(
             self._view,
             summary=self._service.summary(self._salon_id),
             seats=self._service.seats(self._salon_id),
+            summarizing=self._service.summarizing(self._salon_id),
         )
         if item.kind == "floor":
             return _event("update", parts_of(self._view, (SEATS,)))
+        if item.kind == "summary":
+            shown = parts_of(self._view, (TYPING, SEATS))
+            if item.payload["step"] == SummaryStep.WRITTEN.value:
+                view = self._service.view(self._salon_id)
+                lines = summary_lines(view, item.payload["upto_seq"])
+                shown += "".join(lines.values())
+            return _event("update", shown)
         parts = {"agent_state": (TYPING,), "tokens": (TOKENS,), "hand": ()}[item.kind]
         agent_id = item.payload["agent_id"]
         raised = agent_id if item.payload.get("raised") else None

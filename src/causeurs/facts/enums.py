@@ -132,11 +132,25 @@ class StreamKind(StrEnum):
     REMARK = "remark"
     LIMIT = "limit"
     FAILED = "failed"
+    SUMMARY = "summary"
+
+
+class SummaryStep(StrEnum):
+    """What became of one summary: begun, written, withheld by the guard, or failed."""
+
+    BEGAN = "began"
+    WRITTEN = "written"
+    WITHHELD = "withheld"
+    FAILED = "failed"
 
 
 class Limit(StrEnum):
-    TOKEN_CAP = "token_cap"
+    """A salon's limits: each is the name of its field, and of its default among the settings."""
+
     MAX_AGENTS = "max_agents"
+    TOKEN_CAP = "token_cap"
+    CONVERSATION_LENGTH = "conversation_max_tokens"
+    SUMMARY_LENGTH = "summary_max_tokens"
 
 
 class LineGroup(StrEnum):
@@ -208,6 +222,11 @@ class LineKey(StrEnum):
     PROBLEM_ENDED = "problem_ended"
     REMARKED = "remarked"
     REMARKED_MIDPOINT = "remarked_midpoint"
+    CONVERSATION_LENGTH = "conversation_length"
+    SUMMARY_LENGTH = "summary_length"
+    SUMMARIZED = "summarized"
+    SUMMARY_WITHHELD = "summary_withheld"
+    SUMMARY_LOST = "summary_lost"
 
 
 class Stance(StrEnum):

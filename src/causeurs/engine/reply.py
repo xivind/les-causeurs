@@ -1,5 +1,6 @@
 """One turn's outcome: the model call, one repair attempt, and the tokens both cost."""
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Generic, Literal, TypeVar
@@ -8,8 +9,11 @@ from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.prompts.guard import GuardVerdict, parse_verdict
 from causeurs.prompts.reply import Reply, ReplyError, parse_reply
-from causeurs.prompts.tokens import reservation
+from causeurs.prompts.tokens import estimate_tokens, reservation
+from causeurs.texts import failures as texts
 from causeurs.texts.prompt import REPAIR_TEXT
+
+Failure = Literal["call", "invalid", "budget", "cut_off"]
 
 
 @dataclass(frozen=True)
@@ -22,16 +26,61 @@ class UsageNumbers:
     reasoning_tokens: int = 0
 
 
+def _why(failure: Failure | None, detail: str | None, usage: UsageNumbers) -> str:
+    """Why a call gave nothing the app can use, in words; empty when it did."""
+    if failure is None:
+        return ""
+    if failure == "cut_off":
+        return texts.CUT_OFF.format(
+            tokens=usage.completion_tokens, reasoning=usage.reasoning_tokens
+        )
+    return texts.NOT_VALID if failure == "invalid" else texts.CALL_FAILED.format(detail=detail)
+
+
+def too_long(text: str, limit: int) -> str:
+    """What is wrong with a text over that many tokens, in words; empty when it fits."""
+    tokens = estimate_tokens(text)
+    return texts.TOO_LONG.format(tokens=tokens, limit=limit) if tokens > limit else ""
+
+
 @dataclass(frozen=True)
 class ReplyOutcome:
     """What one turn produced. reply is None when the turn failed; detail then says why."""
 
     reply: Reply | None
     usage: UsageNumbers
-    failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
+    failure: Failure | None = None
     detail: str | None = None
     reasoning_text: str = ""
-    reasoning_dropped: bool = False
+    refused_effort: str | None = None
+
+    @property
+    def why(self) -> str:
+        return _why(self.failure, self.detail, self.usage)
+
+
+@dataclass(frozen=True)
+class TextOutcome:
+    """What one plain-text call produced. text is None when there is none to use."""
+
+    text: str | None
+    usage: UsageNumbers
+    failure: Failure | None = None
+    detail: str | None = None
+    reasoning_text: str = ""
+    refused_effort: str | None = None
+
+    @property
+    def why(self) -> str:
+        """Why there is no text, in words; empty when there is."""
+        if self.failure == "invalid":
+            return self.detail or ""
+        return _why(self.failure, self.detail, self.usage)
+
+    @property
+    def answered(self) -> bool:
+        """Whether the model answered at all, usable or not."""
+        return self.failure not in ("call", "budget")
 
 
 @dataclass(frozen=True)
@@ -40,8 +89,22 @@ class VerdictOutcome:
 
     verdict: GuardVerdict | None
     usage: UsageNumbers
-    failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
+    failure: Failure | None = None
     detail: str | None = None
+
+    @property
+    def why(self) -> str:
+        return _why(self.failure, self.detail, self.usage)
+
+    @property
+    def logged(self) -> str:
+        """Why, for the log: with what was wrong in a reply that did not parse."""
+        return f"{self.why} ({self.detail})" if self.failure == "invalid" else self.why
+
+    @property
+    def answered(self) -> bool:
+        """Whether the model answered at all, usable or not."""
+        return self.failure not in ("call", "budget")
 
 
 @dataclass(frozen=True)
@@ -61,10 +124,10 @@ class _Attempt(Generic[Parsed]):
 
     value: Parsed | None
     usage: UsageNumbers
-    failure: Literal["call", "invalid", "budget", "cut_off"] | None = None
+    failure: Failure | None = None
     detail: str | None = None
     reasoning_text: str = ""
-    reasoning_dropped: bool = False
+    refused_effort: str | None = None
 
 
 def _usage(*results: ChatResult) -> UsageNumbers:
@@ -80,13 +143,14 @@ def _reasoning_text(*results: ChatResult) -> str:
     return "\n\n".join(text for text in (result.reasoning_text for result in results) if text)
 
 
-def _dropped(*results: ChatResult) -> bool:
-    return any(result.reasoning_dropped for result in results)
+def _refused(*results: ChatResult) -> str | None:
+    """The reasoning effort the model refused, as it was sent."""
+    return next((r.refused_effort for r in results if r.refused_effort is not None), None)
 
 
 def _failed(
-    failure: Literal["call", "invalid", "budget", "cut_off"],
-    detail: str,
+    failure: Failure,
+    detail: str | None,
     *results: ChatResult,
 ) -> _Attempt[Any]:
     return _Attempt(
@@ -95,8 +159,19 @@ def _failed(
         failure=failure,
         detail=detail,
         reasoning_text=_reasoning_text(*results),
-        reasoning_dropped=_dropped(*results),
+        refused_effort=_refused(*results),
     )
+
+
+def _empty(result: ChatResult) -> str:
+    return texts.EMPTY_REPLY.format(reason=result.finish_reason)
+
+
+def _is_json(text: str) -> bool:
+    try:
+        return isinstance(json.loads(text), dict | list)
+    except ValueError:
+        return False
 
 
 def _read(
@@ -105,9 +180,9 @@ def _read(
     """One result, read: a cut-off or empty reply fails, unparseable text is invalid."""
     results = (*earlier, result)
     if result.finish_reason == "length":
-        return _failed("cut_off", "cut off", *results)
+        return _failed("cut_off", None, *results)
     if not result.text:
-        return _failed("call", f"empty response (finish_reason: {result.finish_reason})", *results)
+        return _failed("call", _empty(result), *results)
     try:
         value = parse(result.text)
     except ReplyError as error:
@@ -117,13 +192,13 @@ def _read(
             failure="invalid",
             detail=str(error),
             reasoning_text=_reasoning_text(*results),
-            reasoning_dropped=_dropped(*results),
+            refused_effort=_refused(*results),
         )
     return _Attempt(
         value,
         _usage(*results),
         reasoning_text=_reasoning_text(*results),
-        reasoning_dropped=_dropped(*results),
+        refused_effort=_refused(*results),
     )
 
 
@@ -175,7 +250,38 @@ async def get_reply(
         failure=attempt.failure,
         detail=attempt.detail,
         reasoning_text=attempt.reasoning_text,
-        reasoning_dropped=attempt.reasoning_dropped,
+        refused_effort=attempt.refused_effort,
+    )
+
+
+async def get_text(client: ModelClient, request: ChatRequest) -> TextOutcome:
+    """Call the model for plain text: nothing to parse, so nothing to repair. An empty reply is
+    none, and neither is JSON, which some models send whatever they are asked for."""
+    try:
+        result = await client.chat(request)
+    except ModelCallError as error:
+        return TextOutcome(
+            None,
+            UsageNumbers(0, 0, 0),
+            failure="budget" if error.budget else "call",
+            detail=str(error),
+        )
+    text = result.text.strip()
+    failure: Failure | None = None
+    detail = None
+    if result.finish_reason == "length":
+        failure = "cut_off"
+    elif not text:
+        failure, detail = "invalid", _empty(result)
+    elif _is_json(text):
+        failure, detail = "invalid", texts.JSON_NOT_TEXT
+    return TextOutcome(
+        text if failure is None else None,
+        _usage(result),
+        failure=failure,
+        detail=detail,
+        reasoning_text=_reasoning_text(result),
+        refused_effort=_refused(result),
     )
 
 

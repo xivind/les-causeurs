@@ -17,6 +17,7 @@ class ChatRequest:
     temperature: float
     max_tokens: int
     reasoning_effort: str | None = None
+    plain_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -28,4 +29,4 @@ class ChatResult:
     reasoning_tokens: int = 0
     finish_reason: str | None = None
     reasoning_text: str = ""
-    reasoning_dropped: bool = False
+    refused_effort: str | None = None

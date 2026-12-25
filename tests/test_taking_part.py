@@ -13,16 +13,23 @@ from causeurs.engine.orders import (
     Post,
     React,
     SetGoal,
-    SetMaxAgents,
+    SetLimit,
     SetMode,
-    SetTokenCap,
     SetTopic,
     Snooze,
     Wake,
     apply_order,
 )
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import AgentKind, AgentState, EventKind, Mode, SalonState, UsageKind
+from causeurs.facts.enums import (
+    AgentKind,
+    AgentState,
+    EventKind,
+    Limit,
+    Mode,
+    SalonState,
+    UsageKind,
+)
 from causeurs.facts.records import START_ENGAGEMENT, MessageView, ReactionFacts
 from causeurs.hub import SalonUpdate, StatusUpdate
 from causeurs.modes import PRESETS
@@ -109,8 +116,8 @@ def test_nothing_is_said_in_a_paused_salon(db: SqliteDatabase, order: Order) -> 
         SetMode(Mode.FREE_FLOOR),
         SetGoal(""),
         GiveFloor(99),
-        SetTokenCap(500_000),
-        SetMaxAgents(6),
+        SetLimit(Limit.TOKEN_CAP, 500_000),
+        SetLimit(Limit.MAX_AGENTS, 6),
         Invite(0),
         Snooze(99),
         Wake(99),
@@ -240,30 +247,30 @@ def test_the_limits_change(db: SqliteDatabase) -> None:
     other = make_salon(sally)
     record_usage(other.id, NewUsage(sally.id, UsageKind.SPEAKING, 90_000, 0, 0, T0))
 
-    result, hub = send(salon, SetTokenCap(20_001))
+    result, hub = send(salon, SetLimit(Limit.TOKEN_CAP, 20_001))
     assert result == OrderResult(True, "The triangle of meaning may now use 20,001 tokens.")
     assert [
         (update.kind, update.payload)
         for update in hub.published
         if isinstance(update, StatusUpdate)
     ] == [("settings", {})]
-    assert send(salon, SetTokenCap(20_001))[0] == OrderResult(
+    assert send(salon, SetLimit(Limit.TOKEN_CAP, 20_001))[0] == OrderResult(
         False, "The triangle of meaning already has that token cap."
     )
-    assert send(salon, SetTokenCap(20_000))[0] == OrderResult(
+    assert send(salon, SetLimit(Limit.TOKEN_CAP, 20_000))[0] == OrderResult(
         False, "The triangle of meaning has already used 20,000 tokens. Set a higher cap."
     )
-    result, hub = send(salon, SetMaxAgents(2))
+    result, hub = send(salon, SetLimit(Limit.MAX_AGENTS, 2))
     assert result == OrderResult(True, "The triangle of meaning now takes at most 2 agents awake.")
     assert [
         (update.kind, update.payload)
         for update in hub.published
         if isinstance(update, StatusUpdate)
     ] == [("settings", {})]
-    assert send(salon, SetMaxAgents(2))[0] == OrderResult(
+    assert send(salon, SetLimit(Limit.MAX_AGENTS, 2))[0] == OrderResult(
         False, "The triangle of meaning already has that agent limit."
     )
-    assert send(salon, SetMaxAgents(1))[0] == OrderResult(
+    assert send(salon, SetLimit(Limit.MAX_AGENTS, 1))[0] == OrderResult(
         False, "The triangle of meaning has 2 agents awake. Snooze some first."
     )
     assert (get_salon(salon.id).token_cap, get_salon(salon.id).max_agents) == (20_001, 2)
@@ -276,26 +283,26 @@ def test_the_limits_as_typed(db: SqliteDatabase) -> None:
     salon = make_salon(sally)
     salons = SalonService(RecordingHub(), FakeClock(), FakeModelClient(), ScriptedDirector([]))
 
-    assert salons.set_token_cap(salon.id, " 600000 ") == OrderResult(
+    assert salons.set_limit(salon.id, Limit.TOKEN_CAP, " 600000 ") == OrderResult(
         True, "The triangle of meaning may now use 600,000 tokens."
     )
-    assert salons.set_max_agents(salon.id, "8") == OrderResult(
+    assert salons.set_limit(salon.id, Limit.MAX_AGENTS, "8") == OrderResult(
         True, "The triangle of meaning now takes at most 8 agents awake."
     )
     assert (get_salon(salon.id).token_cap, get_salon(salon.id).max_agents) == (600_000, 8)
-    assert salons.set_token_cap(salon.id, "lots") == OrderResult(
+    assert salons.set_limit(salon.id, Limit.TOKEN_CAP, "lots") == OrderResult(
         False, "Salon token cap must be a whole number."
     )
-    assert salons.set_token_cap(salon.id, "9999") == OrderResult(
+    assert salons.set_limit(salon.id, Limit.TOKEN_CAP, "9999") == OrderResult(
         False, "Salon token cap must be from 10,000 to 10,000,000."
     )
-    assert salons.set_max_agents(salon.id, "21") == OrderResult(
+    assert salons.set_limit(salon.id, Limit.MAX_AGENTS, "21") == OrderResult(
         False, "Agent limit must be from 2 to 20."
     )
     with pytest.raises(SalonNotFound):
-        salons.set_token_cap(99, "lots")
+        salons.set_limit(99, Limit.TOKEN_CAP, "lots")
     with pytest.raises(SalonNotFound):
-        salons.set_max_agents(99, "lots")
+        salons.set_limit(99, Limit.MAX_AGENTS, "lots")
 
 
 def test_the_chair_invites(db: SqliteDatabase) -> None:

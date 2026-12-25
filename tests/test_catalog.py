@@ -25,7 +25,7 @@ from causeurs.texts.settings import SETTING_TEXTS, SettingText
 
 def test_the_records_hold_the_codes_defaults() -> None:
     assert RunSettings() == RunSettings(3, 2.0, 90.0, 4)
-    assert AgentTech() == AgentTech(300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000)
+    assert AgentTech() == AgentTech("", 300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000)
     assert SalonSettings() == SalonSettings(500_000, 6)
     assert Tuning().presets == PRESETS
     assert Tuning().prompt == PromptSettings()
@@ -56,7 +56,7 @@ def test_the_catalogue_follows_the_records() -> None:
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(ModeArc)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 199
+    assert len(CATALOG) == 201
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -189,18 +189,22 @@ def test_what_is_editable() -> None:
         "run.reaction_rest",
         "prompt.reasoning_allowance_tokens",
         "prompt.listen_max_tokens",
+        "agent.model",
         "agent.max_tokens",
         "agent.temperature",
         "agent.reasoning_effort",
         "agent.token_cap",
         "salon.token_cap",
         "salon.max_agents",
+        "salon.conversation_max_tokens",
+        "salon.summary_max_tokens",
         "guard.model",
         "guard.hate",
         "guard.sexual",
         "guard.threats",
         "guard.private_persons",
         "guard.dangerous",
+        "guard.temperature",
         "mode.wait_weight",
         "mode.intensity_weight",
         "mode.hand_bonus",
@@ -248,7 +252,21 @@ def test_a_whole_number_is_checked() -> None:
         check_value("salon.token_cap", "20000000")
 
 
+@pytest.mark.parametrize(
+    "text", ["1000000", "1 000 000", "1 000000", "1\u00a0000\u202f000", "1,000,000"]
+)
+def test_a_whole_number_may_be_grouped(text: str) -> None:
+    assert check_value("salon.token_cap", text) == 1_000_000
+
+
+@pytest.mark.parametrize("text", ["1,5", "1,00,000", "20,0000", "1.000.000", ",", " "])
+def test_a_comma_that_groups_nothing_is_refused(text: str) -> None:
+    with pytest.raises(SettingRefused, match=r"^Salon token cap must be a whole number\.$"):
+        check_value("salon.token_cap", text)
+
+
 def test_a_number_is_checked() -> None:
+    assert check_value("agent.temperature", " 0. 7 ") == 0.7
     assert check_value("mode.babylon.mention_bonus", "2.5") == 2.5
     for text in ("lots", "nan"):
         with pytest.raises(SettingRefused, match=r"^Babylon: Mention must be a number\.$"):

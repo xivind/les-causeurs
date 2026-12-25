@@ -7,11 +7,11 @@ from typing import Any, cast
 
 from peewee import CharField, ForeignKeyField, TextField
 
-from causeurs.facts.enums import StreamKind
+from causeurs.facts.enums import StreamKind, SummaryStep
 from causeurs.facts.records import RowBound, StreamEntryFacts, TimedEntry
 from causeurs.store.agents import Agent
-from causeurs.store.db import BaseModel, UtcDateTimeField
-from causeurs.store.salon import Salon
+from causeurs.store.db import BaseModel, UtcDateTimeField, database
+from causeurs.store.salon import Salon, set_summary
 
 
 class StreamEntry(BaseModel):
@@ -41,6 +41,20 @@ def add_entry(
     )
 
 
+def add_summary(
+    salon_id: int, step: SummaryStep, upto_seq: int, running: str | None, now: datetime
+) -> None:
+    """Note what became of a summary. A running summary given with it becomes the salon's own, both
+    or neither. The entry keeps the text of a written one: the salon holds only the newest."""
+    data: dict[str, Any] = {"step": step.value, "upto_seq": upto_seq}
+    if step is SummaryStep.WRITTEN and running is not None:
+        data["text"] = running
+    with database.atomic():
+        if running is not None:
+            set_summary(salon_id, running, upto_seq)
+        add_entry(salon_id, None, StreamKind.SUMMARY, data, now)
+
+
 def entries(salon_id: int, agent_id: int | None = None) -> list[StreamEntryFacts]:
     """The salon's entries in order, or only one agent's."""
     query = StreamEntry.select().where(StreamEntry.salon == salon_id)
@@ -55,6 +69,20 @@ def entries_of_kind(salon_id: int, kind: StreamKind) -> list[StreamEntryFacts]:
         (StreamEntry.salon == salon_id) & (StreamEntry.kind == kind.value)
     )
     return [_facts(row) for row in query.order_by(StreamEntry.id)]
+
+
+def summary_under_way(salon_id: int) -> int | None:
+    """The last event the summary now being written covers; None when none is being written."""
+    newest = (
+        StreamEntry.select()
+        .where((StreamEntry.salon == salon_id) & (StreamEntry.kind == StreamKind.SUMMARY.value))
+        .order_by(StreamEntry.id.desc())
+        .first()
+    )
+    if newest is None:
+        return None
+    data = _facts(newest).data
+    return int(data["upto_seq"]) if data["step"] == SummaryStep.BEGAN.value else None
 
 
 def entries_beyond(

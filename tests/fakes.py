@@ -13,6 +13,7 @@ from causeurs.hub import Hub, HubItem
 from causeurs.llm.client import ModelCallError
 from causeurs.rules.floor import FloorView
 from causeurs.texts.guard import GUARD_HEAD
+from causeurs.texts.summary import SUMMARY_SYSTEM
 
 
 class FakeClock:
@@ -53,6 +54,7 @@ class FakeModelClient:
         relevances: Mapping[str, int] | None = None,
         report_for: Callable[[int], dict[str, Any]] | None = None,
         guard_script: Iterable[str | ChatResult | Exception] = (),
+        summary_script: Iterable[str | ChatResult | Exception] = (),
         call_seconds: float = 0.0,
         model_list: Sequence[str] | ModelCallError = ("test-model",),
     ) -> None:
@@ -63,6 +65,7 @@ class FakeModelClient:
         self._relevances = dict(relevances or {})
         self._report_for = report_for
         self._guard_script: deque[str | ChatResult | Exception] = deque(guard_script)
+        self._summary_script: deque[str | ChatResult | Exception] = deque(summary_script)
         self._prompt_tokens = prompt_tokens
         self._completion_tokens = completion_tokens
         self._cached_tokens = cached_tokens
@@ -72,6 +75,7 @@ class FakeModelClient:
         self.requests: list[ChatRequest] = []
         self.listen_requests: list[ChatRequest] = []
         self.guard_requests: list[ChatRequest] = []
+        self.summary_requests: list[ChatRequest] = []
         self.all_requests: list[ChatRequest] = []
         self.in_flight = 0
         self.max_in_flight = 0
@@ -93,6 +97,9 @@ class FakeModelClient:
             result = self._next_guard()
             self._advance()
             return result
+        if is_summary_request(request):
+            self.summary_requests.append(request)
+            return await self._summary_chat(request)
         self.all_requests.append(request)
         listen = is_listen_request(request)
         if listen:
@@ -130,6 +137,22 @@ class FakeModelClient:
         if script:
             return script.popleft()
         return self._default_listen_reply(request, name)
+
+    async def _summary_chat(self, request: ChatRequest) -> ChatResult:
+        for _ in range(3):
+            await asyncio.sleep(0)
+        if self._summary_script:
+            item = self._summary_script.popleft()
+        else:
+            item = f"Summary {len(self.summary_requests)}"
+        if isinstance(item, Exception):
+            raise item
+        if isinstance(item, ChatResult):
+            self._advance()
+            return item
+        result = ChatResult(item, self._prompt_tokens, self._completion_tokens, self._cached_tokens)
+        self._advance()
+        return result
 
     def _next_guard(self) -> ChatResult:
         if not self._guard_script:
@@ -176,6 +199,11 @@ def is_listen_request(request: ChatRequest) -> bool:
 def is_guard_request(request: ChatRequest) -> bool:
     """A guard request's system message is the guard's head."""
     return request.messages[0].content.startswith(GUARD_HEAD)
+
+
+def is_summary_request(request: ChatRequest) -> bool:
+    """A summary request's system message starts with the Rapporteur's first sentence."""
+    return request.messages[0].content.startswith(SUMMARY_SYSTEM.split(". ", 1)[0])
 
 
 def is_outburst_request(request: ChatRequest) -> bool:

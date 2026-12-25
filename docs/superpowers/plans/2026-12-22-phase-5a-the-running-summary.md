@@ -296,3 +296,59 @@ Then post the note `Phase 5a: built` on the note board, with the branch's head a
 ## Progress log
 
 *The builder appends one entry per task, at most 15 lines: what was done, the commit, the check's exit code, any deviation from the plan and why, anything left undone, open questions, and each Review Focus test's mutation check.*
+
+### Task 1: The summary and the two lengths are stored
+
+- Done: `Stretch.summary`, `Stretch.summary_seq`; `SALON_CONVERSATION_MAX_TOKENS`, `SALON_SUMMARY_MAX_TOKENS`; `SalonFacts` and `Salon` gain the two lengths; `Salon` gains `stretch_summary`, `stretch_summary_seq`; `salon_facts`, `set_stretch` read/write them; `set_summary`, `set_conversation_max_tokens`, `set_summary_max_tokens`; migration step 9.
+- Tests: `test_a_stretch_keeps_its_summary`, `test_a_summary_is_stored_alone`, `test_the_lengths_are_stored_per_salon` (`tests/test_store.py`), `test_step_9_adds_the_running_summary` (`tests/test_migrations.py`); saw them fail first. Existing migration tests updated as named (seven `== 9`; version 10 vs 9).
+- Commit: `Store a running summary, and each salon's two lengths`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1175 passed).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 2: The lengths become salon settings, and the cut follows them
+
+- Done: `SalonSettings` gains the two lengths and `create_salon` copies them; `_LIMITS` and `SETTING_TEXTS` move the two keys from `prompt` to `salon` with the exact texts; `PromptSettings` loses the old two fields; `jump_start(events, limit, settings)` keeps `limit // 2`; the engine passes `salon.conversation_max_tokens`; `SalonService.add` reads and checks the two fields, defaults an absent one from `current_tuning().salon`, refuses an empty one.
+- Tests: new `test_a_new_salon_copies_the_lengths_or_takes_its_own` (`tests/test_summary_services.py`); named existing changes: `test_what_is_editable`, the three `jump_start` tests, `test_a_jump_names_the_cast_as_it_is`, `test_a_jump_restarts_the_prompt_once` (salon `conversation_max_tokens=60`; unused `PromptSettings` imports removed). Saw the seven fail first.
+- Commit: `Make the conversation's and the summary's length salon settings`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1176 passed).
+- Mutation: `keep = limit` in place of `keep = limit // 2` fails `test_a_jump_keeps_the_newest_events_within_the_keep_limit` (2 != 5).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 3: The Chair changes them, and the Rapporteur's reasoning effort
+
+- Done: `Limit` gains `CONVERSATION_LENGTH`/`SUMMARY_LENGTH`, `LineKey` gains `CONVERSATION_LENGTH`/`SUMMARY_LENGTH`; `SetLength` order stores the length, calls `limit_changed`, refuses a same length; `SalonService.set_conversation_length`/`set_summary_length`; `CONVERSATION_LENGTH_SET`/`SAME`, `SUMMARY_LENGTH_SET`/`SAME`, `BUILT_IN_EFFORT_SET`; stream texts and `_LIMIT_LINES`; `store/agents.set_reasoning_effort`; `AgentService.set_built_in_effort`.
+- Tests: `test_the_lengths_change_per_salon`, `test_the_rapporteurs_effort` (`tests/test_summary_services.py`); `_build_cases` gains the two limit keys (`tests/test_stream_lines.py`). Saw them fail first.
+- Commit: `Let the Chair change a salon's lengths and the Rapporteur's effort`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1180 passed).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 4: What the Rapporteur reads, and what the agents read
+
+- Done: `texts/summary.py`; `prompts/summary.py` (`SUMMARY_TEMPERATURE`, `build_summary_request`); `prompts/conversation.oldest_within`; `salon_section` appends the summary after the cast, and the builder docstring names it.
+- Tests: `tests/test_summary_prompt.py` (`test_oldest_within`, `test_the_summary_request`, `test_the_summary_request_without_topic_goal_or_summary`), `test_the_salon_section_ends_with_the_summary` in `tests/test_prompt.py`. Saw them fail first.
+- RF 5: fails with the summary block in `salon_section` removed (system message lacks `SUMMARY_IN_PROMPT` and the summary).
+- Commit: `Write the summary's prompt and give it its place in the agents'`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1184 passed).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 5: The Rapporteur writes the summary
+
+- Done: `StreamKind.SUMMARY`, `SummaryStep`; five summary texts; `TextOutcome`/`get_text`; `Budget.text` with the post-call logic extracted to `_finish`; `Guard.check_text`; `Recorder.summary` and `settle` noting `FAILED`; `engine/summarizing.py` (`Summarizing.catch_up`); `salon_engine._cut_if_due`, `_stretch` keeping the summary, `Summarizing` wired.
+- Tests: `tests/test_summarizing.py` (19 new tests), `tests/fakes.py` (`summary_script`, `summary_requests`, `is_summary_request`), `test_facts.py` last six kinds, `test_layers.py` `ENGINE_IMPORTS`/`salon_engine`. Saw them fail first.
+- RF 1: fails with `WRITTEN` noted before `set_summary`.
+- RF 2: fails with the guard's answer ignored; the length check dropped; `catch_up` True after a loss; a part never let go; let go at the first loss.
+- RF 3: fails with `may_start` skipped; the guard's share made 0; the guard's share not released; the cut made although `catch_up` is False.
+- RF 4: fails with each bound dropped (without the lower one it fails in 27s, not over a minute); every event given in place of `oldest_within`.
+- RF 5: fails with the summary dropped in `_stretch` (both prompt-growth and new-stretch tests).
+- RF 6: fails with `_cut_if_due` always True; the wait removed.
+- Commit: `Have the Rapporteur sum up what leaves the conversation`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1208 passed).
+- Deviations: none. Left undone: none. Open questions: none.
+
+### Task 6: What the Chair is told
+
+- Done: `SALON_RUNNING_NO_SUMMARY`; `SalonService.start` warns with it (`warning=True`) when the salon has had no beat and the Rapporteur has no model; `SalonService.summarizing`; `LineKey` `SUMMARIZED`/`SUMMARY_WITHHELD`/`SUMMARY_LOST`; three STATUS lines; `stream_lines` maps `SUMMARY` entries and leaves `BEGAN` without a line.
+- Tests: `test_a_first_start_without_a_rapporteur_warns_once`, `test_a_first_start_with_a_rapporteur_does_not_warn`, `test_the_lines_and_whether_it_writes_now` (`tests/test_summary_services.py`); `_build_cases` gains the three keys (`tests/test_stream_lines.py`); named existing changes: `test_a_salon_runs_until_paused`, `test_an_engine_error_pauses_the_salon` (`tests/test_services.py`), `test_the_moves_change_the_salon_and_answer_with_the_parts` (`tests/test_live.py`). Saw them fail first.
+- Commit: `Tell the Chair about the summary`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1214 passed).
+- Deviations: none. Left undone: none. Open questions: none.

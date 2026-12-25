@@ -44,6 +44,7 @@ Check that everything is set (this prints names, never values):
 | `./causeurs.sh up` | Build and start the container |
 | `./causeurs.sh down` | Stop it |
 | `./causeurs.sh logs` | Follow its logs |
+| `./causeurs.sh summary 3` | Have the Rapporteur sum up salon 3 and print it, with its tokens and seconds (costs tokens; no salon changes; `--help` for more) |
 | `./causeurs.sh print-env` | Show which settings and secrets are set |
 
 The app listens on `CAUSEURS_BIND_ADDRESS:CAUSEURS_PORT` (default `127.0.0.1:8000`). In the container its data — the database, the agents' documents and the salons' workspaces — lives in the named Docker volume `causeurs-data`. `./causeurs.sh dev` keeps it in `CAUSEURS_DATA_DIR` (default `./data`).
