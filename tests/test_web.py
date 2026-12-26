@@ -488,20 +488,61 @@ def test_the_token_bar_warns_at_75_and_90_percent(chair: TestClient, used: int, 
         assert f"{used:,} of 200,000 tokens" in shown, path
 
 
+def the_poll(shown: str) -> tuple[str, str]:
+    """The element that asks for the tiles again, and the address it asks."""
+    poll = re.search(r'<div id="tiles-poll" hx-get="([^"]+)" [^>]*>', shown)
+    assert poll is not None
+    return poll[0], poll[1]
+
+
 def test_the_overview_keeps_its_tiles_current(chair: TestClient) -> None:
     salon_id = a_salon(chair)
+    poll, address = the_poll(chair.get("/salons").text)
 
-    before = chair.get("/salons").text
     set_state(salon_id, SalonState.RUNNING)
-    after = chair.get("/salons").text
+    after = chair.get(address, headers=HTMX)
 
-    poll = re.search(r'<div hx-get="/salons" hx-trigger="every 5s" [^>]*>', before)
-    assert poll is not None
-    assert 'hx-swap="none"' in poll[0]
-    assert f'hx-select-oob="#tile-top-{salon_id},#tile-foot-{salon_id}"' in poll[0]
-    top = after[after.index(f'id="tile-top-{salon_id}"') :]
-    assert "Running" in top[: top.index("</h2>")]
-    assert f'id="tile-foot-{salon_id}"' in after
+    assert f'hx-select-oob="#tile-top-{salon_id},#tile-foot-{salon_id}"' in poll
+    assert 'hx-select="#tiles-poll"' in poll
+    assert 'hx-swap="outerHTML"' in poll
+    assert after.status_code == 200
+    top = after.text[after.text.index(f'id="tile-top-{salon_id}"') :]
+    assert "Running" in top[: top.index(f'id="tile-foot-{salon_id}"')]
+
+
+def test_the_overview_asks_only_while_its_tab_is_seen(chair: TestClient) -> None:
+    a_salon(chair)
+
+    poll, _ = the_poll(chair.get("/salons").text)
+
+    assert 'hx-trigger="every 5s [!document.hidden]"' in poll
+
+
+def test_tiles_that_are_the_same_are_not_sent_again(chair: TestClient) -> None:
+    salon_id = a_salon(chair)
+    _, address = the_poll(chair.get("/salons").text)
+
+    same = chair.get(address, headers=HTMX)
+    set_state(salon_id, SalonState.RUNNING)
+    changed = chair.get(address, headers=HTMX)
+    _, next_address = the_poll(changed.text)
+    same_again = chair.get(next_address, headers=HTMX)
+
+    assert (same.status_code, same.content) == (204, b"")
+    assert changed.status_code == 200
+    assert next_address != address
+    assert same_again.status_code == 204
+
+
+def test_changed_tiles_come_without_the_rest_of_the_page(chair: TestClient) -> None:
+    a_salon(chair)
+
+    sent = chair.get("/salons/tiles", headers=HTMX).text
+
+    assert "tile-top" in sent
+    assert "<html" not in sent
+    assert "<nav" not in sent
+    assert "Who owns a river?" not in sent
 
 
 def test_an_empty_overview_asks_for_nothing(chair: TestClient) -> None:

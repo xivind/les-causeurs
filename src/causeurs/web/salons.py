@@ -2,6 +2,7 @@
 the Chair's moves."""
 
 from collections.abc import Collection, Mapping, Sequence
+from hashlib import sha256
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
@@ -42,7 +43,7 @@ from causeurs.web.live import (
     parts_of,
     salon_context,
 )
-from causeurs.web.render import page, toast_header
+from causeurs.web.render import fragment, page, toast_header
 
 router = APIRouter()
 
@@ -66,11 +67,19 @@ def _shared() -> dict[str, Any]:
     }
 
 
+def _tiles(request: Request) -> tuple[str, dict[str, Any]]:
+    """What changes on the overview's tiles, drawn, and what the element that asks for it again
+    shows: the salons, and a fingerprint of the tiles as they are now."""
+    context = {**_shared(), "summaries": salon_service(request).overview()}
+    drawn = fragment("_tiles.html", context)
+    return drawn, {**context, "seen": sha256(drawn.encode()).hexdigest()[:16]}
+
+
 def _overview(request: Request, open_archive: bool = False) -> dict[str, Any]:
     service = salon_service(request)
+    _, tiles = _tiles(request)
     return {
-        **_shared(),
-        "summaries": service.overview(),
+        **tiles,
         "archived": service.archived(),
         "members": len(agent_service(request).members()),
         "open_archive": open_archive,
@@ -129,6 +138,16 @@ def _refused(result: OrderResult) -> Response:
 @router.get("/salons", response_class=HTMLResponse)
 def overview(request: Request) -> Response:
     return page(request, "salons.html", _overview(request))
+
+
+@router.get("/salons/tiles", response_class=HTMLResponse)
+def tiles(request: Request, seen: str = "") -> Response:
+    """The tiles' changing parts, or nothing when the page already shows them: a browser that is
+    sent them every few seconds is slow to clear away what it has parsed."""
+    drawn, context = _tiles(request)
+    if seen == context["seen"]:
+        return Response(status_code=204)
+    return HTMLResponse(drawn + fragment("_tiles_poll.html", context))
 
 
 @router.get("/salons/new", response_class=HTMLResponse)
