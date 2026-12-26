@@ -119,12 +119,9 @@
       if (isNaN(when)) return;
       var now = new Date();
       var clock = two(when.getHours()) + ":" + two(when.getMinutes());
-      if (el.hasAttribute("data-clock")) {
-        el.textContent = clock + ":" + two(when.getSeconds());
-        return;
-      }
       var today = when.toDateString() === now.toDateString();
-      el.textContent = today ? clock : when.getDate() + " " + MONTHS[when.getMonth()] + " " + when.getFullYear() + " " + clock;
+      var text = el.hasAttribute("data-clock") ? clock + ":" + two(when.getSeconds()) : today ? clock : when.getDate() + " " + MONTHS[when.getMonth()] + " " + when.getFullYear() + " " + clock;
+      if (el.textContent !== text) el.textContent = text;
     });
   }
 
@@ -631,6 +628,7 @@
   document.addEventListener("htmx:oobBeforeSwap", function (event) {
     var shown = event.detail.target;
     var fresh = event.detail.fragment.firstElementChild;
+    localTimes(event.detail.fragment);
     if (shown.isEqualNode(fresh)) event.detail.shouldSwap = false;
     if (fresh.matches(".cut") && document.getElementById(fresh.id)) event.detail.shouldSwap = false;
     if (shown.id === "say" && shown.dataset.open === fresh.dataset.open) {
@@ -643,6 +641,10 @@
     localTimes(document);
     var title = document.getElementById("salon-title");
     if (title) document.title = title.textContent + " · Les Causeurs";
+  });
+  /* An overview left open past midnight: yesterday's times get their date, also when no tile changed. */
+  document.addEventListener("htmx:afterRequest", function (event) {
+    if (event.target.id === "tiles-poll") localTimes(document);
   });
   document.addEventListener("htmx:afterSettle", function () { localTimes(document); castNote(); followList(); showResets(); });
 })();

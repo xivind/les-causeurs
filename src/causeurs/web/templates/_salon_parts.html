@@ -20,3 +20,9 @@
   <span class="spend-line small num muted"><span>{{ "{:,}".format(summary.tokens) }} of {{ "{:,}".format(cap) }} tokens</span>{% if at %}{{ moment(at) }}{% endif %}</span>
 </div>
 {%- endmacro %}
+{% macro tile_top(summary) -%}
+<span class="tile-top" id="tile-top-{{ summary.salon.id }}">{{ state_badge(summary.salon.state) }}{{ mode_tag(summary.salon.mode) }}</span>
+{%- endmacro %}
+{% macro tile_foot(summary) -%}
+<span class="tile-foot" id="tile-foot-{{ summary.salon.id }}">{{ tokens(summary, summary.last_activity) }}</span>
+{%- endmacro %}

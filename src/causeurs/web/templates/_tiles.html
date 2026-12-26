@@ -1,0 +1,3 @@
+{# What changes on the overview's tiles: the top and the foot of each. #}
+{% from "_salon_parts.html" import tile_top, tile_foot with context %}
+{% for summary in summaries %}{{ tile_top(summary) }}{{ tile_foot(summary) }}{% endfor %}

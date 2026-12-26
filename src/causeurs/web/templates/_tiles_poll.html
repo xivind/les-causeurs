@@ -1,0 +1,2 @@
+{# Asks for the tiles again; it carries what the page shows now, and an answer brings the next one. #}
+<div id="tiles-poll" hx-get="/salons/tiles?seen={{ seen }}" hx-trigger="every 5s [!document.hidden]" hx-swap="outerHTML" hx-select="#tiles-poll" hx-select-oob="{% for summary in summaries %}#tile-top-{{ summary.salon.id }},#tile-foot-{{ summary.salon.id }}{% if not loop.last %},{% endif %}{% endfor %}" hidden></div>
