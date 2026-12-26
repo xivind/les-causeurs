@@ -49,6 +49,10 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 
 Only states that are happening now move. A resting agent is still. What an agent does now shows only while the salon runs; *Snoozed* and *Cap reached* show in every state of the salon, since they still hold.
 
+**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: `history` and a few words ("Politeness 5 to 6"), in `ink-muted`, linking to its evolution log. It is not a state: it says what happened, so it has no state colour and never moves.
+
+**A field the agent has changed** carries a badge, *Changed by Nina*, in the agent's hue on its `-tint`. Under the field, in `ink-muted`: what the user wrote, what moved the agent, a link to the evolution log, and *Undo Nina's changes*.
+
 Under a seat is the one thing to do for that agent: **Wake agent** when it is snoozed, **Raise the cap** when it has reached it, and otherwise **Give the floor**, where the Chair gives it. A closed salon has none.
 
 **Toasts** are dark in both themes: `toast` with `toast-ink` text, a header coloured `toast-ok`, `toast-warning` or `toast-error`, and a countdown bar on `toast-rail`.

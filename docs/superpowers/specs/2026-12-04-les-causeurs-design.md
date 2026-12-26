@@ -90,11 +90,13 @@ The product's own rules, settled with the owner on 2026-12-06. The architecture'
 
 Agents are autonomous (principle 1): they develop over time, and that development is theirs.
 
-- An agent may change any of its own fields — role, traits, positions, motivation, assumptions, knowledge notes, memory, avatar — except its name and its Tech. It changes them through its own reply, saying why: only when it speaks, never as it listens; a trait one step at a time, with a wait between changes; the guard checks each change, and a switch in Tech turns them off (settled 2026-12-22, phase 5).
+- An agent may change its role, traits, positions, motivation, assumptions, knowledge notes, memory and, from phase 6, its avatar. Its name, company, colour and Tech are the user's to change. It changes itself through its own reply, saying why: only when it speaks, never as it listens; the guard checks each change, and a switch in Tech turns them off (settled 2026-12-22, phase 5).
+- **To change a view** (role, positions, motivation, assumptions) it names the message that moved it, and it is shown the view it came in with. **A trait** moves a step at a time, with a wait between changes and only so far from the user's number. Each of these numbers is a global setting (settled 2026-12-27, phase 5b; the memory and change spec, `2026-12-26-memory-and-change-design.md`).
+- **What the user wrote is never lost.** The agent's changed version is the one in use; the page shows the user's beside it, and *Undo Nina's changes* brings it back. The agent's notes have fields of their own.
 - **The evolution log:** every change, by the agent or by the user, is a stored record: what changed (from and to), who changed it, when, in which salon, and why. The first record is the agent as the user defined it on creation. The log is visible in the agent's configuration.
 - **Reset** returns the agent to its first record, as a new record, so no history is lost:
   - **soft** (the default): every field back to the start, and the knowledge notes the agent wrote itself removed; the documents the user uploaded and the agent's memory stay;
-  - **hard** (a checkbox): the same, and its memory is deleted too.
+  - **hard** (a checkbox): the same, and the agent's own part of its memory is cleared too. The user's part stays, and the log keeps the old text.
 - **Duplicate** makes a new agent from another's first record: its blueprint, never its evolution — no memory, no knowledge notes of its own, a fresh evolution log.
 - A change made mid-salon takes effect in the agent's next call (architecture decision 6 says where it goes in the prompt).
 
@@ -112,7 +114,7 @@ Five sections. Everything in them feeds the agent's prompt or its model call.
 - **Personality** — five traits, each a slider: Politeness, Intensity, Verbosity, Curiosity, Contrarianism. All five feed the engine (see *Who speaks*).
 - **Knowledge** — documents of any supported type (plain text, markdown, PDF, Word, PowerPoint, images) in the agent's own folder, read when it wakes and re-readable mid-discussion — keep them small; free text in markdown; knowledge notes the agent writes itself, in markdown; **positions** — stances it holds and defends; **motivation** — what drives it, and why it is in the salon; and **assumptions** — what it takes for granted, which a good conversation may bring to light.
 - **Memory** — see below.
-- **Tech** — the agent's model, for everything it does (listening, speaking, outbursts, drawing), picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which salon actions it may use (e.g. the Whiteboard, changing its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message: a longer one is not shown, the agent skips its turn, and a toast says so, so the limit can be tuned. Verbosity is a style. The two are independent. On a reasoning model, the call gets a larger allowance for its thinking, so a short message limit never leaves the agent speechless (architecture decision 14). Max length, temperature, reasoning effort and the token cap start as copies of the defaults in global settings; after that they are the agent's own, and each has a reset to default.
+- **Tech** — the agent's model, for everything it does (listening, speaking, outbursts, drawing), picked from a dropdown of the models the endpoint offers; temperature; max length; reasoning effort; a token cap; and capabilities (search, image generation, sound, code) shown greyed out; and switches for which salon actions it may use (taking notes, changing itself; later the Whiteboard and its avatar). All models should be able to read images and, later, hear sound. Max length is a hard cap on one message: a longer one is not shown, the agent skips its turn, and a toast says so, so the limit can be tuned. Verbosity is a style. The two are independent. On a reasoning model, the call gets a larger allowance for its thinking, so a short message limit never leaves the agent speechless (architecture decision 14). Max length, temperature, reasoning effort and the token cap start as copies of the defaults in global settings; after that they are the agent's own, and each has a reset to default.
 
 ### Names
 
@@ -121,7 +123,7 @@ On creation an agent gets a random neutral first and last name from built-in lis
 ### Memory
 
 - Each agent keeps its own memory, so it evolves over time. Memory belongs to the agent, not the salon, so what it learns in one salon it brings to the next.
-- It reads memory when it wakes. It writes when something strikes it as worth keeping — at once, mid-discussion — and rewrites its own part at the end of a discussion, so it stays within a set size. The old version stays in the evolution log; the user's part is never touched (settled 2026-12-22, phase 5).
+- It reads memory when it wakes. It writes when something strikes it as worth keeping — at once, mid-discussion. When its notes outgrow a set size it tidies them itself, in one call of its own, and it does so at the end of a discussion too. The old version stays in the evolution log; the user's part is never touched (settled 2026-12-22, phase 5).
 - Memory is markdown, visible in the agent's configuration, split into what the user wrote and what the agent wrote. Both are editable and clearable.
 - Memory (what the agent experienced and concluded) is not the same as knowledge (what it knows about subjects). The test (settled 2026-12-22, phase 5): would the note make sense to someone who was not there? If yes, it is knowledge; if no, memory. Agents never download files; once search exists, they may note in memory what they found interesting online.
 
@@ -215,7 +217,7 @@ Honest, not decorative — they come from the same signals that pick speakers. E
 - **Sharpening ears** — provoked, addressed, engaged.
 - **Hand up** — wants in.
 - **At the Whiteboard** — drawing or pointing at it.
-- **Updating memory** — writing to or re-reading its memory.
+- **Updating memory** — tidying its notes, the only part that takes time. A note or a change shows as a mark by the agent's name until its next message.
 - **Searching** — a search call is in flight (deferred).
 - **Dozing** — disengaged, not a candidate.
 - **Snoozed** — benched by the user in this salon.
@@ -268,6 +270,7 @@ Three levels:
 1. **Global settings**, reached from the salon overview, hold everything:
    - The model endpoint, and the models with fixed jobs: a small **utility model** for small jobs (one-line summaries for salon tiles, titles for saved discussions, summaries of long documents; it joins the settings in phase 5, which first uses it), and the **guard model** (by default each agent's own model), with its temperature (0 by default, so that the same message should get the same verdict). There is no shared listening model: each agent listens with its own.
    - The Rapporteur's configuration: its model, temperature and reasoning effort.
+   - How agents remember and change: the memory size, how long a view may become, the trait step, the wait between trait changes and the trait reach.
    - The ceiling on model calls in flight, the maximum length of a listen call, the allowance for reasoning, and the size above which an agent's knowledge gets a warning.
    - **Agent defaults:** model (none at first), max length, temperature, reasoning effort and the token cap. A new agent gets a copy; changing a default changes no existing agent (product principle 1).
    - **The five modes**, each a preset showing every setting with a one-line explanation. The floor settings (who speaks) are editable, with limits, defaults and a reset; the arc settings are shown read-only, except the Glasl ceiling (a value above 5 needs a confirmation) and patience.
