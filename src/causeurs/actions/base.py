@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from causeurs.facts.actions import ActionSpec
 from causeurs.facts.records import AgentFacts, SalonFacts
 from causeurs.prompts.reply import Reply
+from causeurs.rules.evolution import EvolutionSettings
 
 if TYPE_CHECKING:
     from causeurs.engine.recorder import Recorder
@@ -25,6 +26,8 @@ class ActionContext:
     agent: AgentFacts
     beat: int
     reaction_rest: int
+    evolution: EvolutionSettings
+    notes_limit: int
     heard: tuple[int, ...] = ()
 
 

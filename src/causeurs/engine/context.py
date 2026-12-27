@@ -195,6 +195,8 @@ class SalonContext:
             agent,
             beat,
             self.options.reaction_rest,
+            self.options.evolution,
+            self.length_limit(self.options.evolution.memory_max_tokens),
             heard=tuple(heard),
         )
 

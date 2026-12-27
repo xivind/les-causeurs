@@ -17,6 +17,7 @@ from causeurs.modes import PRESETS
 from causeurs.prompts.builder import PromptInput, build_request
 from causeurs.prompts.reply import parse_reply
 from causeurs.prompts.settings import PromptSettings
+from causeurs.rules.evolution import EvolutionSettings
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import Mention, Message, Reaction, Report, cast, get_salon, reports
 
@@ -46,6 +47,8 @@ def context(
         agent=get_agent(agent.id),
         beat=beat,
         reaction_rest=reaction_rest,
+        evolution=EvolutionSettings(),
+        notes_limit=900,
         heard=heard,
     )
 
@@ -72,6 +75,8 @@ def test_actions_run_message_then_reactions_then_hand() -> None:
         "reactions",
         "hand",
         "reports",
+        "notes",
+        "change",
     ]
 
 

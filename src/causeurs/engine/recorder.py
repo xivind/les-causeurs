@@ -8,6 +8,8 @@ from causeurs.clock import Clock
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
+    ChangeAuthor,
+    ChangeRefusal,
     GuardCategory,
     Limit,
     PauseReason,
@@ -19,13 +21,30 @@ from causeurs.facts.enums import (
     SummaryStep,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts, SalonStateFacts
+from causeurs.facts.records import (
+    AgentFacts,
+    Cause,
+    FieldChange,
+    MessageFacts,
+    ReportFacts,
+    SalonStateFacts,
+    Stamp,
+)
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
+from causeurs.prompts.tokens import estimate_tokens
 from causeurs.rules.arc import ArcChange, Remark
+from causeurs.rules.evolution import with_note
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
+from causeurs.store.agents import get_agent
+from causeurs.store.evolution import add_note, change_agent
 from causeurs.texts.agents import EFFORT_LABELS
-from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, REASONING_REFUSED
+from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, NOTE_NOT_KEPT, REASONING_REFUSED
+
+
+def _notes_tokens(memory_notes: str, knowledge_notes: str) -> int:
+    """The two notes fields together, as tokens."""
+    return estimate_tokens("\n".join(part for part in (memory_notes, knowledge_notes) if part))
 
 
 class Recorder:
@@ -129,6 +148,52 @@ class Recorder:
                 self.salon_id,
                 "agent_state",
                 {"agent_id": agent.id, "agent_name": agent.name, "state": state.value},
+            )
+        )
+
+    def note(self, agent: AgentFacts, field: str, note: str, limit: int) -> None:
+        """Store one more note, or say why it was not kept; then tell the screens."""
+        current = get_agent(agent.id)
+        memory_notes = current.memory_notes
+        knowledge_notes = current.knowledge_notes
+        folded = " ".join(note.split())
+        if field == "memory_notes":
+            memory_notes = with_note(memory_notes, folded)
+        elif field == "knowledge_notes":
+            knowledge_notes = with_note(knowledge_notes, folded)
+        tokens = _notes_tokens(memory_notes, knowledge_notes)
+        if tokens > limit:
+            self.toast("warning", NOTE_NOT_KEPT.format(name=agent.name, tokens=tokens, limit=limit))
+            return
+        add_note(agent.id, field, note, Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id))
+        self._agent_changed(agent)
+
+    def changed_itself(self, agent: AgentFacts, change: FieldChange, cause: Cause) -> None:
+        """Store the change the agent made to itself, then tell the screens."""
+        change_agent(
+            agent.id,
+            [change],
+            Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id),
+            cause,
+        )
+        self._agent_changed(agent)
+
+    def change_refused(self, agent: AgentFacts, why: ChangeRefusal) -> None:
+        """Note in the agent's own stream why its change was refused; nothing is published."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.CHANGE_REFUSED,
+            {"why": why.value, "after_seq": salon_store.last_seq(self.salon_id)},
+            self.clock.now(),
+        )
+
+    def _agent_changed(self, agent: AgentFacts) -> None:
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "agent_changed",
+                {"agent_id": agent.id, "agent_name": agent.name},
             )
         )
 

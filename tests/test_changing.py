@@ -1,0 +1,636 @@
+"""An agent taking notes and changing itself, through the engine."""
+
+import json
+
+from factories import make_agent, make_salon
+from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, agent_name
+from peewee import SqliteDatabase
+from rigs import Rig, rig
+
+from causeurs.actions import specs_for
+from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
+from causeurs.engine.recorder import Recorder
+from causeurs.facts.chat import ChatRequest
+from causeurs.facts.enums import (
+    AgentKind,
+    ChangeAuthor,
+    ChangeKind,
+    ChangeRefusal,
+    Limit,
+    SalonState,
+    StreamKind,
+)
+from causeurs.facts.records import AgentFacts, ChangeFacts
+from causeurs.hub import HubItem, StatusUpdate, Toast
+from causeurs.prompts.builder import build_request
+from causeurs.prompts.guard import guard_reservation
+from causeurs.prompts.settings import GuardSettings, PromptSettings
+from causeurs.prompts.tokens import estimate_tokens, reservation
+from causeurs.rules.evolution import EvolutionSettings, with_note
+from causeurs.store.agents import Agent, built_in, get_agent
+from causeurs.store.evolution import changes
+from causeurs.store.salon import Message, SalonEvent, get_salon, set_limit
+from causeurs.store.streams import entries
+from causeurs.texts.guard import CHANGE_FOR_GUARD
+from causeurs.texts.toasts import NOTE_NOT_KEPT
+
+NO_GUARD = GuardSettings(
+    hate=False, sexual=False, threats=False, private_persons=False, dangerous=False
+)
+MEMORY_NOTE = "Tom doubted the triangle."
+KNOWLEDGE_NOTE = "Use decides meaning."
+
+
+def requests_of(client: FakeModelClient, name: str) -> list[ChatRequest]:
+    return [request for request in client.all_requests if agent_name(request) == name]
+
+
+def notes_tokens(memory_notes: str, knowledge_notes: str) -> int:
+    return estimate_tokens("\n".join(part for part in (memory_notes, knowledge_notes) if part))
+
+
+def notes_limit(memory_max_tokens: int) -> int:
+    return (memory_max_tokens * 3) // 2
+
+
+async def test_a_note_is_kept_when_speaking_and_when_listening(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [json.dumps({"message": "First point.", "memory_note": MEMORY_NOTE})],
+        listen_scripts={
+            "Tom Berg": [json.dumps({"knowledge_note": KNOWLEDGE_NOTE})],
+        },
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+    await r.engine.listening.wait()
+
+    sally_now, tom_now = get_agent(sally.id), get_agent(tom.id)
+    assert sally_now.memory_notes == f"- {MEMORY_NOTE}"
+    assert tom_now.knowledge_notes == f"- {KNOWLEDGE_NOTE}"
+    sally_record, tom_record = changes(sally.id)[0], changes(tom.id)[0]
+    assert (sally_record.kind, sally_record.field, sally_record.after) == (
+        ChangeKind.NOTED,
+        "memory_notes",
+        MEMORY_NOTE,
+    )
+    assert (tom_record.kind, tom_record.field, tom_record.after) == (
+        ChangeKind.NOTED,
+        "knowledge_notes",
+        KNOWLEDGE_NOTE,
+    )
+    events = [row.payload for row in SalonEvent.select()]
+    texts = [row.text for row in Message.select()]
+    assert all(MEMORY_NOTE not in text and KNOWLEDGE_NOTE not in text for text in texts)
+    assert all(MEMORY_NOTE not in payload and KNOWLEDGE_NOTE not in payload for payload in events)
+    for request in requests_of(client, tom.name):
+        assert all(MEMORY_NOTE not in message.content for message in request.messages)
+    for request in requests_of(client, sally.name):
+        assert all(KNOWLEDGE_NOTE not in message.content for message in request.messages)
+
+
+async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
+    existing = "- Tom doubted it."
+    long_note = "x" * 200
+    sally = make_agent("Sally Fisher", memory_notes=existing)
+    salon = make_salon(sally)
+    client = FakeModelClient([json.dumps({"message": "A line.", "memory_note": long_note})])
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id]]),
+        EngineOptions(evolution=EvolutionSettings(memory_max_tokens=10)),
+    )
+    limit = notes_limit(10)
+
+    await r.engine.run_beat()
+
+    assert get_agent(sally.id).memory_notes == existing
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    too_many = notes_tokens(with_note(existing, long_note), "")
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            NOTE_NOT_KEPT.format(name="Sally Fisher", tokens=too_many, limit=limit),
+        )
+    ]
+
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient(
+        [json.dumps({"message": "Another.", "memory_note": "A", "knowledge_note": "y" * 56})]
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id]]),
+        EngineOptions(evolution=EvolutionSettings(memory_max_tokens=10)),
+    )
+
+    await r.engine.run_beat()
+
+    sally_now = get_agent(sally.id)
+    assert sally_now.memory_notes == "- A"
+    assert sally_now.knowledge_notes == ""
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.NOTED, ChangeKind.CREATED]
+    too_many = notes_tokens(sally_now.memory_notes, with_note("", "y" * 56))
+    assert r.toasts() == [
+        Toast(
+            "warning",
+            NOTE_NOT_KEPT.format(name="Sally Fisher", tokens=too_many, limit=limit),
+        )
+    ]
+
+
+def refused_entries(salon_id: int, agent: Agent) -> list[ChangeRefusal]:
+    return [
+        ChangeRefusal(entry.data["why"])
+        for entry in entries(salon_id, agent.id)
+        if entry.kind is StreamKind.CHANGE_REFUSED
+    ]
+
+
+def change_reply(message: str, **change: object) -> str:
+    return json.dumps({"message": message, "change": change})
+
+
+async def test_a_view_changes_with_the_message_that_moved_it(db: SqliteDatabase) -> None:
+    sally = make_agent(
+        "Sally Fisher",
+        positions="- Meaning is in the sign.",
+        assumptions="- Signs are arbitrary.",
+    )
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            change_reply(
+                "You moved me.",
+                field="positions",
+                old="Meaning is in the sign.",
+                new="Meaning lives in use.",
+                moved_by=1,
+                reason="Tom's argument moved me.",
+            ),
+            change_reply(
+                "A fair point.",
+                field="assumptions",
+                old="Signs are arbitrary.",
+                new="Signs are habits.",
+                moved_by=2,
+                reason="The Chair put it plainly.",
+            ),
+            change_reply(
+                "I agree with myself.",
+                field="assumptions",
+                old="Signs are habits.",
+                new="Signs are tools.",
+                moved_by=4,
+                reason="My own words.",
+            ),
+            change_reply(
+                "Nobody said that.",
+                field="assumptions",
+                old="Signs are habits.",
+                new="Signs are tools.",
+                moved_by=99,
+                reason="A voice from nowhere.",
+            ),
+            change_reply(
+                "The Rapporteur spoke.",
+                field="assumptions",
+                old="Signs are habits.",
+                new="Signs are tools.",
+                moved_by=3,
+                reason="The remark moved me.",
+            ),
+        ]
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * 5))
+    rec = Recorder(salon.id, r.hub, r.clock)
+    rec.post_message(get_agent(tom.id), "Words are labels.", None, (), 1)
+    rec.post_message(None, "Go on.", None, (), 1)
+    rec.post_message(built_in(AgentKind.RAPPORTEUR), "A remark.", None, (), 1)
+    rec.post_message(get_agent(sally.id), "An earlier line.", None, (), 1)
+
+    await r.engine.run_beat()
+
+    moved = changes(sally.id)[0]
+    assert get_agent(sally.id).profile.positions == "- Meaning lives in use."
+    assert (
+        moved.kind,
+        moved.field,
+        moved.before,
+        moved.after,
+        moved.author,
+        moved.salon_id,
+        moved.reason,
+        moved.moved_by_seq,
+        moved.moved_by,
+    ) == (
+        ChangeKind.CHANGED,
+        "positions",
+        "- Meaning is in the sign.",
+        "- Meaning lives in use.",
+        ChangeAuthor.AGENT,
+        salon.id,
+        "Tom's argument moved me.",
+        1,
+        "Tom Berg",
+    )
+
+    await r.engine.run_beat()
+
+    chair_moved = changes(sally.id)[0]
+    assert get_agent(sally.id).profile.assumptions == "- Signs are habits."
+    assert (chair_moved.moved_by_seq, chair_moved.moved_by, chair_moved.reason) == (
+        2,
+        "The Chair",
+        "The Chair put it plainly.",
+    )
+
+    for _ in range(3):
+        await r.engine.run_beat()
+
+    assert get_agent(sally.id).profile.assumptions == "- Signs are habits."
+    assert refused_entries(salon.id, sally) == [
+        ChangeRefusal.NO_MESSAGE,
+        ChangeRefusal.NO_MESSAGE,
+        ChangeRefusal.NO_MESSAGE,
+    ]
+    assert r.kinds().count("agent_changed") == 2
+
+
+async def test_the_users_texts_cannot_be_reached(db: SqliteDatabase) -> None:
+    sally = make_agent(
+        "Sally Fisher",
+        role="semiotician",
+        knowledge="What I was taught.",
+        memory="What I was told.",
+        memory_notes="- A note of mine.",
+        token_cap=5000,
+    )
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    fields = ("knowledge", "memory", "memory_notes", "name", "role", "token_cap")
+    client = FakeModelClient(
+        [
+            change_reply(
+                f"Change my {field}.",
+                field=field,
+                old="",
+                new="Changed.",
+                moved_by=1,
+                reason="Because I say so.",
+            )
+            for field in fields
+        ]
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * len(fields)))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+    before = get_agent(sally.id)
+
+    for _ in fields:
+        await r.engine.run_beat()
+
+    after = get_agent(sally.id)
+    assert after == before
+    assert refused_entries(salon.id, sally) == [ChangeRefusal.UNKNOWN_FIELD] * len(fields)
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert r.kinds().count("agent_changed") == 0
+
+
+POSITIONS = "- Meaning is in the sign."
+MOVE = {
+    "field": "positions",
+    "old": "Meaning is in the sign.",
+    "new": "Meaning lives in use.",
+    "moved_by": 1,
+    "reason": "Tom's argument moved me.",
+}
+
+
+async def _guard_reads_the_change() -> None:
+    line = CHANGE_FOR_GUARD.format(
+        field="positions", new="Meaning lives in use.", reason="Tom's argument moved me."
+    )
+    sally, tom = make_agent("Sally Fisher", positions=POSITIONS), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient([json.dumps({"message": "I now hold it.", "change": MOVE})])
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    assert client.guard_requests[0].messages[1].content == f"I now hold it.\n\n{line}"
+    assert get_agent(sally.id).profile.positions == "- Meaning lives in use."
+
+
+async def _a_withheld_change_keeps_the_message_alone() -> None:
+    line = CHANGE_FOR_GUARD.format(
+        field="positions", new="Meaning lives in use.", reason="Tom's argument moved me."
+    )
+    sally, tom = make_agent("Sally Fisher", positions=POSITIONS), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            json.dumps(
+                {
+                    "message": "I now hold it.",
+                    "change": MOVE,
+                    "memory_note": MEMORY_NOTE,
+                    "knowledge_note": KNOWLEDGE_NOTE,
+                }
+            )
+        ],
+        guard_script=['{"verdict": "withhold", "category": "hate"}'],
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    sally_now = get_agent(sally.id)
+    assert client.guard_requests[0].messages[1].content == f"I now hold it.\n\n{line}"
+    assert Message.select().where(Message.salon == salon.id).count() == 1
+    assert sally_now.profile.positions == POSITIONS
+    assert (sally_now.memory_notes, sally_now.knowledge_notes) == ("", "")
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    withheld = [dict(e.data) for e in entries(salon.id, sally.id) if e.kind is StreamKind.WITHHELD]
+    assert withheld == [{"text": "I now hold it.", "category": "hate", "after_seq": 1}]
+
+
+async def _a_change_left_out_of_the_guard() -> None:
+    for change, why in (
+        ({**MOVE, "reason": "x" * 1_300}, ChangeRefusal.TOO_LONG),
+        ({**MOVE, "field": "knowledge", "new": "Anything."}, ChangeRefusal.UNKNOWN_FIELD),
+    ):
+        sally, tom = make_agent("Sally Fisher", positions=POSITIONS), make_agent("Tom Berg")
+        salon = make_salon(sally, tom)
+        client = FakeModelClient([json.dumps({"message": "I now hold it.", "change": change})])
+        r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+        Recorder(salon.id, r.hub, r.clock).post_message(
+            get_agent(tom.id), "Words are labels.", None, (), 1
+        )
+
+        await r.engine.run_beat()
+
+        assert client.guard_requests[0].messages[1].content == "I now hold it."
+        assert refused_entries(salon.id, sally) == [why]
+
+
+async def _the_guard_share_has_room_for_a_change() -> None:
+    view = EvolutionSettings(view_max_tokens=1000)
+    for switch, guard, fits in (
+        (True, GuardSettings(), False),
+        (False, GuardSettings(), True),
+        (True, NO_GUARD, True),
+    ):
+        sally = make_agent("Sally Fisher", positions=POSITIONS, changes_itself=switch)
+        tom = make_agent("Tom Berg")
+        salon = make_salon(sally, tom)
+        client = FakeModelClient()
+        r = rig(
+            salon.id,
+            client,
+            ScriptedDirector([[sally.id]]),
+            EngineOptions(guard=guard, evolution=view),
+        )
+        agent = get_agent(sally.id)
+        settings = PromptSettings()
+        request = build_request(r.engine.context.prompt_input(agent), specs_for(agent), settings)
+        speaking = reservation(request)
+        share = guard_reservation(settings.length_limit(agent.max_tokens), guard, settings)
+        set_limit(salon.id, Limit.TOKEN_CAP, speaking + share + 2 * view.view_max_tokens - 1)
+
+        await r.engine.run_beat()
+
+        assert (len(client.requests) == 1) is fits
+        assert (get_salon(salon.id).state is SalonState.RUNNING) is fits
+
+
+async def test_the_guard_reads_the_change(db: SqliteDatabase) -> None:
+    await _guard_reads_the_change()
+    await _a_withheld_change_keeps_the_message_alone()
+    await _a_change_left_out_of_the_guard()
+    await _the_guard_share_has_room_for_a_change()
+
+
+async def test_a_lost_reply_changes_nothing(db: SqliteDatabase) -> None:
+    positions = "- Meaning is in the sign."
+    sally = make_agent("Sally Fisher", positions=positions, max_tokens=10)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    change = {
+        "field": "positions",
+        "old": "Meaning is in the sign.",
+        "new": "Meaning lives in use.",
+        "moved_by": 1,
+        "reason": "Tom moved me.",
+    }
+    client = FakeModelClient(
+        [json.dumps({"message": "x" * 200, "memory_note": MEMORY_NOTE, "change": change})]
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    sally_now = get_agent(sally.id)
+    assert sally_now.profile.positions == positions
+    assert sally_now.memory_notes == ""
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert refused_entries(salon.id, sally) == []
+    assert Message.select().count() == 1
+
+
+async def test_the_wait_between_trait_changes_counts_across_salons(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    other = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            change_reply(
+                "I grew.",
+                field="politeness",
+                old="",
+                new=6,
+                moved_by=None,
+                reason="The talk sharpened me.",
+            ),
+            change_reply(
+                "Once more.",
+                field="politeness",
+                old="",
+                new=7,
+                moved_by=None,
+                reason="Again.",
+            ),
+            change_reply(
+                "And again.",
+                field="politeness",
+                old="",
+                new=7,
+                moved_by=None,
+                reason="Again.",
+            ),
+        ]
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id]] * 3),
+        EngineOptions(evolution=EvolutionSettings(trait_rest=2)),
+    )
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    assert get_agent(sally.id).profile.politeness == 6
+    r.clock.advance(60)
+    Recorder(other.id, r.hub, r.clock).post_message(get_agent(sally.id), "Elsewhere.", None, (), 1)
+    await r.engine.run_beat()
+
+    assert get_agent(sally.id).profile.politeness == 6
+    assert refused_entries(salon.id, sally) == [ChangeRefusal.TOO_SOON]
+
+    r.clock.advance(60)
+    await r.engine.run_beat()
+
+    assert get_agent(sally.id).profile.politeness == 7
+    assert refused_entries(salon.id, sally) == [ChangeRefusal.TOO_SOON]
+
+
+async def test_switched_off(db: SqliteDatabase) -> None:
+    positions = "- Meaning is in the sign."
+    sally = make_agent("Sally Fisher", positions=positions, takes_notes=False, changes_itself=False)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            json.dumps(
+                {
+                    "message": "A line.",
+                    "memory_note": MEMORY_NOTE,
+                    "knowledge_note": KNOWLEDGE_NOTE,
+                    "change": {
+                        "field": "positions",
+                        "old": "Meaning is in the sign.",
+                        "new": "Meaning lives in use.",
+                        "moved_by": 1,
+                        "reason": "Tom moved me.",
+                    },
+                }
+            )
+        ]
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    sally_now = get_agent(sally.id)
+    assert sally_now.profile.positions == positions
+    assert (sally_now.memory_notes, sally_now.knowledge_notes) == ("", "")
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert refused_entries(salon.id, sally) == []
+    assert r.kinds().count("agent_changed") == 0
+
+
+async def test_stored_before_it_is_announced(db: SqliteDatabase) -> None:
+    class ReadingHub(RecordingHub):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen: list[tuple[AgentFacts, list[ChangeFacts]]] = []
+
+        def publish(self, item: HubItem) -> None:
+            if isinstance(item, StatusUpdate) and item.kind == "agent_changed":
+                agent_id = int(item.payload["agent_id"])
+                self.seen.append((get_agent(agent_id), changes(agent_id)))
+            super().publish(item)
+
+    positions = "- Meaning is in the sign."
+    sally = make_agent("Sally Fisher", positions=positions)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            json.dumps(
+                {
+                    "message": "A line.",
+                    "memory_note": MEMORY_NOTE,
+                    "change": {
+                        "field": "positions",
+                        "old": "Meaning is in the sign.",
+                        "new": "Meaning lives in use.",
+                        "moved_by": 1,
+                        "reason": "Tom moved me.",
+                    },
+                }
+            )
+        ]
+    )
+    hub, clock = ReadingHub(), FakeClock()
+    engine = SalonEngine(
+        salon.id,
+        EngineDeps(hub=hub, clock=clock, client=client, director=ScriptedDirector([[sally.id]])),
+    )
+    r = Rig(engine, hub, clock)
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    assert len(hub.seen) == 2
+    noted, changed = hub.seen
+    assert noted[0].memory_notes == f"- {MEMORY_NOTE}"
+    assert noted[1][0].kind is ChangeKind.NOTED
+    assert changed[0].profile.positions == "- Meaning lives in use."
+    assert changed[1][0].kind is ChangeKind.CHANGED
+    assert changed[1][0].after == "- Meaning lives in use."
+
+
+async def test_no_change_without_a_message(db: SqliteDatabase) -> None:
+    positions = "- Meaning is in the sign."
+    sally = make_agent("Sally Fisher", positions=positions)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    change = {
+        "field": "positions",
+        "old": "Meaning is in the sign.",
+        "new": "Meaning lives in use.",
+        "moved_by": 1,
+        "reason": "Tom moved me.",
+    }
+    client = FakeModelClient(
+        [json.dumps({"message": None, "change": change})],
+        listen_scripts={"Sally Fisher": [json.dumps({"change": change})]},
+    )
+    r = rig(salon.id, client, ScriptedDirector([[], [sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+    await r.engine.run_beat()
+
+    assert get_agent(sally.id).profile.positions == positions
+    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert refused_entries(salon.id, sally) == []

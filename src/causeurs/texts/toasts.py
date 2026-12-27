@@ -41,6 +41,10 @@ OUTBURST_CUT_OFF = (
 )
 OUTBURST_CALL_FAILED = "{name}'s outburst was lost: the model call failed."
 OUTBURST_REPLY_INVALID = "{name}'s outburst was lost: the reply was not valid."
+NOTE_NOT_KEPT = (
+    "A note by {name} was not kept: it would take their notes to {tokens} tokens, "
+    "over the limit of {limit}."
+)
 MESSAGE_WITHHELD = "A message from {name} was withheld (guardrail: {rule})."
 GUARD_FAILED = "A message from {name} was withheld: the guard check failed."
 GUARD_FAILED_WHY = "A message from {name} was withheld, because the guard check failed: {why}."

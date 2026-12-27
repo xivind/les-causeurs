@@ -15,6 +15,7 @@ from causeurs.facts.enums import AgentState, UsageKind
 from causeurs.facts.records import AgentFacts
 from causeurs.modes.preset import ModePreset
 from causeurs.prompts.builder import build_outburst_request, build_request
+from causeurs.prompts.reply import Reply
 from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.store import salon as salon_store
 from causeurs.texts.prompt import INTERJECT_TURN, YOUR_TURN
@@ -95,6 +96,8 @@ class Speaking:
             return None
         speaking = reservation(request)
         guard = self._guard.part(limit)
+        if agent.changes_itself and self._context.options.guard.categories():
+            guard += 2 * self._context.options.evolution.view_max_tokens
         if not self._budget.may_start(speaking + guard):
             self._context.recorder.set_agent_state(agent, self._context.awake_state(agent.id))
             return None
@@ -110,13 +113,15 @@ class Speaking:
         limit: int,
         *,
         outburst: bool,
-    ) -> None:
-        """Store a reply or say why it was lost, then spend the agent or set it awake."""
+    ) -> Reply | None:
+        """Store a reply or say why it was lost, then spend the agent or set it awake. Returns
+        the reply it applied, or None when it was lost."""
         outcome, withheld = composed
         agent = ctx.agent
         texts = OUTBURST_TEXTS if outburst else TURN_TEXTS
         text = outcome.reply.message if outcome.reply is not None else None
         limit = self._context.length_limit(limit)
+        applied: Reply | None = None
         if text is not None and estimate_tokens(text) > limit:
             tokens = estimate_tokens(text)
             self._context.recorder.message_too_long(agent, text, tokens, limit, outburst=outburst)
@@ -128,6 +133,7 @@ class Speaking:
             self._guard.withhold(agent, withheld)
         elif outcome.reply is not None:
             apply_reply(ctx, outcome.reply)
+            applied = outcome.reply
         elif outcome.failure == "cut_off":
             tokens = outcome.usage.completion_tokens
             reasoning = outcome.usage.reasoning_tokens
@@ -158,6 +164,7 @@ class Speaking:
             self._budget.make_spent(agent)
         else:
             self._context.recorder.set_agent_state(agent, self._context.awake_state(agent.id))
+        return applied
 
     def _turn_failed(
         self,

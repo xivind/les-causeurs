@@ -638,6 +638,13 @@ def messages_after(salon_id: int, seq: int) -> list[MessageFacts]:
     return [message_facts(row) for row in rows]
 
 
+def messages_since(agent_id: int, since: datetime) -> int:
+    """How many messages the agent has written after that time, in every salon."""
+    return (
+        Message.select().where((Message.author == agent_id) & (Message.created_at > since)).count()
+    )
+
+
 def last_seq(salon_id: int) -> int:
     """The highest message number in the salon, 0 when there is none."""
     row = Message.select(fn.MAX(Message.seq)).where(Message.salon == salon_id).scalar()

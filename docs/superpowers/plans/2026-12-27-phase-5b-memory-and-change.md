@@ -452,3 +452,14 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1331 passed).
 - RF 3: fails with `before_news` skipped (`test_the_start_holds_still_while_notes_and_changes_come`); the cut without `bring_up_to_date` (`test_a_cut_moves_them_up`); the wake without `woke` (`test_a_snooze_and_a_wake_move_them_up`); the agent not read again (`test_an_agent_read_before_an_edit_is_read_again`).
 - Deviations: two extra engine tests (`test_a_new_engine_reads_them_at_once`, `test_an_invite_reads_them_at_once`); `test_a_refused_change_is_told_once` does not check a listening request (the listening exclusion is covered in `test_prompt.py`). Left undone: none.
+
+### Task 5: The agent notes, and changes itself
+
+- Done: `prompts/reply.py` (`ChangeItem`, `Reply.memory_note`/`knowledge_note`/`change`); `actions/notes.py` and `actions/change.py` (after `notes` in `ACTIONS`); `ActionContext.evolution`/`notes_limit`; `Recorder.note`/`changed_itself`/`change_refused`; `store/salon.py:messages_since`; `Guard.check` reads the change (`CHANGE_FOR_GUARD`), keeps the message alone, `check_text` takes `stored`; `Speaking` reserves `2 * view_max_tokens` more for the guard and `_land` returns the applied reply; `NOTE_NOT_KEPT`.
+- Tests: `tests/test_changing.py` (the ten named tests); `tests/test_reply.py` (three tests); `tests/test_actions.py` updated as planned. `tests/test_guard.py` unchanged: the guard's share and change line are tested through the engine in `test_the_guard_reads_the_change`.
+- Commit: `Let an agent take notes and change itself`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1344 passed).
+- RF 4: fails with the limit check removed from `Recorder.note`; fails with the notes read from the agent as it was given (`test_a_note_past_the_limit_is_not_kept`).
+- RF 5: fails with the change left out of the guard's text, with `fits` left out, and with a change applied without a message (`test_the_guard_reads_the_change`, `test_no_change_without_a_message`).
+- Also proven: `test_a_view_changes_with_the_message_that_moved_it` fails with the Rapporteur's remark accepted; `test_the_wait_between_trait_changes_counts_across_salons` fails with the change's own message counted.
+- Deviations: `tests/test_guard.py` not changed (listed under Test but no named test there; guard behaviour tested in `test_changing.py`); the notes' "both fields together" token count joins the non-empty fields with a newline (`_notes_tokens`). Left undone: none.

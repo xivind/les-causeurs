@@ -1,6 +1,6 @@
 """The actions a reply can carry, each one module: a spec and how to apply it."""
 
-from causeurs.actions import hand, message, reactions, reports
+from causeurs.actions import change, hand, message, notes, reactions, reports
 from causeurs.actions.base import Action, ActionContext
 from causeurs.actions.message import resolve_mentions
 from causeurs.actions.reactions import is_emoji
@@ -24,6 +24,8 @@ ACTIONS: tuple[Action, ...] = (
     reactions.ACTION,
     hand.ACTION,
     reports.ACTION,
+    notes.ACTION,
+    change.ACTION,
 )
 
 

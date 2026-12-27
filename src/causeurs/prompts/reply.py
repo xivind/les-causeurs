@@ -35,6 +35,32 @@ class ReportItem(BaseModel):
         return folded(value)
 
 
+class ChangeItem(BaseModel):
+    field: str
+    old: str = ""
+    new: str = ""
+    reason: str = ""
+    moved_by: int | None = None
+
+    @field_validator("field", mode="before")
+    @classmethod
+    def _field_is_folded(cls, value: object) -> object:
+        return folded(value)
+
+    @field_validator("old", "new", "reason", mode="before")
+    @classmethod
+    def _text(cls, value: object) -> object:
+        if value is None:
+            return ""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int | float):
+            return str(value)
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
 class Reply(BaseModel):
     message: str | None = None
     quote: int | None = None
@@ -42,6 +68,9 @@ class Reply(BaseModel):
     reactions: list[ReactionItem] = Field(default_factory=list)
     hand: Literal["up", "down"] | None = None
     reports: list[ReportItem] = Field(default_factory=list)
+    memory_note: str | None = None
+    knowledge_note: str | None = None
+    change: ChangeItem | None = None
 
     @field_validator("mentions", "reactions", "reports", mode="before")
     @classmethod
@@ -53,9 +82,9 @@ class Reply(BaseModel):
     def _hand_ignores_case(cls, value: object) -> object:
         return folded(value)
 
-    @field_validator("message")
+    @field_validator("message", "memory_note", "knowledge_note")
     @classmethod
-    def _blank_is_silence(cls, value: str | None) -> str | None:
+    def _blank_is_none(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
             return None
         return value.strip()

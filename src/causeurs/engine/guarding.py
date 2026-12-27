@@ -9,10 +9,12 @@ from causeurs.engine.reply import ReplyOutcome, VerdictOutcome
 from causeurs.facts.enums import GuardCategory, StreamKind
 from causeurs.facts.records import AgentFacts
 from causeurs.prompts.guard import build_guard_request, guard_reservation
+from causeurs.prompts.reply import Reply
 from causeurs.prompts.tokens import estimate_tokens
+from causeurs.rules.evolution import OWN_FIELDS, fits
 from causeurs.store import salon as salon_store
 from causeurs.store.streams import entries_of_kind
-from causeurs.texts.guard import GUARD_RULE_NAMES
+from causeurs.texts.guard import CHANGE_FOR_GUARD, GUARD_RULE_NAMES
 from causeurs.texts.toasts import GUARD_FAILED_WHY, MESSAGE_WITHHELD, salon_label
 
 logger = logging.getLogger(__name__)
@@ -51,10 +53,26 @@ class Guard:
         if text is None or estimate_tokens(text) > self._context.length_limit(limit):
             self._budget.release(reserved)
             return None
-        return await self.check_text(agent, text, reserved)
+        guarded = self._guarded_text(agent, outcome.reply, text)
+        return await self.check_text(agent, guarded, reserved, stored=text)
 
-    async def check_text(self, agent: AgentFacts, text: str, reserved: int) -> Withheld | None:
-        """Ask the guard about a text others will read; None when it may be read."""
+    def _guarded_text(self, agent: AgentFacts, reply: Reply | None, text: str) -> str:
+        """The message with the change the agent makes in it, when the guard should read both."""
+        if reply is None or reply.change is None or not agent.changes_itself:
+            return text
+        change = reply.change
+        if change.field not in OWN_FIELDS:
+            return text
+        if not fits(change.new, change.reason, self._context.options.evolution):
+            return text
+        line = CHANGE_FOR_GUARD.format(field=change.field, new=change.new, reason=change.reason)
+        return f"{text}\n\n{line}"
+
+    async def check_text(
+        self, agent: AgentFacts, text: str, reserved: int, stored: str | None = None
+    ) -> Withheld | None:
+        """Ask the guard about a text others will read; None when it may be read. stored is what
+        a withheld message keeps when it is not the whole of what the guard read."""
         categories = self._context.options.guard.categories()
         if not categories:
             self._budget.release(reserved)
@@ -63,14 +81,15 @@ class Guard:
             text, agent, self._context.options.guard, self._context.options.prompt
         )
         verdict = await self._budget.verdict(agent, request, reserved)
+        kept = text if stored is None else stored
         if verdict.verdict is not None:
             if verdict.verdict.verdict == "pass":
                 return None
             category = verdict.verdict.category
             if category is None or category not in categories:
                 return None
-            return Withheld(text, category)
-        return Withheld(text, failed=verdict)
+            return Withheld(kept, category)
+        return Withheld(kept, failed=verdict)
 
     def withhold(self, agent: AgentFacts, withheld: Withheld) -> None:
         """Keep a message out of the salon: its stream entry, then a toast and a log line."""

@@ -336,3 +336,33 @@ async def test_a_reply_that_parses_reserves_nothing() -> None:
     await get_reply(client, REQUEST, ledger.budget())
 
     assert ledger.reserved == []
+
+
+def test_a_change_is_parsed_and_its_parts_folded() -> None:
+    reply = parse_reply(
+        '{"change": {"field": " Positions ", "old": null, "new": 6, "reason": 12, "moved_by": 3}}'
+    )
+
+    change = reply.change
+    assert change is not None
+    assert (change.field, change.old, change.new, change.reason, change.moved_by) == (
+        "positions",
+        "",
+        "6",
+        "12",
+        3,
+    )
+
+
+def test_notes_and_a_change_are_optional_and_blank_notes_are_none() -> None:
+    reply = parse_reply('{"memory_note": "  ", "knowledge_note": null, "change": null}')
+
+    assert (reply.memory_note, reply.knowledge_note, reply.change) == (None, None, None)
+    trimmed = parse_reply('{"memory_note": "  Tom doubted it.  ", "knowledge_note": "Use."}')
+    assert trimmed.memory_note == "Tom doubted it."
+    assert trimmed.knowledge_note == "Use."
+
+
+def test_a_change_without_a_field_is_a_reply_error() -> None:
+    with pytest.raises(ReplyError, match="field"):
+        parse_reply('{"change": {"new": "A new line.", "reason": "It moved me."}}')
