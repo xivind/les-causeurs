@@ -252,6 +252,20 @@ def own_change_in_salon(agent_id: int, salon_id: int) -> ChangeFacts | None:
     return None if row is None else _change_facts(row)
 
 
+def last_author(agent_id: int, field: str) -> ChangeAuthor:
+    """Who wrote that field last: a reset writes them all, and the user made the agent."""
+    row = (
+        AgentChange.select(AgentChange.author)
+        .where(
+            (AgentChange.agent == agent_id)
+            & ((AgentChange.field == field) | (AgentChange.kind == ChangeKind.RESET.value))
+        )
+        .order_by(AgentChange.id.desc())
+        .first()
+    )
+    return ChangeAuthor.YOU if row is None else ChangeAuthor(row.author)
+
+
 def standing_changes(agent_id: int) -> list[ChangeFacts]:
     """The records that say how the agent stands: its creation, its resets and its changed fields, newest first."""  # noqa: E501  # the plan's exact docstring
     rows = (

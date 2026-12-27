@@ -213,6 +213,7 @@ async def save_agent(request: Request, agent_id: int) -> Response:
         **_own(request, current),
         **_came_from(request),
         "newer": result.newer,
+        "by_agent": result.by_agent,
     }
     headers = toast_header("ok" if result.ok else "warning", result.message)
     return page(request, "_agent_saved.html", context, headers=headers)

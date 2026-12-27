@@ -7,7 +7,7 @@
 {{ parts.notes_size(agent, notes_size, memory_size, oob=True) }}
 {% if "name" in sent %}<span hx-swap-oob="innerHTML:.first-name">{{ agent.name.split()[0] }}</span>{% endif %}
 {% for name in sent %}
-{{ parts.said(name, errors[name], newer.get(name), oob=True) }}
+{{ parts.said(name, errors[name], newer.get(name), agent.name.split()[0] if name in by_agent else none, oob=True) }}
 {% if name in own_fields %}
 {{ parts.badge(agent, name, changed[name], oob=True) }}
 {{ parts.own(agent, name, changed[name], came_from, oob=True) }}

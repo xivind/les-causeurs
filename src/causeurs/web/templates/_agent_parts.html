@@ -25,12 +25,12 @@
 {%- endmacro %}
 
 {# Under a field: why it was refused, and what it holds now when the agent was quicker. #}
-{% macro said(name, error, newer=none, oob=False) -%}
+{% macro said(name, error, newer=none, writer=none, oob=False) -%}
 <div id="{{ name }}-said" class="said"{{ oob_mark(oob) }}>{% if error %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}
 {%- if newer is not none %}
 <div class="own small muted">
   <p class="own-yours">{{ newer or "(empty)" }}</p>
-  <p class="own-acts"><button type="button" class="link-button small" data-save="f-{{ name }}">Save mine</button><button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ newer }}" data-newer>Use the new one</button></p>
+  <p class="own-acts"><button type="button" class="link-button small" data-save="f-{{ name }}">Save mine</button><button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ newer }}" data-newer>Use {{ writer ~ "'s" if writer else "the new one" }}</button></p>
 </div>
 {%- endif %}</div>
 {%- endmacro %}

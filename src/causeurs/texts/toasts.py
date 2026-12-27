@@ -156,6 +156,9 @@ AGENT_NOT_SAVED = "Not saved: check the marked fields."
 AGENT_RESET = "{name} is back to the first record."
 AGENT_ALREADY_FIRST = "{name} is already as first defined."
 FIELD_OVERTAKEN = "This changed while the page was open, so yours is not saved. It is now:"
+FIELD_OVERTAKEN_BY = (
+    "{name} changed this while the page was open, so yours is not saved. It is now:"
+)
 AGENT_UNDONE = "{name}: {field} as you last wrote it."
 NOTHING_TO_UNDO = "Nothing to undo: {name} has not changed that."
 AGENT_DUPLICATED = "{new} is made from {original}'s first record."

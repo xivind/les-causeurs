@@ -90,13 +90,14 @@ class AgentNotFound(Exception):
 @dataclass(frozen=True)
 class AgentResult:
     """What saving an agent did: whether it was saved, the toast, the agent, a refusal per
-    field, and what a field holds now when the agent changed it first."""
+    field, what a field holds now when it changed first, and which of those the agent changed."""
 
     ok: bool
     message: str
     agent: AgentFacts | None = None
     errors: Mapping[str, str] = field(default_factory=dict)
     newer: Mapping[str, str] = field(default_factory=dict)
+    by_agent: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -189,13 +190,24 @@ class AgentService:
         seen: Mapping[str, str] | None = None,
     ) -> AgentResult:
         """Store the changed fields of a member, one record per field, unless one is refused.
-        seen is what the user had before them, by field: a field the agent has changed since is
+        seen is what the user had before them, by field: a field that has changed since is
         refused, so that no text of the agent's goes unread."""
         current = self._member(agent_id)
         newer = _overtaken(current, fields, seen or {})
         if newer:
-            errors = dict.fromkeys(newer, toasts.FIELD_OVERTAKEN)
-            return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors, newer)
+            by_agent = frozenset(
+                name
+                for name in newer
+                if evolution_store.last_author(agent_id, name) is ChangeAuthor.AGENT
+            )
+            first_name = current.name.split()[0]
+            errors = {
+                name: toasts.FIELD_OVERTAKEN_BY.format(name=first_name)
+                if name in by_agent
+                else toasts.FIELD_OVERTAKEN
+                for name in newer
+            }
+            return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors, newer, by_agent)
         blueprint, errors = apply_fields(blueprint_of(current), fields)
         self._refuse_a_taken_name(fields, errors, agent_id)
         if "name" not in errors and blueprint.name != current.name:

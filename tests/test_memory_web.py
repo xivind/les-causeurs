@@ -165,12 +165,30 @@ def test_a_save_never_drops_what_the_agent_wrote_meanwhile(parts: Parts, chair: 
     saved = chair.put(url, data={**mine, "seen": newer.replace("\n", "\r\n")}, headers=HTMX)
 
     assert toast(refused)["kind"] == "warning"
-    assert "This changed while the page was open, so yours is not saved." in refused.text
+    assert "Nina changed this while the page was open, so yours is not saved." in refused.text
+    assert ">Use Nina&#39;s</button>" in refused.text
     assert "- Ida &lt;i&gt;left&lt;/i&gt;.</p>" in refused.text
     assert 'data-save="f-memory_notes"' in refused.text
     assert kept == newer
     assert "data-save" not in saved.text
     assert get_agent(agent_id).memory_notes == mine["memory_notes"]
+
+
+def test_the_users_own_change_from_another_page_is_not_called_the_agents(
+    parts: Parts, chair: TestClient
+) -> None:
+    agent_id = nina(parts)
+    url = f"/agents/{agent_id}"
+    chair.put(url, data={"positions": "From my phone."}, headers=HTMX)
+
+    edited = chair.put(url, data={"positions": "Mine.", "seen": "Use comes first."}, headers=HTMX)
+    chair.put(f"{url}/version", data={"version": "first", "hard": "yes"}, headers=HTMX)
+    notes = {"memory_notes": "- Fred.", "seen": "- Fred quoted Peirce."}
+    reset = chair.put(url, data=notes, headers=HTMX)
+
+    for refused in (edited, reset):
+        assert "This changed while the page was open, so yours is not saved." in refused.text
+        assert ">Use the new one</button>" in refused.text
 
 
 def test_a_view_and_a_trait_changed_meanwhile_are_refused_too(
