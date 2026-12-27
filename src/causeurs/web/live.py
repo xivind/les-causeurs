@@ -33,6 +33,7 @@ from causeurs.rules.mentions import find_mentions
 from causeurs.services.salons import SalonService
 from causeurs.services.watch import Watch
 from causeurs.texts import salon as texts
+from causeurs.texts.evolution import mark_words
 from causeurs.texts.prompt import CHAIR_NAME, MODE_NAMES
 from causeurs.texts.settings import LIMITS
 from causeurs.texts.stream import CHAIR_SUBJECT
@@ -259,6 +260,7 @@ def salon_context(view: SalonView) -> dict[str, Any]:
         "message_body": partial(message_body, agents=agents),
         "called": called,
         "seat_look": seat_look,
+        "mark_words": mark_words,
         "at_cap": at_cap,
         "change_text": change_text,
         "entry_id": entry_id,
@@ -342,7 +344,7 @@ class _Page:
         if item.kind in REDRAWS_ALL:
             self._view = self._service.view(self._salon_id)
             return _event("update", parts_of(self._view, EVERY_PART))
-        if item.kind not in ("agent_state", "hand", "tokens", "floor", "summary"):
+        if item.kind not in ("agent_state", "agent_changed", "hand", "tokens", "floor", "summary"):
             return ""
         self._view = replace(
             self._view,
@@ -359,7 +361,7 @@ class _Page:
                 lines = summary_lines(view, item.payload["upto_seq"])
                 shown += "".join(lines.values())
             return _event("update", shown)
-        parts = {"agent_state": (TYPING,), "tokens": (TOKENS,), "hand": ()}[item.kind]
+        parts = {"agent_state": (TYPING,), "tokens": (TOKENS,)}.get(item.kind, ())
         agent_id = item.payload["agent_id"]
         raised = agent_id if item.payload.get("raised") else None
         return _event("update", parts_of(self._view, parts, seat_id=agent_id, raised_id=raised))

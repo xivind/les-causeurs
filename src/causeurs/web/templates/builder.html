@@ -21,16 +21,20 @@
   {{ field_error(name) }}
 </div>
 {%- endmacro %}
-{% macro area(name, help) -%}
-<div{{ saves() }}>
-  <label class="field-label heading" for="f-{{ name }}">{{ labels[name] }}</label>
-  <textarea id="f-{{ name }}" name="{{ name }}" class="field area body{% if errors[name] %} bad{% endif %}" rows="3"{{ invalid(name) }}>{{ values[name] }}</textarea>
-  <p class="help small">{{ help }}</p>
-  {{ field_error(name) }}
+{% macro area(name, help, label=None, value=None) -%}
+<div class="owned">
+  <div{{ saves() }}>
+    <div class="own-top"><label class="field-label heading" for="f-{{ name }}">{{ label or labels[name] }}</label>{% if agent and name in own_fields %}{{ parts.badge(agent, name, changed[name]) }}{% endif %}</div>
+    {{ parts.long_text(name, values[name] if value is none else value, bad=errors[name]) }}
+    <p class="help small">{{ help }}</p>
+    {{ field_error(name) }}
+  </div>
+  {% if agent and name in own_fields %}{{ parts.own(agent, name, changed[name], came_from) }}{% endif %}
 </div>
 {%- endmacro %}
 {% block title %}{{ agent.name if agent else "New agent" }} · Les Causeurs{% endblock %}
 {% block main %}
+{% set first = agent.name.split()[0] if agent else "" %}
 <div class="builder-head hue-{{ values.hue }}" data-hue-target>
   {{ parts.avatar(values.name) }}
   {% if agent %}
@@ -53,7 +57,7 @@
     <a href="#basics">Basics</a>
     <a href="#personality">Personality</a>
     <a href="#knowledge">Knowledge</a>
-    <a href="#memory">Memory</a>
+    {% if agent %}<a href="#memory">Memory</a>{% endif %}
     <a href="#tech">Tech</a>
   </nav>
   {% if agent %}
@@ -95,22 +99,30 @@
           <p class="small muted">All five feed who speaks and how.</p>
         </div>
         {% for name, low, high in traits %}
-        <div class="trait"{{ saves(rests=True) }}>
-          <label class="heading" for="f-{{ name }}">{{ labels[name] }}</label>
-          <output class="heading num" for="f-{{ name }}">{{ values[name] }}</output>
-          <input id="f-{{ name }}" name="{{ name }}" type="range" min="0" max="10" step="1" value="{{ values[name] }}"{{ invalid(name) }}>
-          <div class="ends small"><span>{{ low }}</span><span>{{ high }}</span></div>
-          {{ field_error(name) }}
+        <div class="owned">
+          <div class="trait"{{ saves(rests=True) }}>
+            <span class="own-top"><label class="heading" for="f-{{ name }}">{{ labels[name] }}</label>{% if agent %}{{ parts.badge(agent, name, changed[name]) }}{% endif %}</span>
+            {{ parts.number(name, values[name]) }}
+            {{ parts.slider(name, values[name], bad=errors[name]) }}
+            <div class="ends small"><span>{{ low }}</span><span>{{ high }}</span></div>
+            {{ field_error(name) }}
+          </div>
+          {% if agent %}{{ parts.own(agent, name, changed[name], came_from) }}{% endif %}
         </div>
         {% endfor %}
       </section>
 
-      <section id="memory" class="panel panel-later" aria-disabled="true">
+      {% if agent %}
+      <section id="memory" class="panel">
         <div>
           <h2 class="heading panel-title">{{ icon("notebook-pen") }}Memory</h2>
-          <p class="small muted">What the agent carries from salon to salon, written by the agent and editable by you. Not available yet.</p>
+          <p class="small muted">What {{ first }} carries from salon to salon. No other agent ever sees it.</p>
         </div>
+        {{ area("memory", first ~ " reads this and never changes it.", "Written by you", agent.memory) }}
+        {{ area("memory_notes", "What happened, and who said it. You can edit or clear it.", "Written by " ~ first, agent.memory_notes) }}
+        {{ parts.notes_size(agent, notes_size, memory_size) }}
       </section>
+      {% endif %}
     </div>
 
     <div class="builder-col">
@@ -163,10 +175,12 @@
             {{ field_error("token_cap") }}
           </div>
         </div>
-        {% for name in ["takes_notes", "changes_itself"] %}
+        {% for name in switches %}
         <div{{ saves() }}>
           <input type="hidden" name="{{ name }}" value="off">
           <label class="switch-row"><span class="body">{{ labels[name] }}</span><span class="switch"><input id="f-{{ name }}" type="checkbox" role="switch" name="{{ name }}" value="on"{% if values[name] == "on" %} checked{% endif %}{{ invalid(name) }}><span></span></span></label>
+          <p class="help small">{{ tech[name].help }}</p>
+          {{ reset(name, tech[name].default) }}
           {{ field_error(name) }}
         </div>
         {% endfor %}
@@ -198,6 +212,7 @@
           <p class="help small">Not available yet.</p>
         </div>
         {{ area("knowledge", "What the agent knows, in plain text or markdown.") }}
+        {% if agent %}{{ area("knowledge_notes", "What " ~ first ~ " has learned about the subjects. You can edit or clear it.", "Noted by " ~ first, agent.knowledge_notes) }}{% endif %}
         {{ area("positions", "Stances the agent holds and defends.") }}
         {{ area("motivation", "What drives the agent, and why it is in the salon.") }}
         {{ area("assumptions", "What the agent takes for granted; a good conversation may bring it to light.") }}

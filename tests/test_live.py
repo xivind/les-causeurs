@@ -219,6 +219,21 @@ async def test_the_stream_opens_with_the_page_as_it_is(parts: Parts) -> None:
     assert "<b>Hana Sato</b> is typing…" in opening
 
 
+async def test_a_note_draws_the_seat_again_with_its_mark(parts: Parts) -> None:
+    salon_id, hana, tom = a_salon(parts)
+    events = open_stream(parts, salon_id)
+    await take(events)
+    note = "Tom likes rivers."
+    recorder(parts, salon_id).note(get_agent(hana), "memory_notes", note, 600)
+
+    drawn = await take(events)
+
+    assert f'id="seat-{hana}"' in drawn
+    assert f'id="seat-{tom}"' not in drawn
+    assert "Took a note" in drawn
+    assert note not in drawn
+
+
 async def test_what_was_missed_is_sent_once_and_numbered(parts: Parts) -> None:
     salon_id, hana, _ = a_salon(parts)
     write = recorder(parts, salon_id)

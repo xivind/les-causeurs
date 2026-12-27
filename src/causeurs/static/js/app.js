@@ -62,17 +62,22 @@
     showToast(event.detail.kind, event.detail.text, event.detail.title);
   });
 
-  /* The confirm dialog: go runs only when its button is pressed, never on Cancel or Escape. */
-  function ask(title, text, action, go) {
+  /* The confirm dialog: go runs only when its button is pressed, never on Cancel or Escape. It is
+     given whether the choice was ticked, when the question comes with one. */
+  function ask(title, text, action, go, choice) {
     var dialog = document.getElementById("confirm");
     dialog.querySelector("#confirm-title").textContent = title;
     dialog.querySelector(".confirm-text").textContent = text;
     var button = dialog.querySelector(".confirm-go");
+    var box = dialog.querySelector(".confirm-choice");
+    box.checked = false;
+    box.parentNode.hidden = !choice;
+    box.nextElementSibling.textContent = choice || "";
     button.textContent = action;
     dialog.querySelector('[value="cancel"]').onclick = function () { dialog.close(); };
     button.onclick = function () {
       dialog.close();
-      go();
+      go(box.checked);
     };
     dialog.showModal();
     dialog.querySelector('[value="cancel"]').focus();
@@ -84,9 +89,14 @@
     if (!question) return;
     event.preventDefault();
     var source = event.detail.elt;
-    ask(source.dataset.confirmTitle || "Are you sure?", question, source.dataset.confirmLabel || "Go ahead", function () {
+    ask(source.dataset.confirmTitle || "Are you sure?", question, source.dataset.confirmLabel || "Go ahead", function (chosen) {
+      if (chosen) source.dataset.chosen = "yes"; else delete source.dataset.chosen;
       event.detail.issueRequest(true);
-    });
+    }, source.dataset.confirmChoice);
+  });
+  document.addEventListener("htmx:configRequest", function (event) {
+    var source = event.detail.elt;
+    if (source.dataset.chosen) event.detail.parameters[source.dataset.choiceName] = "yes";
   });
 
   /* A setting the server asks about first: its row is already back to the stored value, so only
@@ -125,7 +135,7 @@
     });
   }
 
-  /* The builder: each slider shows its number, a colour choice repaints the avatar,
+  /* The builder: each slider shows its number, a colour choice repaints what wears it,
      and "Reset to default" puts the default back in its field, as if it were typed there. */
   document.addEventListener("input", function (event) {
     var el = event.target;
@@ -134,10 +144,9 @@
       if (out) out.textContent = el.value;
     }
     if (el.name === "hue") {
-      var head = document.querySelector("[data-hue-target]");
-      if (head) {
-        head.className = head.className.replace(/\bhue-[a-z]+\b/, "hue-" + el.value);
-      }
+      document.querySelectorAll("[data-hue-target]").forEach(function (part) {
+        part.className = part.className.replace(/\bhue-[a-z]+\b/, "hue-" + el.value);
+      });
     }
   });
   document.addEventListener("click", function (event) {
@@ -145,16 +154,21 @@
     if (!button) return;
     var field = document.getElementById(button.dataset.reset);
     if (field) {
-      var same = field.value === button.dataset.default;
-      field.value = button.dataset.default;
+      var same = valueOf(field) === button.dataset.default;
+      if (field.type === "checkbox") field.checked = button.dataset.default === "on";
+      else field.value = button.dataset.default;
       field.focus();
       if (!same) field.dispatchEvent(new Event("change", { bubbles: true }));
     }
   });
+  /* A switch is on or off; its value is what it sends when it is on. */
+  function valueOf(field) {
+    return field.type === "checkbox" ? (field.checked ? "on" : "off") : field.value.trim();
+  }
   /* The link is there only while its field holds something else than the default. */
   function showResets() {
     document.querySelectorAll("[data-reset]").forEach(function (button) {
-      var value = document.getElementById(button.dataset.reset).value.trim();
+      var value = valueOf(document.getElementById(button.dataset.reset));
       var number = value !== "" && Number(value.replace(/[\s,]/g, "")) === Number(button.dataset.default);
       button.hidden = value === button.dataset.default || number;
     });
@@ -164,14 +178,17 @@
 
   /* An agent's fields save as they are left, one at a time. A field's default is the value that is
      stored, so a field that differs from it is not saved: refused, on its way, or still being typed.
-     A new agent's fields all differ until it is created. */
+     A new agent's fields all differ until it is created. A switch sends "off" from a hidden field
+     and, when it is on, "on" after it: the last one counts, and the hidden field never changes. */
   function stored(input, value) {
+    if (input.type === "hidden") return;
+    if (input.type === "checkbox") { input.defaultChecked = value === "on"; return; }
     if (input.type === "radio") input.defaultChecked = input.value === value;
     else if (input.options) Array.prototype.forEach.call(input.options, function (o) { o.defaultSelected = o.value === value; });
     else input.defaultValue = value;
   }
   function differs(input) {
-    if (input.type === "radio") return input.checked !== input.defaultChecked;
+    if (input.type === "radio" || input.type === "checkbox") return input.checked !== input.defaultChecked;
     if (input.options) return Array.prototype.some.call(input.options, function (o) { return o.selected && !o.defaultSelected; });
     return input.value !== input.defaultValue;
   }
@@ -204,7 +221,7 @@
       if (refused) input.setAttribute("aria-invalid", "true");
       else {
         input.removeAttribute("aria-invalid");
-        stored(input, String(event.detail.requestConfig.parameters[input.name]));
+        stored(input, String(event.detail.requestConfig.formData.getAll(input.name).pop()));
       }
     });
     if (refused) next = null;

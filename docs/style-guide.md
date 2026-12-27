@@ -144,6 +144,7 @@ Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in b
 | Delete | `trash-2` |
 | Duplicate | `copy` |
 | Reset | `rotate-ccw` |
+| Undo an agent's changes | `undo-2` |
 | Success, warning, error | `circle-check`, `triangle-alert`, `octagon-alert` |
 
 The nine states' icons are in the table under Colour.

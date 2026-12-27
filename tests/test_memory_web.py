@@ -1,0 +1,147 @@
+"""What the screens show of an agent's notes and changes, and what the user can do about them."""
+
+from factories import T0
+from fastapi.testclient import TestClient
+from web_rigs import HTMX, add_agents, toast
+
+from causeurs.facts.enums import ChangeAuthor, Mode
+from causeurs.facts.records import Cause, FieldChange, Stamp
+from causeurs.services.agents import LOG_PAGE
+from causeurs.store.agents import get_agent
+from causeurs.store.evolution import add_note, change_agent, tidy_notes
+from causeurs.wiring import Parts
+
+BY_AGENT = Stamp(ChangeAuthor.AGENT, T0, None)
+MOVED = Cause("His example <b>held</b>.", 12, "Fred Faraday")
+
+
+def nina(parts: Parts) -> int:
+    """An agent that has changed a view and a trait, and noted something."""
+    (agent_id,) = add_agents(parts, ["Nina Holm"])
+    parts.agents.save(agent_id, {"positions": "Definitions come first."})
+    view = FieldChange("positions", "Definitions come first.", "Use comes first.")
+    change_agent(agent_id, [view], BY_AGENT, MOVED)
+    trait = FieldChange("politeness", 5, 6)
+    change_agent(agent_id, [trait], BY_AGENT, Cause("The talk was kind."))
+    add_note(agent_id, "memory_notes", "Fred quoted Peirce.", BY_AGENT)
+    return agent_id
+
+
+def test_a_changed_field_says_what_was_the_users(parts: Parts, chair: TestClient) -> None:
+    page = chair.get(f"/agents/{nina(parts)}").text
+
+    assert page.count("Changed by Nina</span>") == 2
+    assert "You wrote: “Definitions come first.”" in page
+    assert "Moved by #12, Fred Faraday: “His example &lt;b&gt;held&lt;/b&gt;.”" in page
+    assert "You set 5. The reason: “The talk was kind.”" in page
+    assert page.count("Undo Nina's changes") == 2
+
+
+def test_an_undo_answers_with_the_users_text(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+
+    view = chair.delete(f"/agents/{agent_id}/changes/positions", headers=HTMX)
+    trait = chair.delete(f"/agents/{agent_id}/changes/politeness", headers=HTMX)
+    again = chair.delete(f"/agents/{agent_id}/changes/politeness", headers=HTMX)
+
+    assert "Definitions come first.</textarea>" in view.text
+    assert "Changed by" not in view.text
+    assert toast(view)["text"] == "Nina Holm: positions as you last wrote it."
+    assert 'value="5"' in trait.text
+    assert toast(again)["kind"] == "warning"
+    assert again.text == ""
+    assert "Changed by" not in chair.get(f"/agents/{agent_id}").text
+
+
+def test_an_edit_takes_the_badge_away(parts: Parts, chair: TestClient) -> None:
+    saved = chair.put(f"/agents/{nina(parts)}", data={"positions": "Mine."}, headers=HTMX).text
+
+    assert 'id="positions-badge"' in saved
+    assert 'id="positions-own"' in saved
+    assert "Changed by" not in saved
+
+
+def test_the_memory_has_two_writers(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    page = chair.get(f"/agents/{agent_id}").text
+    data = {"memory": "You met Fred.", "memory_notes": ""}
+    for field, value in data.items():
+        saved = chair.put(f"/agents/{agent_id}", data={field: value}, headers=HTMX)
+        assert saved.status_code == 200
+
+    assert "Written by you" in page
+    assert "Written by Nina" in page
+    assert "- Fred quoted Peirce.</textarea>" in page
+    assert '<span class="num">6 of 600</span> tokens' in page
+    assert '<span class="num">0 of 600</span> tokens' in saved.text
+    assert (get_agent(agent_id).memory, get_agent(agent_id).memory_notes) == ("You met Fred.", "")
+
+
+def test_a_new_agent_has_no_memory_yet(chair: TestClient) -> None:
+    page = chair.get("/agents/new").text
+
+    assert 'id="memory"' not in page
+    assert "knowledge_notes" not in page
+
+
+def test_a_switch_is_saved_off_and_on(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+
+    chair.put(f"/agents/{agent_id}", data={"takes_notes": "off"}, headers=HTMX)
+    assert get_agent(agent_id).takes_notes is False
+    chair.put(f"/agents/{agent_id}", data={"takes_notes": ["off", "on"]}, headers=HTMX)
+    assert get_agent(agent_id).takes_notes is True
+    assert "off" in chair.get(f"/agents/{agent_id}/log").text
+
+
+def test_the_hard_reset_clears_the_memory_notes(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    url = f"/agents/{agent_id}/version"
+
+    chair.put(url, data={"version": "first"}, headers=HTMX)
+    kept = get_agent(agent_id).memory_notes
+    chair.put(url, data={"version": "first", "hard": "yes"}, headers=HTMX)
+
+    assert kept == "- Fred quoted Peirce."
+    assert get_agent(agent_id).memory_notes == ""
+    for page in (f"/agents/{agent_id}", f"/agents/{agent_id}/log"):
+        assert 'data-confirm-choice="Clear Nina\'s memory notes too"' in chair.get(page).text
+
+
+def test_the_log_tells_notes_tidyings_and_causes(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    tidied = FieldChange("memory_notes", "- Fred quoted Peirce.", "- Fred reads Peirce.")
+    tidy_notes(agent_id, [tidied], BY_AGENT)
+    log = chair.get(f"/agents/{agent_id}/log").text
+
+    assert "Moved by #12, Fred Faraday" in log
+    assert "Tidied" in log
+    assert "Before the tidying" in log
+    assert "Earlier" not in log
+
+
+def test_the_log_comes_a_page_at_a_time(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    for number in range(LOG_PAGE):
+        add_note(agent_id, "memory_notes", f"Note {number}.", BY_AGENT)
+    log = chair.get(f"/agents/{agent_id}/log?by=agent").text
+    before = parts.agents.log_page(agent_id, ChangeAuthor.AGENT).records[-1].id
+    url = f"/agents/{agent_id}/log/records?by=agent&before={before}"
+
+    assert log.count("timeline-dot") == LOG_PAGE
+    assert url.replace("&", "&amp;") in log
+    rest = chair.get(url, headers=HTMX).text
+    assert rest.count("timeline-dot") == 3
+    assert "Earlier" not in rest.replace("Earlier below", "")
+
+
+def test_the_mark_leads_to_the_log(parts: Parts, chair: TestClient) -> None:
+    ids = add_agents(parts, ["Nina Holm", "Fred Faraday"])
+    salon = parts.salons.create_salon("Signs", Mode.FREE_FLOOR, ids)
+    stamp = Stamp(ChangeAuthor.AGENT, T0, salon.id)
+    change_agent(ids[0], [FieldChange("politeness", 5, 6)], stamp, Cause("Kind talk."))
+    page = chair.get(f"/salons/{salon.id}").text
+
+    assert page.count('class="seat-mark') == 1
+    assert f'href="/agents/{ids[0]}/log?salon={salon.id}"' in page
+    assert "Politeness 5 to 6" in page

@@ -1,7 +1,5 @@
 {% extends "layout.html" %}
-{% macro shown(field, value) -%}
-{% if field == "reasoning_effort" %}{{ efforts[value] }}{% elif value == "" %}<span class="muted">(empty)</span>{% else %}{{ value }}{% endif %}
-{%- endmacro %}
+{% import "_agent_parts.html" as parts %}
 {% block title %}Evolution log of {{ agent.name }} · Les Causeurs{% endblock %}
 {% block main %}
 {% set first = agent.name.split()[0] %}
@@ -16,42 +14,16 @@
 <div class="log-layout">
   <section class="panel">
     <div class="log-top">
-      <p class="small muted">Every change, by {{ first }} or by you, newest first. {{ first }} may change anything but its name and its Tech, and says why.</p>
+      <p class="small muted">Every change, by {{ first }} or by you, newest first. {{ first }} may change its views and its temperament, and says why; the rest is yours.</p>
       <nav class="filters" aria-label="Filter the records">
         <a href="{{ came_from + "&" if came_from else "?" }}by=all" class="filter"{% if by == "all" %} aria-current="true"{% endif %}>All</a>
         <a href="{{ came_from + "&" if came_from else "?" }}by=agent" class="filter"{% if by == "agent" %} aria-current="true"{% endif %}>By {{ first }}</a>
         <a href="{{ came_from + "&" if came_from else "?" }}by=you" class="filter"{% if by == "you" %} aria-current="true"{% endif %}>By you</a>
       </nav>
     </div>
-    {% if records %}
+    {% if log.records %}
     <ol class="timeline">
-      {% for record in records %}
-      {% set by_agent = record.author.value == "agent" %}
-      <li class="{% if by_agent %}hue-{{ agent.hue }} by-agent{% else %}by-you{% endif %}">
-        <span class="timeline-dot" aria-hidden="true"></span>
-        <div class="record-who small">
-          {% if by_agent %}
-          <span class="avatar sm label" aria-hidden="true">{{ agent.name | initials }}</span><b class="voice">{{ agent.name }}</b>
-          {% else %}
-          <span class="avatar sm chair" aria-hidden="true">{{ icon("armchair", "ico-sm") }}</span><b>You</b>
-          {% endif %}
-          <time class="muted" datetime="{{ record.created_at.isoformat() }}">{{ record.created_at | when }}</time>
-        </div>
-        {% if record.kind == kinds.CREATED %}
-        <p class="body">The first record: the agent as you defined it. A reset returns here.</p>
-        {% elif record.kind == kinds.RESET %}
-        <p class="body">Reset to the first record.</p>
-        {% else %}
-        <div class="change body">
-          <span class="tag small">{{ labels[record.field] }}</span>
-          <span class="before">{{ shown(record.field, record.before) }}</span>
-          <span class="muted arrow">{{ icon("arrow-right", "ico-sm") }}</span>
-          <span>{{ shown(record.field, record.after) }}</span>
-        </div>
-        {% if record.reason %}<p class="remark muted">“{{ record.reason }}”</p>{% endif %}
-        {% endif %}
-      </li>
-      {% endfor %}
+      {% include "_log_records.html" %}
     </ol>
     {% else %}
     <p class="body muted">No records by {{ first }} yet: so far only you have changed it.</p>
@@ -60,9 +32,9 @@
 
   <section class="panel">
     <h2 class="heading panel-title">{{ icon("rotate-ccw") }}Reset {{ first }}</h2>
-    <p class="small muted">Every field goes back to the first record. The reset is logged as a new record, so nothing is lost.</p>
+    <p class="small muted">Every field goes back to the first record, and {{ first }}'s knowledge notes are cleared. The memory stays, unless you choose to clear {{ first }}'s part of it too. This log keeps everything, so nothing is lost.</p>
     <button type="button" class="btn btn-danger" hx-put="/agents/{{ agent.id }}/version{{ came_from }}" hx-vals='{"version": "first"}' hx-target="#main" hx-select="#main" hx-swap="outerHTML"
-            hx-confirm="Every field of {{ agent.name }} goes back to the first record." data-confirm-title="Reset {{ first }}?" data-confirm-label="Reset">{{ icon("rotate-ccw") }}Reset to the first record</button>
+            {{ parts.reset_question(agent) }}>{{ icon("rotate-ccw") }}Reset to the first record</button>
   </section>
 </div>
 {% endblock %}

@@ -4,6 +4,11 @@
 {{ parts.avatar(agent.name, oob=True) }}
 {{ parts.who(agent, back, oob=True) }}
 {{ parts.actions(agent, came_from, oob=True) }}
+{{ parts.notes_size(agent, notes_size, memory_size, oob=True) }}
 {% for name in sent %}
 {{ parts.said(name, errors[name], oob=True) }}
+{% if name in own_fields %}
+{{ parts.badge(agent, name, changed[name], oob=True) }}
+{{ parts.own(agent, name, changed[name], came_from, oob=True) }}
+{% endif %}
 {% endfor %}

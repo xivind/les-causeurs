@@ -52,4 +52,8 @@ TECH_HELP: Mapping[str, str] = {
     "max_tokens": "Tokens per message, {minimum} to {maximum}. Default {default}.",
     "reasoning_effort": "Default: {default}.",
     "token_cap": "Listening and speaking together, {minimum} to {maximum}. Default {default}.",
+    "takes_notes": "The agent notes what it wants to keep, and reads its notes in every salon. "
+    "Default: {default}.",
+    "changes_itself": "The agent may change its views and its temperament when it speaks. "
+    "Default: {default}.",
 }
