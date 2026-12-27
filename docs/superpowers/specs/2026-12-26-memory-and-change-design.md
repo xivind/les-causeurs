@@ -17,14 +17,14 @@ Our own runs show the other side: in the demos up to phase 2f, no listener ever 
 ## Goals
 
 - An agent notes what it wants to keep at once, and brings it to its next salon.
-- An agent can change its role, its views and its temperament, and says why.
+- An agent can change its views and its temperament, and says why.
 - The user always sees which words are theirs and which are the agent's.
 - Memory costs a known, limited number of tokens per call.
 
 ## Non-goals
 
 - Searching a large store of memories. The Generative Agents and AI Town do that because their characters live day by day and gather far more than fits a prompt. Our agents take a few notes per salon, so one small, tidied text fits.
-- Agents changing their name, company, colour or Tech, or anything of another agent's.
+- Agents changing their name, role, company, colour or Tech, or anything of another agent's.
 - Memory at the end of a discussion. Phase 5c does that, with the tidying built here.
 - Drawing conclusions about the salon from a change (its phase, its measures). The listeners' reports stay the only source.
 - *Openness* as a sixth trait: looked at after this phase's demo.
@@ -56,7 +56,7 @@ Our own runs show the other side: in the demos up to phase 2f, no listener ever 
 | **Documents** (phase 6) | all of it; the agent only reads | nothing |
 | **Knowledge** | the text of today; the agent only reads | its own notes, in a field of their own |
 | **Memory** | a part of its own; the agent only reads | its own part, in a field of its own |
-| **Role, positions, motivation, assumptions, the five traits** | what the user last wrote, always kept | its changed version, the one in use |
+| **Positions, motivation, assumptions, the five traits** | what the user last wrote, always kept | its changed version, the one in use |
 
 - The app enforces this, not the prompt: a reply has no field that can reach the user's text.
 - The user can edit and clear the agent's notes. They stay the agent's notes, and the log says the user edited them.
@@ -73,7 +73,7 @@ Our own runs show the other side: in the demos up to phase 2f, no listener ever 
 ## Size and tidying
 
 - **Memory size**, 600 tokens by default (about 400 words), from 200 to 2,000. It covers the agent's memory notes and knowledge notes together, never the user's text. One global setting for all agents. With five agents it adds at most about 3,000 tokens per message, one call each, most of it read from the cache where the host caches.
-- **When:** right after the note that takes the notes past the size. The note is stored first. The agent takes no turn and hears nothing until it is done, and the next beat waits for it as it waits for a listener.
+- **When:** right after the note that takes the notes past the size. The note is stored first. The agent takes no turn and hears nothing until it is done, and the next beat waits for it as it waits for a listener. The others hear the latest message meanwhile.
 - **What:** one call on the agent's own model and effort. The agent reads who it is, the user's part of its memory, and its own notes, and writes both fields anew. It is asked to keep what matters to it, draw conclusions rather than only shorten, keep who said what, and drop what is settled or stale. The conclusions are borrowed from the Generative Agents' *reflections*. It is asked for two thirds of the size, so the next note does not set off another tidying.
 - **The old text stays in the evolution log.**
 - **It counts** under the salon's cap and the agent's own, as speaking. An agent that has reached its cap does not tidy.
@@ -91,11 +91,11 @@ Common to every change:
 - **A change the app refuses** leaves the message standing. The agent is told why in its next speaking prompt, so it does not believe it has changed. It goes into the agent's own stream, not into a toast.
 - A switch in the agent's Tech turns changes off (see *Settings*).
 
-### Views: role, positions, motivation, assumptions
+### Views: positions, motivation, assumptions
 
 - The agent **names the message that moved it**, by number. The app checks that it exists in this salon and was written by another agent or the Chair; the Rapporteur's remarks do not count.
-- **Positions and assumptions change one line at a time:** revise one, let one go, or add one. The rest stays word for word. Role and motivation are changed whole.
-- **View length**, 300 tokens by default, from 100 to 1,000: how long a field may become through the agent's own changes. Each of the four fields has this room to itself, apart from the others and from the memory size. A field the user has written longer can only be shortened by the agent.
+- **Positions and assumptions change one line at a time:** revise one, let one go, or add one. The rest stays word for word. Motivation is changed whole.
+- **View length**, 300 tokens by default, from 100 to 1,000: how long a field may become through the agent's own changes. Each of the three fields has this room to itself, apart from the others and from the memory size. A field the user has written longer can only be shortened by the agent; a motivation, which is changed whole, to within the limit at once. The reason for a change has the same limit, since it stands in the agent's prompt for as long as the change does.
 - The prompt says that changing one's mind takes an argument, never the company's agreement, and that holding on is as honourable as conceding.
 
 ### Temperament: the five traits
@@ -113,7 +113,7 @@ Common to every change:
 - **What is new since it woke** (notes and changes) stands near the end, before "you have the floor", so the cached start stays valid. It moves up into its section when the salon is started or resumed, when the agent is invited or woken from snooze, and when the conversation is cut.
 - **The engine uses a change at once:** the next pick and the next wake-up check already count with the new trait or position.
 - **An edit by the user** reaches the agent at its next call, as today.
-- **The other agents** learn of a change from what the agent says. A changed role shows beside its name from the next cut or start.
+- **The other agents** learn of a change from what the agent says.
 
 ## What the user sees
 
@@ -141,7 +141,7 @@ Politeness                                             6
 
 ### The salon page
 
-- **The state *Updating memory*** has its icon before its word, like every other state (`notebook-pen`, plum; fixed in the style guide). It shows while a tidying call runs, and only then: it is the only part that takes time.
+- **The state *Updating memory*** has its icon before its word, like every other state (`notebook-pen`, plum; fixed in the style guide). It shows while a tidying call runs, and only then: it is the only part that takes time. An agent that dozed off with its note tidies in its sleep, and goes on showing *Dozing*.
 - **A mark by the agent's name** after a note or a change: the evolution log's icon (`history`) and a few words ("Politeness 5 to 6", "Changed a position", "Took a note"), linking to its evolution log. It shows the latest one, and goes when the agent posts its next message after it.
 
 ### The Salon stream
@@ -234,11 +234,13 @@ Approved with the spec (the owner, 2026-12-27); the first was reworded after the
 8. An agent cannot change its company or its colour.
 9. The mark shows for notes too, not only for changes.
 
+Settled after the approval (the owner, 2026-12-27): **an agent cannot change its role either.** The role is what it is, its profession: an argument changes what a teacher thinks, not that they are a teacher. The cast is chosen for its different backgrounds, and roles that drift would make the agents alike. An agent that comes to see itself otherwise can say so in its positions or its memory.
+
 ## Changes to the design and the architecture
 
 Applied on 2026-12-27.
 
-- **Design:** *How agents evolve*, *The agent builder*, *Memory*, *States in the Side bar*, *The salon dashboard* and *Settings* say what is settled here in short, and point here. Company and colour join name and Tech as what an agent cannot change.
+- **Design:** *How agents evolve*, *The agent builder*, *Memory*, *States in the Side bar*, *The salon dashboard* and *Settings* say what is settled here in short, and point here. Role, company and colour join name and Tech as what an agent cannot change.
 - **Architecture:** decision 6 (what *wake-up* means, the history), decision 7 (the two actions), decision 15 (the engine's new module, what the `agents` owner holds).
 - **Style guide:** the mark, and the look of a changed field.
 
