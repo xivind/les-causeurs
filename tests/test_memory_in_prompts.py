@@ -1,17 +1,20 @@
 """What an agent reads of its notes and its changes, through the engine."""
 
 import itertools
+import random
 
 import pytest
 from factories import T0, make_agent, make_salon
-from fakes import EveryoneDirector, FakeModelClient, ScriptedDirector, agent_name
+from fakes import EveryoneDirector, FakeClock, FakeModelClient, ScriptedDirector, agent_name
 from peewee import SqliteDatabase
 from rigs import Rig, rig
 
 import causeurs.engine.context as context_module
+from causeurs.engine import EngineOptions
 from causeurs.engine.orders import Invite, Snooze, Wake
+from causeurs.engine.recorder import Recorder
 from causeurs.facts.chat import ChatRequest
-from causeurs.facts.enums import ChangeAuthor, ChangeRefusal, StreamKind
+from causeurs.facts.enums import ChangeAuthor, ChangeRefusal, Mode, StreamKind
 from causeurs.facts.records import Cause, ChangeFacts, FieldChange, SelfChange, Stamp
 from causeurs.rules.floor import FloorView
 from causeurs.store import salon as salon_store
@@ -32,6 +35,7 @@ from causeurs.texts.evolution import (
     VIEW_HISTORY,
 )
 from causeurs.texts.prompt import TRAIT_TEXTS
+from causeurs.wiring import build_in_memory
 
 MEMORY_NOTE = "Tom doubted the triangle."
 KNOWLEDGE_NOTE = "Use decides meaning."
@@ -325,3 +329,93 @@ async def test_a_refused_change_is_told_once(db: SqliteDatabase) -> None:
 
     later = requests_of(client, sally.name)[seen]
     assert sentence not in later.messages[2].content
+
+
+async def test_a_refusal_belongs_to_its_agent_and_only_the_newest_is_told(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[]]))
+    recorder = Recorder(salon.id, r.hub, r.clock)
+    streams.add_entry(
+        salon.id,
+        sally.id,
+        StreamKind.CHANGE_REFUSED,
+        {"why": ChangeRefusal.NO_REASON.value, "after_seq": salon_store.last_seq(salon.id)},
+        T0,
+    )
+    streams.add_entry(
+        salon.id,
+        tom.id,
+        StreamKind.CHANGE_REFUSED,
+        {"why": ChangeRefusal.TOO_LONG.value, "after_seq": salon_store.last_seq(salon.id)},
+        T0,
+    )
+
+    assert r.engine.context.prompt_input(get_agent(sally.id)).refused is ChangeRefusal.NO_REASON
+
+    recorder.post_message(get_agent(tom.id), "Not Sally's line.", None, (), 1)
+    assert r.engine.context.prompt_input(get_agent(sally.id)).refused is ChangeRefusal.NO_REASON
+
+    streams.add_entry(
+        salon.id,
+        sally.id,
+        StreamKind.CHANGE_REFUSED,
+        {
+            "why": ChangeRefusal.NO_SUCH_LINE.value,
+            "after_seq": salon_store.last_seq(salon.id),
+        },
+        T0,
+    )
+    assert r.engine.context.prompt_input(get_agent(sally.id)).refused is ChangeRefusal.NO_SUCH_LINE
+
+
+async def test_a_woken_agent_reads_a_new_note_in_its_section_after_a_cut(
+    db: SqliteDatabase,
+) -> None:
+    sally = make_agent("Sally Fisher", motivation=MOTIVATION_BEFORE)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom, conversation_max_tokens=60)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 40))
+    r.engine.apply(Snooze(agent_id=sally.id))
+    r.engine.apply(Wake(agent_id=sally.id))
+    add_note(sally.id, "memory_notes", MEMORY_NOTE, Stamp(ChangeAuthor.AGENT, T0, salon.id))
+
+    after = await cut_beat(r, salon, client)
+
+    assert f"{MEMORY_NOTES_HEADER}\n- {MEMORY_NOTE}" in after.messages[0].content
+    assert NEW_MEMORY_NOTE.format(note=MEMORY_NOTE) not in after.messages[2].content
+
+
+async def test_a_refused_wake_leaves_news_in_the_ending(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    add_note(sally.id, "memory_notes", MEMORY_NOTE, Stamp(ChangeAuthor.AGENT, T0, salon.id))
+
+    result = r.engine.apply(Wake(agent_id=sally.id))
+    await r.engine.run_beat()
+
+    request = requests_of(client, sally.name)[0]
+    assert not result.ok
+    assert NEW_MEMORY_NOTE.format(note=MEMORY_NOTE) in request.messages[2].content
+    assert f"{MEMORY_NOTES_HEADER}\n- {MEMORY_NOTE}" not in request.messages[0].content
+
+
+async def test_a_saved_trait_step_reaches_the_engine_prompt(db: SqliteDatabase) -> None:
+    client = FakeModelClient()
+    parts = build_in_memory(client, FakeClock(), random.Random(0))
+    assert parts.settings.save("evolution.trait_step", "4").ok
+    sally = parts.agents.create("Sally Fisher", "m")
+    salon = parts.salons.create_salon("The triangle of meaning", Mode.FREE_FLOOR, [sally.id])
+
+    await parts.salons.start(salon.id, max_beats=1)
+    await parts.salons.wait()
+
+    assert EngineOptions.from_tuning(parts.settings.tuning()).evolution.trait_step == 4
+    request = client.requests[0]
+    assert "at most 4 away from the present one." in request.messages[0].content

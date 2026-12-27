@@ -22,7 +22,7 @@ from causeurs.facts.enums import (
 )
 from causeurs.facts.records import AgentProfile, Blueprint, Cause, FieldChange, Stamp
 from causeurs.llm.client import ModelCallError
-from causeurs.services.agents import AgentNotFound, AgentResult, ModelChoices
+from causeurs.services.agents import LOG_PAGE, AgentNotFound, AgentResult, ModelChoices
 from causeurs.store import evolution as evolution_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import cast as cast_of
@@ -607,6 +607,58 @@ def test_the_log_comes_a_page_at_a_time() -> None:
     assert (len(rest.records), rest.more) == (20, False)
     assert all(record.author is ChangeAuthor.AGENT for record in by_agent.records)
     assert all(record.author is ChangeAuthor.AGENT for record in rest.records)
+
+
+def test_undo_records_the_salon_it_was_made_from() -> None:
+    parts, clock = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    parts.agents.save(agent_id, {"positions": "B."})
+    salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [agent_id])
+    evolution_store.change_agent(
+        agent_id,
+        [FieldChange("positions", "B.", "C.")],
+        Stamp(ChangeAuthor.AGENT, clock.now(), salon.id),
+        Cause("Moved."),
+    )
+
+    undone = parts.agents.undo(agent_id, "positions", salon_id=salon.id)
+
+    assert undone.ok
+    newest = parts.agents.evolution_log(agent_id)[0]
+    assert (newest.author, newest.salon_id) == (ChangeAuthor.YOU, salon.id)
+
+
+def test_exactly_a_page_of_records_has_no_more() -> None:
+    parts, clock = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    for _ in range(LOG_PAGE - 1):
+        evolution_store.change_agent(
+            agent_id,
+            [FieldChange("politeness", 5, 6)],
+            Stamp(ChangeAuthor.AGENT, clock.now(), None),
+        )
+
+    page = parts.agents.log_page(agent_id)
+
+    assert len(page.records) == LOG_PAGE
+    assert page.more is False
+
+
+def test_a_new_agent_takes_the_switches_defaults_from_the_settings() -> None:
+    parts = the_parts()
+    assert parts.settings.save("agent.takes_notes", "off").ok
+    assert parts.settings.save("agent.changes_itself", "off").ok
+
+    created = parts.agents.create("Sally Fisher", "m")
+    added = parts.agents.add({**HANA_FIELDS, "name": "Tom Berg"})
+
+    assert (created.takes_notes, created.changes_itself) == (False, False)
+    assert added.agent is not None
+    assert (added.agent.takes_notes, added.agent.changes_itself) == (False, False)
 
 
 def test_reset_returns_to_the_first_record() -> None:

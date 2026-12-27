@@ -455,3 +455,63 @@ def test_an_indented_line_can_be_changed() -> None:
     assert change("- Use matters.", "") == FieldChange(
         "positions", text, "  - Definitions come first."
     )
+
+
+def test_a_trait_below_zero_is_out_of_reach() -> None:
+    assert (
+        judge(
+            Wish("politeness", "", "-1", "why"),
+            trait_standing(now=0, yours=1),
+            SETTINGS,
+        )
+        is ChangeRefusal.OUT_OF_REACH
+    )
+
+
+def test_a_text_over_its_length_cannot_be_replaced_by_one_as_long() -> None:
+    first = "- " + "a" * 798
+    second = "- " + "b" * 798
+    text = f"{first}\n{second}"
+    standing = Standing(now=text, yours=text, moved=True, messages_since=None)
+    same_length = "- " + "c" * 798
+
+    assert (
+        judge(Wish("positions", "a" * 798, same_length, "why"), standing, SETTINGS)
+        is ChangeRefusal.TOO_LONG
+    )
+
+
+def test_a_new_line_is_stored_on_one_line() -> None:
+    text = "- Definitions come first.\n- Use matters."
+    standing = Standing(now=text, yours=text, moved=True, messages_since=None)
+
+    def change(old: str, new: str) -> FieldChange | ChangeRefusal:
+        return judge(Wish("positions", old, new, "why"), standing, SETTINGS)
+
+    assert change("Use matters.", "Use\ncounts.") == FieldChange(
+        "positions", text, "- Definitions come first.\n- Use counts."
+    )
+    assert change("", "New\nline.") == FieldChange(
+        "positions", text, "- Definitions come first.\n- Use matters.\n- New line."
+    )
+
+
+def test_a_line_revised_to_itself_is_nothing_new() -> None:
+    text = "- Definitions come first.\n- Use matters."
+    standing = Standing(now=text, yours=text, moved=True, messages_since=None)
+
+    assert (
+        judge(Wish("positions", "Use matters.", "Use matters.", "why"), standing, SETTINGS)
+        is ChangeRefusal.NOTHING_NEW
+    )
+
+
+def test_too_soon_wins_over_too_far() -> None:
+    assert (
+        judge(
+            Wish("politeness", "", "7", "why"),
+            trait_standing(now=5, messages_since=0),
+            SETTINGS,
+        )
+        is ChangeRefusal.TOO_SOON
+    )

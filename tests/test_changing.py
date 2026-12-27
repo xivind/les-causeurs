@@ -5,7 +5,7 @@ import json
 from dataclasses import replace
 from typing import Any
 
-from factories import make_agent, make_salon
+from factories import T0, make_agent, make_salon
 from fakes import (
     FakeClock,
     FakeModelClient,
@@ -31,7 +31,7 @@ from causeurs.facts.enums import (
     SalonState,
     StreamKind,
 )
-from causeurs.facts.records import AgentFacts, ChangeFacts
+from causeurs.facts.records import AgentFacts, Cause, ChangeFacts, FieldChange, Stamp
 from causeurs.hub import HubItem, StatusUpdate, Toast
 from causeurs.prompts.builder import build_request
 from causeurs.prompts.guard import guard_reservation
@@ -39,7 +39,7 @@ from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.rules.evolution import EvolutionSettings, with_note
 from causeurs.store.agents import Agent, built_in, get_agent
-from causeurs.store.evolution import changes
+from causeurs.store.evolution import change_agent, changes
 from causeurs.store.salon import Message, SalonEvent, get_salon, set_limit
 from causeurs.store.streams import entries, entries_of_kind
 from causeurs.texts.guard import CHANGE_FOR_GUARD
@@ -709,3 +709,170 @@ async def test_no_change_without_a_message(db: SqliteDatabase) -> None:
     assert get_agent(sally.id).profile.positions == positions
     assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
     assert refused_entries(salon.id, sally) == []
+
+
+class UserEditsWhileComposingClient(FakeModelClient):
+    """The user edits Sally's positions while she composes her reply."""
+
+    agent_id: int = 0
+    salon_id: int = 0
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.edited = False
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if (
+            not self.edited
+            and not is_listen_request(request)
+            and agent_name(request) == "Sally Fisher"
+        ):
+            self.edited = True
+            change_agent(
+                self.agent_id,
+                [
+                    FieldChange(
+                        "positions",
+                        "- First.\n- Second.",
+                        "- First changed.\n- Second.",
+                    )
+                ],
+                Stamp(ChangeAuthor.YOU, T0, self.salon_id),
+            )
+        return await super().chat(request)
+
+
+async def test_a_users_edit_while_the_agent_composes_stays(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", positions="- First.\n- Second.")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = UserEditsWhileComposingClient(
+        [
+            change_reply(
+                "Moved.",
+                field="positions",
+                old="Second.",
+                new="Second changed.",
+                moved_by=1,
+                reason="Tom moved me.",
+            )
+        ]
+    )
+    client.agent_id, client.salon_id = sally.id, salon.id
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    assert get_agent(sally.id).profile.positions == "- First changed.\n- Second changed."
+    newest = changes(sally.id)[0]
+    assert (newest.before, newest.after) == (
+        "- First changed.\n- Second.",
+        "- First changed.\n- Second changed.",
+    )
+
+
+async def test_the_trait_wait_ignores_views_and_the_users_edits(db: SqliteDatabase) -> None:
+    for kind, new, expected in (("view", 7, 7), ("user", 8, 8)):
+        sally = make_agent("Sally Fisher", positions="- A")
+        tom = make_agent("Tom Berg")
+        salon = make_salon(sally, tom)
+        client = FakeModelClient(
+            [
+                change_reply(
+                    "I grew.",
+                    field="politeness",
+                    old="",
+                    new=new,
+                    moved_by=None,
+                    reason="The talk.",
+                )
+            ]
+        )
+        r = rig(
+            salon.id,
+            client,
+            ScriptedDirector([[sally.id]]),
+            EngineOptions(evolution=EvolutionSettings(trait_rest=2)),
+        )
+        recorder = Recorder(salon.id, r.hub, r.clock)
+        change_agent(
+            sally.id,
+            [FieldChange("politeness", 5, 6)],
+            Stamp(ChangeAuthor.AGENT, r.clock.now(), salon.id),
+            Cause("First."),
+        )
+        for text in ("One message.", "Another message."):
+            r.clock.advance(60)
+            recorder.post_message(get_agent(sally.id), text, None, (), 1)
+        r.clock.advance(60)
+        if kind == "view":
+            change_agent(
+                sally.id,
+                [FieldChange("positions", "- A", "- B")],
+                Stamp(ChangeAuthor.AGENT, r.clock.now(), salon.id),
+                Cause("Moved."),
+            )
+        else:
+            change_agent(
+                sally.id,
+                [FieldChange("politeness", 6, 7)],
+                Stamp(ChangeAuthor.YOU, r.clock.now(), salon.id),
+            )
+        r.clock.advance(60)
+
+        await r.engine.run_beat()
+
+        assert get_agent(sally.id).profile.politeness == expected
+        assert refused_entries(salon.id, sally) == []
+
+
+async def test_a_trait_change_with_moved_by_keeps_no_number_or_name(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [
+            change_reply(
+                "I grew.",
+                field="politeness",
+                old="",
+                new=6,
+                moved_by=1,
+                reason="The talk.",
+            )
+        ]
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    record = changes(sally.id)[0]
+    assert (record.kind, record.field, record.moved_by_seq, record.moved_by) == (
+        ChangeKind.CHANGED,
+        "politeness",
+        None,
+        "",
+    )
+
+
+async def test_a_switched_off_change_is_left_out_of_the_guard(db: SqliteDatabase) -> None:
+    positions = "- Meaning is in the sign."
+    sally = make_agent("Sally Fisher", positions=positions, changes_itself=False)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient([json.dumps({"message": "I now hold it.", "change": MOVE})])
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    Recorder(salon.id, r.hub, r.clock).post_message(
+        get_agent(tom.id), "Words are labels.", None, (), 1
+    )
+
+    await r.engine.run_beat()
+
+    assert client.guard_requests[0].messages[1].content == "I now hold it."
+    assert get_agent(sally.id).profile.positions == positions

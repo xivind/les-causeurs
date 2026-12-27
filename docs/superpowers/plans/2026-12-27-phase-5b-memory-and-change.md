@@ -493,3 +493,11 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - Commit: `Fix what the review of phase 5b found`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1375 passed).
 - Deviations: none. Left undone: the C tests follow in the next commit.
+
+### Review fixes: C1–C23 guard tests
+
+- Done: added C1–C5 to `tests/test_evolution_rules.py`, C6–C9 to `tests/test_changing.py`, C10–C13 to `tests/test_memory_in_prompts.py`, C14–C19 to `tests/test_tidying.py`, C20–C21 and C23's create/add checks to `tests/test_agent_service.py`, C22 to `tests/test_services.py`, and C23's model-check guard to `tests/test_model_check.py`.
+- Tests: all 24 new tests pass; each was seen to fail with its break (29 breaks, including C7's two, C10's three, C13's two and C23's create/add/model-check parts).
+- Commit: `Test the guards the review found bare`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1399 passed).
+- Deviations: none. Left undone: none.

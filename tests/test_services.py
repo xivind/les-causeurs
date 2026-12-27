@@ -17,6 +17,7 @@ from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
     AgentKind,
     AgentState,
+    ChangeAuthor,
     ChangeKind,
     EventKind,
     Mode,
@@ -27,11 +28,12 @@ from causeurs.facts.enums import (
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import Cause, FieldChange, SalonStateFacts
+from causeurs.facts.records import Cause, FieldChange, SalonStateFacts, Stamp
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
 from causeurs.services.salons import SalonNotFound, SalonRefused, SalonResult, SalonService
 from causeurs.services.settings import SettingsService
+from causeurs.store import evolution as evolution_store
 from causeurs.store.agents import agent_facts, built_in
 from causeurs.store.salon import (
     Invitation,
@@ -554,6 +556,30 @@ def test_the_mark_goes_with_the_next_message(db: SqliteDatabase) -> None:
     Recorder(other.id, hub, clock).note(facts, "memory_notes", "Elsewhere.", 1000)
     assert salons.seats(salon.id)[0].mark is None
     assert salons.seats(other.id)[0].mark is not None
+
+
+def test_the_mark_is_never_a_users_record_from_the_salon(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    salons, _, clock = service()
+    evolution_store.change_agent(
+        sally.id,
+        [FieldChange("politeness", 5, 6)],
+        Stamp(ChangeAuthor.YOU, clock.now(), salon.id),
+    )
+
+    assert salons.seats(salon.id)[0].mark is None
+
+    evolution_store.change_agent(
+        sally.id,
+        [FieldChange("politeness", 6, 7)],
+        Stamp(ChangeAuthor.AGENT, clock.now(), salon.id),
+        Cause("I grew."),
+    )
+
+    mark = salons.seats(salon.id)[0].mark
+    assert mark is not None
+    assert mark.author is ChangeAuthor.AGENT
 
 
 def test_an_unknown_salon_is_not_found(db: SqliteDatabase) -> None:

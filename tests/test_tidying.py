@@ -752,6 +752,173 @@ async def test_left_as_it_was(db: SqliteDatabase) -> None:
     await _paused_during_the_call_stores_and_stops()
 
 
+async def test_notes_exactly_at_their_size_make_no_call(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    exact_note = "x" * 78
+    client = FakeModelClient(
+        [json.dumps({"message": "First point.", "memory_note": exact_note})],
+        tidy_script=[TIDIED_REPLY],
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
+
+    await r.engine.run_beat()
+    await r.engine.listening.wait()
+
+    assert estimate_tokens(f"- {exact_note}") == MEMORY_SIZE
+    assert get_agent(sally.id).memory_notes == f"- {exact_note}"
+    assert client.tidy_requests == []
+
+
+class SwitchOffWhileComposingClient(FakeModelClient):
+    """The user switches off taking notes while Sally composes."""
+
+    agent_id: int = 0
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.switched = False
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if not self.switched and agent_name(request) == "Sally Fisher":
+            self.switched = True
+            change_agent(
+                self.agent_id,
+                [FieldChange("takes_notes", True, False)],
+                Stamp(ChangeAuthor.YOU, T0, None),
+            )
+        return await super().chat(request)
+
+
+async def test_taking_notes_switched_off_meanwhile_keeps_the_note_without_tidying(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = SwitchOffWhileComposingClient(
+        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        tidy_script=[TIDIED_REPLY],
+    )
+    client.agent_id = sally.id
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
+
+    await r.engine.run_beat()
+    await r.engine.listening.wait()
+
+    assert not get_agent(sally.id).takes_notes
+    assert get_agent(sally.id).memory_notes == f"- {NOTE}"
+    assert client.tidy_requests == []
+
+
+async def test_a_pause_during_a_failed_tidy_logs_without_a_toast(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = PauseDuringTidyClient(
+        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        tidy_script=["nonsense"],
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
+    client.engine = r.engine
+
+    with caplog.at_level(logging.WARNING):
+        await r.engine.run(max_beats=1)
+
+    assert get_salon(salon.id).state is SalonState.PAUSED
+    assert f"Notes not tidied for Sally Fisher: {NOT_VALID}" in caplog.text
+    assert r.toasts() == []
+
+
+async def test_a_tidying_that_takes_the_agent_to_its_cap_spends_it(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher", token_cap=240), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient(
+        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        tidy_script=[TIDIED_REPLY],
+        prompt_tokens=100,
+        completion_tokens=20,
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
+
+    await r.engine.run_beat()
+    await r.engine.listening.wait()
+
+    assert len(client.tidy_requests) == 1
+    assert get_agent(sally.id).memory_notes == "- Short."
+    assert agent_tokens(salon.id, sally.id) == 240
+    assert member(salon.id, sally).state is AgentState.SPENT
+    assert any(
+        toast == Toast("warning", AGENT_SPENT.format(name="Sally Fisher")) for toast in r.toasts()
+    )
+
+
+async def test_settle_puts_back_an_agent_left_updating_memory(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    r = rig(salon.id, FakeModelClient(), ScriptedDirector([[]]))
+    recorder = r.engine.context.recorder
+    recorder.set_agent_state(get_agent(sally.id), AgentState.UPDATING_MEMORY)
+
+    recorder.settle()
+
+    assert member(salon.id, sally).state is AgentState.LISTENING
+
+
+class TidyBeforeListenClient(FakeModelClient):
+    """Holds Ida's listen call while Tom's tidying and Nils's listen call wait."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.ida_started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.order: list[str] = []
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if is_listen_request(request) and agent_name(request) == "Ida Holm":
+            self.ida_started.set()
+            await self.release.wait()
+        if is_tidy_request(request):
+            self.order.append("tidy")
+        elif is_listen_request(request) and agent_name(request) == "Nils Ek":
+            self.order.append("nils")
+        return await super().chat(request)
+
+
+async def test_a_waiting_tidying_goes_before_a_waiting_listen_call(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    ida, nils = make_agent("Ida Holm"), make_agent("Nils Ek")
+    salon = make_salon(sally, tom, ida, nils)
+    client = TidyBeforeListenClient(
+        [json.dumps({"message": "First point."})],
+        listen_scripts={"Tom Berg": [json.dumps({"memory_note": NOTE})]},
+        tidy_script=[TIDIED_REPLY],
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id]]),
+        replace(options(), ceiling=1),
+    )
+
+    task = asyncio.create_task(r.engine.run_beat())
+    await client.ida_started.wait()
+    for _ in range(100):
+        waiting = r.engine.context.ceiling._waiting  # the queue is what the test checks
+        if len(waiting) >= 2 and any(int(entry[0]) == 1 for entry in waiting):
+            break
+        await asyncio.sleep(0)
+    else:
+        raise AssertionError("tidying never waited for a slot")
+    client.release.set()
+    await task
+    await r.engine.listening.wait()
+
+    assert client.order == ["tidy", "nils"]
+
+
 async def test_a_lost_reply_sets_off_nothing(db: SqliteDatabase) -> None:
     existing = "- " + "z" * 100
     sally = make_agent("Sally Fisher", memory_notes=existing, max_tokens=10)
