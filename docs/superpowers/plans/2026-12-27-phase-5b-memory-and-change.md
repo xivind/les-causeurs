@@ -413,3 +413,14 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 ---
 
 ## Progress log
+
+### Task 1: The rules of change
+
+- Done: `facts/enums.py` (`ChangeKind.NOTED`/`TIDIED`, `ChangeRefusal`); `facts/records.py` (`TRAITS` moved from `catalog/blueprint.py`, `NOTE_FIELDS`, the notes and switches on `AgentFacts`, nullable `FieldChange.before`, `moved_by_seq`/`moved_by`, `Stamp`, `Cause`, `SelfChange`); `rules/evolution.py` (`EvolutionSettings`, `Wish`, `Standing`, `judge`, `fits`, `value_of`, `with_note`, `yours`, `self_changes`, `news`, `before_news`); `Tuning.evolution`, catalogue specs and limits, `_apply` branch, six setting texts and `MEMORY_AND_CHANGE`, the Agents settings panel, `TRAITS` imports.
+- Tests: `tests/test_evolution_rules.py` (the nine named tests, plus `test_self_changes_names_the_cause` and `test_with_note_folds_white_space` for those interfaces); `tests/test_catalog.py`'s three named tests and `test_the_evolution_limits`/`test_every_setting_reaches_the_tuning`.
+- Commit: `Settle how an agent may change, as rules`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1306 passed).
+- RF 1: fails with `"knowledge"` added to `OWN_FIELDS` (`test_a_view_is_refused`); fails with the author check removed from `yours` (`test_yours_is_the_users_last_word`).
+- RF 3: fails with the user's record no longer stopping `news` (`test_what_is_new_stops_at_a_user_or_a_tidying`).
+- Also proven: `test_a_trait_out_of_reach_may_only_come_back` fails without the "coming nearer" allowance; `test_a_trait_moves_within_its_limits` fails with `<` made `<=` for `trait_rest`.
+- Deviations: none. Left undone: none.

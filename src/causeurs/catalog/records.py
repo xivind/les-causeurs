@@ -9,6 +9,7 @@ from causeurs.modes.preset import ModePreset
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings
+from causeurs.rules.evolution import EvolutionSettings
 
 CALL_CEILING = 3
 BEAT_REST_SECONDS = 2.0
@@ -67,6 +68,7 @@ class Tuning:
     run: RunSettings = field(default_factory=RunSettings)
     prompt: PromptSettings = field(default_factory=PromptSettings)
     engagement: EngagementSettings = field(default_factory=EngagementSettings)
+    evolution: EvolutionSettings = field(default_factory=EvolutionSettings)
     presets: Mapping[Mode, ModePreset] = field(default_factory=lambda: dict(PRESETS))
     agent: AgentTech = field(default_factory=AgentTech)
     salon: SalonSettings = field(default_factory=SalonSettings)

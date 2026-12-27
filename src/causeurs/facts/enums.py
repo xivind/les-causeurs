@@ -80,11 +80,28 @@ class ChangeKind(StrEnum):
     CREATED = "created"
     CHANGED = "changed"
     RESET = "reset"
+    NOTED = "noted"
+    TIDIED = "tidied"
 
 
 class ChangeAuthor(StrEnum):
     YOU = "you"
     AGENT = "agent"
+
+
+class ChangeRefusal(StrEnum):
+    """Why the app refuses a change an agent asks for."""
+
+    UNKNOWN_FIELD = "unknown_field"
+    NO_REASON = "no_reason"
+    NO_MESSAGE = "no_message"
+    NO_SUCH_LINE = "no_such_line"
+    NOTHING_NEW = "nothing_new"
+    TOO_LONG = "too_long"
+    NOT_A_NUMBER = "not_a_number"
+    TOO_FAR_AT_ONCE = "too_far_at_once"
+    OUT_OF_REACH = "out_of_reach"
+    TOO_SOON = "too_soon"
 
 
 class ReasoningEffort(StrEnum):

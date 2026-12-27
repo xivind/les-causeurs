@@ -6,10 +6,10 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
 
-from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, TRAITS, blueprint_of, blueprint_values
+from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, blueprint_of, blueprint_values
 from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
-from causeurs.facts.records import AgentFacts, Blueprint, FieldValue
+from causeurs.facts.records import TRAITS, AgentFacts, Blueprint, FieldValue
 from causeurs.services.agents import AgentNotFound, AgentService, ModelChoices
 from causeurs.services.salons import SalonNotFound
 from causeurs.texts.agents import (

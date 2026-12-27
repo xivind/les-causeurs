@@ -32,6 +32,8 @@ from causeurs.facts.enums import (
 
 START_ENGAGEMENT = 5.0
 TRAIT_SCALE = 10
+TRAITS = ("politeness", "intensity", "verbosity", "curiosity", "contrarianism")
+NOTE_FIELDS = ("memory_notes", "knowledge_notes")
 FieldValue = str | int | float
 
 
@@ -62,6 +64,11 @@ class AgentFacts:
     token_cap: int
     kind: AgentKind
     hue: Hue = Hue.ROSE
+    takes_notes: bool = True
+    changes_itself: bool = True
+    memory: str = ""
+    memory_notes: str = ""
+    knowledge_notes: str = ""
 
 
 @dataclass(frozen=True)
@@ -83,7 +90,7 @@ class FieldChange:
     """One field of a blueprint, before and after a change."""
 
     field: str
-    before: FieldValue
+    before: FieldValue | None
     after: FieldValue
 
 
@@ -102,6 +109,36 @@ class ChangeFacts:
     salon_id: int | None
     reason: str
     created_at: datetime
+    moved_by_seq: int | None = None
+    moved_by: str = ""
+
+
+@dataclass(frozen=True)
+class Stamp:
+    """Who made a change, when, and from which salon."""
+
+    author: ChangeAuthor
+    now: datetime
+    salon_id: int | None
+
+
+@dataclass(frozen=True)
+class Cause:
+    """Why an agent changed itself: its reason, and for a view the message that moved it."""
+
+    reason: str
+    moved_by_seq: int | None = None
+    moved_by: str = ""
+
+
+@dataclass(frozen=True)
+class SelfChange:
+    """A field the agent holds otherwise than the user wrote it, and what moved it last."""
+
+    field: str
+    yours: FieldValue
+    now: FieldValue
+    cause: Cause
 
 
 @dataclass(frozen=True)

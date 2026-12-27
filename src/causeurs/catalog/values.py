@@ -130,6 +130,8 @@ def _apply(tuning: Tuning, key: str, value: SettingValue) -> Tuning:
         tuning = replace(tuning, prompt=replace(tuning.prompt, **changes))
     elif group == "engagement":
         tuning = replace(tuning, engagement=replace(tuning.engagement, **changes))
+    elif group == "evolution":
+        tuning = replace(tuning, evolution=replace(tuning.evolution, **changes))
     elif group == "agent":
         if field == "reasoning_effort":
             changes = {field: ReasoningEffort(str(value))}

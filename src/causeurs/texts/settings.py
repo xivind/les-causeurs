@@ -110,6 +110,33 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "engagement.awake_min": SettingText(
         "Awake at least", "An agent dozes off only while at least this many others stay awake."
     ),
+    "evolution.memory_max_tokens": SettingText(
+        "Memory size",
+        "How many tokens an agent's own notes may take, on memory and on knowledge together. "
+        "Past it, the agent tidies them, in a call of its own. Every call it makes carries them.",
+    ),
+    "evolution.tidied_share": SettingText(
+        "Tidied size",
+        "How much of the memory size an agent is asked to fill when it tidies its notes, so that "
+        "the next note does not set off another tidying.",
+    ),
+    "evolution.view_max_tokens": SettingText(
+        "View length",
+        "How many tokens an agent's positions, motivation or assumptions may each grow to by its "
+        "own changes. The reason it gives for a change may be as long.",
+    ),
+    "evolution.trait_step": SettingText(
+        "Trait step", "How far an agent may move one of its traits in one change."
+    ),
+    "evolution.trait_rest": SettingText(
+        "Messages between trait changes",
+        "How many of its own messages an agent lets pass after changing a trait, before it may "
+        "change one again.",
+    ),
+    "evolution.trait_reach": SettingText(
+        "Trait reach",
+        "How far an agent may move a trait from the number you gave it. At 10 there is no limit.",
+    ),
     "agent.model": SettingText(
         "Model", "The model a new agent listens and speaks with, unless you pick another for it."
     ),
@@ -393,6 +420,7 @@ CALLS = "Calls"
 LENGTHS = "Lengths"
 REACTIONS = "Reactions"
 MODEL_DEFAULTS = "Model defaults"
+MEMORY_AND_CHANGE = "Memory and change"
 EVERY_NEW_SALON = "Every new salon"
 THE_HARD_LIMITS = "The hard limits"
 

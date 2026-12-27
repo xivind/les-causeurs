@@ -12,6 +12,7 @@ from causeurs.modes.preset import DirectorSettings, ModeArc, ModePreset
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings
+from causeurs.rules.evolution import EvolutionSettings
 from causeurs.texts.prompt import MODE_NAMES
 from causeurs.texts.settings import SETTING_TEXTS
 
@@ -53,6 +54,12 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "engagement.wake_curious_from": (0, 10, False),
     "engagement.wake_engagement": (0.0, 10.0, False),
     "engagement.awake_min": (0, 20, False),
+    "evolution.memory_max_tokens": (200, 2000, True),
+    "evolution.tidied_share": (0.3, 0.9, False),
+    "evolution.view_max_tokens": (100, 1000, True),
+    "evolution.trait_step": (1, 5, True),
+    "evolution.trait_rest": (0, 100, True),
+    "evolution.trait_reach": (1, 10, True),
     "agent.model": (None, None, True),
     "agent.max_tokens": (20, 4000, True),
     "agent.temperature": (0.0, 2.0, True),
@@ -209,6 +216,7 @@ CATALOG: tuple[SettingSpec, ...] = (
     *_record_specs("run", RunSettings()),
     *_record_specs("prompt", PromptSettings()),
     *_record_specs("engagement", EngagementSettings()),
+    *_record_specs("evolution", EvolutionSettings()),
     *_record_specs("agent", AgentTech()),
     *_record_specs("salon", SalonSettings()),
     *_record_specs("guard", GuardSettings()),

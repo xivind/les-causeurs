@@ -260,7 +260,10 @@ def _panels(request: Request, section: str, mode: Mode) -> list[Panel]:
             Panel(texts.LENGTHS, _rows(having("prompt.", "guard.max_tokens"))),
             Panel(texts.REACTIONS, _rows(having(REACTION_REST))),
         ],
-        "agents": [Panel(texts.MODEL_DEFAULTS, _rows(having("agent.")))],
+        "agents": [
+            Panel(texts.MODEL_DEFAULTS, _rows(having("agent."))),
+            Panel(texts.MEMORY_AND_CHANGE, _rows(having("evolution."))),
+        ],
         "salons": [Panel(texts.EVERY_NEW_SALON, _rows(having("salon.")))],
         "guardrails": [
             Panel(texts.THE_HARD_LIMITS, _rows(switches)),

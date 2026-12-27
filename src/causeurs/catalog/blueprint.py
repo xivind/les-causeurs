@@ -7,6 +7,7 @@ from typing import Any
 from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.facts.enums import Hue, ReasoningEffort
 from causeurs.facts.records import (
+    TRAITS,
     AgentFacts,
     AgentProfile,
     Blueprint,
@@ -37,7 +38,6 @@ BLUEPRINT_FIELDS: tuple[str, ...] = (
     "token_cap",
 )
 
-TRAITS = ("politeness", "intensity", "verbosity", "curiosity", "contrarianism")
 TRAIT_MIN = 0
 TRAIT_MAX = 10
 NAME_MAX_CHARS = 60
