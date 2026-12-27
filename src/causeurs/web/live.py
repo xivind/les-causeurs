@@ -74,6 +74,7 @@ SEAT_LOOKS: Mapping[AgentState, tuple[str, str]] = {
     AgentState.SHARPENING_EARS: ("st-ears", "ear"),
     AgentState.DOZING: ("st-dozing", "moon"),
     AgentState.SPENT: ("st-spent", "battery-low"),
+    AgentState.UPDATING_MEMORY: ("st-memory", "notebook-pen"),
 }
 NOTHING = ("", "", "")
 HAND_UP = ("st-hand", "hand", texts.HAND_UP)

@@ -18,6 +18,24 @@ NEW_KNOWLEDGE_NOTE = "You have noted, about the subject: {note}"
 NEW_VIEW = "You have changed your {field}. This now holds, in place of what stands above:\n{now}"
 NEW_TRAIT = "You have changed your {field}: it is now {now}. {text}"
 CHANGE_NOT_MADE = "The change you asked for was not made: {why} You are as you were."
+TIDY_SYSTEM = (
+    "You are {name}, a guest in salons where people talk about a subject. Between the talk you "
+    "tidy your own notes, because they have grown too long to carry along. No one else reads "
+    "them.\n\n"
+    "Write both kinds anew. Memory is what happened to you: who said what, and what you made of "
+    "them. Knowledge is what you have learned about the subjects, whoever was there.\n"
+    "Keep what matters to you, given who you are. Do not only shorten: where several notes point "
+    "the same way, write down what they add up to. Keep who said what. Drop what is settled, "
+    "stale or said twice. Never make up anything that is not in your notes.\n"
+    'Write short lines, each starting with "- ". At most {max_words} words for both together: '
+    "longer notes are thrown away, and you keep the old ones.\n\n"
+    'Reply with one JSON object and nothing else: {{"memory": "your memory, as lines", '
+    '"knowledge": "your knowledge, as lines"}}.'
+)
+TIDY_YOURS = "# What you were given to remember (it stays as it is; do not repeat it)"
+TIDY_MEMORY = "# Your memory notes"
+TIDY_KNOWLEDGE = "# Your knowledge notes"
+TIDY_NONE = "(none)"
 REFUSALS: Mapping[ChangeRefusal, str] = {
     ChangeRefusal.UNKNOWN_FIELD: (
         "you can change only your positions, motivation, assumptions and temperament."

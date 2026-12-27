@@ -31,20 +31,15 @@ from causeurs.facts.records import (
     Stamp,
 )
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
-from causeurs.prompts.tokens import estimate_tokens
+from causeurs.prompts.tokens import notes_tokens
 from causeurs.rules.arc import ArcChange, Remark
 from causeurs.rules.evolution import with_note
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.store.agents import get_agent
-from causeurs.store.evolution import add_note, change_agent
+from causeurs.store.evolution import add_note, change_agent, tidy_notes
 from causeurs.texts.agents import EFFORT_LABELS
 from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, NOTE_NOT_KEPT, REASONING_REFUSED
-
-
-def _notes_tokens(memory_notes: str, knowledge_notes: str) -> int:
-    """The two notes fields together, as tokens."""
-    return estimate_tokens("\n".join(part for part in (memory_notes, knowledge_notes) if part))
 
 
 class Recorder:
@@ -161,12 +156,19 @@ class Recorder:
             memory_notes = with_note(memory_notes, folded)
         elif field == "knowledge_notes":
             knowledge_notes = with_note(knowledge_notes, folded)
-        tokens = _notes_tokens(memory_notes, knowledge_notes)
+        tokens = notes_tokens(memory_notes, knowledge_notes)
         if tokens > limit:
             self.toast("warning", NOTE_NOT_KEPT.format(name=agent.name, tokens=tokens, limit=limit))
             return
         add_note(agent.id, field, note, Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id))
         self._agent_changed(agent)
+
+    def tidied(self, agent: AgentFacts, changes: Sequence[FieldChange]) -> None:
+        """Store the tidied notes, when they still hold what the agent read, then tell the
+        screens."""
+        stamp = Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id)
+        if tidy_notes(agent.id, changes, stamp):
+            self._agent_changed(agent)
 
     def changed_itself(self, agent: AgentFacts, change: FieldChange, cause: Cause) -> None:
         """Store the change the agent made to itself, then tell the screens."""
@@ -340,9 +342,10 @@ class Recorder:
         self.hub.publish(StatusUpdate(self.salon_id, "summary", data))
 
     def settle(self) -> None:
-        """End what was left under way, its call gone: agents composing, and a summary."""
+        """End what was left under way, its call gone: agents composing or tidying, and a
+        summary."""
         for member in salon_store.cast(self.salon_id):
-            if member.state is AgentState.COMPOSING:
+            if member.state in (AgentState.COMPOSING, AgentState.UPDATING_MEMORY):
                 self.set_agent_state(member.agent, AgentState.LISTENING)
         upto_seq = streams.summary_under_way(self.salon_id)
         if upto_seq is not None:

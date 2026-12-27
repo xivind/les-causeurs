@@ -10,6 +10,7 @@ from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import SalonContext
 from causeurs.engine.guarding import Guard, Withheld
 from causeurs.engine.reply import ReplyOutcome
+from causeurs.engine.tidying import Tidying
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, UsageKind
 from causeurs.facts.records import AgentFacts
@@ -33,11 +34,13 @@ class Speaking:
         budget: Budget,
         guard: Guard,
         wake_listeners: Callable[[], None],
+        tidying: Tidying,
     ) -> None:
         self._context = context
         self._budget = budget
         self._guard = guard
         self._wake_listeners = wake_listeners
+        self._tidying = tidying
 
     async def turn(
         self,
@@ -62,13 +65,15 @@ class Speaking:
                 composed = await self._compose(agent, request, read_seq, agent.max_tokens)
                 if composed is None:
                     return
-            self._land(ctx, composed, agent.max_tokens, outburst=False)
+            applied = self._land(ctx, composed, agent.max_tokens, outburst=False)
+            await self._tidying.after(agent, applied)
         finally:
             self._context.busy.discard(agent.id)
             self._wake_listeners()
 
-    async def burst_out(self, agent: AgentFacts, seq: int) -> None:
-        """Burst out of turn at the message that provoked the agent, unless the salon stops."""
+    async def burst_out(self, agent: AgentFacts, seq: int) -> Reply | None:
+        """Burst out of turn at the message that provoked the agent, unless the salon stops.
+        Returns the reply it applied, or None when it was lost."""
         self._context.recorder.burst_out(agent, seq, self._context.salon().beat)
         self._context.recorder.set_agent_state(agent, AgentState.COMPOSING)
         try:
@@ -78,10 +83,10 @@ class Speaking:
                 limit = self._context.options.prompt.outburst_max_tokens
                 composed = await self._compose(agent, request, read_seq, limit)
                 if composed is None:
-                    return
+                    return None
             salon = self._context.salon()
             ctx = self._context.action_context(agent, salon.beat, self._context.preset(salon))
-            self._land(ctx, composed, limit, outburst=True)
+            return self._land(ctx, composed, limit, outburst=True)
         finally:
             self._wake_listeners()
 

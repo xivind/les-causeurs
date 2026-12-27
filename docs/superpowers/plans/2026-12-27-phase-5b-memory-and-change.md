@@ -463,3 +463,14 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - RF 5: fails with the change left out of the guard's text, with `fits` left out, and with a change applied without a message (`test_the_guard_reads_the_change`, `test_no_change_without_a_message`).
 - Also proven: `test_a_view_changes_with_the_message_that_moved_it` fails with the Rapporteur's remark accepted; `test_the_wait_between_trait_changes_counts_across_salons` fails with the change's own message counted.
 - Deviations: `tests/test_guard.py` not changed (listed under Test but no named test there; guard behaviour tested in `test_changing.py`); the notes' "both fields together" token count joins the non-empty fields with a newline (`_notes_tokens`). Left undone: none.
+
+### Task 6: The agent tidies its notes
+
+- Done: `AgentState.UPDATING_MEMORY` and its word; `SEAT_LOOKS` line; `WORDS_PER_TOKEN` moved to `prompts/tokens.py`; `prompts/tidying.py` (`Tidied`, `parse_tidied`, `build_tidy_request`, shared `identity_lines`); `texts/evolution.py` tidy texts; `TidiedOutcome`, `get_tidied`, `Budget.tidied`; `Recorder.tidied` and `settle`; `engine/tidying.py`; `Speaking.turn` and `Listening._loop` call it, `burst_out` returns the applied reply; `SalonEngine` shares one `Tidying`; fake client `tidy_script`.
+- Tests: `tests/test_tidying.py` (all named tests); `tests/fakes.py`, `tests/test_layers.py` updated.
+- Commit: `Have an agent tidy its notes when they outgrow their size`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1356 passed).
+- RF 2: fails with `before` taken from the agent read after the call (`test_an_edit_by_the_user_meanwhile_stays`).
+- RF 4: fails with the size check after the call removed (`test_a_failed_tidying_keeps_the_old_and_the_next_note_tries_again`).
+- RF 6: fails with `at_cap` removed, with `may_start` skipped, with `UPDATING_MEMORY` set for a dozing agent too, and with the snoozed check after the slot removed (`test_left_as_it_was`). Also proven: listeners not woken before the call (`test_the_others_hear_while_it_tidies`).
+- Deviations: the outburst test uses 40-character notes so both notes fit under the note limit (two 100-character notes would add a `NOTE_NOT_KEPT` toast); `notes_tokens` lives in `prompts/tokens.py` and `identity_lines` in `prompts/builder.py` so `tidying` and `persona_section` share them. `Recorder.settle`'s `UPDATING_MEMORY` branch has no named test. Left undone: none.

@@ -12,6 +12,7 @@ from causeurs.engine.measuring import Measuring
 from causeurs.engine.orders import Invite, Order, OrderResult, Wake, apply_order
 from causeurs.engine.speaking import Speaking
 from causeurs.engine.summarizing import Summarizing
+from causeurs.engine.tidying import Tidying
 from causeurs.facts.enums import SalonState, StreamKind
 from causeurs.facts.records import AgentFacts, SalonFacts, Stretch
 from causeurs.prompts.conversation import jump_start
@@ -37,8 +38,9 @@ class SalonEngine:
         guard = Guard(self.context, self._budget)
         self._measuring = Measuring(self.context)
         self._summarizing = Summarizing(self.context, self._budget, guard)
-        self._speaking = Speaking(self.context, self._budget, guard, self._wake_listeners)
-        self.listening = Listening(self.context, self._budget, self._speaking.burst_out)
+        tidying = Tidying(self.context, self._budget, self._wake_listeners)
+        self._speaking = Speaking(self.context, self._budget, guard, self._wake_listeners, tidying)
+        self.listening = Listening(self.context, self._budget, self._speaking.burst_out, tidying)
 
     def use_options(self, options: EngineOptions) -> None:
         """Use the new settings from the next beat, keeping this engine's ceiling."""

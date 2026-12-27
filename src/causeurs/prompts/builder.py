@@ -160,13 +160,18 @@ def reply_format(specs: Sequence[ActionSpec]) -> str:
     )
 
 
-def persona_section(agent: AgentFacts) -> str:
+def identity_lines(agent: AgentFacts) -> list[str]:
+    """The lines that say who the agent is: name, role and company, where given."""
     lines = [PERSONA_HEADER, NAME_LINE.format(name=agent.name)]
     if agent.profile.role:
         lines.append(ROLE_LINE.format(role=agent.profile.role))
     if agent.profile.company:
         lines.append(COMPANY_LINE.format(company=agent.profile.company))
-    lines.append(MESSAGE_LIMIT.format(max_tokens=agent.max_tokens))
+    return lines
+
+
+def persona_section(agent: AgentFacts) -> str:
+    lines = [*identity_lines(agent), MESSAGE_LIMIT.format(max_tokens=agent.max_tokens)]
     return "\n".join(lines)
 
 

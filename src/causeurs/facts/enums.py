@@ -35,6 +35,7 @@ class AgentState(StrEnum):
     LISTENING = "listening"
     COMPOSING = "composing"
     SPENT = "spent"
+    UPDATING_MEMORY = "updating_memory"
     SHARPENING_EARS = "sharpening_ears"
     DOZING = "dozing"
 

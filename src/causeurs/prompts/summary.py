@@ -7,6 +7,7 @@ from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import introduced, reasoning_effort
 from causeurs.prompts.conversation import oldest_within, render_entry
 from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.tokens import WORDS_PER_TOKEN
 from causeurs.texts.prompt import GOAL_LINE, TOPIC_LINE
 from causeurs.texts.summary import (
     SUMMARY_CAST,
@@ -18,8 +19,6 @@ from causeurs.texts.summary import (
     SUMMARY_SYSTEM,
     SUMMARY_TURN,
 )
-
-WORDS_PER_TOKEN = 2 / 3  # an English word and its space are six characters, a token four
 
 
 def next_summary(
