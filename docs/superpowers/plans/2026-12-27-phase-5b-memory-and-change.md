@@ -474,3 +474,13 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - RF 4: fails with the size check after the call removed (`test_a_failed_tidying_keeps_the_old_and_the_next_note_tries_again`).
 - RF 6: fails with `at_cap` removed, with `may_start` skipped, with `UPDATING_MEMORY` set for a dozing agent too, and with the snoozed check after the slot removed (`test_left_as_it_was`). Also proven: listeners not woken before the call (`test_the_others_hear_while_it_tidies`).
 - Deviations: the outburst test uses 40-character notes so both notes fit under the note limit (two 100-character notes would add a `NOTE_NOT_KEPT` toast); `notes_tokens` lives in `prompts/tokens.py` and `identity_lines` in `prompts/builder.py` so `tidying` and `persona_section` share them. `Recorder.settle`'s `UPDATING_MEMORY` branch has no named test. Left undone: none.
+
+### Task 7: What the user can see and do
+
+- Done: `AgentService.save` memory/memory_notes/knowledge_notes (stripped, one record each; `add` ignores them); `self_changes`, `undo` (`AGENT_UNDONE`, `NOTHING_TO_UNDO`), `reset(hard=...)` clearing knowledge notes (and memory notes on hard) while keeping `memory`, `log_page`/`LOG_PAGE = 50` with `LogPage`; `store/evolution.py` `changes_page` (filter in the query) and `own_change_in_salon`; `store/salon.py` `wrote_message_after`; `Seat.mark`; `texts/evolution.py` `mark_words`; `LineKey.SELF_*`, the three self lines, memory fields in `FREE_TEXT_FIELDS`, switches as `on`/`off`; dashboard `LINE_ICONS`.
+- Tests: all named tests in `tests/test_agent_service.py`, `tests/test_services.py`, `tests/test_stream_lines.py`; `_build_cases` gains the three keys; `test_unknown_and_built_in_agents_are_not_found` extended for the new methods.
+- Commit: `Show what an agent noted and changed, and let the user undo it`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1369 passed).
+- RF 1: fails with `undo` taking the first record instead of the user's last write (`test_undo_brings_back_what_the_user_last_wrote`).
+- Deviations: `test_what_is_left_out`'s agent-change case now sits in another salon (an agent's change in the same salon is now shown); the self field words (`memory`, `knowledge notes`) live in `texts/stream.py` so the code-rules scan sees no shown words outside `texts/`; `mark_words` is tested in `tests/test_stream_lines.py`. Left undone: none.
+- Needs a browser check: the new self-change/note lines and their `history`/`notebook-pen` icons in the dashboard stream.

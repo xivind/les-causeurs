@@ -116,6 +116,14 @@ class ChangeFacts:
 
 
 @dataclass(frozen=True)
+class LogPage:
+    """A page of an agent's evolution log, newest first; more is True when older records remain."""
+
+    records: tuple[ChangeFacts, ...]
+    more: bool
+
+
+@dataclass(frozen=True)
 class Stamp:
     """Who made a change, when, and from which salon."""
 
@@ -403,10 +411,12 @@ class SummaryView:
 
 @dataclass(frozen=True)
 class Seat:
-    """An agent in the Side bar: its place in the cast, and its tokens in this salon by kind."""
+    """An agent in the Side bar: its place in the cast, its tokens in this salon by kind, and its
+    mark."""
 
     member: CastMember
     tokens: Mapping[UsageKind, int]
+    mark: ChangeFacts | None
 
 
 @dataclass(frozen=True)

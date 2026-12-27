@@ -645,6 +645,19 @@ def messages_since(agent_id: int, since: datetime) -> int:
     )
 
 
+def wrote_message_after(salon_id: int, agent_id: int, since: datetime) -> bool:
+    """Whether the agent has written a message in the salon after that time."""
+    return (
+        Message.select()
+        .where(
+            (Message.salon == salon_id)
+            & (Message.author == agent_id)
+            & (Message.created_at > since)
+        )
+        .exists()
+    )
+
+
 def last_seq(salon_id: int) -> int:
     """The highest message number in the salon, 0 when there is none."""
     row = Message.select(fn.MAX(Message.seq)).where(Message.salon == salon_id).scalar()

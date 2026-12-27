@@ -246,6 +246,9 @@ class LineKey(StrEnum):
     SUMMARIZED = "summarized"
     SUMMARY_WITHHELD = "summary_withheld"
     SUMMARY_LOST = "summary_lost"
+    SELF_CHANGED = "self_changed"
+    SELF_TEXT_CHANGED = "self_text_changed"
+    SELF_NOTED = "self_noted"
 
 
 class Stance(StrEnum):

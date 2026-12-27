@@ -16,6 +16,7 @@ from causeurs.facts.records import (
     ChangeFacts,
     FieldChange,
     FieldValue,
+    LogPage,
     RowBound,
     Stamp,
 )
@@ -223,6 +224,38 @@ def changes_after(agent_id: int, change_id: int) -> list[ChangeFacts]:
         .order_by(AgentChange.id.desc())
     )
     return [_change_facts(row) for row in rows]
+
+
+def changes_page(
+    agent_id: int,
+    author: ChangeAuthor | None,
+    before: int | None,
+    limit: int,
+) -> LogPage:
+    """The agent's records by that author, older than that one, newest first, a page at a time."""
+    query = AgentChange.select().where(AgentChange.agent == agent_id)
+    if author is not None:
+        query = query.where(AgentChange.author == author.value)
+    if before is not None:
+        query = query.where(AgentChange.id < before)
+    rows = query.order_by(AgentChange.id.desc()).limit(limit + 1)
+    records = [_change_facts(row) for row in rows]
+    return LogPage(tuple(records[:limit]), len(records) > limit)
+
+
+def own_change_in_salon(agent_id: int, salon_id: int) -> ChangeFacts | None:
+    """The agent's newest record of its own made in that salon, or None."""
+    row = (
+        AgentChange.select()
+        .where(
+            (AgentChange.agent == agent_id)
+            & (AgentChange.author == ChangeAuthor.AGENT.value)
+            & (AgentChange.salon == salon_id)
+        )
+        .order_by(AgentChange.id.desc())
+        .first()
+    )
+    return None if row is None else _change_facts(row)
 
 
 def standing_changes(agent_id: int) -> list[ChangeFacts]:

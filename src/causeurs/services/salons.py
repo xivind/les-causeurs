@@ -53,6 +53,7 @@ from causeurs.rules.floor import Director
 from causeurs.services import salon_stream
 from causeurs.services.tuning import current_tuning
 from causeurs.services.watch import Watch, watching
+from causeurs.store import evolution as evolution_store
 from causeurs.store import salon as salon_store
 from causeurs.store import views
 from causeurs.store.agents import built_in, find_member, members
@@ -231,10 +232,15 @@ class SalonService:
         """The Side bar's agents, without reading the conversation."""
         tokens = views.tokens_by_agent(salon_id)
         empty = dict.fromkeys(UsageKind, 0)
-        return tuple(
-            Seat(member=member, tokens=tokens.get(member.agent.id, empty))
-            for member in salon_store.cast(salon_id)
-        )
+        seats: list[Seat] = []
+        for member in salon_store.cast(salon_id):
+            mark = evolution_store.own_change_in_salon(member.agent.id, salon_id)
+            if mark is not None and salon_store.wrote_message_after(
+                salon_id, member.agent.id, mark.created_at
+            ):
+                mark = None
+            seats.append(Seat(member=member, tokens=tokens.get(member.agent.id, empty), mark=mark))
+        return tuple(seats)
 
     def entry(self, salon_id: int, event_seq: int) -> MessageView | ChangeView | None:
         """What one salon event shows in the conversation, as it is now."""

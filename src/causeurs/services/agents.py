@@ -28,22 +28,45 @@ from causeurs.facts.records import (
     AgentSummary,
     Blueprint,
     ChangeFacts,
+    FieldChange,
+    LogPage,
     SalonFacts,
+    SelfChange,
     Stamp,
 )
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.names import generate_name
+from causeurs.rules.evolution import (
+    OWN_FIELDS,
+    value_of,
+    yours,
+)
+from causeurs.rules.evolution import (
+    self_changes as agent_self_changes,
+)
 from causeurs.services.salons import SalonService
 from causeurs.services.tuning import current_tuning
 from causeurs.store import agents as agent_store
 from causeurs.store import evolution as evolution_store
 from causeurs.store import salon as salon_store
 from causeurs.texts import toasts
-from causeurs.texts.agents import EFFORT_LABELS
+from causeurs.texts.agents import EFFORT_LABELS, FIELD_LABELS
 
 logger = logging.getLogger(__name__)
 
 OPEN_STATES = (*RUNNING_STATES, SalonState.PAUSED)
+LOG_PAGE = 50
+MEMORY_FIELDS = ("memory", "memory_notes", "knowledge_notes")
+
+
+def _cleared_notes(agent: AgentFacts, hard: bool) -> list[FieldChange]:
+    """The notes a reset removes: knowledge notes always, memory notes too when hard."""
+    fields = ("memory_notes", "knowledge_notes") if hard else ("knowledge_notes",)
+    return [
+        FieldChange(field, str(getattr(agent, field)), "")
+        for field in fields
+        if str(getattr(agent, field))
+    ]
 
 
 class AgentNotFound(Exception):
@@ -157,6 +180,13 @@ class AgentService:
         if errors:
             return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
         changes = blueprint_changes(blueprint_of(current), blueprint)
+        for memory_field in MEMORY_FIELDS:
+            if memory_field not in fields:
+                continue
+            after = fields[memory_field].strip()
+            before = getattr(current, memory_field)
+            if after != before:
+                changes.append(FieldChange(memory_field, before, after))
         if not changes:
             return AgentResult(True, toasts.AGENT_UNCHANGED.format(name=current.name), current)
         facts = evolution_store.change_agent(agent_id, changes, self._stamp(salon_id))
@@ -176,11 +206,14 @@ class AgentService:
             return None
         return toasts.NAME_LOCKED.format(label=toasts.salon_label(salon))
 
-    def reset(self, agent_id: int, salon_id: int | None = None) -> OrderResult:
-        """Return the member to the blueprint of its first record."""
+    def reset(
+        self, agent_id: int, salon_id: int | None = None, *, hard: bool = False
+    ) -> OrderResult:
+        """Return the member to the blueprint of its first record, clearing its notes."""
         current = self._member(agent_id)
         first = evolution_store.first_blueprint(agent_id)
-        if blueprint_of(current) == first:
+        cleared = _cleared_notes(current, hard)
+        if blueprint_of(current) == first and not cleared:
             return OrderResult(False, toasts.AGENT_ALREADY_FIRST.format(name=current.name))
         if first.name != current.name:
             salon = self._locked_salon(agent_id)
@@ -191,7 +224,7 @@ class AgentService:
                         name=current.name, label=toasts.salon_label(salon)
                     ),
                 )
-        facts = evolution_store.reset_agent(agent_id, first, [], self._stamp(salon_id))
+        facts = evolution_store.reset_agent(agent_id, first, cleared, self._stamp(salon_id))
         logger.info("Agent reset: %s", facts.name)
         self._salons.caps_changed()
         return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
@@ -228,6 +261,42 @@ class AgentService:
         """The member's records, newest first."""
         self._member(agent_id)
         return evolution_store.changes(agent_id)
+
+    def log_page(
+        self,
+        agent_id: int,
+        author: ChangeAuthor | None = None,
+        before: int | None = None,
+    ) -> LogPage:
+        """The member's records older than that one, newest first, a page at a time."""
+        self._member(agent_id)
+        return evolution_store.changes_page(agent_id, author, before, LOG_PAGE)
+
+    def self_changes(self, agent_id: int) -> tuple[SelfChange, ...]:
+        """What the agent holds otherwise than the user wrote it."""
+        agent = self._member(agent_id)
+        return agent_self_changes(agent, evolution_store.changes(agent_id))
+
+    def undo(self, agent_id: int, field: str, salon_id: int | None = None) -> OrderResult:
+        """Put a field the agent has changed back to what the user last wrote."""
+        current = self._member(agent_id)
+        records = evolution_store.changes(agent_id)
+        if field not in OWN_FIELDS:
+            return OrderResult(False, toasts.NOTHING_TO_UNDO.format(name=current.name))
+        now = value_of(current, field)
+        written = yours(records, field)
+        if now == written:
+            return OrderResult(False, toasts.NOTHING_TO_UNDO.format(name=current.name))
+        evolution_store.change_agent(
+            agent_id,
+            [FieldChange(field, now, written)],
+            self._stamp(salon_id),
+        )
+        logger.info("Agent undone: %s (%s)", current.name, field)
+        return OrderResult(
+            True,
+            toasts.AGENT_UNDONE.format(name=current.name, field=FIELD_LABELS[field].lower()),
+        )
 
     async def available_models(self) -> ModelChoices:
         """The models the endpoint offers, or the reason there are none."""

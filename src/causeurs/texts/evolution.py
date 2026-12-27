@@ -2,7 +2,9 @@
 
 from collections.abc import Mapping
 
-from causeurs.facts.enums import ChangeRefusal
+from causeurs.facts.enums import ChangeKind, ChangeRefusal
+from causeurs.facts.records import TRAITS, ChangeFacts
+from causeurs.texts.agents import FIELD_LABELS
 
 KNOWLEDGE_NOTES_HEADER = "# What you have noted about the subjects"
 MEMORY_HEADER = "# What you remember"
@@ -52,3 +54,19 @@ REFUSALS: Mapping[ChangeRefusal, str] = {
     ChangeRefusal.OUT_OF_REACH: "that is further than you can go from who you are.",
     ChangeRefusal.TOO_SOON: "it is too soon after your last change of temperament.",
 }
+_VIEW_MARKS: Mapping[str, str] = {
+    "positions": "Changed a position",
+    "motivation": "Changed their motivation",
+    "assumptions": "Changed an assumption",
+}
+
+
+def mark_words(change: ChangeFacts) -> str:
+    """The few words the mark by the agent's name says of its newest record."""
+    if change.kind is ChangeKind.NOTED:
+        return "Took a note"
+    if change.kind is ChangeKind.TIDIED:
+        return "Tidied their notes"
+    if change.field in TRAITS:
+        return f"{FIELD_LABELS[change.field]} {change.before} to {change.after}"
+    return _VIEW_MARKS[change.field]
