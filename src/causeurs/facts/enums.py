@@ -150,6 +150,7 @@ class StreamKind(StrEnum):
     LIMIT = "limit"
     FAILED = "failed"
     SUMMARY = "summary"
+    CHANGE_REFUSED = "change_refused"
 
 
 class SummaryStep(StrEnum):

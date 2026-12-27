@@ -1,0 +1,294 @@
+"""What an agent reads of its notes and its changes, through the engine."""
+
+import itertools
+
+from factories import T0, make_agent, make_salon
+from fakes import EveryoneDirector, FakeModelClient, ScriptedDirector, agent_name
+from peewee import SqliteDatabase
+from rigs import Rig, rig
+
+from causeurs.engine.orders import Invite, Snooze, Wake
+from causeurs.facts.chat import ChatRequest
+from causeurs.facts.enums import ChangeAuthor, ChangeRefusal, StreamKind
+from causeurs.facts.records import Cause, FieldChange, Stamp
+from causeurs.rules.floor import FloorView
+from causeurs.store import salon as salon_store
+from causeurs.store import streams
+from causeurs.store.agents import Agent, get_agent
+from causeurs.store.evolution import add_note, change_agent
+from causeurs.store.salon import Salon, get_salon
+from causeurs.texts.evolution import (
+    CHANGE_NOT_MADE,
+    KNOWLEDGE_NOTES_HEADER,
+    MEMORY_NOTES_HEADER,
+    NEW_KNOWLEDGE_NOTE,
+    NEW_MEMORY_NOTE,
+    NEW_TRAIT,
+    NEW_VIEW,
+    REFUSALS,
+    TRAIT_HISTORY,
+    VIEW_HISTORY,
+)
+from causeurs.texts.prompt import TRAIT_TEXTS
+
+MEMORY_NOTE = "Tom doubted the triangle."
+KNOWLEDGE_NOTE = "Use decides meaning."
+MOTIVATION_BEFORE = "To find what is fixed."
+MOTIVATION_AFTER = "To show what words do."
+
+
+def requests_of(client: FakeModelClient, name: str) -> list[ChatRequest]:
+    return [request for request in client.all_requests if agent_name(request) == name]
+
+
+def news_entries() -> tuple[str, ...]:
+    return (
+        NEW_MEMORY_NOTE.format(note=MEMORY_NOTE),
+        NEW_KNOWLEDGE_NOTE.format(note=KNOWLEDGE_NOTE),
+        NEW_TRAIT.format(field="politeness", now=6, text=TRAIT_TEXTS["politeness"][1]),
+        NEW_VIEW.format(field="motivation", now=MOTIVATION_AFTER),
+    )
+
+
+def note_and_change(salon: Salon, sally: Agent) -> None:
+    """Sally notes twice, then changes her politeness and her motivation."""
+    stamp = Stamp(ChangeAuthor.AGENT, T0, salon.id)
+    add_note(sally.id, "memory_notes", MEMORY_NOTE, stamp)
+    add_note(sally.id, "knowledge_notes", KNOWLEDGE_NOTE, stamp)
+    change_agent(
+        sally.id,
+        [FieldChange("politeness", 5, 6)],
+        stamp,
+        Cause("I grew more patient."),
+    )
+    change_agent(
+        sally.id,
+        [FieldChange("motivation", MOTIVATION_BEFORE, MOTIVATION_AFTER)],
+        stamp,
+        Cause("The examples convinced me.", 1, "Tom Berg"),
+    )
+
+
+def assert_read_in_sections(request: ChatRequest) -> None:
+    """The notes and the history stand in the system message, not in the ending."""
+    system = request.messages[0].content
+    ending = request.messages[2].content
+    assert f"{MEMORY_NOTES_HEADER}\n- {MEMORY_NOTE}" in system
+    assert f"{KNOWLEDGE_NOTES_HEADER}\n- {KNOWLEDGE_NOTE}" in system
+    assert TRAIT_HISTORY.format(yours=5, reason="I grew more patient.") in system
+    assert (
+        VIEW_HISTORY.format(
+            yours=MOTIVATION_BEFORE, who="Tom Berg", reason="The examples convinced me."
+        )
+        in system
+    )
+    for entry in news_entries():
+        assert entry not in ending
+
+
+async def test_the_start_holds_still_while_notes_and_changes_come(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", motivation=MOTIVATION_BEFORE)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, EveryoneDirector())
+    stamp = Stamp(ChangeAuthor.AGENT, T0, salon.id)
+
+    await r.engine.run_beat()
+    add_note(sally.id, "memory_notes", MEMORY_NOTE, stamp)
+    await r.engine.run_beat()
+    add_note(sally.id, "knowledge_notes", KNOWLEDGE_NOTE, stamp)
+    await r.engine.run_beat()
+    change_agent(sally.id, [FieldChange("politeness", 5, 6)], stamp, Cause("I grew more patient."))
+    await r.engine.run_beat()
+    change_agent(
+        sally.id,
+        [FieldChange("motivation", MOTIVATION_BEFORE, MOTIVATION_AFTER)],
+        stamp,
+        Cause("The examples convinced me.", 1, "Tom Berg"),
+    )
+    for _ in range(3):
+        await r.engine.run_beat()
+
+    for agent in (sally, tom):
+        requests = requests_of(client, agent.name)
+        assert len(requests) >= 2
+        for before, after in itertools.pairwise(requests):
+            assert after.messages[0] == before.messages[0]
+            assert after.messages[1].content.startswith(before.messages[1].content)
+
+    last = requests_of(client, sally.name)[-1]
+    ending = last.messages[2].content
+    system = last.messages[0].content
+    for entry in news_entries():
+        assert ending.count(entry) == 1
+        assert entry not in system
+
+
+async def cut_beat(r: Rig, salon: Salon, client: FakeModelClient) -> ChatRequest:
+    """Run beats until the conversation is cut, and return the first request after the cut."""
+    start = get_salon(salon.id).stretch.start_seq
+    for _ in range(30):
+        seen = len(requests_of(client, "Sally Fisher"))
+        await r.engine.run_beat()
+        if get_salon(salon.id).stretch.start_seq != start:
+            return requests_of(client, "Sally Fisher")[seen]
+    raise AssertionError("no cut came")
+
+
+async def test_a_cut_moves_them_up(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", motivation=MOTIVATION_BEFORE)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom, conversation_max_tokens=60)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 40))
+    note_and_change(salon, sally)
+
+    after = await cut_beat(r, salon, client)
+
+    assert_read_in_sections(after)
+
+
+async def test_a_new_engine_reads_them_at_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", motivation=MOTIVATION_BEFORE)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    note_and_change(salon, sally)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+
+    await r.engine.run_beat()
+
+    after = requests_of(client, sally.name)[0]
+    assert_read_in_sections(after)
+
+
+async def test_a_snooze_and_a_wake_move_them_up(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", motivation=MOTIVATION_BEFORE)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id, tom.id]] * 10))
+    await r.engine.run_beat()
+    note_and_change(salon, sally)
+    r.engine.apply(Snooze(agent_id=sally.id))
+    await r.engine.run_beat()
+    r.engine.apply(Wake(agent_id=sally.id))
+    seen = len(requests_of(client, sally.name))
+
+    await r.engine.run_beat()
+
+    assert len(requests_of(client, sally.name)) > seen
+    assert_read_in_sections(requests_of(client, sally.name)[seen])
+
+
+async def test_an_invite_reads_them_at_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher", motivation=MOTIVATION_BEFORE)
+    tom = make_agent("Tom Berg")
+    salon = make_salon(tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[tom.id], [sally.id]]))
+    await r.engine.run_beat()
+    note_and_change(salon, sally)
+    r.engine.apply(Invite(agent_id=sally.id))
+
+    await r.engine.run_beat()
+
+    after = requests_of(client, sally.name)[0]
+    assert_read_in_sections(after)
+
+
+async def test_an_edit_by_the_user_is_read_at_the_next_call(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * 4))
+    stamp = Stamp(ChangeAuthor.AGENT, T0, salon.id)
+    add_note(sally.id, "memory_notes", MEMORY_NOTE, stamp)
+    await r.engine.run_beat()
+    change_agent(
+        sally.id,
+        [FieldChange("memory_notes", f"- {MEMORY_NOTE}", "- The triangle is a habit.")],
+        Stamp(ChangeAuthor.YOU, T0, salon.id),
+    )
+    seen = len(requests_of(client, sally.name))
+
+    await r.engine.run_beat()
+
+    after = requests_of(client, sally.name)[seen]
+    system = after.messages[0].content
+    ending = after.messages[2].content
+    assert f"{MEMORY_NOTES_HEADER}\n- The triangle is a habit." in system
+    assert all(MEMORY_NOTE not in message.content for message in after.messages)
+    assert NEW_MEMORY_NOTE.format(note=MEMORY_NOTE) not in ending
+    assert NEW_MEMORY_NOTE.format(note="The triangle is a habit.") not in ending
+
+
+async def test_an_agent_read_before_an_edit_is_read_again(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
+    before = get_agent(sally.id)
+    change_agent(
+        sally.id,
+        [FieldChange("positions", "", "- Meaning lives in use.")],
+        Stamp(ChangeAuthor.YOU, T0, salon.id),
+    )
+
+    prompt = r.engine.context.prompt_input(before)
+
+    assert prompt.agent == get_agent(sally.id)
+    assert prompt.agent.profile.positions == "- Meaning lives in use."
+    assert prompt.news == ()
+
+
+async def test_a_change_counts_at_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = FakeModelClient()
+    director = ScriptedDirector([[sally.id], [sally.id]])
+    r = rig(salon.id, client, director)
+    await r.engine.run_beat()
+
+    change_agent(
+        sally.id,
+        [FieldChange("intensity", 5, 6)],
+        Stamp(ChangeAuthor.AGENT, T0, salon.id),
+        Cause("The talk sharpened me."),
+    )
+    await r.engine.run_beat()
+
+    def intensity(view: FloorView) -> int:
+        return next(c.intensity for c in view.candidates if c.agent_id == sally.id)
+
+    assert [intensity(view) for view in director.views] == [5, 6]
+
+
+async def test_a_refused_change_is_told_once(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]] * 4))
+    streams.add_entry(
+        salon.id,
+        sally.id,
+        StreamKind.CHANGE_REFUSED,
+        {"why": ChangeRefusal.NO_REASON.value, "after_seq": salon_store.last_seq(salon.id)},
+        T0,
+    )
+    sentence = CHANGE_NOT_MADE.format(why=REFUSALS[ChangeRefusal.NO_REASON])
+
+    await r.engine.run_beat()
+
+    told = requests_of(client, sally.name)[-1]
+    assert told.messages[2].content.startswith(sentence)
+
+    seen = len(requests_of(client, sally.name))
+    await r.engine.run_beat()
+
+    later = requests_of(client, sally.name)[seen]
+    assert sentence not in later.messages[2].content

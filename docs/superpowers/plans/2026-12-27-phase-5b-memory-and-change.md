@@ -443,3 +443,12 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - Commit: `Give an action a switch and a guide of its own`.
 - Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1315 passed).
 - Deviations: none. Left undone: none.
+
+### Task 4: What the agent reads
+
+- Done: `texts/evolution.py` (exact constants, `REFUSALS`); `StreamKind.CHANGE_REFUSED`; `PromptInput` gains `history`, `news`, `refused`; `builder.py` knowledge notes, `memory_section`, view and trait history, news first in all three endings, refusal in the two speaking endings; `SalonContext` tracks the log's newest id and each agent's wake, `bring_up_to_date`, `woke`, `prompt_input` reads the agent from the store, gives `before_news`, `news`, `self_changes` of the records that are not new, and a refusal until the agent speaks; `_cut_if_due` brings up to date; `apply` wakes after an `Invite` or `Wake` that was done.
+- Tests: `tests/test_memory_in_prompts.py` (the seven named tests plus `test_a_new_engine_reads_them_at_once` and `test_an_invite_reads_them_at_once`); `tests/test_prompt.py` (seven named tests); `tests/factories.py`, `tests/test_store.py`, `tests/test_listening.py`, `tests/test_facts.py` as planned.
+- Commit: `Let an agent read its memory, its notes and how it has changed`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1331 passed).
+- RF 3: fails with `before_news` skipped (`test_the_start_holds_still_while_notes_and_changes_come`); the cut without `bring_up_to_date` (`test_a_cut_moves_them_up`); the wake without `woke` (`test_a_snooze_and_a_wake_move_them_up`); the agent not read again (`test_an_agent_read_before_an_edit_is_read_again`).
+- Deviations: two extra engine tests (`test_a_new_engine_reads_them_at_once`, `test_an_invite_reads_them_at_once`); `test_a_refused_change_is_told_once` does not check a listening request (the listening exclusion is covered in `test_prompt.py`). Left undone: none.

@@ -9,7 +9,7 @@ from causeurs.engine.context import EngineDeps, EngineOptions, SalonContext
 from causeurs.engine.guarding import Guard
 from causeurs.engine.listening import Listening
 from causeurs.engine.measuring import Measuring
-from causeurs.engine.orders import Order, OrderResult, apply_order
+from causeurs.engine.orders import Invite, Order, OrderResult, Wake, apply_order
 from causeurs.engine.speaking import Speaking
 from causeurs.engine.summarizing import Summarizing
 from causeurs.facts.enums import SalonState, StreamKind
@@ -134,6 +134,7 @@ class SalonEngine:
             return False
         salon = self.context.salon()
         salon_store.set_stretch(self.salon_id, self._stretch(salon, jump))
+        self.context.bring_up_to_date()
         await self.listening.wait()
         return not self._budget.should_stop()
 
@@ -183,5 +184,7 @@ class SalonEngine:
     def apply(self, order: Order) -> OrderResult:
         """Apply the Chair's order between the engine's awaits; it never races a beat."""
         result = apply_order(self.context.recorder, order, self.context.options.presets)
+        if result.ok and isinstance(order, (Invite, Wake)):
+            self.context.woke(order.agent_id)
         self.listening.start()
         return result

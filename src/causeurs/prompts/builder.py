@@ -1,9 +1,10 @@
 """Turns an agent and its salon into a model request, in the fixed order that keeps caching valid.
 
 Order (least-changing first): the ground rules, the hard limits and the reply format → who the
-agent is, its temperament, positions, motivation and assumptions → its knowledge → (memory,
-phase 5) → this salon as the stretch began, with the running summary → the conversation → the
-ending. A test pins it; do not change it without the reviewer.
+agent is, its temperament, positions, motivation and assumptions, each with what moved it → its
+knowledge, the user's and its own notes → its memory, the user's and its own notes → this salon
+as the stretch began, with the running summary → the conversation → the ending, where what is
+new since the agent woke stands first. A test pins it; do not change it without the reviewer.
 """
 
 from collections.abc import Sequence
@@ -11,11 +12,41 @@ from dataclasses import dataclass
 
 from causeurs.facts.actions import ActionSpec
 from causeurs.facts.chat import ChatMessage, ChatRequest
-from causeurs.facts.enums import GuardCategory, ReasoningEffort, UsageKind
-from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
+from causeurs.facts.enums import (
+    ChangeKind,
+    ChangeRefusal,
+    GuardCategory,
+    ReasoningEffort,
+    UsageKind,
+)
+from causeurs.facts.records import (
+    TRAITS,
+    AgentFacts,
+    ChangeFacts,
+    MessageFacts,
+    SalonEventFacts,
+    SalonFacts,
+    SelfChange,
+)
 from causeurs.prompts.conversation import render_conversation
 from causeurs.prompts.settings import PromptSettings
+from causeurs.rules.evolution import VIEWS
 from causeurs.texts.agents import FIELD_LABELS
+from causeurs.texts.evolution import (
+    CAME_WITH_NOTHING,
+    CHANGE_NOT_MADE,
+    KNOWLEDGE_NOTES_HEADER,
+    MEMORY_HEADER,
+    MEMORY_NOTES_HEADER,
+    NEW_KNOWLEDGE_NOTE,
+    NEW_MEMORY_NOTE,
+    NEW_TRAIT,
+    NEW_VIEW,
+    NOTHING_HELD,
+    REFUSALS,
+    TRAIT_HISTORY,
+    VIEW_HISTORY,
+)
 from causeurs.texts.guard import (
     GUARD_RULE_NAMES,
     GUARD_RULES,
@@ -80,6 +111,9 @@ class PromptInput:
     trait_step: int
     guardrails: tuple[GuardCategory, ...] = ()
     withheld: GuardCategory | None = None
+    history: tuple[SelfChange, ...] = ()
+    news: tuple[ChangeFacts, ...] = ()
+    refused: ChangeRefusal | None = None
 
 
 def trait_text(value: int, texts: tuple[str, str, str]) -> str:
@@ -136,7 +170,16 @@ def persona_section(agent: AgentFacts) -> str:
     return "\n".join(lines)
 
 
-def temperament_section(agent: AgentFacts) -> str:
+def _history_of(history: Sequence[SelfChange], field: str) -> SelfChange | None:
+    return next((change for change in history if change.field == field), None)
+
+
+def _view_history(change: SelfChange) -> str:
+    yours = str(change.yours) or CAME_WITH_NOTHING
+    return VIEW_HISTORY.format(yours=yours, who=change.cause.moved_by, reason=change.cause.reason)
+
+
+def temperament_section(agent: AgentFacts, history: Sequence[SelfChange]) -> str:
     lines = [TEMPERAMENT_HEADER]
     for trait, value in (
         ("politeness", agent.profile.politeness),
@@ -145,45 +188,76 @@ def temperament_section(agent: AgentFacts) -> str:
         ("curiosity", agent.profile.curiosity),
         ("contrarianism", agent.profile.contrarianism),
     ):
-        lines.append(
-            TRAIT_LINE.format(
-                trait=FIELD_LABELS[trait],
-                value=value,
-                text=trait_text(value, TRAIT_TEXTS[trait]),
-            )
+        line = TRAIT_LINE.format(
+            trait=FIELD_LABELS[trait],
+            value=value,
+            text=trait_text(value, TRAIT_TEXTS[trait]),
         )
+        change = _history_of(history, trait)
+        if change is not None:
+            line += TRAIT_HISTORY.format(yours=change.yours, reason=change.cause.reason)
+        lines.append(line)
     return "\n".join(lines)
 
 
-def positions_section(agent: AgentFacts) -> str | None:
+def positions_section(agent: AgentFacts, history: Sequence[SelfChange]) -> str | None:
     positions = position_lines(agent.profile.positions)
-    if not positions:
+    change = _history_of(history, "positions")
+    if not positions and change is None:
         return None
     lines = [POSITIONS_HEADER]
     lines.extend(f"- {position}" for position in positions)
+    if not positions:
+        lines.append(NOTHING_HELD)
+    if change is not None:
+        lines.append(_view_history(change))
     return "\n".join(lines)
 
 
 def knowledge_section(agent: AgentFacts) -> str | None:
     knowledge = agent.profile.knowledge.strip()
-    if not knowledge:
-        return None
-    return "\n".join([KNOWLEDGE_HEADER, knowledge])
+    notes = agent.knowledge_notes.strip()
+    parts = []
+    if knowledge:
+        parts.append(f"{KNOWLEDGE_HEADER}\n{knowledge}")
+    if notes:
+        parts.append(f"{KNOWLEDGE_NOTES_HEADER}\n{notes}")
+    return "\n\n".join(parts) or None
 
 
-def motivation_section(agent: AgentFacts) -> str | None:
+def memory_section(agent: AgentFacts) -> str | None:
+    memory = agent.memory.strip()
+    notes = agent.memory_notes.strip()
+    parts = []
+    if memory:
+        parts.append(f"{MEMORY_HEADER}\n{memory}")
+    if notes:
+        parts.append(f"{MEMORY_NOTES_HEADER}\n{notes}")
+    return "\n\n".join(parts) or None
+
+
+def motivation_section(agent: AgentFacts, history: Sequence[SelfChange]) -> str | None:
     motivation = agent.profile.motivation.strip()
-    if not motivation:
+    change = _history_of(history, "motivation")
+    if not motivation and change is None:
         return None
-    return f"{MOTIVATION_HEADER}\n{motivation}"
+    lines = [MOTIVATION_HEADER, motivation or NOTHING_HELD]
+    if change is not None:
+        lines.append(_view_history(change))
+    return "\n".join(lines)
 
 
-def assumptions_section(agent: AgentFacts) -> str | None:
+def assumptions_section(agent: AgentFacts, history: Sequence[SelfChange]) -> str | None:
     assumptions = position_lines(agent.profile.assumptions)
-    if not assumptions:
+    change = _history_of(history, "assumptions")
+    if not assumptions and change is None:
         return None
     lines = [ASSUMPTIONS_HEADER]
     lines.extend(f"- {assumption}" for assumption in assumptions)
+    if not assumptions:
+        lines.append(NOTHING_HELD)
+    if change is not None:
+        lines.append(_view_history(change))
     return "\n".join(lines)
 
 
@@ -232,9 +306,47 @@ def _withheld_note(prompt: PromptInput) -> str | None:
     return WITHHELD_NOTE.format(rule=GUARD_RULE_NAMES[prompt.withheld])
 
 
+def _news_lines(prompt: PromptInput) -> list[str]:
+    """What the agent noted and changed since it woke, oldest first, one entry per changed field."""
+    lines: list[str] = []
+    seen: set[str] = set()
+    for record in reversed(prompt.news):
+        if record.kind is ChangeKind.CHANGED:
+            if record.field in seen:
+                continue
+            seen.add(record.field)
+            if record.field in TRAITS:
+                value = int(record.after or 0)
+                lines.append(
+                    NEW_TRAIT.format(
+                        field=record.field,
+                        now=value,
+                        text=trait_text(value, TRAIT_TEXTS[record.field]),
+                    )
+                )
+            elif record.field in VIEWS:
+                lines.append(NEW_VIEW.format(field=record.field, now=record.after))
+        elif record.kind is ChangeKind.NOTED:
+            if record.field == "memory_notes":
+                lines.append(NEW_MEMORY_NOTE.format(note=record.after))
+            elif record.field == "knowledge_notes":
+                lines.append(NEW_KNOWLEDGE_NOTE.format(note=record.after))
+    lines.reverse()
+    return lines
+
+
+def _refusal_line(prompt: PromptInput) -> str | None:
+    if prompt.refused is None:
+        return None
+    return CHANGE_NOT_MADE.format(why=REFUSALS[prompt.refused])
+
+
 def ending(prompt: PromptInput, turn: str = YOUR_TURN, cut_in_on: Sequence[int] = ()) -> str:
     """What changes every call, after the conversation."""
-    lines = []
+    lines = _news_lines(prompt)
+    refusal = _refusal_line(prompt)
+    if refusal is not None:
+        lines.append(refusal)
     note = _withheld_note(prompt)
     if note is not None:
         lines.append(note)
@@ -284,11 +396,12 @@ def _system(prompt: PromptInput, specs: Sequence[ActionSpec]) -> str:
         LISTEN_GUIDE,
         *_guides(prompt, specs),
         persona_section(agent),
-        temperament_section(agent),
-        positions_section(agent),
-        motivation_section(agent),
-        assumptions_section(agent),
+        temperament_section(agent, prompt.history),
+        positions_section(agent, prompt.history),
+        motivation_section(agent, prompt.history),
+        assumptions_section(agent, prompt.history),
         knowledge_section(agent),
+        memory_section(agent),
         salon_section(prompt),
     ]
     return "\n\n".join(section for section in sections if section is not None)
@@ -332,7 +445,9 @@ def build_listen_request(
 ) -> ChatRequest:
     """The same prompt as speaking, ended by the listening turn for the messages heard."""
     agent = prompt.agent
-    lines = [HAND_UP] if prompt.hand_raised else []
+    lines = _news_lines(prompt)
+    if prompt.hand_raised:
+        lines.append(HAND_UP)
     entries = ", ".join(
         HEARD_ENTRY.format(seq=message.seq, author=message.author_name)
         + (NAMES_YOU if agent.id in message.mention_ids else "")
@@ -360,8 +475,13 @@ def build_outburst_request(
 ) -> ChatRequest:
     """The speaking prompt, ended by the outburst turn for the message that provoked it."""
     agent = prompt.agent
+    lines = _news_lines(prompt)
+    refusal = _refusal_line(prompt)
+    if refusal is not None:
+        lines.append(refusal)
     note = _withheld_note(prompt)
-    lines = [note] if note is not None else []
+    if note is not None:
+        lines.append(note)
     if prompt.hand_raised:
         lines.append(HAND_UP)
     lines.append(CEILING_LINES[prompt.glasl_ceiling])

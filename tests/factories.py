@@ -4,9 +4,11 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from causeurs.facts.enums import Mode, SalonState
+from causeurs.catalog.blueprint import blueprint_of, blueprint_values
+from causeurs.facts.enums import AgentKind, ChangeAuthor, ChangeKind, Mode, SalonState
 from causeurs.facts.records import AgentFacts, CastMember
 from causeurs.store.agents import Agent, agent_facts
+from causeurs.store.evolution import AgentChange
 from causeurs.store.salon import Invitation, Report, Salon, SalonNumber, cast
 
 T0 = datetime(2026, 12, 5, tzinfo=UTC)
@@ -15,7 +17,24 @@ T0 = datetime(2026, 12, 5, tzinfo=UTC)
 def make_agent(name: str = "Sally Fisher", **fields: Any) -> Agent:
     values: dict[str, Any] = {"role": "semiotician", "model": "test-model", "created_at": T0}
     values.update(fields)
-    return Agent.create(name=name, **values)
+    agent = Agent.create(name=name, **values)
+    if agent.kind == AgentKind.MEMBER.value:
+        snapshot = blueprint_values(blueprint_of(agent_facts(agent)))
+        AgentChange.create(
+            agent=agent,
+            kind=ChangeKind.CREATED.value,
+            field="",
+            before=None,
+            after=None,
+            snapshot=json.dumps(snapshot, ensure_ascii=False),
+            author=ChangeAuthor.YOU.value,
+            salon=None,
+            reason="",
+            created_at=T0,
+            moved_by_seq=None,
+            moved_by="",
+        )
+    return agent
 
 
 def make_member(name: str = "Sally Fisher", **fields: Any) -> AgentFacts:
