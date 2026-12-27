@@ -258,11 +258,11 @@ def test_the_agent_page_names_its_salon_in_a_save_and_a_reset(
     reset = chair.put(f"/agents/{hana}/version?salon={salon_id}", data={"version": "first"})
 
     assert saved.status_code == reset.status_code == 200
-    newest_first = evolution_store.changes(hana)
+    newest_first = evolution_store.changes_after(hana, 0)
     assert newest_first[0].kind is ChangeKind.RESET
     assert [change.salon_id for change in newest_first[:-1]] == [salon_id] * (len(newest_first) - 1)
     chair.put(f"/agents/{hana}", data={"name": "Hana Sato", "model": "model-a", "politeness": "4"})
-    assert evolution_store.changes(hana)[0].salon_id is None
+    assert evolution_store.changes_after(hana, 0)[0].salon_id is None
 
 
 def test_the_summary_is_read_on_the_dashboard(

@@ -91,7 +91,7 @@ def test_an_edit_remembers_its_salon() -> None:
     assert first.ok
     assert second.ok
     assert reset.ok
-    records = evolution_store.changes(sally.id)
+    records = evolution_store.changes_after(sally.id, 0)
     assert [(record.kind, record.salon_id) for record in records] == [
         (ChangeKind.RESET, salon.id),
         (ChangeKind.CHANGED, None),

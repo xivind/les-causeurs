@@ -28,7 +28,6 @@ from causeurs.facts.records import (
     AgentProfile,
     AgentSummary,
     Blueprint,
-    ChangeFacts,
     FieldChange,
     LogPage,
     SalonFacts,
@@ -258,11 +257,6 @@ class AgentService:
         agent_store.delete_agent(agent_id)
         logger.info("Agent deleted: %s", current.name)
         return OrderResult(True, toasts.AGENT_DELETED.format(name=current.name))
-
-    def evolution_log(self, agent_id: int) -> list[ChangeFacts]:
-        """The member's records, newest first."""
-        self._member(agent_id)
-        return evolution_store.changes(agent_id)
 
     def log_page(
         self,

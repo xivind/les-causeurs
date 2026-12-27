@@ -210,12 +210,6 @@ def _change_facts(row: AgentChange) -> ChangeFacts:
     )
 
 
-def changes(agent_id: int) -> list[ChangeFacts]:
-    """The agent's records, newest first."""
-    rows = AgentChange.select().where(AgentChange.agent == agent_id).order_by(AgentChange.id.desc())
-    return [_change_facts(row) for row in rows]
-
-
 def changes_after(agent_id: int, change_id: int) -> list[ChangeFacts]:
     """The agent's records newer than that one, newest first."""
     rows = (

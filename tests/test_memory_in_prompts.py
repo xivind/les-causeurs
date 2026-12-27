@@ -20,7 +20,13 @@ from causeurs.rules.floor import FloorView
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.store.agents import Agent, get_agent
-from causeurs.store.evolution import add_note, change_agent, tidy_notes
+from causeurs.store.evolution import (
+    add_note,
+    change_agent,
+    changes_after,
+    last_change_id,
+    tidy_notes,
+)
 from causeurs.store.salon import Salon, get_salon
 from causeurs.texts.evolution import (
     CHANGE_NOT_MADE,
@@ -219,18 +225,24 @@ async def test_prompt_input_reads_standing_and_fresh_records_only(
         [FieldChange("memory_notes", current.memory_notes, "- Tidied.")],
         stamp,
     )
+    woke_id = last_change_id()
     client = FakeModelClient()
     r = rig(salon.id, client, ScriptedDirector([[]]))
     change_agent(sally.id, [FieldChange("politeness", 5, 6)], stamp, Cause("Second."))
+    change_agent(sally.id, [FieldChange("positions", "- B", "- C")], stamp, Cause("Third."))
 
-    def fail(_agent_id: int) -> list[ChangeFacts]:
-        raise AssertionError("changes() was called")
+    read: list[int] = []
 
-    monkeypatch.setattr(context_module, "changes", fail, raising=False)
+    def reading(agent_id: int, change_id: int) -> list[ChangeFacts]:
+        read.append(change_id)
+        return changes_after(agent_id, change_id)
+
+    monkeypatch.setattr(context_module, "changes_after", reading)
 
     prompt = r.engine.context.prompt_input(get_agent(sally.id))
 
-    assert [record.field for record in prompt.news] == ["politeness"]
+    assert read == [woke_id]
+    assert [record.field for record in prompt.news] == ["politeness", "positions"]
     assert prompt.history == (SelfChange("positions", "- A", "- B", Cause("First.")),)
     assert (prompt.agent.profile.positions, prompt.agent.profile.politeness) == ("- B", 5)
 

@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from causeurs.facts.enums import (
     AgentKind,
     ChangeAuthor,
@@ -515,3 +517,8 @@ def test_too_soon_wins_over_too_far() -> None:
         )
         is ChangeRefusal.TOO_SOON
     )
+
+
+def test_a_field_the_log_does_not_know_is_an_error() -> None:
+    with pytest.raises(LookupError):
+        yours([], "positions")

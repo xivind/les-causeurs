@@ -39,7 +39,7 @@ from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.rules.evolution import EvolutionSettings, with_note
 from causeurs.store.agents import Agent, built_in, get_agent
-from causeurs.store.evolution import change_agent, changes
+from causeurs.store.evolution import change_agent, changes_after
 from causeurs.store.salon import Message, SalonEvent, get_salon, set_limit
 from causeurs.store.streams import entries, entries_of_kind
 from causeurs.texts.guard import CHANGE_FOR_GUARD
@@ -82,7 +82,7 @@ async def test_a_note_is_kept_when_speaking_and_when_listening(db: SqliteDatabas
     sally_now, tom_now = get_agent(sally.id), get_agent(tom.id)
     assert sally_now.memory_notes == f"- {MEMORY_NOTE}"
     assert tom_now.knowledge_notes == f"- {KNOWLEDGE_NOTE}"
-    sally_record, tom_record = changes(sally.id)[0], changes(tom.id)[0]
+    sally_record, tom_record = changes_after(sally.id, 0)[0], changes_after(tom.id, 0)[0]
     assert (sally_record.kind, sally_record.field, sally_record.after) == (
         ChangeKind.NOTED,
         "memory_notes",
@@ -120,7 +120,7 @@ async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
     await r.engine.run_beat()
 
     assert get_agent(sally.id).memory_notes == existing
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     too_many = notes_tokens(with_note(existing, long_note), "")
     assert r.toasts() == [
         Toast(
@@ -146,7 +146,10 @@ async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
     sally_now = get_agent(sally.id)
     assert sally_now.memory_notes == "- A"
     assert sally_now.knowledge_notes == ""
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.NOTED, ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [
+        ChangeKind.NOTED,
+        ChangeKind.CREATED,
+    ]
     too_many = notes_tokens(sally_now.memory_notes, with_note("", "y" * 56))
     assert r.toasts() == [
         Toast(
@@ -229,7 +232,7 @@ async def test_a_view_changes_with_the_message_that_moved_it(db: SqliteDatabase)
 
     await r.engine.run_beat()
 
-    moved = changes(sally.id)[0]
+    moved = changes_after(sally.id, 0)[0]
     assert get_agent(sally.id).profile.positions == "- Meaning lives in use."
     assert (
         moved.kind,
@@ -255,7 +258,7 @@ async def test_a_view_changes_with_the_message_that_moved_it(db: SqliteDatabase)
 
     await r.engine.run_beat()
 
-    chair_moved = changes(sally.id)[0]
+    chair_moved = changes_after(sally.id, 0)[0]
     assert get_agent(sally.id).profile.assumptions == "- Signs are habits."
     assert (chair_moved.moved_by_seq, chair_moved.moved_by, chair_moved.reason) == (
         2,
@@ -312,7 +315,7 @@ async def test_the_users_texts_cannot_be_reached(db: SqliteDatabase) -> None:
     after = get_agent(sally.id)
     assert after == before
     assert refused_entries(salon.id, sally) == [ChangeRefusal.UNKNOWN_FIELD] * len(fields)
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     assert r.kinds().count("agent_changed") == 0
 
 
@@ -375,7 +378,7 @@ async def _a_withheld_change_keeps_the_message_alone() -> None:
     assert Message.select().where(Message.salon == salon.id).count() == 1
     assert sally_now.profile.positions == POSITIONS
     assert (sally_now.memory_notes, sally_now.knowledge_notes) == ("", "")
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     withheld = [dict(e.data) for e in entries(salon.id, sally.id) if e.kind is StreamKind.WITHHELD]
     assert withheld == [{"text": "I now hold it.", "category": "hate", "after_seq": 1}]
 
@@ -461,7 +464,7 @@ async def test_a_lost_reply_changes_nothing(db: SqliteDatabase) -> None:
     sally_now = get_agent(sally.id)
     assert sally_now.profile.positions == positions
     assert sally_now.memory_notes == ""
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     assert refused_entries(salon.id, sally) == []
     assert Message.select().count() == 1
 
@@ -559,7 +562,7 @@ async def test_switched_off(db: SqliteDatabase) -> None:
     sally_now = get_agent(sally.id)
     assert sally_now.profile.positions == positions
     assert (sally_now.memory_notes, sally_now.knowledge_notes) == ("", "")
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     assert refused_entries(salon.id, sally) == []
     assert r.kinds().count("agent_changed") == 0
 
@@ -637,7 +640,7 @@ async def test_stored_before_it_is_announced(db: SqliteDatabase) -> None:
         def publish(self, item: HubItem) -> None:
             if isinstance(item, StatusUpdate) and item.kind == "agent_changed":
                 agent_id = int(item.payload["agent_id"])
-                self.seen.append((get_agent(agent_id), changes(agent_id)))
+                self.seen.append((get_agent(agent_id), changes_after(agent_id, 0)))
             super().publish(item)
 
     positions = "- Meaning is in the sign."
@@ -707,7 +710,7 @@ async def test_no_change_without_a_message(db: SqliteDatabase) -> None:
     await r.engine.run_beat()
 
     assert get_agent(sally.id).profile.positions == positions
-    assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
+    assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     assert refused_entries(salon.id, sally) == []
 
 
@@ -767,7 +770,7 @@ async def test_a_users_edit_while_the_agent_composes_stays(db: SqliteDatabase) -
     await r.engine.run_beat()
 
     assert get_agent(sally.id).profile.positions == "- First changed.\n- Second changed."
-    newest = changes(sally.id)[0]
+    newest = changes_after(sally.id, 0)[0]
     assert (newest.before, newest.after) == (
         "- First changed.\n- Second.",
         "- First changed.\n- Second changed.",
@@ -852,7 +855,7 @@ async def test_a_trait_change_with_moved_by_keeps_no_number_or_name(db: SqliteDa
 
     await r.engine.run_beat()
 
-    record = changes(sally.id)[0]
+    record = changes_after(sally.id, 0)[0]
     assert (record.kind, record.field, record.moved_by_seq, record.moved_by) == (
         ChangeKind.CHANGED,
         "politeness",

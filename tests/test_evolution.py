@@ -29,7 +29,6 @@ from causeurs.store.evolution import (
     add_agent,
     add_note,
     change_agent,
-    changes,
     changes_after,
     first_blueprint,
     last_change_id,
@@ -59,7 +58,7 @@ def test_adding_an_agent_writes_its_first_record(db: SqliteDatabase) -> None:
 
     assert facts.kind is AgentKind.MEMBER
     assert blueprint_of(facts) == HANA
-    records = changes(facts.id)
+    records = changes_after(facts.id, 0)
     assert records == [
         ChangeFacts(
             id=records[0].id,
@@ -87,7 +86,7 @@ def test_an_update_writes_one_record_per_change(db: SqliteDatabase) -> None:
     )
 
     assert blueprint_of(get_agent(facts.id)) == new
-    records = changes(facts.id)
+    records = changes_after(facts.id, 0)
     assert [record.kind for record in records] == [
         ChangeKind.CHANGED,
         ChangeKind.CHANGED,
@@ -125,7 +124,7 @@ def test_a_change_writes_only_its_own_fields(db: SqliteDatabase) -> None:
     assert after.profile.positions == "- Meaning is use."
     assert after.profile.intensity == HANA.profile.intensity
     assert after.model == HANA.model
-    records = changes(facts.id)
+    records = changes_after(facts.id, 0)
     assert [(record.field, record.before, record.after) for record in records[:2]] == [
         ("positions", "", "- Meaning is use."),
         ("politeness", 6, 7),
@@ -149,7 +148,7 @@ def test_a_note_is_a_record_of_its_own(db: SqliteDatabase) -> None:
 
     assert after.memory_notes == "- Sally argued for use.\n- Tom disagreed."
     assert after.knowledge_notes == ""
-    noted = [record for record in changes(facts.id) if record.kind is ChangeKind.NOTED]
+    noted = [record for record in changes_after(facts.id, 0) if record.kind is ChangeKind.NOTED]
     assert [(record.field, record.before, record.after) for record in noted] == [
         ("memory_notes", None, "Tom disagreed."),
         ("memory_notes", None, "Sally argued for use."),
@@ -179,7 +178,7 @@ def test_a_tidying_keeps_the_text_before(db: SqliteDatabase) -> None:
     after = get_agent(facts.id)
     assert after.memory_notes == "- second"
     assert after.knowledge_notes == ""
-    tidied = [record for record in changes(facts.id) if record.kind is ChangeKind.TIDIED]
+    tidied = [record for record in changes_after(facts.id, 0) if record.kind is ChangeKind.TIDIED]
     assert len(tidied) == 1
     assert (tidied[0].field, tidied[0].before, tidied[0].after) == (
         "memory_notes",
@@ -203,7 +202,7 @@ def test_an_edit_while_it_tidies_wins(db: SqliteDatabase) -> None:
         Stamp(ChangeAuthor.YOU, T0 + timedelta(minutes=3), None),
     )
     before = get_agent(facts.id)
-    before_records = changes(facts.id)
+    before_records = changes_after(facts.id, 0)
 
     stored = tidy_notes(
         facts.id,
@@ -217,7 +216,7 @@ def test_an_edit_while_it_tidies_wins(db: SqliteDatabase) -> None:
     assert stored is False
     assert get_agent(facts.id) == before
     assert before.knowledge_notes == "- fact"
-    assert changes(facts.id) == before_records
+    assert changes_after(facts.id, 0) == before_records
 
 
 def test_a_reset_clears_what_it_is_given(db: SqliteDatabase) -> None:
@@ -243,7 +242,7 @@ def test_a_reset_clears_what_it_is_given(db: SqliteDatabase) -> None:
     assert blueprint_of(after) == HANA
     assert after.memory_notes == "- kept"
     assert after.knowledge_notes == ""
-    records = changes(facts.id)
+    records = changes_after(facts.id, 0)
     assert records[0].kind is ChangeKind.RESET
     assert records[0].snapshot == blueprint_values(HANA)
     assert records[0].created_at == at
@@ -260,7 +259,7 @@ def test_the_records_since_and_how_the_agent_stands(db: SqliteDatabase) -> None:
     assert last_change_id() == 0
     facts = add_agent(HANA, YOU)
     created_id = last_change_id()
-    assert created_id == changes(facts.id)[0].id
+    assert created_id == changes_after(facts.id, 0)[0].id
     at = T0 + timedelta(minutes=1)
     user_stamp = Stamp(ChangeAuthor.YOU, at, None)
     agent_stamp = Stamp(ChangeAuthor.AGENT, at, None)
@@ -275,7 +274,7 @@ def test_the_records_since_and_how_the_agent_stands(db: SqliteDatabase) -> None:
     reset_agent(facts.id, HANA, [], user_stamp)
     newest = last_change_id()
 
-    assert newest == changes(facts.id)[0].id
+    assert newest == changes_after(facts.id, 0)[0].id
     assert [record.kind for record in changes_after(facts.id, created_id)] == [
         ChangeKind.RESET,
         ChangeKind.TIDIED,
@@ -300,7 +299,7 @@ def test_a_reset_writes_the_blueprint_and_a_record(db: SqliteDatabase) -> None:
     reset_agent(facts.id, HANA, [], replace(YOU, now=T0 + timedelta(minutes=2)))
 
     assert blueprint_of(get_agent(facts.id)) == HANA
-    records = changes(facts.id)
+    records = changes_after(facts.id, 0)
     assert len(records) == 4
     assert records[0].kind is ChangeKind.RESET
     assert records[0].snapshot == blueprint_values(HANA)
@@ -327,7 +326,7 @@ def test_deleting_an_agent_deletes_its_log(db: SqliteDatabase) -> None:
     delete_agent(facts.id)
 
     assert Agent.get_or_none(Agent.id == facts.id) is None
-    assert changes(facts.id) == []
+    assert changes_after(facts.id, 0) == []
 
 
 def test_a_deleted_salon_leaves_the_record_without_it(db: SqliteDatabase) -> None:
@@ -346,7 +345,7 @@ def test_a_deleted_salon_leaves_the_record_without_it(db: SqliteDatabase) -> Non
 
     salon.delete_instance()
 
-    assert changes(facts.id)[0].salon_id is None
+    assert changes_after(facts.id, 0)[0].salon_id is None
 
 
 def test_invitation_counts(db: SqliteDatabase) -> None:

@@ -45,7 +45,7 @@ from causeurs.rules.evolution import EvolutionSettings
 from causeurs.rules.floor import FloorView
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import Agent, get_agent
-from causeurs.store.evolution import change_agent, changes
+from causeurs.store.evolution import change_agent, changes_after
 from causeurs.store.salon import (
     TokenUsage,
     agent_tokens,
@@ -90,7 +90,7 @@ def states(salon_id: int, agent_id: int) -> list[str]:
 
 
 def kinds(agent_id: int) -> list[ChangeKind]:
-    return [record.kind for record in reversed(changes(agent_id))]
+    return [record.kind for record in reversed(changes_after(agent_id, 0))]
 
 
 def low_report(seq: int) -> dict[str, Any]:
@@ -125,7 +125,7 @@ def assert_tidied(salon_id: int, agent_id: int, r: Rig) -> None:
     agent_now = get_agent(agent_id)
     assert agent_now.memory_notes == "- Short."
     assert agent_now.knowledge_notes == ""
-    records = list(reversed(changes(agent_id)))
+    records = list(reversed(changes_after(agent_id, 0)))
     assert [record.kind for record in records] == [
         ChangeKind.CREATED,
         ChangeKind.NOTED,
@@ -463,7 +463,7 @@ async def test_a_kind_left_empty_is_cleared_and_stays_in_the_log(db: SqliteDatab
 
     sally_now = get_agent(sally.id)
     assert (sally_now.memory_notes, sally_now.knowledge_notes) == ("- a", "")
-    records = changes(sally.id)
+    records = changes_after(sally.id, 0)
     assert [(record.kind, record.field, record.before, record.after) for record in records[:2]] == [
         (ChangeKind.TIDIED, "knowledge_notes", "- A fact.", ""),
         (ChangeKind.TIDIED, "memory_notes", f"- {NOTE}", "- a"),
