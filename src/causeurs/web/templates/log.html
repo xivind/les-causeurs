@@ -14,7 +14,7 @@
 <div class="log-layout">
   <section class="panel">
     <div class="log-top">
-      <p class="small muted">Every change, by {{ first }} or by you, newest first. {{ first }} may change its views and its temperament, and says why; the rest is yours.</p>
+      <p class="small muted">Every change, by {{ first }} or by you, newest first. {{ first }} takes notes, and may change its views and its temperament, saying why. The rest is yours.</p>
       <nav class="filters" aria-label="Filter the records">
         <a href="{{ came_from + "&" if came_from else "?" }}by=all" class="filter"{% if by == "all" %} aria-current="true"{% endif %}>All</a>
         <a href="{{ came_from + "&" if came_from else "?" }}by=agent" class="filter"{% if by == "agent" %} aria-current="true"{% endif %}>By {{ first }}</a>

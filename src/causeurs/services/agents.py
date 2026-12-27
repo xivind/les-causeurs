@@ -59,6 +59,20 @@ LOG_PAGE = 50
 MEMORY_FIELDS = ("memory", *NOTE_FIELDS)
 
 
+def _overtaken(
+    current: AgentFacts, fields: Mapping[str, str], seen: Mapping[str, str]
+) -> dict[str, str]:
+    """The fields an agent may change that hold neither what the user saw nor what they sent,
+    with what they hold now. White space is no difference: a page and a form write it their way."""
+    newer = {}
+    for name in (*OWN_FIELDS, *NOTE_FIELDS):
+        if name in fields and name in seen:
+            now = str(value_of(current, name))
+            if now.split() not in (seen[name].split(), fields[name].split()):
+                newer[name] = now
+    return newer
+
+
 def _cleared_notes(agent: AgentFacts, hard: bool) -> list[FieldChange]:
     """The notes a reset removes: knowledge notes always, memory notes too when hard."""
     fields = NOTE_FIELDS if hard else NOTE_FIELDS[1:]
@@ -75,13 +89,14 @@ class AgentNotFound(Exception):
 
 @dataclass(frozen=True)
 class AgentResult:
-    """What saving an agent did: whether it was saved, the toast, the agent, and a refusal per
-    field."""
+    """What saving an agent did: whether it was saved, the toast, the agent, a refusal per
+    field, and what a field holds now when the agent changed it first."""
 
     ok: bool
     message: str
     agent: AgentFacts | None = None
     errors: Mapping[str, str] = field(default_factory=dict)
+    newer: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -167,10 +182,20 @@ class AgentService:
         return AgentResult(True, toasts.AGENT_CREATED.format(name=facts.name), facts)
 
     def save(
-        self, agent_id: int, fields: Mapping[str, str], salon_id: int | None = None
+        self,
+        agent_id: int,
+        fields: Mapping[str, str],
+        salon_id: int | None = None,
+        seen: Mapping[str, str] | None = None,
     ) -> AgentResult:
-        """Store the changed fields of a member, one record per field, unless one is refused."""
+        """Store the changed fields of a member, one record per field, unless one is refused.
+        seen is what the user had before them, by field: a field the agent has changed since is
+        refused, so that no text of the agent's goes unread."""
         current = self._member(agent_id)
+        newer = _overtaken(current, fields, seen or {})
+        if newer:
+            errors = dict.fromkeys(newer, toasts.FIELD_OVERTAKEN)
+            return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors, newer)
         blueprint, errors = apply_fields(blueprint_of(current), fields)
         self._refuse_a_taken_name(fields, errors, agent_id)
         if "name" not in errors and blueprint.name != current.name:

@@ -9,10 +9,10 @@ from fastapi.responses import HTMLResponse
 from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, blueprint_of, blueprint_values
 from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
-from causeurs.facts.records import NOTE_FIELDS, TRAITS, AgentFacts, Blueprint, FieldValue
+from causeurs.facts.records import TRAITS, AgentFacts, Blueprint, FieldValue
 from causeurs.prompts.tokens import notes_tokens
 from causeurs.rules.evolution import OWN_FIELDS
-from causeurs.services.agents import AgentNotFound, AgentService, ModelChoices
+from causeurs.services.agents import MEMORY_FIELDS, AgentNotFound, AgentService, ModelChoices
 from causeurs.services.salons import SalonNotFound
 from causeurs.texts.agents import (
     ALL_AGENTS,
@@ -29,7 +29,6 @@ router = APIRouter()
 
 SWITCHES = ("takes_notes", "changes_itself")
 TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap", *SWITCHES)
-MEMORY_FIELDS = ("memory", *NOTE_FIELDS)
 MEMORY_SIZE = "evolution.memory_max_tokens"
 LOG_AUTHORS: Mapping[str, ChangeAuthor | None] = {
     "all": None,
@@ -82,13 +81,14 @@ def _form(data: Mapping[str, Any]) -> dict[str, str]:
 def _own(request: Request, agent: AgentFacts | None) -> dict[str, Any]:
     """What is the agent's own: the fields it has changed, by name, and the size of its notes."""
     if agent is None:
-        return {"changed": {}, "own_fields": OWN_FIELDS}
+        return {"changed": {}, "own_fields": OWN_FIELDS, "newer": {}}
     entries = {entry.spec.key: entry for entry in settings_service(request).entries()}
     return {
         "changed": {
             change.field: change for change in agent_service(request).self_changes(agent.id)
         },
         "own_fields": OWN_FIELDS,
+        "newer": {},
         "notes_size": notes_tokens(agent.memory_notes, agent.knowledge_notes),
         "memory_size": entries[MEMORY_SIZE].value,
     }
@@ -198,10 +198,13 @@ async def agent(request: Request, agent_id: int) -> Response:
 
 @router.put("/agents/{agent_id}", response_class=HTMLResponse)
 async def save_agent(request: Request, agent_id: int) -> Response:
-    """Store the fields sent, and answer with what they change on the page."""
+    """Store the fields sent, and answer with what they change on the page. The page sends one
+    field at a time, with the text it was showing in it."""
     service = agent_service(request)
-    fields = _form(await request.form())
-    result = service.save(agent_id, fields, _salon_from(request))
+    form = await request.form()
+    fields = _form(form)
+    seen = dict.fromkeys(fields, str(form["seen"])) if "seen" in form else None
+    result = service.save(agent_id, fields, _salon_from(request), seen)
     current = result.agent or _member(service, agent_id)
     context = {
         "agent": current,
@@ -209,6 +212,7 @@ async def save_agent(request: Request, agent_id: int) -> Response:
         "errors": result.errors,
         **_own(request, current),
         **_came_from(request),
+        "newer": result.newer,
     }
     headers = toast_header("ok" if result.ok else "warning", result.message)
     return page(request, "_agent_saved.html", context, headers=headers)

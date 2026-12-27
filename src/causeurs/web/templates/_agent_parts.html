@@ -24,9 +24,19 @@
 </div>
 {%- endmacro %}
 
-{% macro said(name, error, oob=False) -%}
-<div id="{{ name }}-said" class="said"{{ oob_mark(oob) }}>{% if error %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}</div>
+{# Under a field: why it was refused, and what it holds now when the agent was quicker. #}
+{% macro said(name, error, newer=none, oob=False) -%}
+<div id="{{ name }}-said" class="said"{{ oob_mark(oob) }}>{% if error %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}
+{%- if newer is not none %}
+<div class="own small muted">
+  <p class="own-yours">{{ newer or "(empty)" }}</p>
+  <p class="own-acts"><button type="button" class="link-button small" data-save="f-{{ name }}">Save mine</button><button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ newer }}" data-newer>Use the new one</button></p>
+</div>
+{%- endif %}</div>
 {%- endmacro %}
+
+{# An agent's first name in the text of its page, where a new one is put when it is renamed. #}
+{% macro first_name(agent) -%}<span class="first-name">{{ agent.name.split()[0] }}</span>{%- endmacro %}
 
 {# What a reset does, and the choice that makes it a hard one. #}
 {% macro reset_question(agent) -%}
@@ -35,7 +45,7 @@ hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {
 {%- endmacro %}
 
 {% macro long_text(name, value, bad=False, oob=False) -%}
-<textarea id="f-{{ name }}" name="{{ name }}" class="field area body{% if bad %} bad{% endif %}" rows="3"{% if bad %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-said"{{ oob_mark(oob) }}>
+<textarea id="f-{{ name }}" name="{{ name }}" class="field area body{% if bad %} bad{% endif %}" rows="3"{% if bad %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-badge {{ name }}-said"{{ oob_mark(oob) }}>
 {{ value }}</textarea>
 {%- endmacro %}
 
@@ -44,13 +54,13 @@ hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {
 {%- endmacro %}
 
 {% macro slider(name, value, bad=False, oob=False) -%}
-<input id="f-{{ name }}" name="{{ name }}" type="range" min="0" max="10" step="1" value="{{ value }}"{% if bad %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-said"{{ oob_mark(oob) }}>
+<input id="f-{{ name }}" name="{{ name }}" type="range" min="0" max="10" step="1" value="{{ value }}"{% if bad %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-badge {{ name }}-said"{{ oob_mark(oob) }}>
 {%- endmacro %}
 
 {# A field the agent holds otherwise than the user wrote it: a badge by its label, and under it
    what the user wrote, what moved the agent, the log and the way back. Empty for any other. #}
 {% macro badge(agent, name, change, oob=False) -%}
-<span id="{{ name }}-badge" class="own-badge hue-{{ agent.hue }}" data-hue-target{{ oob_mark(oob) }}>{% if change %}<span class="tag tag-own small">Changed by {{ agent.name.split()[0] }}</span>{% endif %}</span>
+<span id="{{ name }}-badge" class="hue-{{ agent.hue }}" data-hue-target{{ oob_mark(oob) }}>{% if change %}<span class="tag tag-own small">Changed by {{ first_name(agent) }}</span>{% endif %}</span>
 {%- endmacro %}
 
 {% macro own(agent, name, change, came_from, oob=False) -%}
@@ -58,11 +68,11 @@ hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {
 {%- if change %}
   {% if change.yours is string %}
   <p class="own-yours">{% if change.yours %}You wrote: “{{ change.yours }}”{% else %}You wrote nothing here.{% endif %}</p>
-  <p>Moved by #{{ change.cause.moved_by_seq }}, {{ change.cause.moved_by }}: “{{ change.cause.reason }}”</p>
+  <p>Moved by #{{ change.cause.moved_by_seq }}, {{ change.cause.moved_by | mover }}: “{{ change.cause.reason }}”</p>
   {% else %}
   <p>You set {{ change.yours }}. The reason: “{{ change.cause.reason }}”</p>
   {% endif %}
-  <p class="own-acts"><a href="/agents/{{ agent.id }}/log{{ came_from }}">{{ icon("history", "ico-sm") }}Evolution log</a><button type="button" class="link-button small" hx-delete="/agents/{{ agent.id }}/changes/{{ name }}{{ came_from }}" hx-swap="none">{{ icon("undo-2", "ico-sm") }}Undo {{ agent.name.split()[0] }}'s changes</button></p>
+  <p class="own-acts"><a href="/agents/{{ agent.id }}/log{{ came_from }}">{{ icon("history", "ico-sm") }}Evolution log</a><button type="button" class="link-button small" data-undo="f-{{ name }}" hx-delete="/agents/{{ agent.id }}/changes/{{ name }}{{ came_from }}" hx-swap="none">{{ icon("undo-2", "ico-sm") }}<span>Undo {{ first_name(agent) }}'s changes<span class="visually-hidden"> to {{ name }}</span></span></button></p>
 {% endif -%}
 </div>
 {%- endmacro %}

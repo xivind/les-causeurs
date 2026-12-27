@@ -15,6 +15,11 @@ BY_AGENT = Stamp(ChangeAuthor.AGENT, T0, None)
 MOVED = Cause("His example <b>held</b>.", 12, "Fred Faraday")
 
 
+def words(page: str) -> str:
+    """The page with the agent's first name as plain text."""
+    return page.replace('<span class="first-name">Nina</span>', "Nina")
+
+
 def nina(parts: Parts) -> int:
     """An agent that has changed a view and a trait, and noted something."""
     (agent_id,) = add_agents(parts, ["Nina Holm"])
@@ -28,7 +33,7 @@ def nina(parts: Parts) -> int:
 
 
 def test_a_changed_field_says_what_was_the_users(parts: Parts, chair: TestClient) -> None:
-    page = chair.get(f"/agents/{nina(parts)}").text
+    page = words(chair.get(f"/agents/{nina(parts)}").text)
 
     assert page.count("Changed by Nina</span>") == 2
     assert "You wrote: “Definitions come first.”" in page
@@ -63,7 +68,7 @@ def test_an_edit_takes_the_badge_away(parts: Parts, chair: TestClient) -> None:
 
 def test_the_memory_has_two_writers(parts: Parts, chair: TestClient) -> None:
     agent_id = nina(parts)
-    page = chair.get(f"/agents/{agent_id}").text
+    page = words(chair.get(f"/agents/{agent_id}").text)
     data = {"memory": "You met Fred.", "memory_notes": ""}
     for field, value in data.items():
         saved = chair.put(f"/agents/{agent_id}", data={field: value}, headers=HTMX)
@@ -132,7 +137,7 @@ def test_the_log_comes_a_page_at_a_time(parts: Parts, chair: TestClient) -> None
     assert url.replace("&", "&amp;") in log
     rest = chair.get(url, headers=HTMX).text
     assert rest.count("timeline-dot") == 3
-    assert "Earlier" not in rest.replace("Earlier below", "")
+    assert "Earlier" not in rest
 
 
 def test_the_mark_leads_to_the_log(parts: Parts, chair: TestClient) -> None:
@@ -145,3 +150,57 @@ def test_the_mark_leads_to_the_log(parts: Parts, chair: TestClient) -> None:
     assert page.count('class="seat-mark') == 1
     assert f'href="/agents/{ids[0]}/log?salon={salon.id}"' in page
     assert "Politeness 5 to 6" in page
+
+
+def test_a_save_never_drops_what_the_agent_wrote_meanwhile(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    url = f"/agents/{agent_id}"
+    shown = "- Fred quoted Peirce."
+    add_note(agent_id, "memory_notes", "Ida <i>left</i>.", BY_AGENT)
+    mine = {"memory_notes": "- Fred quoted Peirce well."}
+
+    refused = chair.put(url, data={**mine, "seen": shown}, headers=HTMX)
+    kept = get_agent(agent_id).memory_notes
+    newer = f"{shown}\n- Ida <i>left</i>."
+    saved = chair.put(url, data={**mine, "seen": newer.replace("\n", "\r\n")}, headers=HTMX)
+
+    assert toast(refused)["kind"] == "warning"
+    assert "This changed while the page was open, so yours is not saved." in refused.text
+    assert "- Ida &lt;i&gt;left&lt;/i&gt;.</p>" in refused.text
+    assert 'data-save="f-memory_notes"' in refused.text
+    assert kept == newer
+    assert "data-save" not in saved.text
+    assert get_agent(agent_id).memory_notes == mine["memory_notes"]
+
+
+def test_a_view_and_a_trait_changed_meanwhile_are_refused_too(
+    parts: Parts, chair: TestClient
+) -> None:
+    url = f"/agents/{nina(parts)}"
+
+    view = {"positions": "Mine.", "seen": "Definitions come first."}
+    trait = {"politeness": "2", "seen": "5"}
+    same = {"politeness": "6", "seen": "5"}
+    others = {"role": "Judge", "seen": "Something else"}
+
+    assert "Use comes first.</p>" in chair.put(url, data=view, headers=HTMX).text
+    assert 'data-default="6"' in chair.put(url, data=trait, headers=HTMX).text
+    assert "data-save" not in chair.put(url, data=same, headers=HTMX).text
+    assert "data-save" not in chair.put(url, data=others, headers=HTMX).text
+
+
+def test_the_user_is_you_as_the_one_who_moved_an_agent(parts: Parts, chair: TestClient) -> None:
+    (agent_id,) = add_agents(parts, ["Nina Holm"])
+    view = FieldChange("positions", "", "Use comes first.")
+    change_agent(agent_id, [view], BY_AGENT, Cause("Well put.", 3, "The Chair"))
+
+    assert "Moved by #3, you: “Well put.”" in chair.get(f"/agents/{agent_id}").text
+    assert "Moved by #3, you</p>" in chair.get(f"/agents/{agent_id}/log").text
+
+
+def test_a_new_name_reaches_every_text_of_the_page(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+
+    saved = chair.put(f"/agents/{agent_id}", data={"name": "Zoe Holm"}, headers=HTMX).text
+
+    assert '<span hx-swap-oob="innerHTML:.first-name">Zoe</span>' in saved

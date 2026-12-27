@@ -32,7 +32,7 @@
     <span>{{ shown(record.field, record.after) }}</span>
   </div>
   {% if record.reason %}<p class="remark muted">“{{ record.reason }}”</p>{% endif %}
-  {% if record.moved_by %}<p class="small muted">Moved by #{{ record.moved_by_seq }}, {{ record.moved_by }}</p>{% endif %}
+  {% if record.moved_by %}<p class="small muted">Moved by #{{ record.moved_by_seq }}, {{ record.moved_by | mover }}</p>{% endif %}
   {% endif %}
 </li>
 {% endfor %}

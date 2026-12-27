@@ -34,7 +34,7 @@
 {%- endmacro %}
 {% block title %}{{ agent.name if agent else "New agent" }} · Les Causeurs{% endblock %}
 {% block main %}
-{% set first = agent.name.split()[0] if agent else "" %}
+{% set first = parts.first_name(agent) if agent else "" %}
 <div class="builder-head hue-{{ values.hue }}" data-hue-target>
   {{ parts.avatar(values.name) }}
   {% if agent %}
@@ -113,9 +113,9 @@
       </section>
 
       {% if agent %}
-      <section id="memory" class="panel">
+      <section id="memory" class="panel" aria-labelledby="memory-title">
         <div>
-          <h2 class="heading panel-title">{{ icon("notebook-pen") }}Memory</h2>
+          <h2 id="memory-title" class="heading panel-title">{{ icon("notebook-pen") }}Memory</h2>
           <p class="small muted">What {{ first }} carries from salon to salon. No other agent ever sees it.</p>
         </div>
         {{ area("memory", first ~ " reads this and never changes it.", "Written by you", agent.memory) }}

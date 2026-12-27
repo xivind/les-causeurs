@@ -58,6 +58,14 @@
     document.getElementById("toasts").appendChild(card);
   }
 
+  /* A request that fails says so; an agent's field says it in its own words. */
+  function failed(event) {
+    var detail = event.detail;
+    if (detail.requestConfig.verb === "get" || detail.elt.matches("#builder [hx-put]")) return;
+    showToast("error", "The app did not answer, so nothing may have changed. Try again.");
+  }
+  ["htmx:sendError", "htmx:responseError", "htmx:timeout"].forEach(function (name) { document.addEventListener(name, failed); });
+
   document.addEventListener("toast", function (event) {
     showToast(event.detail.kind, event.detail.text, event.detail.title);
   });
@@ -158,8 +166,28 @@
       if (field.type === "checkbox") field.checked = button.dataset.default === "on";
       else field.value = button.dataset.default;
       field.focus();
+      field.dispatchEvent(new Event("input", { bubbles: true }));
       if (!same) field.dispatchEvent(new Event("change", { bubbles: true }));
     }
+  });
+  /* A field that was refused because the agent had changed it is sent again as it is. */
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-save]");
+    if (!button) return;
+    var field = document.getElementById(button.dataset.save);
+    field.focus();
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  /* Undo lets go of what is half written in its field: pressing it does not leave the field, and
+     the field holds no edit when it is drawn again, for either would save that text. */
+  document.addEventListener("mousedown", function (event) {
+    if (event.target.closest("[data-undo]")) event.preventDefault();
+  });
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-undo]");
+    if (!button) return;
+    var field = document.getElementById(button.dataset.undo);
+    field.value = field.defaultValue;
   });
   /* A switch is on or off; its value is what it sends when it is on. */
   function valueOf(field) {
@@ -205,6 +233,12 @@
     event.preventDefault();
     next = link.href;
   });
+  /* The text a field was showing goes along, so that a newer one by the agent is not lost. */
+  document.addEventListener("htmx:configRequest", function (event) {
+    var field = event.detail.elt;
+    var input = field.matches("#builder [hx-put]") && field.querySelector("textarea, input[type=range]");
+    if (input) event.detail.parameters.seen = input.defaultValue;
+  });
   function inputsOf(root) { return Array.prototype.slice.call(root.querySelectorAll("[name]")); }
   document.addEventListener("htmx:afterRequest", function (event) {
     var field = event.detail.elt;
@@ -216,10 +250,13 @@
       return;
     }
     var refused = field.querySelector(".said .err") !== null;
+    var newer = field.querySelector("[data-newer]");
     inputsOf(field).forEach(function (input) {
       if (input.classList.contains("field")) input.classList.toggle("bad", refused);
-      if (refused) input.setAttribute("aria-invalid", "true");
-      else {
+      if (refused) {
+        input.setAttribute("aria-invalid", "true");
+        if (newer) stored(input, newer.dataset.default);
+      } else {
         input.removeAttribute("aria-invalid");
         stored(input, String(event.detail.requestConfig.formData.getAll(input.name).pop()));
       }
