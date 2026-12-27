@@ -330,7 +330,7 @@ def _news_lines(prompt: PromptInput) -> list[str]:
                     )
                 )
             elif record.field in VIEWS:
-                lines.append(NEW_VIEW.format(field=record.field, now=record.after))
+                lines.append(NEW_VIEW.format(field=record.field, now=record.after or NOTHING_HELD))
         elif record.kind is ChangeKind.NOTED:
             if record.field == "memory_notes":
                 lines.append(NEW_MEMORY_NOTE.format(note=record.after))

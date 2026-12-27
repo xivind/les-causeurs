@@ -63,13 +63,20 @@ def fits(new: str, reason: str, settings: EvolutionSettings) -> bool:
 
 def _fold(text: str) -> str:
     """A line's text without a leading dash, white space runs as one space, case folded."""
-    body = text[2:] if text.startswith("- ") else text
-    return " ".join(body.split()).casefold()
+    folded = " ".join(text.split())
+    body = folded[2:] if folded.startswith("- ") else folded
+    return body.casefold()
 
 
 def _one_line(text: str) -> str:
-    """A new line on one line, its white space folded."""
-    return " ".join(text.split())
+    """A new line on one line, white space folded, without a leading dash."""
+    line = " ".join(text.split())
+    return line.removeprefix("- ").strip()
+
+
+def _has_dash(line: str) -> bool:
+    """Whether a line has a leading dash, an indented one included."""
+    return " ".join(line.split()).startswith("- ")
 
 
 def _judge_trait(
@@ -106,7 +113,7 @@ def _judge_line_view(wish: Wish, present: str) -> str | ChangeRefusal:
             return ChangeRefusal.NO_SUCH_LINE
         if wish.new:
             body = _one_line(wish.new)
-            prefix = "- " if lines[index].startswith("- ") else ""
+            prefix = "- " if _has_dash(lines[index]) else ""
             lines[index] = prefix + body
         else:
             del lines[index]
@@ -116,7 +123,7 @@ def _judge_line_view(wish: Wish, present: str) -> str | ChangeRefusal:
             return ChangeRefusal.NOTHING_NEW
         if any(_fold(line) == _fold(body) for line in lines):
             return ChangeRefusal.NOTHING_NEW
-        prefix = "- " if any(line.startswith("- ") for line in lines) else ""
+        prefix = "- " if any(_has_dash(line) for line in lines) else ""
         lines.append(prefix + body)
     return "\n".join(lines)
 
@@ -184,11 +191,11 @@ def yours(records: Sequence[ChangeFacts], field: str) -> FieldValue:
         if record.author is not ChangeAuthor.YOU:
             continue
         if record.kind in (ChangeKind.CREATED, ChangeKind.RESET):
-            if field in record.snapshot:
-                return record.snapshot[field]
-        elif record.kind is ChangeKind.CHANGED and record.field == field:
-            return record.after if record.after is not None else ""
-    return ""
+            return record.snapshot[field]
+        if record.kind is ChangeKind.CHANGED and record.field == field:
+            assert record.after is not None
+            return record.after
+    raise LookupError(field)
 
 
 def _cause_of(record: ChangeFacts) -> Cause:
@@ -223,8 +230,7 @@ def news(records: Sequence[ChangeFacts], woke_id: int) -> tuple[ChangeFacts, ...
             break
         if record.author is ChangeAuthor.YOU or record.kind is ChangeKind.TIDIED:
             break
-        if record.kind in (ChangeKind.NOTED, ChangeKind.CHANGED):
-            fresh.append(record)
+        fresh.append(record)
     fresh.reverse()
     return tuple(fresh)
 
@@ -233,7 +239,7 @@ def _undo(agent: AgentFacts, record: ChangeFacts) -> AgentFacts:
     field = record.field
     if record.kind is ChangeKind.NOTED:
         notes = str(value_of(agent, field))
-        line = f"- {_one_line(str(record.after or ''))}"
+        line = with_note("", str(record.after or ""))
         if notes == line:
             notes = ""
         elif notes.endswith(f"\n{line}"):
@@ -241,9 +247,6 @@ def _undo(agent: AgentFacts, record: ChangeFacts) -> AgentFacts:
         note_updates: dict[str, Any] = {field: notes}
         return replace(agent, **note_updates)
     before = record.before if record.before is not None else ""
-    if field in NOTE_FIELDS:
-        note_updates = {field: before}
-        return replace(agent, **note_updates)
     profile_updates: dict[str, Any] = {field: before}
     profile = replace(agent.profile, **profile_updates)
     return replace(agent, profile=profile)
@@ -252,6 +255,5 @@ def _undo(agent: AgentFacts, record: ChangeFacts) -> AgentFacts:
 def before_news(agent: AgentFacts, fresh: Sequence[ChangeFacts]) -> AgentFacts:
     """The agent as it stood before what is new, so that its sections stay as they were."""
     for record in reversed(fresh):
-        if record.kind in (ChangeKind.NOTED, ChangeKind.CHANGED):
-            agent = _undo(agent, record)
+        agent = _undo(agent, record)
     return agent

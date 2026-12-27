@@ -484,3 +484,12 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - RF 1: fails with `undo` taking the first record instead of the user's last write (`test_undo_brings_back_what_the_user_last_wrote`).
 - Deviations: `test_what_is_left_out`'s agent-change case now sits in another salon (an agent's change in the same salon is now shown); the self field words (`memory`, `knowledge notes`) live in `texts/stream.py` so the code-rules scan sees no shown words outside `texts/`; `mark_words` is tested in `tests/test_stream_lines.py`. Left undone: none.
 - Needs a browser check: the new self-change/note lines and their `history`/`notebook-pen` icons in the dashboard stream.
+
+### Review fixes: A1–A5 and B1–B8
+
+- Done: A1 one leading dash dropped in revised and added lines and in `with_note`, with `_undo` using `with_note`; A2 folding before dash detection so indented lines match; A3 `prompt_input` reads `changes_after` and `standing_changes`, computes `before_news` once, and `AgentService.self_changes`/`undo` use `standing_changes`; A4 empty `after` in `NEW_VIEW` shows `NOTHING_HELD`; A5 outburst reads `specs_for(prompt.agent)`.
+- Done: B1 `_messages_since` takes the records already read and returns `count - 1`; B2 `_moved_by` keeps only `AgentKind.MEMBER`; B3 `yours` raises `LookupError(field)` instead of empty fallbacks; B4 removed redundant branches in `news`, `before_news` and `_undo`; B5 `_refusal` reads `"why"` directly; B6 `change_line` drops the last `else`; B7 `MEMORY_FIELDS` built from `NOTE_FIELDS`, `_cleared_notes` uses `NOTE_FIELDS`, `undo` refuses an unknown field before reading the log, exact reset docstring; B8 `Recorder.note` leaves folding to `with_note`.
+- Tests: `test_a_new_line_keeps_one_dash`, `test_a_note_keeps_one_dash_and_before_news_undoes_it`, `test_an_indented_line_can_be_changed`, `test_prompt_input_reads_standing_and_fresh_records_only`, `test_a_view_let_go_of_says_nothing_now_in_the_news`, `test_an_outburst_reads_the_switch_as_it_is_when_its_call_starts`.
+- Commit: `Fix what the review of phase 5b found`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1375 passed).
+- Deviations: none. Left undone: the C tests follow in the next commit.

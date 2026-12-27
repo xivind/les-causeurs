@@ -2,20 +2,22 @@
 
 import itertools
 
+import pytest
 from factories import T0, make_agent, make_salon
 from fakes import EveryoneDirector, FakeModelClient, ScriptedDirector, agent_name
 from peewee import SqliteDatabase
 from rigs import Rig, rig
 
+import causeurs.engine.context as context_module
 from causeurs.engine.orders import Invite, Snooze, Wake
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import ChangeAuthor, ChangeRefusal, StreamKind
-from causeurs.facts.records import Cause, FieldChange, Stamp
+from causeurs.facts.records import Cause, ChangeFacts, FieldChange, SelfChange, Stamp
 from causeurs.rules.floor import FloorView
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
 from causeurs.store.agents import Agent, get_agent
-from causeurs.store.evolution import add_note, change_agent
+from causeurs.store.evolution import add_note, change_agent, tidy_notes
 from causeurs.store.salon import Salon, get_salon
 from causeurs.texts.evolution import (
     CHANGE_NOT_MADE,
@@ -196,6 +198,37 @@ async def test_an_invite_reads_them_at_once(db: SqliteDatabase) -> None:
 
     after = requests_of(client, sally.name)[0]
     assert_read_in_sections(after)
+
+
+async def test_prompt_input_reads_standing_and_fresh_records_only(
+    db: SqliteDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sally = make_agent("Sally Fisher", positions="- A")
+    tom = make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    stamp = Stamp(ChangeAuthor.AGENT, T0, salon.id)
+    change_agent(sally.id, [FieldChange("positions", "- A", "- B")], stamp, Cause("First."))
+    add_note(sally.id, "memory_notes", MEMORY_NOTE, stamp)
+    current = get_agent(sally.id)
+    assert tidy_notes(
+        sally.id,
+        [FieldChange("memory_notes", current.memory_notes, "- Tidied.")],
+        stamp,
+    )
+    client = FakeModelClient()
+    r = rig(salon.id, client, ScriptedDirector([[]]))
+    change_agent(sally.id, [FieldChange("politeness", 5, 6)], stamp, Cause("Second."))
+
+    def fail(_agent_id: int) -> list[ChangeFacts]:
+        raise AssertionError("changes() was called")
+
+    monkeypatch.setattr(context_module, "changes", fail, raising=False)
+
+    prompt = r.engine.context.prompt_input(get_agent(sally.id))
+
+    assert [record.field for record in prompt.news] == ["politeness"]
+    assert prompt.history == (SelfChange("positions", "- A", "- B", Cause("First.")),)
+    assert (prompt.agent.profile.positions, prompt.agent.profile.politeness) == ("- B", 5)
 
 
 async def test_an_edit_by_the_user_is_read_at_the_next_call(db: SqliteDatabase) -> None:

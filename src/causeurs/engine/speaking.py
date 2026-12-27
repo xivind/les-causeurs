@@ -190,9 +190,10 @@ class Speaking:
 
     def _outburst_request(self, agent: AgentFacts, seq: int) -> ChatRequest:
         """The outburst prompt: the salon as it is now, ending with the provoking message."""
+        prompt = self._context.prompt_input(agent, self._guard.note(agent))
         return build_outburst_request(
-            self._context.prompt_input(agent, self._guard.note(agent)),
+            prompt,
             seq,
-            specs_for(agent),
+            specs_for(prompt.agent),
             self._context.options.prompt,
         )

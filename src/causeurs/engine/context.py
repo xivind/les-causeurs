@@ -34,7 +34,7 @@ from causeurs.rules.evolution import (
 from causeurs.rules.floor import Director
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import get_agent
-from causeurs.store.evolution import changes, last_change_id
+from causeurs.store.evolution import changes_after, last_change_id, standing_changes
 from causeurs.store.salon import get_salon
 from causeurs.store.streams import entries_of_kind
 
@@ -137,15 +137,16 @@ class SalonContext:
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         member = self.member(agent.id)
         current = get_agent(agent.id)
-        records = changes(current.id)
-        fresh = news(records, self._woke_at.get(current.id, self._up_to))
+        woke_id = self._woke_at.get(current.id, self._up_to)
+        fresh = news(changes_after(current.id, woke_id), woke_id)
         fresh_ids = {record.id for record in fresh}
+        before = before_news(current, fresh)
         history = self_changes(
-            before_news(current, fresh),
-            [record for record in records if record.id not in fresh_ids],
+            before,
+            [record for record in standing_changes(current.id) if record.id not in fresh_ids],
         )
         return PromptInput(
-            before_news(current, fresh),
+            before,
             salon,
             others=self._others(salon, current),
             events=tuple(events),
@@ -168,9 +169,7 @@ class SalonContext:
         ]
         if not own:
             return None
-        why = own[-1].data.get("why")
-        if why is None:
-            return None
+        why = own[-1].data["why"]
         after_seq = int(own[-1].data["after_seq"])
         spoken = salon_store.messages_after(self.salon_id, after_seq)
         if any(message.author_id == agent.id for message in spoken):

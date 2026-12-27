@@ -627,12 +627,10 @@ def entry_line(timed: TimedEntry, context: LineContext) -> StreamLine | None:
 def change_line(change: ChangeFacts, context: LineContext) -> StreamLine | None:
     if change.author is ChangeAuthor.YOU:
         builder = _CHANGE_LINES.get(change.kind)
-    elif change.author is ChangeAuthor.AGENT:
+    else:
         if change.salon_id != context.salon_id:
             return None
         builder = _SELF_CHANGE_LINES.get(change.kind)
-    else:
-        return None
     if builder is None:
         return None
     return _line(change.created_at, LineSource.CHANGE, change.id, builder(change, context))

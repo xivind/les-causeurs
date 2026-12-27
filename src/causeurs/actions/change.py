@@ -1,6 +1,6 @@
 """Changing itself: an agent moves its views and its temperament, by the rules of change."""
 
-from datetime import datetime
+from collections.abc import Sequence
 
 from causeurs.actions.base import Action, ActionContext
 from causeurs.facts.actions import ActionSpec
@@ -11,7 +11,7 @@ from causeurs.facts.enums import (
     ChangeKind,
     ChangeRefusal,
 )
-from causeurs.facts.records import TRAITS, Cause
+from causeurs.facts.records import TRAITS, Cause, ChangeFacts
 from causeurs.prompts.reply import Reply
 from causeurs.rules.evolution import (
     OWN_FIELDS,
@@ -61,25 +61,20 @@ def _moved_by(ctx: ActionContext, agent_id: int, seq: int | None) -> tuple[bool,
         return False, ""
     if message.author_kind is AuthorKind.CHAIR:
         return True, message.author_name
-    if (
-        message.author_kind is AuthorKind.AGENT
-        and message.author_id is not None
-        and get_agent(message.author_id).kind is AgentKind.MEMBER
-    ):
+    if message.author_id is not None and get_agent(message.author_id).kind is AgentKind.MEMBER:
         return True, message.author_name
     return False, ""
 
 
-def _messages_since(agent_id: int, now: datetime) -> int | None:
+def _messages_since(agent_id: int, records: Sequence[ChangeFacts]) -> int | None:
     """Messages the agent wrote since its newest trait change, this change's own not counted."""
-    for record in standing_changes(agent_id):
+    for record in records:
         if (
             record.kind is ChangeKind.CHANGED
             and record.author is ChangeAuthor.AGENT
             and record.field in TRAITS
         ):
-            count = salon_store.messages_since(agent_id, record.created_at)
-            return count - 1 if now > record.created_at else count
+            return salon_store.messages_since(agent_id, record.created_at) - 1
     return None
 
 
@@ -90,14 +85,13 @@ def apply(ctx: ActionContext, reply: Reply) -> None:
         return
     agent = get_agent(ctx.agent.id)
     records = standing_changes(agent.id)
-    now = ctx.recorder.clock.now()
     if change.field in OWN_FIELDS:
         present = value_of(agent, change.field)
         written = yours(records, change.field)
     else:
         present = written = ""
     moved, mover = _moved_by(ctx, agent.id, change.moved_by)
-    standing = Standing(present, written, moved, _messages_since(agent.id, now))
+    standing = Standing(present, written, moved, _messages_since(agent.id, records))
     wish = Wish(change.field, change.old, change.new, change.reason)
     result = judge(wish, standing, ctx.evolution)
     if isinstance(result, ChangeRefusal):

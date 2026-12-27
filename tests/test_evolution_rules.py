@@ -406,3 +406,52 @@ def test_self_changes_names_the_cause() -> None:
 def test_with_note_folds_white_space() -> None:
     assert with_note("", "  one\n  note ") == "- one note"
     assert with_note("- one", "two") == "- one\n- two"
+
+
+def test_a_new_line_keeps_one_dash() -> None:
+    text = "- Definitions come first.\n- Use matters."
+    plain = "Definitions come first.\nUse matters."
+
+    def change(old: str, new: str, now: str = text) -> FieldChange | ChangeRefusal:
+        return judge(
+            Wish("positions", old, new, "why"),
+            Standing(now=now, yours=now, moved=True, messages_since=None),
+            SETTINGS,
+        )
+
+    assert change("Use matters.", "- Rules matter.") == FieldChange(
+        "positions", text, "- Definitions come first.\n- Rules matter."
+    )
+    assert change("Use matters.", "- Rules matter.", plain) == FieldChange(
+        "positions", plain, "Definitions come first.\nRules matter."
+    )
+    assert change("", "- Rules matter.") == FieldChange(
+        "positions", text, "- Definitions come first.\n- Use matters.\n- Rules matter."
+    )
+    assert change("", "- Rules matter.", plain) == FieldChange(
+        "positions", plain, "Definitions come first.\nUse matters.\nRules matter."
+    )
+
+
+def test_a_note_keeps_one_dash_and_before_news_undoes_it() -> None:
+    assert with_note("", "- A note.") == "- A note."
+    assert with_note("- One", "- Two.") == "- One\n- Two."
+    agent = make_agent(memory_notes="- Earlier\n- A note.")
+    noted = record(1, ChangeKind.NOTED, field="memory_notes", after="- A note.")
+
+    assert before_news(agent, (noted,)) == make_agent(memory_notes="- Earlier")
+
+
+def test_an_indented_line_can_be_changed() -> None:
+    text = "  - Definitions come first.\n  - Use matters."
+    standing = Standing(now=text, yours=text, moved=True, messages_since=None)
+
+    def change(old: str, new: str) -> FieldChange | ChangeRefusal:
+        return judge(Wish("positions", old, new, "why"), standing, SETTINGS)
+
+    assert change("- Use matters.", "Use counts.") == FieldChange(
+        "positions", text, "  - Definitions come first.\n- Use counts."
+    )
+    assert change("- Use matters.", "") == FieldChange(
+        "positions", text, "  - Definitions come first."
+    )

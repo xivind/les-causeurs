@@ -151,11 +151,10 @@ class Recorder:
         current = get_agent(agent.id)
         memory_notes = current.memory_notes
         knowledge_notes = current.knowledge_notes
-        folded = " ".join(note.split())
         if field == "memory_notes":
-            memory_notes = with_note(memory_notes, folded)
+            memory_notes = with_note(memory_notes, note)
         elif field == "knowledge_notes":
-            knowledge_notes = with_note(knowledge_notes, folded)
+            knowledge_notes = with_note(knowledge_notes, note)
         tokens = notes_tokens(memory_notes, knowledge_notes)
         if tokens > limit:
             self.toast("warning", NOTE_NOT_KEPT.format(name=agent.name, tokens=tokens, limit=limit))

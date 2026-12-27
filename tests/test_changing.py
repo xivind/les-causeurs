@@ -1,16 +1,27 @@
 """An agent taking notes and changing itself, through the engine."""
 
+import asyncio
 import json
+from dataclasses import replace
+from typing import Any
 
 from factories import make_agent, make_salon
-from fakes import FakeClock, FakeModelClient, RecordingHub, ScriptedDirector, agent_name
+from fakes import (
+    FakeClock,
+    FakeModelClient,
+    RecordingHub,
+    ScriptedDirector,
+    agent_name,
+    is_listen_request,
+    is_outburst_request,
+)
 from peewee import SqliteDatabase
-from rigs import Rig, rig
+from rigs import Rig, rig, with_director
 
 from causeurs.actions import specs_for
 from causeurs.engine import EngineDeps, EngineOptions, SalonEngine
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.chat import ChatRequest
+from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
     AgentKind,
     ChangeAuthor,
@@ -30,7 +41,7 @@ from causeurs.rules.evolution import EvolutionSettings, with_note
 from causeurs.store.agents import Agent, built_in, get_agent
 from causeurs.store.evolution import changes
 from causeurs.store.salon import Message, SalonEvent, get_salon, set_limit
-from causeurs.store.streams import entries
+from causeurs.store.streams import entries, entries_of_kind
 from causeurs.texts.guard import CHANGE_FOR_GUARD
 from causeurs.texts.toasts import NOTE_NOT_KEPT
 
@@ -551,6 +562,70 @@ async def test_switched_off(db: SqliteDatabase) -> None:
     assert [record.kind for record in changes(sally.id)] == [ChangeKind.CREATED]
     assert refused_entries(salon.id, sally) == []
     assert r.kinds().count("agent_changed") == 0
+
+
+class OutburstWaitsClient(FakeModelClient):
+    """Holds Ida's listen call so Tom's outburst waits for its slot."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.ida_started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        if is_listen_request(request) and agent_name(request) == "Ida Holm":
+            self.ida_started.set()
+            await self.release.wait()
+        return await super().chat(request)
+
+
+async def test_an_outburst_reads_the_switch_as_it_is_when_its_call_starts(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
+    salon = make_salon(sally, tom, ida)
+    report = {
+        "message": 1,
+        "relevance": 9,
+        "challenged": True,
+        "stance": "neither",
+        "thread": "answers",
+        "moved": False,
+        "tone": "calm",
+    }
+    client = OutburstWaitsClient(
+        ['{"message": "First point."}', '{"message": "I object."}'],
+        listen_scripts={"Tom Berg": [json.dumps({"reports": [report]})]},
+    )
+    r = rig(
+        salon.id,
+        client,
+        ScriptedDirector([[sally.id]]),
+        replace(with_director(outburst_max=1), ceiling=1),
+    )
+
+    task = asyncio.create_task(r.engine.run_beat())
+    await client.ida_started.wait()
+    for _ in range(100):
+        if entries_of_kind(salon.id, StreamKind.BURST_OUT):
+            break
+        await asyncio.sleep(0)
+    else:
+        raise AssertionError("Tom never burst out")
+    Agent.update(changes_itself=False).where(Agent.id == tom.id).execute()
+    client.release.set()
+    await task
+    await r.engine.listening.wait()
+
+    outbursts = [
+        request
+        for request in client.requests
+        if is_outburst_request(request) and agent_name(request) == "Tom Berg"
+    ]
+    assert len(outbursts) == 1
+    system = outbursts[0].messages[0].content
+    assert '  "change":' not in system
+    assert "# Changing yourself" not in system
 
 
 async def test_stored_before_it_is_announced(db: SqliteDatabase) -> None:

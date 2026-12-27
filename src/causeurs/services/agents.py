@@ -23,6 +23,7 @@ from causeurs.facts.enums import (
     SalonState,
 )
 from causeurs.facts.records import (
+    NOTE_FIELDS,
     AgentFacts,
     AgentProfile,
     AgentSummary,
@@ -56,12 +57,12 @@ logger = logging.getLogger(__name__)
 
 OPEN_STATES = (*RUNNING_STATES, SalonState.PAUSED)
 LOG_PAGE = 50
-MEMORY_FIELDS = ("memory", "memory_notes", "knowledge_notes")
+MEMORY_FIELDS = ("memory", *NOTE_FIELDS)
 
 
 def _cleared_notes(agent: AgentFacts, hard: bool) -> list[FieldChange]:
     """The notes a reset removes: knowledge notes always, memory notes too when hard."""
-    fields = ("memory_notes", "knowledge_notes") if hard else ("knowledge_notes",)
+    fields = NOTE_FIELDS if hard else NOTE_FIELDS[1:]
     return [
         FieldChange(field, str(getattr(agent, field)), "")
         for field in fields
@@ -209,7 +210,8 @@ class AgentService:
     def reset(
         self, agent_id: int, salon_id: int | None = None, *, hard: bool = False
     ) -> OrderResult:
-        """Return the member to the blueprint of its first record, clearing its notes."""
+        """Return the member to the blueprint of its first record, and clear its knowledge notes;
+        hard clears its memory notes too."""
         current = self._member(agent_id)
         first = evolution_store.first_blueprint(agent_id)
         cleared = _cleared_notes(current, hard)
@@ -275,14 +277,14 @@ class AgentService:
     def self_changes(self, agent_id: int) -> tuple[SelfChange, ...]:
         """What the agent holds otherwise than the user wrote it."""
         agent = self._member(agent_id)
-        return agent_self_changes(agent, evolution_store.changes(agent_id))
+        return agent_self_changes(agent, evolution_store.standing_changes(agent_id))
 
     def undo(self, agent_id: int, field: str, salon_id: int | None = None) -> OrderResult:
         """Put a field the agent has changed back to what the user last wrote."""
         current = self._member(agent_id)
-        records = evolution_store.changes(agent_id)
         if field not in OWN_FIELDS:
             return OrderResult(False, toasts.NOTHING_TO_UNDO.format(name=current.name))
+        records = evolution_store.standing_changes(agent_id)
         now = value_of(current, field)
         written = yours(records, field)
         if now == written:

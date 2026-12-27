@@ -920,6 +920,16 @@ def test_each_kind_of_news_stands_first_in_every_ending(db: SqliteDatabase) -> N
     assert "provoked you" in outburst
 
 
+def test_a_view_let_go_of_says_nothing_now_in_the_news(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    news = (a_change(agent, ChangeKind.CHANGED, "positions", "- Meaning lives in use.", "", 1),)
+    prompt = replace(prompt_for(agent, salon, events=(a_message(),)), news=news)
+
+    text = build_request(prompt, SPECS, SETTINGS).messages[2].content
+
+    assert NEW_VIEW.format(field="positions", now=NOTHING_HELD) in text
+
+
 def test_a_field_changed_twice_shows_only_its_newest_value(db: SqliteDatabase) -> None:
     agent, salon = solo()
     news = (
