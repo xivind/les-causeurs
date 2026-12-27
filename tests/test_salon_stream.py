@@ -2,17 +2,17 @@
 
 import random
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import pytest
 from factories import T0
 from fakes import FakeClock, FakeModelClient
 
-from causeurs.catalog.blueprint import blueprint_of
 from causeurs.engine.recorder import Recorder
 from causeurs.facts.enums import (
     AgentState,
+    ChangeAuthor,
     Limit,
     LineGroup,
     LineSource,
@@ -30,6 +30,7 @@ from causeurs.facts.records import (
     FieldChange,
     ReportFacts,
     SalonFacts,
+    Stamp,
     StreamCursor,
     StreamLine,
 )
@@ -38,7 +39,6 @@ from causeurs.services.salons import SalonNotFound
 from causeurs.store import evolution as evolution_store
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
-from causeurs.store.agents import get_agent
 from causeurs.wiring import Parts, build_in_memory
 
 ALL_GROUPS = set(LineGroup)
@@ -297,15 +297,15 @@ def test_two_salons_apart() -> None:
     late_at = history.b_closed_at + timedelta(milliseconds=500)
     assert history.a_started_at < early_at < history.b_started_at
     assert history.b_closed_at < late_at < history.a_closed_at
-    jonas = get_agent(history.jonas.id)
-    early = replace(blueprint_of(jonas), profile=replace(jonas.profile, intensity=6))
-    evolution_store.update_agent(
-        jonas.id, early, [FieldChange("intensity", 5, 6)], early_at, history.salon_a.id
+    evolution_store.change_agent(
+        history.jonas.id,
+        [FieldChange("intensity", 5, 6)],
+        Stamp(ChangeAuthor.YOU, early_at, history.salon_a.id),
     )
-    jonas = get_agent(history.jonas.id)
-    late = replace(blueprint_of(jonas), profile=replace(jonas.profile, curiosity=6))
-    evolution_store.update_agent(
-        jonas.id, late, [FieldChange("curiosity", 5, 6)], late_at, history.salon_a.id
+    evolution_store.change_agent(
+        history.jonas.id,
+        [FieldChange("curiosity", 5, 6)],
+        Stamp(ChangeAuthor.YOU, late_at, history.salon_a.id),
     )
 
     a_texts = _texts(_all_lines(parts, history.salon_a.id, ALL_GROUPS))

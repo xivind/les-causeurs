@@ -187,6 +187,8 @@ def _blank(tech: AgentTech) -> Blueprint:
         tech.max_tokens,
         tech.reasoning_effort,
         tech.token_cap,
+        tech.takes_notes,
+        tech.changes_itself,
     )
 
 
@@ -201,6 +203,8 @@ def _agent(blueprint: Blueprint) -> AgentFacts:
         blueprint.reasoning_effort,
         blueprint.token_cap,
         AgentKind.MEMBER,
+        takes_notes=blueprint.takes_notes,
+        changes_itself=blueprint.changes_itself,
     )
 
 

@@ -424,3 +424,14 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - RF 3: fails with the user's record no longer stopping `news` (`test_what_is_new_stops_at_a_user_or_a_tidying`).
 - Also proven: `test_a_trait_out_of_reach_may_only_come_back` fails without the "coming nearer" allowance; `test_a_trait_moves_within_its_limits` fails with `<` made `<=` for `trait_rest`.
 - Deviations: none. Left undone: none.
+
+### Task 2: Notes, switches and causes are stored
+
+- Done: `Agent` and `AgentChange` columns and facts; `Blueprint`, `AgentTech`, `_LIMITS`, `SETTING_TEXTS`, `FIELD_LABELS` switches and labels; `store/evolution.py` (`Stamp` on every write, `add_agent`, `change_agent`, `add_note`, `tidy_notes`, `reset_agent`, `last_change_id`, `changes_after`, `standing_changes`); migration step 12; `services/agents.py` `_stamp`; `services/model_check.py` switches; agent page `_text` and the two switch rows in `builder.html`.
+- Tests: the six named tests in `tests/test_evolution.py`, plus `test_the_records_since_and_how_the_agent_stands` for `last_change_id`, `changes_after` and `standing_changes`; `tests/test_migrations.py`, `tests/test_blueprint.py`, `tests/test_catalog.py`, `tests/test_stream_rows.py`, `tests/test_salon_stream.py` and `tests/test_agent_service.py` updated as planned.
+- Commit: `Store an agent's notes, its switches and what moved it`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1313 passed).
+- RF 2: fails with the before-comparison removed from `tidy_notes` (`test_an_edit_while_it_tidies_wins`).
+- Snapshots guard: fails with step 12's snapshot update removed (`test_step_12_gives_every_agent_its_notes_and_switches`).
+- Deviations: one extra test, `test_the_records_since_and_how_the_agent_stands`, covering three named interfaces the plan lists no test for. Left undone: none.
+- Needs a browser check: the two switch rows in Tech on the agent's page.

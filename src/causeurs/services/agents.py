@@ -15,7 +15,13 @@ from causeurs.catalog.records import AgentTech
 from causeurs.catalog.values import SettingRefused, check_value, format_value
 from causeurs.clock import Clock
 from causeurs.engine.orders import OrderResult
-from causeurs.facts.enums import RUNNING_STATES, AgentKind, ReasoningEffort, SalonState
+from causeurs.facts.enums import (
+    RUNNING_STATES,
+    AgentKind,
+    ChangeAuthor,
+    ReasoningEffort,
+    SalonState,
+)
 from causeurs.facts.records import (
     AgentFacts,
     AgentProfile,
@@ -23,6 +29,7 @@ from causeurs.facts.records import (
     Blueprint,
     ChangeFacts,
     SalonFacts,
+    Stamp,
 )
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.names import generate_name
@@ -93,8 +100,10 @@ class AgentService:
             max_tokens=tech.max_tokens,
             reasoning_effort=tech.reasoning_effort,
             token_cap=tech.token_cap,
+            takes_notes=tech.takes_notes,
+            changes_itself=tech.changes_itself,
         )
-        return evolution_store.add_agent(blueprint, self._clock.now())
+        return evolution_store.add_agent(blueprint, self._stamp(None))
 
     def members(self) -> list[AgentSummary]:
         """Every member, with the number of salons it is in."""
@@ -120,6 +129,8 @@ class AgentService:
             max_tokens=tech.max_tokens,
             reasoning_effort=tech.reasoning_effort,
             token_cap=tech.token_cap,
+            takes_notes=tech.takes_notes,
+            changes_itself=tech.changes_itself,
         )
 
     def add(self, fields: Mapping[str, str]) -> AgentResult:
@@ -128,7 +139,7 @@ class AgentService:
         self._refuse_a_taken_name(fields, errors)
         if errors:
             return AgentResult(False, toasts.AGENT_NOT_SAVED, None, errors)
-        facts = evolution_store.add_agent(blueprint, self._clock.now())
+        facts = evolution_store.add_agent(blueprint, self._stamp(None))
         logger.info("Agent created: %s", facts.name)
         return AgentResult(True, toasts.AGENT_CREATED.format(name=facts.name), facts)
 
@@ -148,9 +159,7 @@ class AgentService:
         changes = blueprint_changes(blueprint_of(current), blueprint)
         if not changes:
             return AgentResult(True, toasts.AGENT_UNCHANGED.format(name=current.name), current)
-        facts = evolution_store.update_agent(
-            agent_id, blueprint, changes, self._clock.now(), salon_id
-        )
+        facts = evolution_store.change_agent(agent_id, changes, self._stamp(salon_id))
         logger.info("Agent saved: %s (%d changes)", facts.name, len(changes))
         self._salons.caps_changed()
         template = (
@@ -182,7 +191,7 @@ class AgentService:
                         name=current.name, label=toasts.salon_label(salon)
                     ),
                 )
-        facts = evolution_store.reset_agent(agent_id, first, self._clock.now(), salon_id)
+        facts = evolution_store.reset_agent(agent_id, first, [], self._stamp(salon_id))
         logger.info("Agent reset: %s", facts.name)
         self._salons.caps_changed()
         return OrderResult(True, toasts.AGENT_RESET.format(name=facts.name))
@@ -195,7 +204,7 @@ class AgentService:
             name=generate_name(self._rng, avoid=[agent.name for agent in agent_store.members()]),
             hue=least_used_hue(agent_store.member_hue_counts()),
         )
-        facts = evolution_store.add_agent(blueprint, self._clock.now())
+        facts = evolution_store.add_agent(blueprint, self._stamp(None))
         logger.info("Agent duplicated: %s from %s", facts.name, current.name)
         return AgentResult(
             True,
@@ -271,6 +280,10 @@ class AgentService:
                 name=agent.name, temperature=format_value(temperature)
             ),
         )
+
+    def _stamp(self, salon_id: int | None) -> Stamp:
+        """The user's stamp: now, and the salon the change was made from."""
+        return Stamp(ChangeAuthor.YOU, self._clock.now(), salon_id)
 
     def _refuse_a_taken_name(
         self, fields: Mapping[str, str], errors: dict[str, str], own_id: int | None = None

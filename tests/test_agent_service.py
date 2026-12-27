@@ -65,6 +65,8 @@ HANA = Blueprint(
     max_tokens=300,
     reasoning_effort=ReasoningEffort.MODEL_DEFAULT,
     token_cap=100_000,
+    takes_notes=True,
+    changes_itself=True,
 )
 
 
@@ -196,6 +198,8 @@ def test_save_logs_each_changed_field() -> None:
         max_tokens=300,
         reasoning_effort=ReasoningEffort.MODEL_DEFAULT,
         token_cap=100_000,
+        takes_notes=True,
+        changes_itself=True,
     )
     log = parts.agents.evolution_log(added.agent.id)
     assert [record.kind for record in log] == [

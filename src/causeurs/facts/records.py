@@ -83,6 +83,8 @@ class Blueprint:
     max_tokens: int
     reasoning_effort: ReasoningEffort
     token_cap: int
+    takes_notes: bool
+    changes_itself: bool
 
 
 @dataclass(frozen=True)

@@ -52,7 +52,10 @@ def _came_from(request: Request) -> dict[str, str]:
 
 
 def _text(value: FieldValue) -> str:
-    """A field's value as the form writes it: no thousands separators, floats short."""
+    """A field's value as the form writes it: no thousands separators, floats short, a switch as
+    on or off."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
     return f"{value:g}" if isinstance(value, float) else str(value)
 
 

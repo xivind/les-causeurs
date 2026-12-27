@@ -24,6 +24,8 @@ HANA = Blueprint(
     max_tokens=300,
     reasoning_effort=ReasoningEffort.LOW,
     token_cap=100_000,
+    takes_notes=True,
+    changes_itself=True,
 )
 
 
@@ -35,7 +37,7 @@ def test_the_values_follow_the_fields() -> None:
     assert values["reasoning_effort"] == "low"
     assert values["politeness"] == 6
     assert values["temperature"] == 0.8
-    assert list(FIELD_LABELS) == list(BLUEPRINT_FIELDS)
+    assert list(FIELD_LABELS) == [*BLUEPRINT_FIELDS, "memory", "memory_notes", "knowledge_notes"]
 
 
 def test_values_and_blueprint_are_reversible() -> None:
@@ -65,6 +67,8 @@ def test_the_blueprint_of_an_agent() -> None:
         max_tokens=400,
         reasoning_effort=ReasoningEffort.MEDIUM,
         token_cap=9_000,
+        takes_notes=True,
+        changes_itself=True,
     )
 
 

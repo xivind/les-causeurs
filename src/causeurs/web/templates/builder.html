@@ -163,6 +163,13 @@
             {{ field_error("token_cap") }}
           </div>
         </div>
+        {% for name in ["takes_notes", "changes_itself"] %}
+        <div{{ saves() }}>
+          <input type="hidden" name="{{ name }}" value="off">
+          <label class="switch-row"><span class="body">{{ labels[name] }}</span><span class="switch"><input id="f-{{ name }}" type="checkbox" role="switch" name="{{ name }}" value="on"{% if values[name] == "on" %} checked{% endif %}{{ invalid(name) }}><span></span></span></label>
+          {{ field_error(name) }}
+        </div>
+        {% endfor %}
         <div class="panel-later" aria-disabled="true">
           <span class="heading">Capabilities</span>
           <div class="tags">

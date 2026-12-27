@@ -11,7 +11,15 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
 
-from peewee import CharField, FloatField, IntegerField, Model, SqliteDatabase, TextField
+from peewee import (
+    BooleanField,
+    CharField,
+    FloatField,
+    IntegerField,
+    Model,
+    SqliteDatabase,
+    TextField,
+)
 from playhouse.migrate import SqliteMigrator  # type: ignore[import-untyped]  # no stubs
 from playhouse.migrate import migrate as run_operations
 
@@ -390,6 +398,32 @@ def _step_11(db: SqliteDatabase, now: datetime) -> None:
     _execute(db, "UPDATE agent SET temperature = 0.3 WHERE kind = 'rapporteur'")
 
 
+STEP_12_SWITCHES = ("takes_notes", "changes_itself")
+
+
+def _step_12(db: SqliteDatabase, now: datetime) -> None:
+    """The user's part of an agent's memory, its own notes, its two switches, and what moved it."""
+    migrator = SqliteMigrator(db)
+    run_operations(
+        migrator.add_column("agent", "takes_notes", BooleanField(default=True)),
+        migrator.add_column("agent", "changes_itself", BooleanField(default=True)),
+        migrator.add_column("agent", "memory", TextField(default="")),
+        migrator.add_column("agent", "memory_notes", TextField(default="")),
+        migrator.add_column("agent", "knowledge_notes", TextField(default="")),
+        migrator.add_column("agentchange", "moved_by_seq", IntegerField(null=True)),
+        migrator.add_column("agentchange", "moved_by", CharField(default="")),
+    )
+    rows = _fetchall(db, "SELECT id, snapshot FROM agentchange WHERE kind IN ('created', 'reset')")
+    for row_id, text in rows:
+        snapshot = json.loads(text)
+        for switch in STEP_12_SWITCHES:
+            snapshot[switch] = True
+        db.execute_sql(  # type: ignore[no-untyped-call]  # Peewee's execute_sql has no hints
+            "UPDATE agentchange SET snapshot = ? WHERE id = ?",
+            (json.dumps(snapshot, ensure_ascii=False), row_id),
+        )
+
+
 STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_1,
     _step_2,
@@ -402,6 +436,7 @@ STEPS: tuple[Callable[[SqliteDatabase, datetime], None], ...] = (
     _step_9,
     _step_10,
     _step_11,
+    _step_12,
 )
 SCHEMA_VERSION = len(STEPS)
 

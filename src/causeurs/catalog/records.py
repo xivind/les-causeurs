@@ -49,6 +49,8 @@ class AgentTech:
     temperature: float = AGENT_TEMPERATURE
     reasoning_effort: ReasoningEffort = ReasoningEffort.MODEL_DEFAULT
     token_cap: int = AGENT_TOKEN_CAP
+    takes_notes: bool = True
+    changes_itself: bool = True
 
 
 @dataclass(frozen=True)

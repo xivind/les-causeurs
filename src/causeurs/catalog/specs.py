@@ -65,6 +65,8 @@ _LIMITS: Mapping[str, tuple[int | float | None, int | float | None, bool]] = {
     "agent.temperature": (0.0, 2.0, True),
     "agent.reasoning_effort": (None, None, True),
     "agent.token_cap": (1000, 10000000, True),
+    "agent.takes_notes": (None, None, True),
+    "agent.changes_itself": (None, None, True),
     "salon.token_cap": (10000, 10000000, True),
     "salon.max_agents": (2, 20, True),
     "salon.conversation_max_tokens": (2000, 8000, True),

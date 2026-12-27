@@ -155,6 +155,14 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "agent.token_cap": SettingText(
         "Token cap", "The most tokens a new agent may spend, listening and speaking together."
     ),
+    "agent.takes_notes": SettingText(
+        "Take notes",
+        "Whether an agent notes what it wants to keep, and reads its notes in every salon.",
+    ),
+    "agent.changes_itself": SettingText(
+        "Change itself",
+        "Whether an agent may change its own views and temperament when it speaks.",
+    ),
     "salon.token_cap": SettingText(
         "Salon token cap", "The most tokens a new salon may spend; every salon has one."
     ),

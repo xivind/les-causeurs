@@ -3,7 +3,7 @@
 from collections.abc import Collection, Iterable
 from typing import cast
 
-from peewee import CharField, FloatField, IntegerField, TextField, fn
+from peewee import BooleanField, CharField, FloatField, IntegerField, TextField, fn
 
 from causeurs.catalog.records import AGENT_MAX_TOKENS, AGENT_TEMPERATURE, AGENT_TOKEN_CAP
 from causeurs.facts.enums import AgentKind, Hue, ReasoningEffort
@@ -32,6 +32,11 @@ class Agent(BaseModel):
     motivation = TextField(default="")
     assumptions = TextField(default="")
     hue = CharField(default=Hue.ROSE.value)
+    takes_notes = BooleanField(default=True)
+    changes_itself = BooleanField(default=True)
+    memory = TextField(default="")
+    memory_notes = TextField(default="")
+    knowledge_notes = TextField(default="")
 
 
 def agent_facts(agent: Agent) -> AgentFacts:
@@ -59,6 +64,11 @@ def agent_facts(agent: Agent) -> AgentFacts:
         token_cap=agent.token_cap,
         kind=AgentKind(agent.kind),
         hue=Hue(agent.hue),
+        takes_notes=agent.takes_notes,
+        changes_itself=agent.changes_itself,
+        memory=agent.memory,
+        memory_notes=agent.memory_notes,
+        knowledge_notes=agent.knowledge_notes,
     )
 
 
