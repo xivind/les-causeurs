@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 
-from causeurs.actions import SPECS, apply_reply
+from causeurs.actions import apply_reply, specs_for
 from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import SalonContext
@@ -271,7 +271,7 @@ class Listening:
         return build_listen_request(
             self._context.prompt_input(member.agent),
             heard,
-            SPECS,
+            specs_for(member.agent),
             self._context.options.prompt,
         )
 

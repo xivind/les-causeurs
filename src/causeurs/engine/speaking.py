@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Literal
 
-from causeurs.actions import SPECS, ActionContext, apply_reply
+from causeurs.actions import ActionContext, apply_reply, specs_for
 from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import SalonContext
@@ -48,7 +48,7 @@ class Speaking:
         """One speaking turn: the salon as it is now, ended by the turn it is given."""
         request = build_request(
             self._context.prompt_input(agent, self._guard.note(agent)),
-            SPECS,
+            specs_for(agent),
             self._context.options.prompt,
             turn=INTERJECT_TURN if cut_in_on else YOUR_TURN,
             cut_in_on=cut_in_on,
@@ -181,6 +181,6 @@ class Speaking:
         return build_outburst_request(
             self._context.prompt_input(agent, self._guard.note(agent)),
             seq,
-            SPECS,
+            specs_for(agent),
             self._context.options.prompt,
         )

@@ -6,7 +6,8 @@ from typing import Any
 from factories import T0, make_agent, make_salon
 from peewee import SqliteDatabase
 
-from causeurs.actions import SPECS
+from causeurs.actions import ACTIONS
+from causeurs.facts.actions import ActionSpec
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import (
     AuthorKind,
@@ -59,6 +60,7 @@ from causeurs.texts.summary import SUMMARY_IN_PROMPT
 
 SETTINGS = PromptSettings()
 CEILING = 2
+SPECS = tuple(action.spec for action in ACTIONS)
 
 
 def full_agent() -> Agent:
@@ -101,7 +103,9 @@ def prompt_for(
     hand_raised: bool = False,
     others: tuple[AgentFacts, ...] = (),
 ) -> PromptInput:
-    return PromptInput(agent, salon, others, events, hand_raised, glasl_ceiling=CEILING)
+    return PromptInput(
+        agent, salon, others, events, hand_raised, glasl_ceiling=CEILING, trait_step=1
+    )
 
 
 def a_message(seq: int = 1, author: str = "Tom Berg", text: str = "Line 1") -> SalonEventFacts:
@@ -173,6 +177,25 @@ def test_the_listen_guide_follows_the_reply_format(db: SqliteDatabase) -> None:
         system.index(REPLY_FORMAT_HEAD) < system.index(LISTEN_GUIDE) < system.index("# Who you are")
     )
     assert LISTEN_GUIDE.startswith("# When you listen")
+
+
+def test_the_guides_follow_the_listening_guide(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = replace(prompt_for(agent, salon), trait_step=4)
+    specs = (
+        ActionSpec("first", ('  "first": null',), guide="# First\nAt most {trait_step}."),
+        ActionSpec("second", ('  "second": null',), guide="# Second\nAt most {trait_step}."),
+    )
+
+    system = build_request(prompt, specs, SETTINGS).messages[0].content
+
+    first, second = "# First\nAt most 4.", "# Second\nAt most 4."
+    assert (
+        system.index(LISTEN_GUIDE)
+        < system.index(first)
+        < system.index(second)
+        < system.index("# Who you are")
+    )
 
 
 def test_the_reply_format_comes_from_the_specs(db: SqliteDatabase) -> None:

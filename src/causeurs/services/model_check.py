@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from causeurs.actions import SPECS
+from causeurs.actions import specs_for
 from causeurs.catalog.blueprint import apply_fields
 from causeurs.catalog.records import AgentTech
 from causeurs.clock import Clock
@@ -79,11 +79,12 @@ class ModelCheck:
             events=(),
             hand_raised=False,
             glasl_ceiling=tuning.presets[Mode.FREE_FLOOR].arc.glasl_ceiling,
+            trait_step=tuning.evolution.trait_step,
             guardrails=tuning.guard.categories(),
         )
         started = self._clock.now()
         spoke = await get_reply(
-            self._client, build_request(prompt, SPECS, tuning.prompt), NO_REPAIR
+            self._client, build_request(prompt, specs_for(agent), tuning.prompt), NO_REPAIR
         )
         message = spoke.reply.message if spoke.reply is not None else None
         limit = tuning.prompt.length_limit(agent.max_tokens)
@@ -92,7 +93,7 @@ class ModelCheck:
             return self._result(agent.model, why, [spoke.usage], started, [spoke.refused_effort])
         heard = await get_reply(
             self._client,
-            build_listen_request(prompt, [_heard()], SPECS, tuning.prompt),
+            build_listen_request(prompt, [_heard()], specs_for(agent), tuning.prompt),
             NO_REPAIR,
         )
         why = texts.LISTENING.format(why=heard.why) if heard.why else ""

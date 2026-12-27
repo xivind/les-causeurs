@@ -18,6 +18,7 @@ from causeurs.prompts.builder import PromptInput
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings, awake_state
+from causeurs.rules.evolution import EvolutionSettings
 from causeurs.rules.floor import Director
 from causeurs.store import salon as salon_store
 from causeurs.store.salon import get_salon
@@ -43,6 +44,7 @@ class EngineOptions:
     guard: GuardSettings = field(default_factory=GuardSettings)
     arc: ArcSettings = field(default_factory=ArcSettings)
     reaction_rest: int = REACTION_REST
+    evolution: EvolutionSettings = field(default_factory=EvolutionSettings)
 
     @classmethod
     def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
@@ -56,6 +58,7 @@ class EngineOptions:
             guard=tuning.guard,
             arc=tuning.arc,
             reaction_rest=tuning.run.reaction_rest,
+            evolution=tuning.evolution,
         )
 
 
@@ -112,6 +115,7 @@ class SalonContext:
             events=tuple(events),
             hand_raised=member is not None and member.hand_raised_at is not None,
             glasl_ceiling=self.preset(salon).arc.glasl_ceiling,
+            trait_step=self.options.evolution.trait_step,
             guardrails=self.options.guard.categories(),
             withheld=withheld,
         )

@@ -435,3 +435,11 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 - Snapshots guard: fails with step 12's snapshot update removed (`test_step_12_gives_every_agent_its_notes_and_switches`).
 - Deviations: one extra test, `test_the_records_since_and_how_the_agent_stands`, covering three named interfaces the plan lists no test for. Left undone: none.
 - Needs a browser check: the two switch rows in Tech on the agent's page.
+
+### Task 3: An action has a switch and a guide
+
+- Done: `ActionSpec.switch`/`guide`; `actions.specs_for`, `SPECS` removed, `apply_reply` skips a switched-off action; `PromptInput.trait_step` and guides after `LISTEN_GUIDE` with `{trait_step}` filled in; `EngineOptions.evolution` from the tuning; engine and `model_check` use `specs_for` and the step.
+- Tests: `test_a_switched_off_action_leaves_the_prompt_and_the_reply` (`tests/test_actions.py`); `test_the_guides_follow_the_listening_guide` (`tests/test_prompt.py`); `tests/test_prompt.py`'s `SPECS` and `prompt_for` updated as planned.
+- Commit: `Give an action a switch and a guide of its own`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1315 passed).
+- Deviations: none. Left undone: none.

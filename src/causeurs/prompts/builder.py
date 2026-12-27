@@ -77,6 +77,7 @@ class PromptInput:
     events: tuple[SalonEventFacts, ...]
     hand_raised: bool
     glasl_ceiling: int
+    trait_step: int
     guardrails: tuple[GuardCategory, ...] = ()
     withheld: GuardCategory | None = None
 
@@ -267,6 +268,13 @@ def listen_effort(effort: ReasoningEffort) -> ReasoningEffort:
     return ReasoningEffort.LOW
 
 
+def _guides(prompt: PromptInput, specs: Sequence[ActionSpec]) -> list[str]:
+    """Each action's guide, with the trait step filled in."""
+    return [
+        spec.guide.replace("{trait_step}", str(prompt.trait_step)) for spec in specs if spec.guide
+    ]
+
+
 def _system(prompt: PromptInput, specs: Sequence[ActionSpec]) -> str:
     agent = prompt.agent
     sections = [
@@ -274,6 +282,7 @@ def _system(prompt: PromptInput, specs: Sequence[ActionSpec]) -> str:
         hard_limits_section(prompt.guardrails),
         reply_format(specs),
         LISTEN_GUIDE,
+        *_guides(prompt, specs),
         persona_section(agent),
         temperament_section(agent),
         positions_section(agent),
