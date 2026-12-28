@@ -146,7 +146,7 @@ async def _tidies_when_speaking() -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -163,7 +163,7 @@ async def _tidies_when_listening() -> None:
     salon = make_salon(sally, tom)
     client = FakeModelClient(
         [json.dumps({"message": "First point."})],
-        listen_scripts={"Tom Berg": [json.dumps({"memory_note": NOTE})]},
+        listen_scripts={"Tom Berg": [json.dumps({"note": {"kind": "memory", "text": NOTE}})]},
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -181,7 +181,7 @@ async def _tidies_in_an_outburst() -> None:
     client = FakeModelClient(
         [
             json.dumps({"message": "First point."}),
-            json.dumps({"message": "I object.", "memory_note": NOTE}),
+            json.dumps({"message": "I object.", "note": {"kind": "memory", "text": NOTE}}),
         ],
         listen_scripts={"Tom Berg": [provoked(1)]},
         tidy_script=[TIDIED_REPLY],
@@ -232,7 +232,7 @@ async def test_the_others_hear_while_it_tidies(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = OverlapClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -251,14 +251,14 @@ async def test_an_outburst_and_its_listen_reply_make_one_try(db: SqliteDatabase)
     client = FakeModelClient(
         [
             json.dumps({"message": "First point."}),
-            json.dumps({"message": "I object.", "knowledge_note": SHORT_NOTE}),
+            json.dumps({"message": "I object.", "note": {"kind": "knowledge", "text": SHORT_NOTE}}),
         ],
         listen_scripts={
             "Tom Berg": [
                 json.dumps(
                     {
                         "reports": [provoked_report(1)],
-                        "memory_note": SHORT_NOTE,
+                        "note": {"kind": "memory", "text": SHORT_NOTE},
                     }
                 )
             ]
@@ -330,7 +330,7 @@ async def test_the_floor_waits_and_the_agent_hears_nothing_meanwhile(
     salon = make_salon(sally, tom)
     client = ChairPostsClient(
         [
-            json.dumps({"message": "First point.", "memory_note": NOTE}),
+            json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}}),
             json.dumps({"message": "Second point."}),
         ],
         tidy_script=[TIDIED_REPLY],
@@ -371,7 +371,7 @@ async def test_an_edit_by_the_user_meanwhile_stays(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = EditDuringTidyClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     client.agent_id = sally.id
@@ -405,9 +405,9 @@ async def test_a_failed_tidying_keeps_the_old_and_the_next_note_tries_again(
         salon = make_salon(sally, tom)
         client = FakeModelClient(
             [
-                json.dumps({"message": "First point.", "memory_note": NOTE}),
+                json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}}),
                 json.dumps({"message": "No note here."}),
-                json.dumps({"message": "A small one.", "memory_note": "a"}),
+                json.dumps({"message": "A small one.", "note": {"kind": "memory", "text": "a"}}),
             ],
             tidy_script=[*failure, TIDIED_REPLY],
         )
@@ -455,7 +455,7 @@ async def test_a_tidying_that_shortens_is_kept_though_still_over_the_size(
     salon = make_salon(sally, tom)
     shorter = "- " + "z" * 90
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[json.dumps({"memory": shorter, "knowledge": ""})],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -483,7 +483,7 @@ async def test_a_model_that_cannot_stop_reasoning_tidies_all_the_same(db: Sqlite
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = RefusesOffClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -501,7 +501,7 @@ async def test_a_kind_left_empty_is_cleared_and_stays_in_the_log(db: SqliteDatab
     tom = make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[json.dumps({"memory": "- a", "knowledge": None})],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -522,7 +522,7 @@ async def test_a_kind_left_out_is_asked_for_again(db: SqliteDatabase) -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=['{"memory": "- a"}', '{"memory": "- a"}'],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -618,7 +618,7 @@ async def _at_its_cap_makes_no_call() -> None:
     sally, tom = make_agent("Sally Fisher", token_cap=100), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "A point.", "memory_note": NOTE})],
+        [json.dumps({"message": "A point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -637,7 +637,7 @@ async def _over_the_salons_cap_pauses_without_a_call() -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "A point.", "memory_note": NOTE})],
+        [json.dumps({"message": "A point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
         prompt_tokens=10_000,
         completion_tokens=0,
@@ -674,7 +674,7 @@ async def _dozing_stays_dozing() -> None:
         [json.dumps({"message": "First point."})],
         listen_scripts={
             "Ida Holm": [
-                json.dumps({"reports": [low_report(1)], "memory_note": NOTE}),
+                json.dumps({"reports": [low_report(1)], "note": {"kind": "memory", "text": NOTE}}),
             ]
         },
         tidy_script=[TIDIED_REPLY],
@@ -717,7 +717,7 @@ async def _dozing_with_the_floor_given_stays_awake() -> None:
         ],
         listen_scripts={
             "Ida Holm": [
-                json.dumps({"reports": [low_report(1)], "memory_note": NOTE}),
+                json.dumps({"reports": [low_report(1)], "note": {"kind": "memory", "text": NOTE}}),
             ]
         },
         tidy_script=[TIDIED_REPLY],
@@ -745,7 +745,7 @@ async def _snoozed_while_waiting_makes_no_call() -> None:
     salon = make_salon(sally, tom)
     client = HoldTomClient(
         [
-            json.dumps({"message": "Sally's point.", "memory_note": NOTE}),
+            json.dumps({"message": "Sally's point.", "note": {"kind": "memory", "text": NOTE}}),
             json.dumps({"message": "Tom's point."}),
         ],
         tidy_script=[TIDIED_REPLY],
@@ -774,7 +774,7 @@ async def _paused_during_the_call_stores_and_stops() -> None:
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = PauseDuringTidyClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -805,7 +805,7 @@ async def test_notes_exactly_at_their_size_make_no_call(db: SqliteDatabase) -> N
     salon = make_salon(sally, tom)
     exact_note = "x" * 78
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": exact_note})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": exact_note}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -844,7 +844,7 @@ async def test_taking_notes_switched_off_meanwhile_keeps_the_note_without_tidyin
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = SwitchOffWhileComposingClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     client.agent_id = sally.id
@@ -864,7 +864,7 @@ async def test_a_pause_during_a_failed_tidy_logs_without_a_toast(
     sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = PauseDuringTidyClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=["nonsense"],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -882,7 +882,7 @@ async def test_a_tidying_that_takes_the_agent_to_its_cap_spends_it(db: SqliteDat
     sally, tom = make_agent("Sally Fisher", token_cap=240), make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
         prompt_tokens=100,
         completion_tokens=20,
@@ -941,7 +941,7 @@ async def test_a_waiting_tidying_goes_before_a_waiting_listen_call(
     salon = make_salon(sally, tom, ida, nils)
     client = TidyBeforeListenClient(
         [json.dumps({"message": "First point."})],
-        listen_scripts={"Tom Berg": [json.dumps({"memory_note": NOTE})]},
+        listen_scripts={"Tom Berg": [json.dumps({"note": {"kind": "memory", "text": NOTE}})]},
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(
@@ -973,7 +973,7 @@ async def test_a_lost_reply_sets_off_nothing(db: SqliteDatabase) -> None:
     tom = make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "x" * 200, "memory_note": NOTE})],
+        [json.dumps({"message": "x" * 200, "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
@@ -1011,7 +1011,7 @@ def test_what_it_reads(db: SqliteDatabase) -> None:
     assert request.max_tokens == evolution.memory_max_tokens + settings.reasoning_allowance_tokens
     assert len(request.messages) == 2
     assert request.messages[0].role == "system"
-    assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", lines=6)
+    assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", lines=5)
     user = request.messages[1].content
     assert "Name: Sally Fisher" in user
     assert "Role: semiotician" in user
@@ -1041,7 +1041,7 @@ async def test_its_tokens_count_for_the_agent_and_the_salon(db: SqliteDatabase) 
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": NOTE}})],
         tidy_script=[TIDIED_REPLY],
         prompt_tokens=100,
         completion_tokens=20,
@@ -1064,7 +1064,7 @@ async def test_its_tokens_count_for_the_agent_and_the_salon(db: SqliteDatabase) 
     assert r.engine._budget._reserved == 0
 
 
-@pytest.mark.parametrize(("size", "lines"), [(200, 2), (600, 6), (2000, 22)])
+@pytest.mark.parametrize(("size", "lines"), [(200, 2), (600, 5), (2000, 17)])
 def test_the_length_is_asked_in_lines_never_as_a_count_of_words(
     db: SqliteDatabase, size: int, lines: int
 ) -> None:

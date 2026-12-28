@@ -65,7 +65,7 @@ Our own runs show the other side: in the demos up to phase 2f, no listener ever 
 
 ## Notes
 
-- **When:** at once, in the agent's structured reply, when it speaks and when it listens. At most one memory note and one knowledge note per reply, each a sentence or two.
+- **When:** at once, in the agent's structured reply, when it speaks and when it listens. At most one note per reply, of one kind, in one short sentence; none is the normal answer. The reply has a single field for it, shaped as the one for a change: with a field for each kind, a model filled both in nearly every reply, and tidied every few seconds (the owner's demo, 2026-12-28).
 - **Which:** would the note make sense to someone who was not there? Yes: knowledge. No: memory. A memory note names the people and the subject, since the agent will read it in another salon.
 - **The guard does not check notes**: no other agent reads them, and whatever they lead the agent to say is checked as always.
 - A note in a reply that is lost, withheld or too long is lost with it.
@@ -74,7 +74,7 @@ Our own runs show the other side: in the demos up to phase 2f, no listener ever 
 
 - **Memory size**, 600 tokens by default (about 400 words), from 200 to 2,000. It covers the agent's memory notes and knowledge notes together, never the user's text. One global setting for all agents. With five agents it adds at most about 3,000 tokens per message, one call each, most of it read from the cache where the host caches.
 - **When:** right after the note that takes the notes past the size. The note is stored first. The agent takes no turn and hears nothing until it is done, and the next beat waits for it as it waits for a listener. The others hear the latest message meanwhile.
-- **What:** one call on the agent's own model, asked not to reason (a model that refuses that reasons as it likes). The agent reads who it is, the user's part of its memory, and its own notes, and writes both fields anew. It is asked to keep what matters to it, draw conclusions rather than only shorten, keep who said what, and drop what is settled or stale. The conclusions are borrowed from the Generative Agents' *reflections*. It is asked for half the size, so the next note does not set off another tidying. The length is asked in lines, never as a limit in words: in the owner's demo (2026-12-28) a model spent its whole reply drafting and counting words, and wrote nothing. More room did not cure it, so it is asked not to reason at all.
+- **What:** one call on the agent's own model, asked not to reason (a model that refuses that reasons as it likes). The agent reads who it is, the user's part of its memory, and its own notes, and writes both fields anew. It is asked to keep what matters to it, draw conclusions rather than only shorten, keep who said what, and drop what is settled or stale. The conclusions are borrowed from the Generative Agents' *reflections*. It is asked for less than half the size, so the next note does not set off another tidying. The length is asked in lines, never as a limit in words: in the owner's demo (2026-12-28) a model spent its whole reply drafting and counting words, and wrote nothing. More room did not cure it, so it is asked not to reason at all.
 - **The old text stays in the evolution log.**
 - **It counts** under the salon's cap and the agent's own, as speaking. An agent that has reached its cap does not tidy.
 - **If it fails** (no answer, not valid, empty, or over the size and no shorter than before), the old notes stay, a toast says so, and the next note sets off a new try.
@@ -142,7 +142,7 @@ Politeness                                             6
 ### The salon page
 
 - **The state *Updating memory*** has its icon before its word, like every other state (`notebook-pen`, plum; fixed in the style guide). It shows while a tidying call runs, and only then: it is the only part that takes time. An agent that dozed off with its note tidies in its sleep, and goes on showing *Dozing*.
-- **A mark by the agent's name** after a note or a change: the evolution log's icon (`history`) and a few words ("Politeness 5 to 6", "Changed a position", "Took a note"), linking to its evolution log. It shows the latest one, and goes when the agent posts its next message after it.
+- **A mark by the agent's name** after a note or a change: an icon (`sparkles` for a change, `notebook-pen` for a note) and a few words ("Politeness 5 to 6", "Changed a position", "Took a note"), linking to its evolution log. It shows the latest one, and goes when the agent posts its next message after it.
 
 ### The Salon stream
 
@@ -176,9 +176,9 @@ In global settings, each with its limits, default, *Changed* badge and *Reset to
 | Messages between trait changes | 10 | 0 to 100 |
 | Trait reach | 3 | 1 to 10 |
 | View length | 300 tokens | 100 to 1,000 |
-| Tidied size (shown, read-only) | 0.5 of the memory size | 0.3 to 0.9 |
+| Tidied size (shown, read-only) | 0.4 of the memory size | 0.3 to 0.9 |
 
-Every number that decides how an agent remembers or changes is in this table. What is not a setting: that a reply holds one change and one note of each kind (the shape of the reply, as it holds one message), and how many log records a page shows (a constant beside the Salon stream's).
+Every number that decides how an agent remembers or changes is in this table. What is not a setting: that a reply holds one change and one note (the shape of the reply, as it holds one message), and how many log records a page shows (a constant beside the Salon stream's).
 
 In each agent's Tech, two switches, both on by default, also for the agents that exist today: **Take notes** and **Change itself**. A switch that is off removes the field from the agent's reply and its instructions. What it has already noted or changed stays in use.
 

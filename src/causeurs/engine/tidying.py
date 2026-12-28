@@ -62,9 +62,7 @@ class Tidying:
 
     def _needs_tidying(self, agent: AgentFacts, replies: Sequence[Reply | None]) -> bool:
         """Whether a reply holds a note and the agent's notes are now past their size."""
-        if not any(
-            reply is not None and (reply.memory_note or reply.knowledge_note) for reply in replies
-        ):
+        if not any(reply is not None and reply.note is not None for reply in replies):
             return False
         current = get_agent(agent.id)
         if not current.takes_notes:

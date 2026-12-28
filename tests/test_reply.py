@@ -8,7 +8,7 @@ from causeurs.engine.reply import RepairBudget, UsageNumbers, get_reply
 from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.facts.enums import Stance, Thread, Tone
 from causeurs.llm.client import ModelCallError
-from causeurs.prompts.reply import ReplyError, folded, parse_reply
+from causeurs.prompts.reply import NoteItem, ReplyError, folded, parse_reply
 from causeurs.prompts.tokens import reservation
 from causeurs.texts.prompt import REPAIR_TEXT
 
@@ -354,13 +354,15 @@ def test_a_change_is_parsed_and_its_parts_folded() -> None:
     )
 
 
-def test_notes_and_a_change_are_optional_and_blank_notes_are_none() -> None:
-    reply = parse_reply('{"memory_note": "  ", "knowledge_note": null, "change": null}')
+def test_a_note_and_a_change_are_optional_and_a_blank_note_is_none() -> None:
+    for blank in ("null", '{"kind": "memory", "text": "  "}', '{"kind": null, "text": null}', "{}"):
+        reply = parse_reply(f'{{"note": {blank}, "change": null}}')
+        assert (reply.note, reply.change) == (None, None)
 
-    assert (reply.memory_note, reply.knowledge_note, reply.change) == (None, None, None)
-    trimmed = parse_reply('{"memory_note": "  Tom doubted it.  ", "knowledge_note": "Use."}')
-    assert trimmed.memory_note == "Tom doubted it."
-    assert trimmed.knowledge_note == "Use."
+    trimmed = parse_reply('{"note": {"kind": " Memory", "text": "  Tom doubted it.  "}}').note
+    assert trimmed == NoteItem(kind="memory", text="Tom doubted it.")
+    with pytest.raises(ReplyError, match=r"note\.kind"):
+        parse_reply('{"note": {"kind": "gossip", "text": "Tom doubted it."}}')
 
 
 def test_a_change_without_a_field_is_a_reply_error() -> None:

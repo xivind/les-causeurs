@@ -208,7 +208,7 @@ async def test_a_switched_off_action_is_left_out_of_the_agents_test() -> None:
         system = request.messages[0].content
         assert '  "change":' not in system
         assert "# Changing yourself" not in system
-        assert '  "memory_note":' not in system
+        assert '  "note":' not in system
         assert "# Your notes" not in system
 
 

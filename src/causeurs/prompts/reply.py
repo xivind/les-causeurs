@@ -61,6 +61,21 @@ class ChangeItem(BaseModel):
         return value
 
 
+class NoteItem(BaseModel):
+    kind: Literal["memory", "knowledge"]
+    text: str
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _kind_is_folded(cls, value: object) -> object:
+        return folded(value)
+
+    @field_validator("text")
+    @classmethod
+    def _text_is_trimmed(cls, value: str) -> str:
+        return value.strip()
+
+
 class Reply(BaseModel):
     message: str | None = None
     quote: int | None = None
@@ -68,8 +83,7 @@ class Reply(BaseModel):
     reactions: list[ReactionItem] = Field(default_factory=list)
     hand: Literal["up", "down"] | None = None
     reports: list[ReportItem] = Field(default_factory=list)
-    memory_note: str | None = None
-    knowledge_note: str | None = None
+    note: NoteItem | None = None
     change: ChangeItem | None = None
 
     @field_validator("mentions", "reactions", "reports", mode="before")
@@ -82,7 +96,14 @@ class Reply(BaseModel):
     def _hand_ignores_case(cls, value: object) -> object:
         return folded(value)
 
-    @field_validator("message", "memory_note", "knowledge_note")
+    @field_validator("note", mode="before")
+    @classmethod
+    def _note_without_text_is_none(cls, value: object) -> object:
+        return (
+            None if isinstance(value, dict) and not str(value.get("text") or "").strip() else value
+        )
+
+    @field_validator("message")
     @classmethod
     def _blank_is_none(cls, value: str | None) -> str | None:
         if value is None or not value.strip():

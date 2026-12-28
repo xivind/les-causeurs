@@ -69,9 +69,9 @@ async def test_a_note_is_kept_when_speaking_and_when_listening(db: SqliteDatabas
     tom = make_agent("Tom Berg")
     salon = make_salon(sally, tom)
     client = FakeModelClient(
-        [json.dumps({"message": "First point.", "memory_note": MEMORY_NOTE})],
+        [json.dumps({"message": "First point.", "note": {"kind": "memory", "text": MEMORY_NOTE}})],
         listen_scripts={
-            "Tom Berg": [json.dumps({"knowledge_note": KNOWLEDGE_NOTE})],
+            "Tom Berg": [json.dumps({"note": {"kind": "knowledge", "text": KNOWLEDGE_NOTE}})],
         },
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
@@ -108,7 +108,9 @@ async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
     long_note = "x" * 200
     sally = make_agent("Sally Fisher", memory_notes=existing)
     salon = make_salon(sally)
-    client = FakeModelClient([json.dumps({"message": "A line.", "memory_note": long_note})])
+    client = FakeModelClient(
+        [json.dumps({"message": "A line.", "note": {"kind": "memory", "text": long_note}})]
+    )
     r = rig(
         salon.id,
         client,
@@ -132,15 +134,19 @@ async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher")
     salon = make_salon(sally)
     client = FakeModelClient(
-        [json.dumps({"message": "Another.", "memory_note": "A", "knowledge_note": "y" * 56})]
+        [
+            json.dumps({"message": "Another.", "note": {"kind": "memory", "text": "A"}}),
+            json.dumps({"message": "One more.", "note": {"kind": "knowledge", "text": "y" * 56}}),
+        ],
     )
     r = rig(
         salon.id,
         client,
-        ScriptedDirector([[sally.id]]),
+        ScriptedDirector([[sally.id]] * 2),
         EngineOptions(evolution=EvolutionSettings(memory_max_tokens=10)),
     )
 
+    await r.engine.run_beat()
     await r.engine.run_beat()
 
     sally_now = get_agent(sally.id)
@@ -359,8 +365,7 @@ async def _a_withheld_change_keeps_the_message_alone() -> None:
                 {
                     "message": "I now hold it.",
                     "change": MOVE,
-                    "memory_note": MEMORY_NOTE,
-                    "knowledge_note": KNOWLEDGE_NOTE,
+                    "note": {"kind": "memory", "text": MEMORY_NOTE},
                 }
             )
         ],
@@ -452,7 +457,15 @@ async def test_a_lost_reply_changes_nothing(db: SqliteDatabase) -> None:
         "reason": "Tom moved me.",
     }
     client = FakeModelClient(
-        [json.dumps({"message": "x" * 200, "memory_note": MEMORY_NOTE, "change": change})]
+        [
+            json.dumps(
+                {
+                    "message": "x" * 200,
+                    "note": {"kind": "memory", "text": MEMORY_NOTE},
+                    "change": change,
+                }
+            )
+        ]
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]))
     Recorder(salon.id, r.hub, r.clock).post_message(
@@ -539,8 +552,7 @@ async def test_switched_off(db: SqliteDatabase) -> None:
             json.dumps(
                 {
                     "message": "A line.",
-                    "memory_note": MEMORY_NOTE,
-                    "knowledge_note": KNOWLEDGE_NOTE,
+                    "note": {"kind": "memory", "text": MEMORY_NOTE},
                     "change": {
                         "field": "positions",
                         "old": "Meaning is in the sign.",
@@ -652,7 +664,7 @@ async def test_stored_before_it_is_announced(db: SqliteDatabase) -> None:
             json.dumps(
                 {
                     "message": "A line.",
-                    "memory_note": MEMORY_NOTE,
+                    "note": {"kind": "memory", "text": MEMORY_NOTE},
                     "change": {
                         "field": "positions",
                         "old": "Meaning is in the sign.",
