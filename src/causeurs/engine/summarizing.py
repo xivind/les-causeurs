@@ -7,10 +7,11 @@ from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import SalonContext
 from causeurs.engine.guarding import Guard
-from causeurs.engine.reply import too_long
+from causeurs.engine.reply import TextOutcome, too_long
+from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentKind, SummaryStep
 from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
-from causeurs.prompts.summary import next_summary
+from causeurs.prompts.summary import build_shorter_request, next_summary
 from causeurs.prompts.tokens import reservation
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in
@@ -68,8 +69,10 @@ class Summarizing:
                 return False
             self._context.recorder.summary(SummaryStep.BEGAN, upto_seq)
             outcome = await self._budget.text(rapporteur, request, call_share)
-            text = outcome.text
             limit = self._context.length_limit(salon.summary_max_tokens)
+            if too_long(outcome.text or "", limit):
+                outcome = await self._shorter(rapporteur, salon, request, outcome)
+            text = outcome.text
             why = outcome.why or too_long(text or "", limit)
             if text is None or why:
                 self._budget.release(guard_share)
@@ -86,6 +89,16 @@ class Summarizing:
                 why = GUARD_CHECK_FAILED.format(why=failed.why)
                 self._lose(salon, SummaryStep.FAILED, upto_seq, why, counts=failed.answered)
             return False
+
+    async def _shorter(
+        self, rapporteur: AgentFacts, salon: SalonFacts, request: ChatRequest, long: TextOutcome
+    ) -> TextOutcome:
+        """Send a summary that is too long back once, to be shortened, if that fits the cap."""
+        again = build_shorter_request(request, long.text or "", salon)
+        share = reservation(again)
+        if not self._budget.may_start(share):
+            return long
+        return await self._budget.text(rapporteur, again, share)
 
     def _lose(
         self,

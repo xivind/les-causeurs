@@ -38,6 +38,11 @@ SUMMARY_SO_FAR = "# Your summary so far"
 SUMMARY_NONE_YET = "You have not written a summary yet."
 SUMMARY_PART = "# What leaves their view now"
 SUMMARY_TURN = "Write the new summary, in at most {max_words} words."
+SUMMARY_SHORTEN = (
+    "That is {words} words, and {max_words} are the most it may take. Write it again, shorter: put "
+    "views that agree together, keep one reason for each, and drop what matters least. Keep every "
+    "disagreement, with the names. Reply with the summary and nothing else."
+)
 SUMMARY_IN_PROMPT = (
     "# What was said before\n"
     "The Rapporteur's summary of the earlier conversation. The exact words are gone, your own "

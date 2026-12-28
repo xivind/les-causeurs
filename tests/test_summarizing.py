@@ -23,7 +23,7 @@ from rigs import Rig, rig
 from causeurs.engine import EngineDeps, SalonEngine
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.orders import Pause, Post, SetLimit, SetTopic, Snooze
-from causeurs.facts.chat import ChatRequest, ChatResult
+from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.facts.enums import (
     AgentKind,
     Limit,
@@ -42,9 +42,9 @@ from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.store import agents as agent_store
 from causeurs.store import salon as salon_store
 from causeurs.store import views
-from causeurs.store.salon import Message, get_salon
+from causeurs.store.salon import Message, Salon, get_salon
 from causeurs.store.streams import entries_of_kind
-from causeurs.texts.summary import SUMMARY_IN_PROMPT
+from causeurs.texts.summary import SUMMARY_IN_PROMPT, SUMMARY_SHORTEN
 from causeurs.texts.toasts import (
     BUDGET_PAUSED,
     SALON_CAP,
@@ -283,7 +283,8 @@ async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
     why: str,
 ) -> None:
     salon, sally, tom = a_salon()
-    client = FakeModelClient(summary_script=["Summary 1", bad])
+    tries = 2 if why.startswith("it was 1250") else 1  # one that is too long goes back once
+    client = FakeModelClient(summary_script=["Summary 1", *[bad] * tries])
     r = rig(salon.id, client, a_director(sally, tom))
 
     await beats_until_stretch_moves(r, salon.id, 1)
@@ -304,7 +305,7 @@ async def test_a_lost_summary_keeps_the_old_and_the_next_covers_the_gap(
     await beats_until_stretch_moves(r, salon.id, 1)
     await r.engine.listening.wait()
 
-    later = client.summary_requests[2:]
+    later = client.summary_requests[1 + tries :]
     held = set(numbered_lines(lost_request))
     assert held
     assert held <= {line for request in later for line in numbered_lines(request)}
@@ -662,7 +663,7 @@ async def test_a_length_changed_while_it_runs_holds_from_the_next_cut(
 
 async def test_too_long_is_measured_by_the_salons_own_length(db: SqliteDatabase) -> None:
     salon, sally, tom = a_salon(summary_max_tokens=200)
-    client = FakeModelClient(summary_script=["x" * 1280])
+    client = FakeModelClient(summary_script=["x" * 2000, "x" * 1280])
     r = rig(salon.id, client, a_director(sally, tom))
 
     await beats_until_stretch_moves(r, salon.id, 1)
@@ -845,3 +846,48 @@ async def test_a_window_is_as_long_as_the_salons_conversation(db: SqliteDatabase
     following = salon_store.events_from(salon.id, read[-1].seq + 1)[0]
     size = sum(estimate_tokens(render_entry(event, SETTINGS)) for event in read)
     assert size <= 100 < size + estimate_tokens(render_entry(following, SETTINGS))
+
+
+async def test_a_summary_that_is_too_long_goes_back_once(db: SqliteDatabase) -> None:
+    salon, sally, tom = a_salon(summary_max_tokens=200)
+    long = "word " * 260
+    client = FakeModelClient(summary_script=[long, "Shorter."])
+    r = rig(salon.id, client, a_director(sally, tom))
+
+    await beats_until_stretch_moves(r, salon.id, 1)
+
+    first, again = client.summary_requests
+    assert again.messages[:2] == first.messages
+    assert again.messages[2:] == (
+        ChatMessage("assistant", long.strip()),
+        ChatMessage("user", SUMMARY_SHORTEN.format(words=260, max_words=133)),
+    )
+    assert (again.max_tokens, again.plain_text) == (first.max_tokens, True)
+    assert get_salon(salon.id).stretch.summary == "Shorter."
+    assert summary_steps(salon.id) == ["began", "written"]
+    assert r.toasts() == [Toast("success", SUMMARY_PUBLISHED)]
+    await r.engine.listening.wait()
+    assert r.engine._budget._reserved == 0
+
+
+async def test_a_summary_is_not_sent_back_past_the_cap(db: SqliteDatabase) -> None:
+    salon, sally, tom = a_salon(summary_max_tokens=200)
+
+    class CapClient(HoldingClient):
+        async def during_summary(self, request: ChatRequest) -> None:
+            Salon.update(token_cap=1).where(Salon.id == salon.id).execute()
+
+    client = CapClient(summary_script=["word " * 260, "Shorter."])
+    r = rig(salon.id, client, a_director(sally, tom))
+    client.engine = r.engine
+
+    for _ in range(30):
+        await r.engine.run_beat()
+        if client.summary_requests:
+            break
+    await r.engine.listening.wait()
+
+    assert len(client.summary_requests) == 1
+    assert get_salon(salon.id).stretch.summary == ""
+    assert get_salon(salon.id).state is SalonState.PAUSED
+    assert r.engine._budget._reserved == 0
