@@ -198,6 +198,17 @@ def test_the_mark_leads_to_the_log(parts: Parts, chair: TestClient) -> None:
     assert "Politeness 5 to 6" in page
 
 
+def test_a_mark_that_comes_moves_no_other_agent(parts: Parts, chair: TestClient) -> None:
+    ids = add_agents(parts, ["Nina Holm", "Fred Faraday"])
+    salon = parts.salons.create_salon("Signs", Mode.FREE_FLOOR, ids)
+    before = chair.get(f"/salons/{salon.id}").text
+    add_note(ids[0], "memory_notes", "Fred.", Stamp(ChangeAuthor.AGENT, T0, salon.id))
+    after = chair.get(f"/salons/{salon.id}").text
+
+    assert (before.count('class="seat-mark'), before.count('class="seat-room')) == (0, 2)
+    assert (after.count('class="seat-mark'), after.count('class="seat-room')) == (1, 1)
+
+
 def test_a_note_and_a_change_have_marks_of_their_own(parts: Parts, chair: TestClient) -> None:
     ids = add_agents(parts, ["Nina Holm", "Fred Faraday"])
     salon = parts.salons.create_salon("Signs", Mode.FREE_FLOOR, ids)

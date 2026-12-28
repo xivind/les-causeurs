@@ -49,7 +49,7 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 
 Only states that are happening now move. A resting agent is still. What an agent does now shows only while the salon runs; *Snoozed* and *Cap reached* show in every state of the salon, since they still hold.
 
-**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: an icon and a few words, `sparkles` for a change ("Politeness 5 to 6") and `notebook-pen` for a note or a tidying ("Took a note"), in `ink-muted`, linking to its evolution log. It is not a state: it says what happened, so it has no state colour and never moves.
+**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: an icon and a few words, `sparkles` for a change ("Politeness 5 to 6") and `notebook-pen` for a note or a tidying ("Took a note"), in `ink-muted`, linking to its evolution log. Its line is kept free when there is no mark, so a mark that comes or goes never moves the agents below. It is not a state: it says what happened, so it has no state colour and never moves.
 
 **Who can change a field** is said on the agent's page: by the card's heading when it holds for the whole card, else in the field's help. *Both you and Nina can change this*, or *Only you can change this*, and while a switch is off, which one.
 

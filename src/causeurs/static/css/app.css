@@ -597,7 +597,11 @@ button.filter { border: 0; }
 .seat-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.seat-who:hover .voice-name { text-decoration: underline; }
 .seat-state { display: flex; align-items: center; gap: var(--space-1); color: var(--st, var(--ink-muted)); }
-.seat-mark { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); padding-left: calc(var(--avatar-md) + var(--space-2)); }
+.seat-mark { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); padding-left: calc(var(--avatar-md) + var(--space-2)); }
+/* The mark's line is there without it, so that one that comes or goes moves nothing below it. */
+.seat-room { grid-column: 1 / -1; }
+.seat-mark, .seat-room { min-height: var(--touch-target); }
+@media (width >= 768px) { .seat-mark, .seat-room { min-height: var(--space-6); } }
 .seat-act { grid-column: 1 / -1; display: flex; align-items: center; min-height: var(--touch-target); padding-left: calc(var(--avatar-md) + var(--space-3)); }
 .seat-act .btn { --bs-btn-padding-x: 0; --bs-btn-color: var(--accent); --bs-btn-hover-color: var(--accent-fill-hover); --bs-btn-hover-bg: transparent; --bs-btn-active-bg: transparent; }
 .counters { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink-muted); }
