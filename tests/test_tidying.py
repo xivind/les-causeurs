@@ -963,7 +963,7 @@ def test_what_it_reads(db: SqliteDatabase) -> None:
     assert request.max_tokens == evolution.memory_max_tokens + settings.reasoning_allowance_tokens
     assert len(request.messages) == 2
     assert request.messages[0].role == "system"
-    assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", max_words=268)
+    assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", lines=8)
     user = request.messages[1].content
     assert "Name: Sally Fisher" in user
     assert "Role: semiotician" in user
@@ -1014,3 +1014,16 @@ async def test_its_tokens_count_for_the_agent_and_the_salon(db: SqliteDatabase) 
     assert agent_tokens_by_kind(salon.id, sally.id)[UsageKind.SPEAKING] == 240
     assert agent_tokens_by_kind(salon.id, sally.id)[UsageKind.LISTENING] == 0
     assert r.engine._budget._reserved == 0
+
+
+@pytest.mark.parametrize(("size", "lines"), [(200, 2), (600, 8), (2000, 29)])
+def test_the_length_is_asked_in_lines_never_as_a_count_of_words(
+    db: SqliteDatabase, size: int, lines: int
+) -> None:
+    evolution = EvolutionSettings(memory_max_tokens=size)
+    tom = get_agent(make_agent("Tom Berg").id)
+    asked = build_tidy_request(tom, evolution, PromptSettings()).messages[0].content
+
+    assert f"about {lines} lines in all" in asked
+    assert "Do not count words" in asked
+    assert "thrown away" not in asked

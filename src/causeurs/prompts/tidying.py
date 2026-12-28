@@ -26,6 +26,10 @@ from causeurs.texts.evolution import (
     TIDY_YOURS,
 )
 
+# The length is asked in lines: a limit in words made a model spend its whole reply counting them.
+WORDS_PER_LINE = 30
+MIN_LINES = 2
+
 
 class Tidied(BaseModel):
     memory: str
@@ -52,7 +56,8 @@ def parse_tidied(text: str) -> Tidied:
 def build_tidy_request(
     agent: AgentFacts, evolution: EvolutionSettings, settings: PromptSettings
 ) -> ChatRequest:
-    max_words = math.floor(evolution.memory_max_tokens * evolution.tidied_share * WORDS_PER_TOKEN)
+    words = evolution.memory_max_tokens * evolution.tidied_share * WORDS_PER_TOKEN
+    lines = max(MIN_LINES, math.floor(words / WORDS_PER_LINE))
     views = [
         section
         for section in (
@@ -73,7 +78,7 @@ def build_tidy_request(
     return ChatRequest(
         model=agent.model,
         messages=(
-            ChatMessage("system", TIDY_SYSTEM.format(name=agent.name, max_words=max_words)),
+            ChatMessage("system", TIDY_SYSTEM.format(name=agent.name, lines=lines)),
             ChatMessage("user", "\n\n".join(parts)),
         ),
         temperature=agent.temperature,

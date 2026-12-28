@@ -29,8 +29,9 @@ TIDY_SYSTEM = (
     "Keep what matters to you, given who you are. Do not only shorten: where several notes point "
     "the same way, write down what they add up to. Keep who said what. Drop what is settled, "
     "stale or said twice. Never make up anything that is not in your notes.\n"
-    'Write short lines, each starting with "- ". At most {max_words} words for both together: '
-    "longer notes are thrown away, and you keep the old ones.\n\n"
+    'Write short lines, each starting with "- " and saying one thing: about {lines} lines in all, '
+    "both kinds together. Write them once, straight into your answer. Do not count words: a line "
+    "more or less does no harm.\n\n"
     'Reply with one JSON object and nothing else: {{"memory": "your memory, as lines", '
     '"knowledge": "your knowledge, as lines"}}.'
 )
