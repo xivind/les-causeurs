@@ -5,6 +5,10 @@
 {{ parts.who(agent, back, oob=True) }}
 {{ parts.actions(agent, came_from, oob=True) }}
 {{ parts.notes_size(agent, notes_size, memory_size, oob=True) }}
+{% for name, tokens in notes_parts.items() %}{{ parts.notes_part(name, tokens, oob=True) }}{% endfor %}
+{% if "takes_notes" in sent or "changes_itself" in sent %}
+{% for name in shared_fields %}{{ parts.who_can(agent, name, oob=True) }}{% endfor %}
+{% endif %}
 {% if "name" in sent %}<span hx-swap-oob="innerHTML:.first-name">{{ agent.name.split()[0] }}</span>{% endif %}
 {% for name in sent %}
 {{ parts.said(name, errors[name], newer.get(name), agent.name.split()[0] if name in by_agent else none, oob=True) }}

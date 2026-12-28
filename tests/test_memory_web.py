@@ -9,6 +9,7 @@ from causeurs.facts.records import Cause, FieldChange, Stamp
 from causeurs.services.agents import LOG_PAGE
 from causeurs.store.agents import get_agent
 from causeurs.store.evolution import add_note, change_agent, tidy_notes
+from causeurs.web.render import icon
 from causeurs.wiring import Parts
 
 BY_AGENT = Stamp(ChangeAuthor.AGENT, T0, None)
@@ -79,7 +80,52 @@ def test_the_memory_has_two_writers(parts: Parts, chair: TestClient) -> None:
     assert "- Fred quoted Peirce.</textarea>" in page
     assert '<span class="num">6 of 600</span> tokens' in page
     assert '<span class="num">0 of 600</span> tokens' in saved.text
+    assert page.index('id="notes-size"') < page.index('id="f-memory"')
     assert (get_agent(agent_id).memory, get_agent(agent_id).memory_notes) == ("You met Fred.", "")
+
+
+def test_each_notes_field_says_its_part_of_the_shared_size(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    add_note(agent_id, "knowledge_notes", "Signs need an interpreter.", BY_AGENT)
+    page = words(chair.get(f"/agents/{agent_id}").text)
+    saved = chair.put(f"/agents/{agent_id}", data={"knowledge_notes": ""}, headers=HTMX).text
+
+    for text, memory, knowledge in ((page, 6, 7), (saved, 6, 0)):
+        assert '<span id="memory_notes-size" class="num"' in text
+        assert f">{memory}</span>" in text.split('id="memory_notes-size"')[1][:60]
+        assert f">{knowledge}</span>" in text.split('id="knowledge_notes-size"')[1][:60]
+    assert "of the 600 tokens for all of Nina's notes" in page
+
+
+def test_the_page_says_who_can_change_what(parts: Parts, chair: TestClient) -> None:
+    url = f"/agents/{nina(parts)}"
+    page = words(chair.get(url).text)
+    no_change = words(chair.put(url, data={"changes_itself": "off"}, headers=HTMX).text)
+    no_notes = words(chair.put(url, data={"takes_notes": "off"}, headers=HTMX).text)
+    after = words(chair.get(url).text)
+
+    assert page.count("Only you can change these.") == 2
+    assert page.count("Only you can change this.") == 2
+    assert page.count("Both you and Nina can change these.") == 1
+    assert page.count("Both you and Nina can change this.") == 5
+    assert no_change.count("Only you can change this while Change itself is off.") == 3
+    assert no_change.count("Only you can change these while Change itself is off.") == 1
+    assert no_change.count("Both you and Nina can change this.") == 2
+    assert no_notes.count("Only you can change this while Take notes is off.") == 2
+    assert "Both you and Nina" not in after
+    assert "can change" not in chair.get("/agents/new").text
+
+
+def test_the_way_back_is_the_salon_or_all_agents(parts: Parts, chair: TestClient) -> None:
+    agent_id = nina(parts)
+    salon = parts.salons.create_salon("Signs", Mode.FREE_FLOOR, [agent_id])
+    alone = chair.get(f"/agents/{agent_id}").text
+    from_salon = chair.get(f"/agents/{agent_id}?salon={salon.id}").text
+
+    assert 'href="/agents" class="small back"' in alone
+    assert "Back to agents</a>" in alone
+    assert "Back to the salon</a>" in from_salon
+    assert "Back to agents" not in from_salon
 
 
 def test_a_new_agent_has_no_memory_yet(chair: TestClient) -> None:
@@ -150,6 +196,20 @@ def test_the_mark_leads_to_the_log(parts: Parts, chair: TestClient) -> None:
     assert page.count('class="seat-mark') == 1
     assert f'href="/agents/{ids[0]}/log?salon={salon.id}"' in page
     assert "Politeness 5 to 6" in page
+
+
+def test_a_note_and_a_change_have_marks_of_their_own(parts: Parts, chair: TestClient) -> None:
+    ids = add_agents(parts, ["Nina Holm", "Fred Faraday"])
+    salon = parts.salons.create_salon("Signs", Mode.FREE_FLOOR, ids)
+    stamp = Stamp(ChangeAuthor.AGENT, T0, salon.id)
+    change_agent(ids[0], [FieldChange("politeness", 5, 6)], stamp, Cause("Kind talk."))
+    add_note(ids[1], "memory_notes", "Nina was kind.", stamp)
+    page = chair.get(f"/salons/{salon.id}").text
+    changed, noted = (part.split("</a>")[0] for part in page.split('class="seat-mark')[1:])
+
+    assert str(icon("history", "ico-sm")) in changed
+    assert str(icon("notebook-pen", "ico-sm")) in noted
+    assert "Took a note" in noted
 
 
 def test_a_save_never_drops_what_the_agent_wrote_meanwhile(parts: Parts, chair: TestClient) -> None:

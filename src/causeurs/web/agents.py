@@ -9,9 +9,9 @@ from fastapi.responses import HTMLResponse
 from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, blueprint_of, blueprint_values
 from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
-from causeurs.facts.records import TRAITS, AgentFacts, Blueprint, FieldValue
-from causeurs.prompts.tokens import notes_tokens
-from causeurs.rules.evolution import OWN_FIELDS
+from causeurs.facts.records import NOTE_FIELDS, TRAITS, AgentFacts, Blueprint, FieldValue
+from causeurs.prompts.tokens import estimate_tokens, notes_tokens
+from causeurs.rules.evolution import OWN_FIELDS, VIEWS
 from causeurs.services.agents import MEMORY_FIELDS, AgentNotFound, AgentService, ModelChoices
 from causeurs.services.salons import SalonNotFound
 from causeurs.texts.agents import (
@@ -29,6 +29,7 @@ router = APIRouter()
 
 SWITCHES = ("takes_notes", "changes_itself")
 TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap", *SWITCHES)
+SHARED_FIELDS = ("traits", *NOTE_FIELDS, *VIEWS)
 MEMORY_SIZE = "evolution.memory_max_tokens"
 LOG_AUTHORS: Mapping[str, ChangeAuthor | None] = {
     "all": None,
@@ -81,14 +82,21 @@ def _form(data: Mapping[str, Any]) -> dict[str, str]:
 def _own(request: Request, agent: AgentFacts | None) -> dict[str, Any]:
     """What is the agent's own: the fields it has changed, by name, and the size of its notes."""
     if agent is None:
-        return {"changed": {}, "own_fields": OWN_FIELDS, "newer": {}}
+        return {
+            "changed": {},
+            "own_fields": OWN_FIELDS,
+            "shared_fields": SHARED_FIELDS,
+            "newer": {},
+        }
     entries = {entry.spec.key: entry for entry in settings_service(request).entries()}
     return {
         "changed": {
             change.field: change for change in agent_service(request).self_changes(agent.id)
         },
         "own_fields": OWN_FIELDS,
+        "shared_fields": SHARED_FIELDS,
         "newer": {},
+        "notes_parts": {field: estimate_tokens(getattr(agent, field)) for field in NOTE_FIELDS},
         "notes_size": notes_tokens(agent.memory_notes, agent.knowledge_notes),
         "memory_size": entries[MEMORY_SIZE].value,
     }

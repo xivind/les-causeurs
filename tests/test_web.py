@@ -714,7 +714,10 @@ def test_reset_to_default_shows_only_where_a_value_differs(chair: TestClient) ->
 
     assert "Reset to default" not in before
     assert saved.text.count(">Reset to default</button>") == 1
+    badges = re.findall(r'data-changed="f-(\w+)"( hidden)?>Changed</span>', page)
     assert len(links) == 6
+    assert {name for name, _ in badges} == {name for name, _ in links}
+    assert all(hidden for _, hidden in badges)
     assert all(hidden for _, hidden in links)  # app.js alone shows one
 
 

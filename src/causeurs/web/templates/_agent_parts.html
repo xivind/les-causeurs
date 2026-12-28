@@ -7,7 +7,7 @@
 
 {% macro who(agent, back, oob=False) -%}
 <div id="agent-who" class="builder-who"{{ oob_mark(oob) }}>
-  {% if back %}<a href="{{ back }}" class="small back">{{ icon("arrow-left", "ico-sm") }}Back to the salon</a>{% endif %}
+  <a href="{{ back or "/agents" }}" class="small back">{{ icon("arrow-left", "ico-sm") }}Back to {{ "the salon" if back else "agents" }}</a>
   <h1 class="salon-title voice">{{ agent.name }}</h1>
   <p class="body muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</p>
 </div>
@@ -77,6 +77,21 @@ hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {
 </div>
 {%- endmacro %}
 
+{# The size is one for both notes fields, on two cards: the total, and each field's part of it. #}
 {% macro notes_size(agent, used, size, oob=False) -%}
-<p id="notes-size" class="help small"{{ oob_mark(oob) }}>{{ agent.name.split()[0] }}'s notes, on memory and on knowledge together: <span class="num">{{ "{:,}".format(used) }} of {{ "{:,}".format(size) }}</span> tokens.</p>
+<p id="notes-size" class="small muted"{{ oob_mark(oob) }}>{{ first_name(agent) }}'s notes, here and under Knowledge, use <span class="num">{{ "{:,}".format(used) }} of {{ "{:,}".format(size) }}</span> tokens. What you write yourself does not count.</p>
+{%- endmacro %}
+
+{% macro notes_part(name, tokens, oob=False) -%}
+<span id="{{ name }}-size" class="num"{{ oob_mark(oob) }}>{{ "{:,}".format(tokens) }}</span>
+{%- endmacro %}
+
+{# Who can change a field, or a card's fields: the agent too, while the switch for it is on. #}
+{% macro who_can(agent, name, oob=False) -%}
+{% set these = "these" if name == "traits" else "this" %}
+{% set notes = name in ("memory_notes", "knowledge_notes") %}
+<span id="{{ name }}-who"{{ oob_mark(oob) }}>
+{%- if (agent.takes_notes if notes else agent.changes_itself) %}Both you and {{ first_name(agent) }} can change {{ these }}.
+{%- else %}Only you can change {{ these }} while {{ "Take notes" if notes else "Change itself" }} is off.
+{%- endif %}</span>
 {%- endmacro %}

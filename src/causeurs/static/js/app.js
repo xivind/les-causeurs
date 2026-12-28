@@ -193,12 +193,14 @@
   function valueOf(field) {
     return field.type === "checkbox" ? (field.checked ? "on" : "off") : field.value.trim();
   }
-  /* The link is there only while its field holds something else than the default. */
+  /* The link, and the badge by the label, are there only while the field differs from the default. */
   function showResets() {
     document.querySelectorAll("[data-reset]").forEach(function (button) {
       var value = valueOf(document.getElementById(button.dataset.reset));
       var number = value !== "" && Number(value.replace(/[\s,]/g, "")) === Number(button.dataset.default);
       button.hidden = value === button.dataset.default || number;
+      var badge = document.querySelector('[data-changed="' + button.dataset.reset + '"]');
+      if (badge) badge.hidden = button.hidden;
     });
   }
   document.addEventListener("input", showResets);
