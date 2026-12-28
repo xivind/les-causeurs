@@ -53,7 +53,7 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "prompt.reasoning_allowance_tokens": SettingText(
         "Reasoning allowance",
         "Tokens added to every call's limit for hidden reasoning, so a short limit never leaves "
-        "an agent speechless. Tidying its notes takes the most thought, so it gets twice as much.",
+        "an agent speechless.",
     ),
     "prompt.listen_max_tokens": SettingText(
         "Listen length",

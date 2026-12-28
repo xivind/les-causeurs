@@ -105,12 +105,13 @@ class Budget:
         outcome: ReplyOutcome | TextOutcome | TidiedOutcome,
         seconds: float,
     ) -> None:
-        """Release the reservation, record what the call cost and said, pause on a budget error."""
+        """Release the reservation, record what the call cost and said, pause on a budget error.
+        A refused effort is told, but not a tidying's: the user did not choose that one."""
         self.release(reserved)
         self._record_usage(agent, kind, outcome.usage, seconds)
         if outcome.reasoning_text:
             self._context.recorder.reasoning(agent, outcome.reasoning_text)
-        if outcome.refused_effort is not None:
+        if outcome.refused_effort is not None and not isinstance(outcome, TidiedOutcome):
             self._tell_refused(agent, effort_sent(outcome.refused_effort))
         if outcome.failure == "budget":
             self._pause_on_error(outcome.detail or "")

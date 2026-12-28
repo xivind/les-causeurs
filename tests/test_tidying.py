@@ -448,6 +448,54 @@ async def test_a_failed_tidying_keeps_the_old_and_the_next_note_tries_again(
         assert r.engine._budget._reserved == 0
 
 
+async def test_a_tidying_that_shortens_is_kept_though_still_over_the_size(
+    db: SqliteDatabase,
+) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    shorter = "- " + "z" * 90
+    client = FakeModelClient(
+        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        tidy_script=[json.dumps({"memory": shorter, "knowledge": ""})],
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
+
+    await r.engine.run_beat()
+    await r.engine.listening.wait()
+
+    assert estimate_tokens(shorter) > MEMORY_SIZE
+    assert get_agent(sally.id).memory_notes == shorter
+    assert kinds(sally.id) == [ChangeKind.CREATED, ChangeKind.NOTED, ChangeKind.TIDIED]
+    assert r.toasts() == []
+
+
+class RefusesOffClient(FakeModelClient):
+    """A model that cannot stop reasoning, so its call went without the effort asked for."""
+
+    async def chat(self, request: ChatRequest) -> ChatResult:
+        result = await super().chat(request)
+        if not is_tidy_request(request):
+            return result
+        return replace(result, refused_effort=request.reasoning_effort)
+
+
+async def test_a_model_that_cannot_stop_reasoning_tidies_all_the_same(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    client = RefusesOffClient(
+        [json.dumps({"message": "First point.", "memory_note": NOTE})],
+        tidy_script=[TIDIED_REPLY],
+    )
+    r = rig(salon.id, client, ScriptedDirector([[sally.id]]), options())
+
+    await r.engine.run_beat()
+    await r.engine.listening.wait()
+
+    assert client.tidy_requests[0].reasoning_effort == "none"
+    assert get_agent(sally.id).memory_notes == "- Short."
+    assert r.toasts() == []
+
+
 async def test_a_kind_left_empty_is_cleared_and_stays_in_the_log(db: SqliteDatabase) -> None:
     sally = make_agent("Sally Fisher", knowledge_notes="- A fact.")
     tom = make_agent("Tom Berg")
@@ -959,11 +1007,11 @@ def test_what_it_reads(db: SqliteDatabase) -> None:
 
     assert request.model == agent.model
     assert request.temperature == agent.temperature
-    assert request.reasoning_effort == "medium"
-    assert request.max_tokens == 600 + 2 * 2000
+    assert request.reasoning_effort == "none"
+    assert request.max_tokens == evolution.memory_max_tokens + settings.reasoning_allowance_tokens
     assert len(request.messages) == 2
     assert request.messages[0].role == "system"
-    assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", lines=8)
+    assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", lines=6)
     user = request.messages[1].content
     assert "Name: Sally Fisher" in user
     assert "Role: semiotician" in user
@@ -1016,7 +1064,7 @@ async def test_its_tokens_count_for_the_agent_and_the_salon(db: SqliteDatabase) 
     assert r.engine._budget._reserved == 0
 
 
-@pytest.mark.parametrize(("size", "lines"), [(200, 2), (600, 8), (2000, 29)])
+@pytest.mark.parametrize(("size", "lines"), [(200, 2), (600, 6), (2000, 22)])
 def test_the_length_is_asked_in_lines_never_as_a_count_of_words(
     db: SqliteDatabase, size: int, lines: int
 ) -> None:

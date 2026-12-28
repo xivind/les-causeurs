@@ -75,7 +75,8 @@ class Tidying:
         )
 
     def _apply(self, agent: AgentFacts, outcome: TidiedOutcome) -> str | None:
-        """Store the tidied notes when they are usable, and say why not otherwise."""
+        """Store the tidied notes when they are usable, and say why not otherwise. Notes that are
+        shorter than before are, even when they still miss the size."""
         if outcome.tidied is None:
             return outcome.why
         memory, knowledge = outcome.tidied.memory, outcome.tidied.knowledge
@@ -83,7 +84,7 @@ class Tidying:
         if tokens == 0:
             return failure_texts.NOTHING_WRITTEN
         limit = self._context.options.evolution.memory_max_tokens
-        if tokens > limit:
+        if tokens > limit and tokens >= notes_tokens(agent.memory_notes, agent.knowledge_notes):
             return too_long("\n".join(part for part in (memory, knowledge) if part), limit)
         self._context.recorder.tidied(
             agent,

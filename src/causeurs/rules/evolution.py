@@ -28,7 +28,7 @@ class EvolutionSettings:
     """How an agent remembers and changes: its notes' size, views' length and traits' limits."""
 
     memory_max_tokens: int = 600
-    tidied_share: float = 0.67
+    tidied_share: float = 0.5
     view_max_tokens: int = 300
     trait_step: int = 1
     trait_rest: int = 10

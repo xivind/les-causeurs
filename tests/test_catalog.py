@@ -181,7 +181,7 @@ def test_limits() -> None:
 def test_the_evolution_limits() -> None:
     expected = {
         "evolution.memory_max_tokens": (SettingKind.INT, 600, 200, 2000, True),
-        "evolution.tidied_share": (SettingKind.FLOAT, 0.67, 0.3, 0.9, False),
+        "evolution.tidied_share": (SettingKind.FLOAT, 0.5, 0.3, 0.9, False),
         "evolution.view_max_tokens": (SettingKind.INT, 300, 100, 1000, True),
         "evolution.trait_step": (SettingKind.INT, 1, 1, 5, True),
         "evolution.trait_rest": (SettingKind.INT, 10, 0, 100, True),

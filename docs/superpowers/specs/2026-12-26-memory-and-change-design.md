@@ -74,10 +74,10 @@ Our own runs show the other side: in the demos up to phase 2f, no listener ever 
 
 - **Memory size**, 600 tokens by default (about 400 words), from 200 to 2,000. It covers the agent's memory notes and knowledge notes together, never the user's text. One global setting for all agents. With five agents it adds at most about 3,000 tokens per message, one call each, most of it read from the cache where the host caches.
 - **When:** right after the note that takes the notes past the size. The note is stored first. The agent takes no turn and hears nothing until it is done, and the next beat waits for it as it waits for a listener. The others hear the latest message meanwhile.
-- **What:** one call on the agent's own model and effort. The agent reads who it is, the user's part of its memory, and its own notes, and writes both fields anew. It is asked to keep what matters to it, draw conclusions rather than only shorten, keep who said what, and drop what is settled or stale. The conclusions are borrowed from the Generative Agents' *reflections*. It is asked for two thirds of the size, so the next note does not set off another tidying. The length is asked in lines, never as a limit in words: in the owner's demo (2026-12-28) a model spent its whole reply drafting and counting words, and wrote nothing. Since models draft the text in their reasoning, a tidying gets twice the *Reasoning allowance*.
+- **What:** one call on the agent's own model, asked not to reason (a model that refuses that reasons as it likes). The agent reads who it is, the user's part of its memory, and its own notes, and writes both fields anew. It is asked to keep what matters to it, draw conclusions rather than only shorten, keep who said what, and drop what is settled or stale. The conclusions are borrowed from the Generative Agents' *reflections*. It is asked for half the size, so the next note does not set off another tidying. The length is asked in lines, never as a limit in words: in the owner's demo (2026-12-28) a model spent its whole reply drafting and counting words, and wrote nothing. More room did not cure it, so it is asked not to reason at all.
 - **The old text stays in the evolution log.**
 - **It counts** under the salon's cap and the agent's own, as speaking. An agent that has reached its cap does not tidy.
-- **If it fails** (no answer, not valid, empty, or still over the size), the old notes stay, a toast says so, and the next note sets off a new try.
+- **If it fails** (no answer, not valid, empty, or over the size and no shorter than before), the old notes stay, a toast says so, and the next note sets off a new try.
 - **The bound:** a note that would take the notes past the size times *Length slack* (1.5) is not kept, and a toast says so. This only happens when tidying fails, or when a single note is very long. So a prompt stays bounded whatever a model does.
 - **If the user edits the notes while the agent tidies them**, the user's text stays and the tidied one is dropped.
 
@@ -176,7 +176,7 @@ In global settings, each with its limits, default, *Changed* badge and *Reset to
 | Messages between trait changes | 10 | 0 to 100 |
 | Trait reach | 3 | 1 to 10 |
 | View length | 300 tokens | 100 to 1,000 |
-| Tidied size (shown, read-only) | 0.67 of the memory size | 0.3 to 0.9 |
+| Tidied size (shown, read-only) | 0.5 of the memory size | 0.3 to 0.9 |
 
 Every number that decides how an agent remembers or changes is in this table. What is not a setting: that a reply holds one change and one note of each kind (the shape of the reply, as it holds one message), and how many log records a page shows (a constant beside the Salon stream's).
 

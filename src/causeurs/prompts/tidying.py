@@ -5,6 +5,7 @@ import math
 from pydantic import BaseModel, ValidationError, field_validator
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
+from causeurs.facts.enums import ReasoningEffort
 from causeurs.facts.records import AgentFacts
 from causeurs.prompts.builder import (
     assumptions_section,
@@ -29,8 +30,6 @@ from causeurs.texts.evolution import (
 # The length is asked in lines: a limit in words made a model spend its whole reply counting them.
 WORDS_PER_LINE = 30
 MIN_LINES = 2
-# Models draft the whole text in their reasoning, more than once: twice the room of other calls.
-REASONING_ROOM = 2
 
 
 class Tidied(BaseModel):
@@ -58,6 +57,8 @@ def parse_tidied(text: str) -> Tidied:
 def build_tidy_request(
     agent: AgentFacts, evolution: EvolutionSettings, settings: PromptSettings
 ) -> ChatRequest:
+    """Whatever the agent's own effort, it is asked not to reason: a model that does drafts its
+    notes over and over there, until it has no room left to write them."""
     words = evolution.memory_max_tokens * evolution.tidied_share * WORDS_PER_TOKEN
     lines = max(MIN_LINES, math.floor(words / WORDS_PER_LINE))
     views = [
@@ -84,7 +85,6 @@ def build_tidy_request(
             ChatMessage("user", "\n\n".join(parts)),
         ),
         temperature=agent.temperature,
-        max_tokens=evolution.memory_max_tokens
-        + REASONING_ROOM * settings.reasoning_allowance_tokens,
-        reasoning_effort=reasoning_effort(agent.reasoning_effort),
+        max_tokens=evolution.memory_max_tokens + settings.reasoning_allowance_tokens,
+        reasoning_effort=reasoning_effort(ReasoningEffort.OFF),
     )
