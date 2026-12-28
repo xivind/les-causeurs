@@ -84,8 +84,8 @@ LINE_ICONS: Mapping[LineKey, tuple[str, str]] = {
     LineKey.SUMMARIZED: ("scroll-text", ""),
     LineKey.SUMMARY_WITHHELD: ("message-square-off", ""),
     LineKey.SUMMARY_LOST: ("message-square-off", ""),
-    LineKey.SELF_CHANGED: ("history", ""),
-    LineKey.SELF_TEXT_CHANGED: ("history", ""),
+    LineKey.SELF_CHANGED: ("sparkles", ""),
+    LineKey.SELF_TEXT_CHANGED: ("sparkles", ""),
     LineKey.SELF_NOTED: ("notebook-pen", ""),
 }
 

@@ -15,7 +15,7 @@
 
 {% macro actions(agent, came_from, oob=False) -%}
 <div id="agent-actions" class="builder-actions"{{ oob_mark(oob) }}>
-  <a href="/agents/{{ agent.id }}/log{{ came_from }}" class="btn">{{ icon("history") }}Evolution log</a>
+  <a href="/agents/{{ agent.id }}/log{{ came_from }}" class="btn">{{ icon("sparkles") }}Evolution log</a>
   <button type="button" class="btn" hx-post="/agents/{{ agent.id }}/copies{{ came_from }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("copy") }}Duplicate</button>
   <button type="button" class="btn btn-danger" hx-put="/agents/{{ agent.id }}/version{{ came_from }}" hx-vals='{"version": "first", "from": "agent"}' hx-target="#main" hx-select="#main" hx-swap="outerHTML"
           {{ reset_question(agent) }}>{{ icon("rotate-ccw") }}Reset</button>
@@ -72,7 +72,7 @@ hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {
   {% else %}
   <p>You set {{ change.yours }}. The reason: “{{ change.cause.reason }}”</p>
   {% endif %}
-  <p class="own-acts"><a href="/agents/{{ agent.id }}/log{{ came_from }}">{{ icon("history", "ico-sm") }}Evolution log</a><button type="button" class="link-button small" data-undo="f-{{ name }}" hx-delete="/agents/{{ agent.id }}/changes/{{ name }}{{ came_from }}" hx-swap="none">{{ icon("undo-2", "ico-sm") }}<span>Undo {{ first_name(agent) }}'s changes<span class="visually-hidden"> to {{ name }}</span></span></button></p>
+  <p class="own-acts"><a href="/agents/{{ agent.id }}/log{{ came_from }}">{{ icon("sparkles", "ico-sm") }}Evolution log</a><button type="button" class="link-button small" data-undo="f-{{ name }}" hx-delete="/agents/{{ agent.id }}/changes/{{ name }}{{ came_from }}" hx-swap="none">{{ icon("undo-2", "ico-sm") }}<span>Undo {{ first_name(agent) }}'s changes<span class="visually-hidden"> to {{ name }}</span></span></button></p>
 {% endif -%}
 </div>
 {%- endmacro %}

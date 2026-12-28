@@ -207,7 +207,7 @@ def test_a_note_and_a_change_have_marks_of_their_own(parts: Parts, chair: TestCl
     page = chair.get(f"/salons/{salon.id}").text
     changed, noted = (part.split("</a>")[0] for part in page.split('class="seat-mark')[1:])
 
-    assert str(icon("history", "ico-sm")) in changed
+    assert str(icon("sparkles", "ico-sm")) in changed
     assert str(icon("notebook-pen", "ico-sm")) in noted
     assert "Took a note" in noted
 

@@ -49,7 +49,7 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 
 Only states that are happening now move. A resting agent is still. What an agent does now shows only while the salon runs; *Snoozed* and *Cap reached* show in every state of the salon, since they still hold.
 
-**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: an icon and a few words, `history` for a change ("Politeness 5 to 6") and `notebook-pen` for a note or a tidying ("Took a note"), in `ink-muted`, linking to its evolution log. It is not a state: it says what happened, so it has no state colour and never moves.
+**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: an icon and a few words, `sparkles` for a change ("Politeness 5 to 6") and `notebook-pen` for a note or a tidying ("Took a note"), in `ink-muted`, linking to its evolution log. It is not a state: it says what happened, so it has no state colour and never moves.
 
 **Who can change a field** is said on the agent's page: by the card's heading when it holds for the whole card, else in the field's help. *Both you and Nina can change this*, or *Only you can change this*, and while a switch is off, which one.
 
@@ -130,7 +130,7 @@ Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in b
 | Workspace | `folder-open` |
 | Salon dashboard (map and statistics) | `chart-scatter` |
 | Salon stream | `activity` |
-| Evolution log | `history` |
+| Personality, evolution log, a change an agent made to itself | `sparkles` |
 | Settings | `sliders-horizontal` |
 | Password | `lock-keyhole` |
 | Locked, read-only | `lock` |
