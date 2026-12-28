@@ -41,7 +41,7 @@
 {# What a reset does, and the choice that makes it a hard one. #}
 {% macro reset_question(agent) -%}
 {% set first = agent.name.split()[0] %}
-hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {{ first }}'s knowledge notes are cleared. The memory stays, unless you tick the box. The log keeps all of it." data-confirm-title="Reset {{ first }}?" data-confirm-label="Reset" data-confirm-choice="Clear {{ first }}'s memory notes too" data-choice-name="hard"
+hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {{ first }}'s stored knowledge is cleared. The memories stay, unless you tick the box. The log keeps all of it." data-confirm-title="Reset {{ first }}?" data-confirm-label="Reset" data-confirm-choice="Clear {{ first }}'s stored memories too" data-choice-name="hard"
 {%- endmacro %}
 
 {% macro long_text(name, value, bad=False, oob=False) -%}
@@ -79,7 +79,7 @@ hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {
 
 {# The size is one for both notes fields, on two cards: the total, and each field's part of it. #}
 {% macro notes_size(agent, used, size, oob=False) -%}
-<p id="notes-size" class="small muted"{{ oob_mark(oob) }}>{{ first_name(agent) }}'s notes, here and under Knowledge, use <span class="num">{{ "{:,}".format(used) }} of {{ "{:,}".format(size) }}</span> tokens. What you write yourself does not count.</p>
+<span id="notes-size"{{ oob_mark(oob) }}><span class="num">{{ "{:,}".format(used) }} of {{ "{:,}".format(size) }}</span> tokens used for memories and knowledge stored by {{ first_name(agent) }}.</span>
 {%- endmacro %}
 
 {% macro notes_part(name, tokens, oob=False) -%}

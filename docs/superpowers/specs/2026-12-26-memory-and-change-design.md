@@ -121,7 +121,7 @@ The user only. No agent ever reads any of this.
 
 ### The agent's page
 
-- **Memory:** the placeholder becomes two fields, *Written by you* and *Written by Nina*, with the tokens used of the memory size. The card is there once the agent has been created.
+- **Memory:** the placeholder becomes two fields, *Memories written by you* and *Memories stored by Nina*, with the tokens used of the memory size. The card is there once the agent has been created.
 - **Knowledge:** the agent's own notes in a field under the user's text.
 - **A field the agent has changed** says so, and shows the user's version:
 
@@ -150,8 +150,8 @@ One line for each, under *Changes*, and never the text itself:
 
 - "Fred Faraday changed their politeness from 5 to 6."
 - "Fred Faraday changed their positions."
-- "Fred Faraday updated their memory." (a note, or a tidying)
-- "Fred Faraday updated their knowledge notes."
+- "Fred Faraday updated their stored memories." (a note, or a tidying)
+- "Fred Faraday updated their stored knowledge."
 
 ### The evolution log
 

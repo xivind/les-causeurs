@@ -26,9 +26,9 @@ FIELD_LABELS: Mapping[str, str] = {
     "token_cap": "Token cap",
     "takes_notes": "Take notes",
     "changes_itself": "Change itself",
-    "memory": "Memory",
-    "memory_notes": "Memory notes",
-    "knowledge_notes": "Knowledge notes",
+    "memory": "Memories",
+    "memory_notes": "Stored memories",
+    "knowledge_notes": "Stored knowledge",
 }
 
 TRAIT_ENDS: Mapping[str, tuple[str, str]] = {

@@ -32,7 +32,7 @@
 
   <section class="panel">
     <h2 class="heading panel-title">{{ icon("rotate-ccw") }}Reset {{ first }}</h2>
-    <p class="small muted">Every field goes back to the first record, and {{ first }}'s knowledge notes are cleared. The memory stays, unless you choose to clear {{ first }}'s part of it too. This log keeps everything, so nothing is lost.</p>
+    <p class="small muted">Every field goes back to the first record, and {{ first }}'s stored knowledge is cleared. The memories stay, unless you choose to clear the ones {{ first }} stored too. This log keeps everything, so nothing is lost.</p>
     <button type="button" class="btn btn-danger" hx-put="/agents/{{ agent.id }}/version{{ came_from }}" hx-vals='{"version": "first"}' hx-target="#main" hx-select="#main" hx-swap="outerHTML"
             {{ parts.reset_question(agent) }}>{{ icon("rotate-ccw") }}Reset to the first record</button>
   </section>

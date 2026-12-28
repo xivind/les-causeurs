@@ -74,7 +74,7 @@ def _overtaken(
 
 
 def _cleared_notes(agent: AgentFacts, hard: bool) -> list[FieldChange]:
-    """The notes a reset removes: knowledge notes always, memory notes too when hard."""
+    """The notes a reset removes: stored knowledge always, stored memories too when hard."""
     fields = NOTE_FIELDS if hard else NOTE_FIELDS[1:]
     return [
         FieldChange(field, str(getattr(agent, field)), "")
@@ -246,8 +246,8 @@ class AgentService:
     def reset(
         self, agent_id: int, salon_id: int | None = None, *, hard: bool = False
     ) -> OrderResult:
-        """Return the member to the blueprint of its first record, and clear its knowledge notes;
-        hard clears its memory notes too."""
+        """Return the member to the blueprint of its first record, and clear its stored knowledge;
+        hard clears its stored memories too."""
         current = self._member(agent_id)
         first = evolution_store.first_blueprint(agent_id)
         cleared = _cleared_notes(current, hard)

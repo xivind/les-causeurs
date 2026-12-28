@@ -75,10 +75,12 @@ def test_the_memory_has_two_writers(parts: Parts, chair: TestClient) -> None:
         saved = chair.put(f"/agents/{agent_id}", data={field: value}, headers=HTMX)
         assert saved.status_code == 200
 
-    assert "Written by you" in page
-    assert "Written by Nina" in page
+    assert "Memories written by you</label>" in page
+    assert "Memories stored by Nina</label>" in page
+    assert "Knowledge added by you</label>" in page
+    assert "Knowledge stored by Nina</label>" in page
     assert "- Fred quoted Peirce.</textarea>" in page
-    assert '<span class="num">6 of 600</span> tokens' in page
+    assert '<span class="num">6 of 600</span> tokens used for memories and' in page
     assert '<span class="num">0 of 600</span> tokens' in saved.text
     assert page.index('id="notes-size"') < page.index('id="f-memory"')
     assert (get_agent(agent_id).memory, get_agent(agent_id).memory_notes) == ("You met Fred.", "")
@@ -94,7 +96,7 @@ def test_each_notes_field_says_its_part_of_the_shared_size(parts: Parts, chair: 
         assert '<span id="memory_notes-size" class="num"' in text
         assert f">{memory}</span>" in text.split('id="memory_notes-size"')[1][:60]
         assert f">{knowledge}</span>" in text.split('id="knowledge_notes-size"')[1][:60]
-    assert "of the 600 tokens for all of Nina's notes" in page
+    assert "of the 600 tokens for stored memories and knowledge" in page
 
 
 def test_the_page_says_who_can_change_what(parts: Parts, chair: TestClient) -> None:
@@ -156,7 +158,7 @@ def test_the_hard_reset_clears_the_memory_notes(parts: Parts, chair: TestClient)
     assert kept == "- Fred quoted Peirce."
     assert get_agent(agent_id).memory_notes == ""
     for page in (f"/agents/{agent_id}", f"/agents/{agent_id}/log"):
-        assert 'data-confirm-choice="Clear Nina\'s memory notes too"' in chair.get(page).text
+        assert 'data-confirm-choice="Clear Nina\'s stored memories too"' in chair.get(page).text
 
 
 def test_the_log_tells_notes_tidyings_and_causes(parts: Parts, chair: TestClient) -> None:
@@ -168,6 +170,7 @@ def test_the_log_tells_notes_tidyings_and_causes(parts: Parts, chair: TestClient
     assert "Moved by #12, Fred Faraday" in log
     assert "Tidied" in log
     assert "Before the tidying" in log
+    assert '<span class="tag small">Stored memories</span>' in log
     assert "Earlier" not in log
 
 

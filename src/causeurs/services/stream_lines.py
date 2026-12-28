@@ -545,14 +545,9 @@ def _reset(change: ChangeFacts, context: LineContext) -> _Made:
     return _made(LineKey.AGENT_RESET, LineGroup.CHANGES, texts.AGENT_RESET, {"name": name})
 
 
-def _self_field(field: str) -> str:
-    """A field as the agent's own line names it: memory notes are its memory."""
-    return texts.SELF_FIELDS.get(field, FIELD_LABELS[field].lower())
-
-
 def _self_changed(change: ChangeFacts, context: LineContext) -> _Made:
     name = _agent_atom(context, change.agent_id)
-    field = _self_field(change.field)
+    field = FIELD_LABELS[change.field].lower()
     if change.field in texts.FREE_TEXT_FIELDS:
         return _made(
             LineKey.SELF_TEXT_CHANGED,
@@ -578,7 +573,10 @@ def _self_noted(change: ChangeFacts, context: LineContext) -> _Made:
         LineKey.SELF_NOTED,
         LineGroup.CHANGES,
         texts.SELF_NOTED,
-        {"name": _agent_atom(context, change.agent_id), "field": _self_field(change.field)},
+        {
+            "name": _agent_atom(context, change.agent_id),
+            "field": FIELD_LABELS[change.field].lower(),
+        },
     )
 
 

@@ -635,7 +635,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     after="New.",
                     salon_id=3,
                 ),
-                "You changed Jonas Berg's memory.",
+                "You changed Jonas Berg's memories.",
                 LineGroup.CHANGES,
             ),
             c(
@@ -647,7 +647,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     after="New.",
                     salon_id=3,
                 ),
-                "You changed Jonas Berg's memory notes.",
+                "You changed Jonas Berg's stored memories.",
                 LineGroup.CHANGES,
             ),
             c(
@@ -659,7 +659,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     after="New.",
                     salon_id=3,
                 ),
-                "You changed Jonas Berg's knowledge notes.",
+                "You changed Jonas Berg's stored knowledge.",
                 LineGroup.CHANGES,
             ),
         ],
@@ -703,7 +703,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     author=ChangeAuthor.AGENT,
                     salon_id=3,
                 ),
-                "Jonas Berg updated their memory.",
+                "Jonas Berg updated their stored memories.",
                 LineGroup.CHANGES,
             ),
             c(
@@ -715,7 +715,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     author=ChangeAuthor.AGENT,
                     salon_id=3,
                 ),
-                "Jonas Berg updated their knowledge notes.",
+                "Jonas Berg updated their stored knowledge.",
                 LineGroup.CHANGES,
             ),
             c(
@@ -728,7 +728,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     author=ChangeAuthor.AGENT,
                     salon_id=3,
                 ),
-                "Jonas Berg updated their memory.",
+                "Jonas Berg updated their stored memories.",
                 LineGroup.CHANGES,
             ),
             c(
@@ -741,7 +741,7 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                     author=ChangeAuthor.AGENT,
                     salon_id=3,
                 ),
-                "Jonas Berg updated their knowledge notes.",
+                "Jonas Berg updated their stored knowledge.",
                 LineGroup.CHANGES,
             ),
         ],

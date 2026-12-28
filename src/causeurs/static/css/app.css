@@ -224,6 +224,8 @@ a:hover { color: var(--accent-fill-hover); }
 .trait .said { grid-column: 1 / -1; }
 .own-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
 .trait .own-top { justify-content: flex-start; }
+.own-top .tag { margin-bottom: var(--space-2); }
+.trait .own-top .tag { margin-bottom: 0; }
 .own { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); padding-left: var(--space-3); border-left: var(--ring) solid var(--line); overflow-wrap: anywhere; }
 .own:empty { display: none; }
 .own-yours, .log-text { white-space: pre-line; }

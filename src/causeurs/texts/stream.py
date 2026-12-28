@@ -44,10 +44,6 @@ AGENT_RESET_ELSEWHERE = "In {salon}, you reset {name}."
 SELF_CHANGED = "{name} changed their {field} from {before} to {after}."
 SELF_TEXT_CHANGED = "{name} changed their {field}."
 SELF_NOTED = "{name} updated their {field}."
-SELF_FIELDS: Mapping[str, str] = {
-    "memory_notes": "memory",
-    "knowledge_notes": "knowledge notes",
-}
 STARTED = "You started the salon."
 STARTED_UNATTENDED = "You started the salon and left it to run on its own."
 RESUMED = "You resumed the salon."

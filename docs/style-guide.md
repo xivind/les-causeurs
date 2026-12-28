@@ -53,6 +53,8 @@ Only states that are happening now move. A resting agent is still. What an agent
 
 **Who can change a field** is said on the agent's page: by the card's heading when it holds for the whole card, else in the field's help. *Both you and Nina can change this*, or *Only you can change this*, and while a switch is off, which one.
 
+**What the user gives an agent, and what the agent keeps**, are told apart by the verb: *Memories written by you* and *Knowledge added by you*, *Memories stored by Nina* and *Knowledge stored by Nina*. Where no name fits, as in the log: *Stored memories*, *Stored knowledge*. An agent *takes a note*; what it noted is *stored*.
+
 **A field the agent has changed** carries a badge, *Changed by Nina*, in the agent's hue on its `-tint`. Under the field, in `ink-muted`: what the user wrote, what moved the agent, a link to the evolution log, and *Undo Nina's changes*. When the agent changes a field while its page is open, what the user then leaves there is not saved over it: the field is refused, what it holds now stands under it in `ink-muted`, and the user picks *Save mine* or *Use Nina's* (*Use the new one* when it was the user's own change, from another page).
 
 Under a seat is the one thing to do for that agent: **Wake agent** when it is snoozed, **Raise the cap** when it has reached it, and otherwise **Give the floor**, where the Chair gives it. A closed salon has none.

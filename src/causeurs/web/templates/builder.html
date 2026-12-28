@@ -34,7 +34,7 @@
     <div class="own-top"><label class="field-label heading" for="f-{{ name }}">{{ label or labels[name] }}</label>{% if agent and name in own_fields %}{{ parts.badge(agent, name, changed[name]) }}{% endif %}</div>
     {{ parts.long_text(name, values[name] if value is none else value, bad=errors[name]) }}
     <p class="help small">{{ help }}{% if agent %} {% if name in shared_fields %}{{ parts.who_can(agent, name) }}{% else %}Only you can change this.{% endif %}{% endif %}
-    {%- if agent and name in notes_parts %} {{ parts.notes_part(name, notes_parts[name]) }} of the {{ "{:,}".format(memory_size) }} tokens for all of {{ parts.first_name(agent) }}'s notes.{% endif %}</p>
+    {%- if agent and name in notes_parts %} {{ parts.notes_part(name, notes_parts[name]) }} of the {{ "{:,}".format(memory_size) }} tokens for stored memories and knowledge.{% endif %}</p>
     {{ field_error(name) }}
   </div>
   {% if agent and name in own_fields %}{{ parts.own(agent, name, changed[name], came_from) }}{% endif %}
@@ -127,11 +127,10 @@
       <section id="memory" class="panel" aria-labelledby="memory-title">
         <div>
           <h2 id="memory-title" class="heading panel-title">{{ icon("notebook-pen") }}Memory</h2>
-          <p class="small muted">What {{ first }} carries from salon to salon. No other agent ever sees it.</p>
-          {{ parts.notes_size(agent, notes_size, memory_size) }}
+          <p class="small muted">What {{ first }} carries from salon to salon. No other agent ever sees it. {{ parts.notes_size(agent, notes_size, memory_size) }}</p>
         </div>
-        {{ area("memory", first ~ " reads this in every salon.", "Written by you", agent.memory) }}
-        {{ area("memory_notes", "What happened, and who said it.", "Written by " ~ first, agent.memory_notes) }}
+        {{ area("memory", first ~ " reads this in every salon.", "Memories written by you", agent.memory) }}
+        {{ area("memory_notes", "What happened, and who said it.", "Memories stored by " ~ first, agent.memory_notes) }}
       </section>
       {% endif %}
     </div>
@@ -225,8 +224,8 @@
           <span class="heading">Documents</span>
           <p class="help small">Not available yet.</p>
         </div>
-        {{ area("knowledge", "What the agent knows.") }}
-        {% if agent %}{{ area("knowledge_notes", "What " ~ first ~ " has learned about the subjects.", "Noted by " ~ first, agent.knowledge_notes) }}{% endif %}
+        {{ area("knowledge", "What the agent knows.", "Knowledge added by you") }}
+        {% if agent %}{{ area("knowledge_notes", "What " ~ first ~ " has learned about the subjects.", "Knowledge stored by " ~ first, agent.knowledge_notes) }}{% endif %}
         {{ area("positions", "Stances the agent holds and defends.") }}
         {{ area("motivation", "What drives the agent, and why it is in the salon.") }}
         {{ area("assumptions", "What the agent takes for granted; a good conversation may bring it to light.") }}
