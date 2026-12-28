@@ -29,6 +29,8 @@ from causeurs.texts.evolution import (
 # The length is asked in lines: a limit in words made a model spend its whole reply counting them.
 WORDS_PER_LINE = 30
 MIN_LINES = 2
+# Models draft the whole text in their reasoning, more than once: twice the room of other calls.
+REASONING_ROOM = 2
 
 
 class Tidied(BaseModel):
@@ -82,6 +84,7 @@ def build_tidy_request(
             ChatMessage("user", "\n\n".join(parts)),
         ),
         temperature=agent.temperature,
-        max_tokens=evolution.memory_max_tokens + settings.reasoning_allowance_tokens,
+        max_tokens=evolution.memory_max_tokens
+        + REASONING_ROOM * settings.reasoning_allowance_tokens,
         reasoning_effort=reasoning_effort(agent.reasoning_effort),
     )

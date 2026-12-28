@@ -960,7 +960,7 @@ def test_what_it_reads(db: SqliteDatabase) -> None:
     assert request.model == agent.model
     assert request.temperature == agent.temperature
     assert request.reasoning_effort == "medium"
-    assert request.max_tokens == evolution.memory_max_tokens + settings.reasoning_allowance_tokens
+    assert request.max_tokens == 600 + 2 * 2000
     assert len(request.messages) == 2
     assert request.messages[0].role == "system"
     assert request.messages[0].content == TIDY_SYSTEM.format(name="Sally Fisher", lines=8)
