@@ -330,6 +330,10 @@ It ends with a list the owner goes through: fix, leave (with the reason written 
 
 - The owner's wish (2026-12-12): on its first start the app shows a setup screen where the user enters what `.env` holds today, instead of editing the file by hand. A container cannot write the host's `.env`, and Compose refuses to start without its required values, so this most likely means moving those values into the app: only the address and port stay in `.env`; the password (stored as a hash), the model endpoint and its key are entered on the setup screen and stored in the data folder; the session secret is generated there. Until setup is done, the screen must not be open to anyone on the network: for example, a one-time setup code printed in the log. Weigh against keeping secrets in a secret store (README, option B). Settled before it is built.
 
+### Later — A health check before a salon starts
+
+Asked for by the owner (2026-12-28), to be discussed: when a salon is defined, or just before it starts, the app says whether its settings fit together. The first case: ten agents under a cap of 500,000 tokens. From 5b's demo: a listen call takes about 4,850 tokens and everything else about 6,400 a message, so ten agents take about 50,000 a message, and that cap ends the salon after about ten messages, one for each agent. To settle: what else it checks (a model that does not answer or is slow, a *Summary length* against the conversation's), whether it only warns, and whether it goes by the salons already held.
+
 ### Later — A JSON API
 
 - A JSON API next to the HTML one, so scripts or another app can drive Les Causeurs: a second presentation layer over the same services, with the same resource URLs. Not in the first version; nothing in it may block one (settled 2026-12-11).
@@ -342,7 +346,7 @@ It ends with a list the owner goes through: fix, leave (with the reason written 
 
 | Question | Before |
 |---|---|
-| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. On the watchlist (owner, 2026-12-22): 5b's demo shows whether agents change their minds. | After phase 5b's demo |
+| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. On the watchlist (owner, 2026-12-22): 5b's demo shows whether agents change their minds. 5b's demo (2026-12-28), one salon of four: they do change, and *contrarianism* does not foretell it. The one at 8 changed its positions four times; of the three at 5, one did twice, one once and one never. The one that never did, and was moved once, was also the only one on another model, so the model may count for more than the traits: to be tried with the models exchanged. | After phase 5b's demo |
 | Should a view rest after it has changed, as a trait does (10 messages)? In 5b's demo (2026-12-28) one agent changed its positions four times in three minutes, each time for an argument it named, mostly by adding a condition to the same line, which grew long. One agent in one salon is too little to go by (owner and reviewer). Look at: how often each agent changes a view, whether lines only grow, and whether the agents still disagree after two or three salons. | After more salons, before phase 5 ends |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 
