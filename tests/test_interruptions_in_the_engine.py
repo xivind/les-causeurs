@@ -328,7 +328,7 @@ async def test_a_provoked_listener_bursts_out(db: SqliteDatabase) -> None:
         .messages[2]
         .content.startswith(f"{CEILING_LINES[4]}\n\n#1 provoked you, Tom Berg.")
     )
-    assert outbursts[0].max_tokens == 2060
+    assert outbursts[0].max_tokens == 2130
     assert outbursts[0].reasoning_effort == "low"
     lines = messages(salon.id)
     assert (lines[1].seq, lines[1].author_id, lines[1].beat) == (2, tom.id, 1)
@@ -556,7 +556,7 @@ async def test_an_overlong_outburst_is_not_shown(db: SqliteDatabase) -> None:
     tom = make_agent("Tom Berg")
     ida = make_agent("Ida Holm")
     salon = make_salon(sally, tom, ida)
-    text = "x" * 400
+    text = "x" * 800
     client = FakeModelClient(
         ['{"message": "First point."}', json.dumps({"message": text})],
         listen_scripts={"Tom Berg": [provoked(1)]},
@@ -569,13 +569,13 @@ async def test_an_overlong_outburst_is_not_shown(db: SqliteDatabase) -> None:
     too_long = [entry for entry in entries(salon.id, tom.id) if entry.kind == StreamKind.TOO_LONG]
     tokens = estimate_tokens(text)
     assert [entry.data for entry in too_long] == [
-        {"text": text, "tokens": tokens, "limit": 90, "outburst": True}
+        {"text": text, "tokens": tokens, "limit": 195, "outburst": True}
     ]
     assert (
         Toast(
             "warning",
             f"Tom Berg's outburst was not shown: it was {tokens} tokens, "
-            "over the outburst length of 90.",
+            "over the outburst length of 195.",
         )
         in r.toasts()
     )
@@ -586,7 +586,7 @@ async def test_an_outburst_within_the_slack_is_shown(db: SqliteDatabase) -> None
     tom = make_agent("Tom Berg")
     ida = make_agent("Ida Holm")
     salon = make_salon(sally, tom, ida)
-    text = "x" * 276
+    text = "x" * 600
     client = FakeModelClient(
         ['{"message": "First point."}', json.dumps({"message": text})],
         listen_scripts={"Tom Berg": [provoked(1)]},

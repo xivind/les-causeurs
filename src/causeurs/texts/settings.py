@@ -70,7 +70,7 @@ SETTING_TEXTS: Mapping[str, SettingText] = {
     "prompt.length_slack": SettingText(
         "Length slack",
         "How far past its length a message or an outburst may run before it is refused, since "
-        "models count tokens loosely: 1.5 lets 60 run to 90.",
+        "models count tokens loosely: 1.5 lets 130 run to 195.",
     ),
     "engagement.smoothing": SettingText(
         "Smoothing",

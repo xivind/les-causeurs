@@ -358,9 +358,9 @@ def test_the_outburst_request(db: SqliteDatabase) -> None:
     assert request.messages[2].content == (
         f"{CEILING_LINES[CEILING]}\n\n"
         "#4 provoked you, Sally Fisher. You may burst out of turn with one short line, at most "
-        "60 tokens, or stay silent with an empty object. Reply with the JSON object."
+        "130 tokens, or stay silent with an empty object. Reply with the JSON object."
     )
-    assert request.max_tokens == 60 + 2000
+    assert request.max_tokens == 130 + 2000
     assert request.reasoning_effort == "low"
 
     raised = build_outburst_request(
@@ -368,7 +368,7 @@ def test_the_outburst_request(db: SqliteDatabase) -> None:
     )
     assert raised.messages[2].content == (
         f"{HAND_UP}\n\n{CEILING_LINES[CEILING]}\n\n"
-        f"{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=60)}"
+        f"{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=130)}"
     )
 
     off = make_agent(reasoning_effort="off")
