@@ -325,7 +325,7 @@ async def test_a_withheld_summary_reaches_no_prompt(
     await beats_until_stretch_moves(r, salon.id, 1)
 
     assert summary_steps(salon.id) == ["began", "withheld"]
-    assert r.toasts() == [Toast("warning", SUMMARY_WITHHELD)]
+    assert r.toasts() == [Toast("warning", SUMMARY_WITHHELD, "Stopped by guardrail")]
     assert "Summary lost in The triangle of meaning: a guardrail withheld it" in caplog.text
     assert get_salon(salon.id).stretch.summary == ""
     for request in client.all_requests:

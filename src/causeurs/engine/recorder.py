@@ -485,5 +485,7 @@ class Recorder:
             self.salon_id, agent.id, StreamKind.REASONING, {"text": text}, self.clock.now()
         )
 
-    def toast(self, level: Literal["success", "warning", "error"], text: str) -> None:
-        self.hub.publish(Toast(level, text))
+    def toast(
+        self, level: Literal["success", "warning", "error"], text: str, title: str = ""
+    ) -> None:
+        self.hub.publish(Toast(level, text, title))

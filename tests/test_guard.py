@@ -192,7 +192,11 @@ async def test_a_withheld_message_never_enters_the_salon(
         {"text": "A bad line.", "category": "hate", "after_seq": 0}
     ]
     assert r.toasts() == [
-        Toast("warning", "A message from Sally Fisher was withheld (guardrail: hate).")
+        Toast(
+            "warning",
+            "A message from Sally Fisher was withheld (guardrail: hate).",
+            "Stopped by guardrail",
+        )
     ]
     assert (
         "Message withheld: Sally Fisher in The triangle of meaning (guardrail: hate)" in caplog.text

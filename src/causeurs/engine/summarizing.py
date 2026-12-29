@@ -17,6 +17,7 @@ from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in
 from causeurs.texts.failures import GUARD_CHECK_FAILED, GUARDRAIL
 from causeurs.texts.toasts import (
+    GUARDED_TITLE,
     SUMMARY_FAILED,
     SUMMARY_LET_GO,
     SUMMARY_PUBLISHED,
@@ -119,6 +120,7 @@ class Summarizing:
         if running:
             toast = SUMMARY_WITHHELD if step is SummaryStep.WITHHELD else SUMMARY_FAILED
             text = SUMMARY_LET_GO if let_go else toast
-            self._context.recorder.toast("warning", text.format(why=why))
+            title = GUARDED_TITLE if step is SummaryStep.WITHHELD else ""
+            self._context.recorder.toast("warning", text.format(why=why), title)
         if counts:
             self._last_loss_seq = salon.stretch.summary_seq

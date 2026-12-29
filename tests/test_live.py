@@ -294,6 +294,21 @@ async def test_a_state_a_count_and_a_toast_reach_the_page(parts: Parts) -> None:
     assert "is typing…" not in paused
 
 
+async def test_a_toast_with_a_title_of_its_own_keeps_it(parts: Parts) -> None:
+    salon_id, _, _ = a_salon(parts)
+    events = open_stream(parts, salon_id)
+    await take(events)
+
+    parts.hub.publish(Toast("warning", "Held back.", "Stopped by guardrail"))
+
+    told = await take(events)
+    assert json.loads(told.split("data: ")[1]) == {
+        "kind": "warning",
+        "text": "Held back.",
+        "title": "Stopped by guardrail",
+    }
+
+
 async def test_the_floor_and_the_tokens_reach_the_page(parts: Parts) -> None:
     salon_id, hana, _ = a_salon(parts)
     events = open_stream(parts, salon_id)

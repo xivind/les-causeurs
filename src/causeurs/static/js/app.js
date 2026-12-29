@@ -309,7 +309,7 @@
     source = new EventSource(url.split("?")[0] + "?after=" + after);
     source.addEventListener("toast", function (event) {
       var toast = JSON.parse(event.data);
-      showToast(toast.kind, toast.text);
+      showToast(toast.kind, toast.text, toast.title);
     });
     return source;
   };

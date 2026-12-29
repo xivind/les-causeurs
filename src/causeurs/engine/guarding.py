@@ -15,7 +15,12 @@ from causeurs.rules.evolution import OWN_FIELDS, fits
 from causeurs.store import salon as salon_store
 from causeurs.store.streams import entries_of_kind
 from causeurs.texts.guard import CHANGE_FOR_GUARD, GUARD_RULE_NAMES
-from causeurs.texts.toasts import GUARD_FAILED_WHY, MESSAGE_WITHHELD, salon_label
+from causeurs.texts.toasts import (
+    GUARD_FAILED_WHY,
+    GUARDED_TITLE,
+    MESSAGE_WITHHELD,
+    salon_label,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +119,7 @@ class Guard:
         self._context.recorder.toast(
             "warning",
             MESSAGE_WITHHELD.format(name=agent.name, rule=GUARD_RULE_NAMES[withheld.category]),
+            GUARDED_TITLE,
         )
 
     def note(self, agent: AgentFacts) -> GuardCategory | None:

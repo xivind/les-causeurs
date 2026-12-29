@@ -30,10 +30,12 @@ class StatusUpdate:
 
 @dataclass(frozen=True)
 class Toast:
-    """Admin feedback for the user only; never salon content."""
+    """Admin feedback for the user only; never salon content. Without a title, its level gives it
+    one."""
 
     level: Literal["success", "warning", "error"]
     text: str
+    title: str = ""
 
 
 HubItem = SalonUpdate | StatusUpdate | Toast

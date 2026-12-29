@@ -302,7 +302,8 @@ def _event(name: str, data: str, number: int | None = None) -> str:
 
 def _toast(toast: Toast) -> str:
     kind = "ok" if toast.level == "success" else toast.level
-    return _event("toast", json.dumps({"kind": kind, "text": toast.text}))
+    title = {"title": toast.title} if toast.title else {}
+    return _event("toast", json.dumps({"kind": kind, "text": toast.text} | title))
 
 
 class _Page:

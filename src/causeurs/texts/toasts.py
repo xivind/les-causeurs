@@ -7,6 +7,7 @@ from causeurs.facts.enums import Limit
 from causeurs.facts.records import SalonFacts
 
 DONE_TITLE = "Done"
+GUARDED_TITLE = "Stopped by guardrail"
 CALL_FAILED = "{name} skipped a turn: the model call failed."
 CUT_OFF = (
     "{name} skipped a turn: the reply was cut off at {tokens} tokens, "
