@@ -10,6 +10,7 @@
 #   logs       follow the container's logs
 #   backup     write a copy of the container's database to stdout: backup > causeurs.db
 #   summary    have the Rapporteur sum up a stored salon, and print it (costs tokens): summary <salon>
+#   diagnose   print how a salon went, and the log's warnings: diagnose [<salon>], or the newest
 #   print-env  show which settings and secrets are set (names only, never values)
 # Settings come from .env (or $CAUSEURS_ENV_FILE). Secrets come from .env or, with
 # SECRETS_SOURCE=command, from the NAME=value lines printed by $SECRETS_COMMAND.
@@ -52,10 +53,15 @@ case "${1:-}" in
   summary)
     shift
     docker compose exec -T app /app/.venv/bin/python -m causeurs.cli.summary "$@" ;;
+  diagnose)
+    shift
+    docker compose exec -T app /app/.venv/bin/python -m causeurs.cli.diagnose "$@"
+    printf '\n%s\n' "Warnings and errors in the container's log, the newest 20"
+    docker compose logs --no-log-prefix app 2>&1 | newest_warnings 20 ;;
   print-env)
     load_settings_and_secrets
     for name in "${CAUSEURS_SECRETS[@]}"; do printf '%s set\n' "$name"; done ;;
   *)
-    sed -n '3,13p' "$0" >&2
+    sed -n '3,14p' "$0" >&2
     exit 1 ;;
 esac

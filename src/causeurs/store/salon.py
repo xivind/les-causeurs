@@ -55,6 +55,7 @@ from causeurs.facts.records import (
     SalonStateFacts,
     Stretch,
     TimedEvent,
+    UsageLine,
     UsageTotals,
 )
 from causeurs.store.agents import Agent, agents_by_id, get_agent
@@ -963,6 +964,27 @@ def usage_totals(salon_id: int) -> UsageTotals:
         cached_tokens=cached_tokens or 0,
         completion_tokens=completion_tokens or 0,
     )
+
+
+def usage_lines(salon_id: int) -> list[UsageLine]:
+    """The salon's model calls summed by agent and kind, by agent id, then kind."""
+    rows = type_cast(
+        Iterable[tuple[int, str, int, int, int, int, int]],
+        TokenUsage.select(
+            TokenUsage.agent,
+            TokenUsage.kind,
+            fn.COUNT(TokenUsage.id),
+            fn.SUM(TokenUsage.prompt_tokens),
+            fn.SUM(TokenUsage.cached_tokens),
+            fn.SUM(TokenUsage.completion_tokens),
+            fn.SUM(TokenUsage.reasoning_tokens),
+        )
+        .where(TokenUsage.salon == salon_id)
+        .group_by(TokenUsage.agent, TokenUsage.kind)
+        .order_by(TokenUsage.agent, TokenUsage.kind)
+        .tuples(),
+    )
+    return [UsageLine(agent_id, UsageKind(kind), *sums) for agent_id, kind, *sums in rows]
 
 
 def message_count(salon_id: int) -> int:

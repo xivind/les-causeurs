@@ -443,6 +443,19 @@ class UsageTotals:
 
 
 @dataclass(frozen=True)
+class UsageLine:
+    """One agent's model calls of one kind in a salon, summed."""
+
+    agent_id: int
+    kind: UsageKind
+    calls: int
+    prompt_tokens: int
+    cached_tokens: int
+    completion_tokens: int
+    reasoning_tokens: int
+
+
+@dataclass(frozen=True)
 class SalonFigures:
     """The dashboard's figures, as of one moment; None where no message has been measured yet."""
 
@@ -454,3 +467,63 @@ class SalonFigures:
     messages: int
     usage: UsageTotals
     token_cap: int
+
+
+@dataclass(frozen=True)
+class AgentDiagnosis:
+    """What one guest did in a salon, counted. unreported is the messages it heard and gave no
+    report on; changed and refused are the changes to itself that it made, or asked for in vain."""
+
+    agent: AgentFacts
+    sent: int
+    heard: int
+    unreported: int
+    moved: int
+    changed: int
+    refused: int
+    notes: int
+    tidied: int
+
+
+@dataclass(frozen=True)
+class PhaseMark:
+    """The phase a salon moved to, and the message it moved at."""
+
+    seq: int
+    phase: Phase
+
+
+@dataclass(frozen=True)
+class ProblemMark:
+    """A problem that began or ended, and the message it did so at."""
+
+    seq: int
+    problem: Problem
+    began: bool
+
+
+@dataclass(frozen=True)
+class Trouble:
+    """Something lost or stopped in a salon, and the text kept out of it, if there was one."""
+
+    at: datetime
+    line: str
+    written: str
+
+
+@dataclass(frozen=True)
+class SalonDiagnosis:
+    """How a salon went, for whoever tunes the app; seconds is the time it ran, pauses left out."""
+
+    salon: SalonFacts
+    started_at: datetime | None
+    seconds: int
+    messages: int
+    usage: UsageTotals
+    usage_lines: tuple[UsageLine, ...]
+    names: Mapping[int, str]
+    agents: tuple[AgentDiagnosis, ...]
+    phases: tuple[PhaseMark, ...]
+    problems: tuple[ProblemMark, ...]
+    changes: tuple[ChangeFacts, ...]
+    troubles: tuple[Trouble, ...]

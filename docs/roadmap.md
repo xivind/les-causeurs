@@ -336,6 +336,7 @@ Asked for by the owner (2026-12-28), to be discussed: when a salon is defined, o
 
 ### Later — A JSON API
 
+- The first use for one may be the diagnosis: the owner asked (2026-12-29) for a stream of what happens in a salon, switched on and off in the global settings. Settled for now: `./causeurs.sh diagnose` prints it, and its service can feed an API as it is.
 - A JSON API next to the HTML one, so scripts or another app can drive Les Causeurs: a second presentation layer over the same services, with the same resource URLs. Not in the first version; nothing in it may block one (settled 2026-12-11).
 
 ### Later — A decision model as judge
@@ -346,8 +347,9 @@ Asked for by the owner (2026-12-28), to be discussed: when a salon is defined, o
 
 | Question | Before |
 |---|---|
-| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. On the watchlist (owner, 2026-12-22): 5b's demo shows whether agents change their minds. 5b's demo (2026-12-28), one salon of four: they do change, and *contrarianism* does not foretell it. The one at 8 changed its positions four times; of the three at 5, one did twice, one once and one never. The one that never did, and was moved once, was also the only one on another model, so the model may count for more than the traits: to be tried with the models exchanged. | After phase 5b's demo |
+| A sixth trait, *openness* (how readily an agent changes its mind)? No listener has yet reported being moved. Settled 2026-12-16: five traits for now. On the watchlist (owner, 2026-12-22): 5b's demo shows whether agents change their minds. 5b's demo (2026-12-28), one salon of four: they do change, and *contrarianism* does not foretell it. The one at 8 changed its positions four times; of the three at 5, one did twice, one once and one never. The one that never did, and was moved once, was also the only one on another model, so the model may count for more than the traits. Tried with the models exchanged (2026-12-29, one salon of 35 messages): the stubbornness went with the model. The agent moved once before was moved nine times and changed its positions three times; the one now on that model was moved six times before and never now, and changed once. It is also the slow model, so it heard and reported less. | After phase 5b's demo |
 | Should a view rest after it has changed, as a trait does (10 messages)? In 5b's demo (2026-12-28) one agent changed its positions four times in three minutes, each time for an argument it named, mostly by adding a condition to the same line, which grew long. One agent in one salon is too little to go by (owner and reviewer). Look at: how often each agent changes a view, whether lines only grow, and whether the agents still disagree after two or three salons. | After more salons, before phase 5 ends |
+| Should the salon's phase be steadier? In 5b's demo (2026-12-29) it changed 13 times in 35 messages, twice within a second. Agents never read it, so only the user is misled; *early agreement* looks at it too. | After phase 5b's demo |
 | The auto-mode Chair: its parameters, and how it works with the Director | Phase 7 |
 
 ## Prior art to study

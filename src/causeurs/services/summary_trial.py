@@ -11,7 +11,8 @@ from causeurs.prompts.summary import next_summary
 from causeurs.services.tuning import current_tuning
 from causeurs.store import salon as salon_store
 from causeurs.store.agents import built_in
-from causeurs.texts.summary_trial import NO_MODEL, NO_SALON, NOTHING_SAID
+from causeurs.texts.errors import NO_SUCH_SALON
+from causeurs.texts.summary_trial import NO_MODEL, NOTHING_SAID
 
 
 class TrialRefused(Exception):
@@ -54,7 +55,7 @@ class SummaryTrial:
         in for the stored one."""
         salon = salon_store.find_salon(salon_id)
         if salon is None:
-            raise TrialRefused(NO_SALON.format(salon_id=salon_id))
+            raise TrialRefused(NO_SUCH_SALON.format(salon_id=salon_id))
         rapporteur = built_in(AgentKind.RAPPORTEUR)
         rapporteur = replace(rapporteur, model=model or rapporteur.model)
         if not rapporteur.model:

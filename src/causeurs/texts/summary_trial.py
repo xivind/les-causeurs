@@ -9,9 +9,7 @@ SALON_HELP = "the salon's number, as in its address: /salons/3 is 3"
 MODEL_HELP = "model name, as the endpoint lists it; the Rapporteur's own when left out"
 LENGTH_HELP = "summary length in tokens; the salon's own when left out"
 PARTS_HELP = "how many summaries to write, each building on the one before (default %(default)s)"
-NOT_POSITIVE = "must be a whole number above 0"
 
-NO_SALON = "no salon has the number {salon_id}"
 NO_MODEL = "the Rapporteur has no model; name one with --model"
 NOTHING_SAID = "nothing has been said in that salon"
 

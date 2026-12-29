@@ -5,6 +5,7 @@ import json
 from dataclasses import replace
 from typing import Any
 
+import pytest
 from factories import T0, make_agent, make_salon
 from fakes import (
     FakeClock,
@@ -103,7 +104,9 @@ async def test_a_note_is_kept_when_speaking_and_when_listening(db: SqliteDatabas
         assert all(KNOWLEDGE_NOTE not in message.content for message in request.messages)
 
 
-async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
+async def test_a_note_past_the_limit_is_not_kept(
+    db: SqliteDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
     existing = "- Tom doubted it."
     long_note = "x" * 200
     sally = make_agent("Sally Fisher", memory_notes=existing)
@@ -124,6 +127,10 @@ async def test_a_note_past_the_limit_is_not_kept(db: SqliteDatabase) -> None:
     assert get_agent(sally.id).memory_notes == existing
     assert [record.kind for record in changes_after(sally.id, 0)] == [ChangeKind.CREATED]
     too_many = notes_tokens(with_note(existing, long_note), "")
+    assert (
+        f"Note not kept for Sally Fisher: {too_many} tokens, over the limit of {limit}"
+        in caplog.text
+    )
     assert r.toasts() == [
         Toast(
             "warning",

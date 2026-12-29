@@ -252,6 +252,12 @@ def own_change_in_salon(agent_id: int, salon_id: int) -> ChangeFacts | None:
     return None if row is None else _change_facts(row)
 
 
+def changes_in_salon(salon_id: int) -> list[ChangeFacts]:
+    """Every agent's records made in that salon, oldest first."""
+    rows = AgentChange.select().where(AgentChange.salon == salon_id).order_by(AgentChange.id)
+    return [_change_facts(row) for row in rows]
+
+
 def last_author(agent_id: int, field: str) -> ChangeAuthor:
     """Who wrote that field last: a reset writes them all, and the user made the agent."""
     row = (

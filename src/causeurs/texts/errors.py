@@ -3,6 +3,8 @@
 NOT_SET = "{name} is not set"
 SECRET_TOO_SHORT = "{name} must be at least {minimum} characters"
 NO_DATABASE = "no database at {path}"
+NOT_POSITIVE = "must be a whole number above 0"
+NO_SUCH_SALON = "no salon has the number {salon_id}"
 COMMAND_FAILED = "causeurs {command}: {error}"
 DATABASE_UNVERSIONED = (
     "The database has tables but no schema version: it was made before phase 2a. "

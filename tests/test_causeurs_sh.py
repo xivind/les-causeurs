@@ -136,6 +136,51 @@ def test_usage_lists_every_command() -> None:
         "down",
         "logs",
         "summary",
+        "diagnose",
         "print-env",
     ):
         assert f"#   {command} " in result.stderr
+
+
+def run_diagnose(tmp_path: Path, log: str, status: int = 0) -> subprocess.CompletedProcess[str]:
+    """Run `causeurs.sh diagnose 3` with a docker that prints a report and the given log."""
+    (tmp_path / "log").write_text(log)
+    docker = tmp_path / "docker"
+    docker.write_text(
+        "#!/bin/sh\n"
+        f'case "$2" in exec) echo "ran: $*"; exit {status} ;; logs) cat "{tmp_path}/log" ;; esac\n'
+    )
+    docker.chmod(0o700)
+    return subprocess.run(
+        [str(ROOT / "causeurs.sh"), "diagnose", "3"],
+        capture_output=True,
+        text=True,
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        check=False,
+    )
+
+
+def test_diagnose_adds_the_logs_warnings_to_the_report(tmp_path: Path) -> None:
+    lines = [f"2026-12-29 13:00:{second:02} - WARNING - Late {second}" for second in range(25)]
+    log = "\n".join(["2026-12-29 12:59:59 - INFO - A WARNING in a topic", *lines]) + "\n"
+
+    result = run_diagnose(tmp_path, log)
+
+    assert result.returncode == 0, result.stderr
+    report, *warned = result.stdout.splitlines()
+    assert report.endswith("causeurs.cli.diagnose 3")
+    assert warned == ["", "Warnings and errors in the container's log, the newest 20", *lines[-20:]]
+
+
+def test_diagnose_says_when_the_log_holds_no_warning(tmp_path: Path) -> None:
+    result = run_diagnose(tmp_path, "2026-12-29 13:00:00 - INFO - Started\n")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == "none"
+
+
+def test_a_diagnosis_that_fails_reads_no_log(tmp_path: Path) -> None:
+    result = run_diagnose(tmp_path, "2026-12-29 13:00:00 - ERROR - Broken\n", status=1)
+
+    assert result.returncode == 1
+    assert "Broken" not in result.stdout

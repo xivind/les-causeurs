@@ -1,5 +1,6 @@
 """Every write the engine makes: stored first, then published; salon events and status apart."""
 
+import logging
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
@@ -40,6 +41,8 @@ from causeurs.store.agents import get_agent
 from causeurs.store.evolution import add_note, change_agent, tidy_notes
 from causeurs.texts.agents import EFFORT_LABELS
 from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, NOTE_NOT_KEPT, REASONING_REFUSED
+
+logger = logging.getLogger(__name__)
 
 
 class Recorder:
@@ -157,6 +160,9 @@ class Recorder:
             knowledge_notes = with_note(knowledge_notes, note)
         tokens = notes_tokens(memory_notes, knowledge_notes)
         if tokens > limit:
+            logger.warning(
+                "Note not kept for %s: %s tokens, over the limit of %s", agent.name, tokens, limit
+            )
             self.toast("warning", NOTE_NOT_KEPT.format(name=agent.name, tokens=tokens, limit=limit))
             return
         add_note(agent.id, field, note, Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id))
