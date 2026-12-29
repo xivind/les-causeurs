@@ -2,17 +2,22 @@
 
 import json
 
+import pytest
 from factories import make_agent, make_salon, member
 from fakes import FakeClock, RecordingHub
 from peewee import SqliteDatabase
 
-from causeurs.actions import ACTIONS, apply_reply, is_emoji, resolve_mentions
-from causeurs.actions.base import ActionContext
+from causeurs.actions import ACTIONS, apply_reply, is_emoji, resolve_mentions, specs_for
+from causeurs.actions.base import Action, ActionContext
 from causeurs.engine.recorder import Recorder
+from causeurs.facts.actions import ActionSpec
 from causeurs.facts.enums import Mode, Stance, UsageKind
 from causeurs.facts.records import AgentFacts
 from causeurs.modes import PRESETS
+from causeurs.prompts.builder import PromptInput, build_request
 from causeurs.prompts.reply import parse_reply
+from causeurs.prompts.settings import PromptSettings
+from causeurs.rules.evolution import EvolutionSettings
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import Mention, Message, Reaction, Report, cast, get_salon, reports
 
@@ -42,6 +47,8 @@ def context(
         agent=get_agent(agent.id),
         beat=beat,
         reaction_rest=reaction_rest,
+        evolution=EvolutionSettings(),
+        notes_limit=900,
         heard=heard,
     )
 
@@ -68,7 +75,46 @@ def test_actions_run_message_then_reactions_then_hand() -> None:
         "reactions",
         "hand",
         "reports",
+        "notes",
+        "change",
     ]
+
+
+def test_a_switched_off_action_leaves_the_prompt_and_the_reply(
+    db: SqliteDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    salon_id, sally, _, _ = setup()
+    shape = '  "stand_in": "a field"'
+    guide = "# Stand-in\nOnly when switched on."
+    stand_in = Action(
+        ActionSpec("stand_in", (shape,), switch="takes_notes", guide=guide),
+        lambda ctx, reply: ctx.recorder.set_hand(ctx.agent, raised=True),
+    )
+    monkeypatch.setattr("causeurs.actions.ACTIONS", (*ACTIONS, stand_in))
+
+    def prompt_of() -> str:
+        agent = get_agent(sally.id)
+        prompt = PromptInput(
+            agent, get_salon(salon_id), (), (), False, glasl_ceiling=2, trait_step=1
+        )
+        return build_request(prompt, specs_for(agent), PromptSettings()).messages[0].content
+
+    Agent.update(takes_notes=False).where(Agent.id == sally.id).execute()
+    off_system = prompt_of()
+    apply_reply(context(salon_id, sally), parse_reply('{"message": null}'))
+    off_hand = member(salon_id, sally).hand_raised_at
+
+    Agent.update(takes_notes=True).where(Agent.id == sally.id).execute()
+    on_system = prompt_of()
+    apply_reply(context(salon_id, sally), parse_reply('{"message": null}'))
+    on_hand = member(salon_id, sally).hand_raised_at
+
+    assert shape not in off_system
+    assert guide not in off_system
+    assert off_hand is None
+    assert shape in on_system
+    assert guide in on_system
+    assert on_hand is not None
 
 
 def test_resolves_full_and_first_names_ignoring_case_and_at(db: SqliteDatabase) -> None:

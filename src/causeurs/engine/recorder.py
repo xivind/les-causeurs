@@ -1,5 +1,6 @@
 """Every write the engine makes: stored first, then published; salon events and status apart."""
 
+import logging
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
@@ -8,6 +9,8 @@ from causeurs.clock import Clock
 from causeurs.engine.reply import UsageNumbers
 from causeurs.facts.enums import (
     AgentState,
+    ChangeAuthor,
+    ChangeRefusal,
     GuardCategory,
     Limit,
     PauseReason,
@@ -19,13 +22,27 @@ from causeurs.facts.enums import (
     SummaryStep,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, MessageFacts, ReportFacts, SalonStateFacts
+from causeurs.facts.records import (
+    AgentFacts,
+    Cause,
+    FieldChange,
+    MessageFacts,
+    ReportFacts,
+    SalonStateFacts,
+    Stamp,
+)
 from causeurs.hub import Hub, SalonUpdate, StatusUpdate, Toast
+from causeurs.prompts.tokens import notes_tokens
 from causeurs.rules.arc import ArcChange, Remark
+from causeurs.rules.evolution import with_note
 from causeurs.store import salon as salon_store
 from causeurs.store import streams
+from causeurs.store.agents import get_agent
+from causeurs.store.evolution import add_note, change_agent, tidy_notes
 from causeurs.texts.agents import EFFORT_LABELS
-from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, REASONING_REFUSED
+from causeurs.texts.toasts import LISTEN_REASONING_REFUSED, NOTE_NOT_KEPT, REASONING_REFUSED
+
+logger = logging.getLogger(__name__)
 
 
 class Recorder:
@@ -129,6 +146,61 @@ class Recorder:
                 self.salon_id,
                 "agent_state",
                 {"agent_id": agent.id, "agent_name": agent.name, "state": state.value},
+            )
+        )
+
+    def note(self, agent: AgentFacts, field: str, note: str, limit: int) -> None:
+        """Store one more note, or say why it was not kept; then tell the screens."""
+        current = get_agent(agent.id)
+        memory_notes = current.memory_notes
+        knowledge_notes = current.knowledge_notes
+        if field == "memory_notes":
+            memory_notes = with_note(memory_notes, note)
+        elif field == "knowledge_notes":
+            knowledge_notes = with_note(knowledge_notes, note)
+        tokens = notes_tokens(memory_notes, knowledge_notes)
+        if tokens > limit:
+            logger.warning(
+                "Note not kept for %s: %s tokens, over the limit of %s", agent.name, tokens, limit
+            )
+            self.toast("warning", NOTE_NOT_KEPT.format(name=agent.name, tokens=tokens, limit=limit))
+            return
+        add_note(agent.id, field, note, Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id))
+        self._agent_changed(agent)
+
+    def tidied(self, agent: AgentFacts, changes: Sequence[FieldChange]) -> None:
+        """Store the tidied notes, when they still hold what the agent read, then tell the
+        screens."""
+        stamp = Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id)
+        if tidy_notes(agent.id, changes, stamp):
+            self._agent_changed(agent)
+
+    def changed_itself(self, agent: AgentFacts, change: FieldChange, cause: Cause) -> None:
+        """Store the change the agent made to itself, then tell the screens."""
+        change_agent(
+            agent.id,
+            [change],
+            Stamp(ChangeAuthor.AGENT, self.clock.now(), self.salon_id),
+            cause,
+        )
+        self._agent_changed(agent)
+
+    def change_refused(self, agent: AgentFacts, why: ChangeRefusal) -> None:
+        """Note in the agent's own stream why its change was refused; nothing is published."""
+        streams.add_entry(
+            self.salon_id,
+            agent.id,
+            StreamKind.CHANGE_REFUSED,
+            {"why": why.value, "after_seq": salon_store.last_seq(self.salon_id)},
+            self.clock.now(),
+        )
+
+    def _agent_changed(self, agent: AgentFacts) -> None:
+        self.hub.publish(
+            StatusUpdate(
+                self.salon_id,
+                "agent_changed",
+                {"agent_id": agent.id, "agent_name": agent.name},
             )
         )
 
@@ -275,9 +347,10 @@ class Recorder:
         self.hub.publish(StatusUpdate(self.salon_id, "summary", data))
 
     def settle(self) -> None:
-        """End what was left under way, its call gone: agents composing, and a summary."""
+        """End what was left under way, its call gone: agents composing or tidying, and a
+        summary."""
         for member in salon_store.cast(self.salon_id):
-            if member.state is AgentState.COMPOSING:
+            if member.state in (AgentState.COMPOSING, AgentState.UPDATING_MEMORY):
                 self.set_agent_state(member.agent, AgentState.LISTENING)
         upto_seq = streams.summary_under_way(self.salon_id)
         if upto_seq is not None:
@@ -418,5 +491,7 @@ class Recorder:
             self.salon_id, agent.id, StreamKind.REASONING, {"text": text}, self.clock.now()
         )
 
-    def toast(self, level: Literal["success", "warning", "error"], text: str) -> None:
-        self.hub.publish(Toast(level, text))
+    def toast(
+        self, level: Literal["success", "warning", "error"], text: str, title: str = ""
+    ) -> None:
+        self.hub.publish(Toast(level, text, title))

@@ -35,6 +35,47 @@ class ReportItem(BaseModel):
         return folded(value)
 
 
+class ChangeItem(BaseModel):
+    field: str
+    old: str = ""
+    new: str = ""
+    reason: str = ""
+    moved_by: int | None = None
+
+    @field_validator("field", mode="before")
+    @classmethod
+    def _field_is_folded(cls, value: object) -> object:
+        return folded(value)
+
+    @field_validator("old", "new", "reason", mode="before")
+    @classmethod
+    def _text(cls, value: object) -> object:
+        if value is None:
+            return ""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int | float):
+            return str(value)
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class NoteItem(BaseModel):
+    kind: Literal["memory", "knowledge"]
+    text: str
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _kind_is_folded(cls, value: object) -> object:
+        return folded(value)
+
+    @field_validator("text")
+    @classmethod
+    def _text_is_trimmed(cls, value: str) -> str:
+        return value.strip()
+
+
 class Reply(BaseModel):
     message: str | None = None
     quote: int | None = None
@@ -42,6 +83,8 @@ class Reply(BaseModel):
     reactions: list[ReactionItem] = Field(default_factory=list)
     hand: Literal["up", "down"] | None = None
     reports: list[ReportItem] = Field(default_factory=list)
+    note: NoteItem | None = None
+    change: ChangeItem | None = None
 
     @field_validator("mentions", "reactions", "reports", mode="before")
     @classmethod
@@ -53,9 +96,16 @@ class Reply(BaseModel):
     def _hand_ignores_case(cls, value: object) -> object:
         return folded(value)
 
+    @field_validator("note", mode="before")
+    @classmethod
+    def _note_without_text_is_none(cls, value: object) -> object:
+        return (
+            None if isinstance(value, dict) and not str(value.get("text") or "").strip() else value
+        )
+
     @field_validator("message")
     @classmethod
-    def _blank_is_silence(cls, value: str | None) -> str | None:
+    def _blank_is_none(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
             return None
         return value.strip()

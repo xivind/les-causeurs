@@ -36,6 +36,7 @@ SEAT_WORDS: Mapping[AgentState, str] = {
     AgentState.SHARPENING_EARS: "Sharpening ears",
     AgentState.DOZING: "Dozing",
     AgentState.SPENT: "Cap reached",
+    AgentState.UPDATING_MEMORY: "Updating memory",
 }
 HAND_UP = "Hand up"
 SNOOZED = "Snoozed"

@@ -13,9 +13,10 @@ from factories import T0
 from peewee import SqliteDatabase
 
 from causeurs import store
-from causeurs.catalog.blueprint import BLUEPRINT_FIELDS
+from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, blueprint_from
 from causeurs.store import open_database
 from causeurs.store.db import BaseModel
+from causeurs.store.evolution import AgentChange, first_blueprint
 from causeurs.store.migrations import (
     SCHEMA_VERSION,
     STEPS,
@@ -102,13 +103,13 @@ def test_a_newer_database_is_refused() -> None:
         db,
         "CREATE TABLE schemaversion (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
     )
-    _run(db, "INSERT INTO schemaversion (version) VALUES (12)")
+    _run(db, "INSERT INTO schemaversion (version) VALUES (13)")
 
     with pytest.raises(MigrationError) as info:
         migrate(db, T0)
 
     assert str(info.value) == (
-        "The database is at schema version 12, newer than this app (11). "
+        "The database is at schema version 13, newer than this app (12). "
         "Use a newer version of the app."
     )
 
@@ -410,7 +411,7 @@ def test_step_5_gives_members_a_hue_and_a_first_record() -> None:
         "politeness": 2, "intensity": 7, "verbosity": 4, "curiosity": 9, "contrarianism": 8,
         "knowledge": "k", "positions": "p", "motivation": "mo", "assumptions": "as",
         "model": "m2", "temperature": 1.1, "max_tokens": 500, "reasoning_effort": "low",
-        "token_cap": 50000,
+        "token_cap": 50000, "takes_notes": True, "changes_itself": True,
     }  # fmt: skip
     assert list(json.loads(rows[1][5])) == list(json.loads(rows[0][5]))
     assert "économiste" in rows[1][5]
@@ -560,8 +561,58 @@ def test_step_11_gives_the_rapporteur_its_temperature() -> None:
     others = "SELECT id, temperature FROM agent WHERE kind != 'rapporteur' ORDER BY id"
     before = _fetch(db, others)
 
-    assert migrate(db, T0) == 11
+    assert migrate(db, T0) == 12
 
     assert _fetch(db, "SELECT temperature FROM agent WHERE kind = 'rapporteur'") == [(0.3,)]
     assert before
     assert _fetch(db, others) == before
+
+
+def _a_version_11_database() -> SqliteDatabase:
+    """A database at schema version 11, with a created record for each member."""
+    db = _a_version_4_database()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("causeurs.store.migrations.STEPS", STEPS[:11])
+        patch.setattr("causeurs.store.migrations.SCHEMA_VERSION", 11)
+        assert migrate(db, T0) == 11
+    return db
+
+
+def test_step_12_gives_every_agent_its_notes_and_switches(db: SqliteDatabase) -> None:
+    db = _a_version_11_database()
+    created_snapshot = _fetch(
+        db, "SELECT snapshot FROM agentchange WHERE agent_id = 9 AND kind = 'created'"
+    )[0][0]
+    reset_snapshot = {**json.loads(created_snapshot), "politeness": 4}
+    _run(
+        db,
+        "INSERT INTO agentchange (agent_id, kind, field, before, after, snapshot, author, "
+        "salon_id, reason, created_at) VALUES (9, 'reset', '', NULL, NULL, "
+        f"'{json.dumps(reset_snapshot)}', 'you', NULL, '', '2026-12-06T00:00:00.000000+00:00')",
+    )
+
+    assert migrate(db, T0) == 12
+
+    assert (
+        _fetch(
+            db,
+            "SELECT takes_notes, changes_itself, memory, memory_notes, knowledge_notes "
+            "FROM agent ORDER BY id",
+        )
+        == [(1, 1, "", "", "")] * 4
+    )
+    rows = _fetch(
+        db,
+        "SELECT kind, snapshot, moved_by_seq, moved_by FROM agentchange "
+        "WHERE agent_id = 9 ORDER BY id",
+    )
+    assert [row[0] for row in rows] == ["created", "reset"]
+    for row, before in zip(rows, (json.loads(created_snapshot), reset_snapshot), strict=True):
+        snapshot = json.loads(row[1])
+        assert snapshot == {**before, "takes_notes": True, "changes_itself": True}
+        assert list(snapshot) == list(BLUEPRINT_FIELDS)
+        assert (row[2], row[3]) == (None, "")
+    with db.bind_ctx([AgentChange]):
+        assert first_blueprint(9) == blueprint_from(
+            {**json.loads(created_snapshot), "takes_notes": True, "changes_itself": True}
+        )

@@ -58,21 +58,34 @@
     document.getElementById("toasts").appendChild(card);
   }
 
+  /* A request that fails says so; an agent's field says it in its own words. */
+  function failed(event) {
+    var detail = event.detail;
+    if (detail.requestConfig.verb === "get" || detail.elt.matches("#builder [hx-put]")) return;
+    showToast("error", "The app did not answer, so nothing may have changed. Try again.");
+  }
+  ["htmx:sendError", "htmx:responseError", "htmx:timeout"].forEach(function (name) { document.addEventListener(name, failed); });
+
   document.addEventListener("toast", function (event) {
     showToast(event.detail.kind, event.detail.text, event.detail.title);
   });
 
-  /* The confirm dialog: go runs only when its button is pressed, never on Cancel or Escape. */
-  function ask(title, text, action, go) {
+  /* The confirm dialog: go runs only when its button is pressed, never on Cancel or Escape. It is
+     given whether the choice was ticked, when the question comes with one. */
+  function ask(title, text, action, go, choice) {
     var dialog = document.getElementById("confirm");
     dialog.querySelector("#confirm-title").textContent = title;
     dialog.querySelector(".confirm-text").textContent = text;
     var button = dialog.querySelector(".confirm-go");
+    var box = dialog.querySelector(".confirm-choice");
+    box.checked = false;
+    box.parentNode.hidden = !choice;
+    box.nextElementSibling.textContent = choice || "";
     button.textContent = action;
     dialog.querySelector('[value="cancel"]').onclick = function () { dialog.close(); };
     button.onclick = function () {
       dialog.close();
-      go();
+      go(box.checked);
     };
     dialog.showModal();
     dialog.querySelector('[value="cancel"]').focus();
@@ -84,9 +97,14 @@
     if (!question) return;
     event.preventDefault();
     var source = event.detail.elt;
-    ask(source.dataset.confirmTitle || "Are you sure?", question, source.dataset.confirmLabel || "Go ahead", function () {
+    ask(source.dataset.confirmTitle || "Are you sure?", question, source.dataset.confirmLabel || "Go ahead", function (chosen) {
+      if (chosen) source.dataset.chosen = "yes"; else delete source.dataset.chosen;
       event.detail.issueRequest(true);
-    });
+    }, source.dataset.confirmChoice);
+  });
+  document.addEventListener("htmx:configRequest", function (event) {
+    var source = event.detail.elt;
+    if (source.dataset.chosen) event.detail.parameters[source.dataset.choiceName] = "yes";
   });
 
   /* A setting the server asks about first: its row is already back to the stored value, so only
@@ -125,7 +143,7 @@
     });
   }
 
-  /* The builder: each slider shows its number, a colour choice repaints the avatar,
+  /* The builder: each slider shows its number, a colour choice repaints what wears it,
      and "Reset to default" puts the default back in its field, as if it were typed there. */
   document.addEventListener("input", function (event) {
     var el = event.target;
@@ -134,10 +152,9 @@
       if (out) out.textContent = el.value;
     }
     if (el.name === "hue") {
-      var head = document.querySelector("[data-hue-target]");
-      if (head) {
-        head.className = head.className.replace(/\bhue-[a-z]+\b/, "hue-" + el.value);
-      }
+      document.querySelectorAll("[data-hue-target]").forEach(function (part) {
+        part.className = part.className.replace(/\bhue-[a-z]+\b/, "hue-" + el.value);
+      });
     }
   });
   document.addEventListener("click", function (event) {
@@ -145,18 +162,45 @@
     if (!button) return;
     var field = document.getElementById(button.dataset.reset);
     if (field) {
-      var same = field.value === button.dataset.default;
-      field.value = button.dataset.default;
+      var same = valueOf(field) === button.dataset.default;
+      if (field.type === "checkbox") field.checked = button.dataset.default === "on";
+      else field.value = button.dataset.default;
       field.focus();
+      field.dispatchEvent(new Event("input", { bubbles: true }));
       if (!same) field.dispatchEvent(new Event("change", { bubbles: true }));
     }
   });
-  /* The link is there only while its field holds something else than the default. */
+  /* A field that was refused because the agent had changed it is sent again as it is. */
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-save]");
+    if (!button) return;
+    var field = document.getElementById(button.dataset.save);
+    field.focus();
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  /* Undo lets go of what is half written in its field: pressing it does not leave the field, and
+     the field holds no edit when it is drawn again, for either would save that text. */
+  document.addEventListener("mousedown", function (event) {
+    if (event.target.closest("[data-undo]")) event.preventDefault();
+  });
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-undo]");
+    if (!button) return;
+    var field = document.getElementById(button.dataset.undo);
+    field.value = field.defaultValue;
+  });
+  /* A switch is on or off; its value is what it sends when it is on. */
+  function valueOf(field) {
+    return field.type === "checkbox" ? (field.checked ? "on" : "off") : field.value.trim();
+  }
+  /* The link, and the badge by the label, are there only while the field differs from the default. */
   function showResets() {
     document.querySelectorAll("[data-reset]").forEach(function (button) {
-      var value = document.getElementById(button.dataset.reset).value.trim();
+      var value = valueOf(document.getElementById(button.dataset.reset));
       var number = value !== "" && Number(value.replace(/[\s,]/g, "")) === Number(button.dataset.default);
       button.hidden = value === button.dataset.default || number;
+      var badge = document.querySelector('[data-changed="' + button.dataset.reset + '"]');
+      if (badge) badge.hidden = button.hidden;
     });
   }
   document.addEventListener("input", showResets);
@@ -164,14 +208,17 @@
 
   /* An agent's fields save as they are left, one at a time. A field's default is the value that is
      stored, so a field that differs from it is not saved: refused, on its way, or still being typed.
-     A new agent's fields all differ until it is created. */
+     A new agent's fields all differ until it is created. A switch sends "off" from a hidden field
+     and, when it is on, "on" after it: the last one counts, and the hidden field never changes. */
   function stored(input, value) {
+    if (input.type === "hidden") return;
+    if (input.type === "checkbox") { input.defaultChecked = value === "on"; return; }
     if (input.type === "radio") input.defaultChecked = input.value === value;
     else if (input.options) Array.prototype.forEach.call(input.options, function (o) { o.defaultSelected = o.value === value; });
     else input.defaultValue = value;
   }
   function differs(input) {
-    if (input.type === "radio") return input.checked !== input.defaultChecked;
+    if (input.type === "radio" || input.type === "checkbox") return input.checked !== input.defaultChecked;
     if (input.options) return Array.prototype.some.call(input.options, function (o) { return o.selected && !o.defaultSelected; });
     return input.value !== input.defaultValue;
   }
@@ -188,6 +235,12 @@
     event.preventDefault();
     next = link.href;
   });
+  /* The text a field was showing goes along, so that a newer one by the agent is not lost. */
+  document.addEventListener("htmx:configRequest", function (event) {
+    var field = event.detail.elt;
+    var input = field.matches("#builder [hx-put]") && field.querySelector("textarea, input[type=range]");
+    if (input) event.detail.parameters.seen = input.defaultValue;
+  });
   function inputsOf(root) { return Array.prototype.slice.call(root.querySelectorAll("[name]")); }
   document.addEventListener("htmx:afterRequest", function (event) {
     var field = event.detail.elt;
@@ -199,12 +252,15 @@
       return;
     }
     var refused = field.querySelector(".said .err") !== null;
+    var newer = field.querySelector("[data-newer]");
     inputsOf(field).forEach(function (input) {
       if (input.classList.contains("field")) input.classList.toggle("bad", refused);
-      if (refused) input.setAttribute("aria-invalid", "true");
-      else {
+      if (refused) {
+        input.setAttribute("aria-invalid", "true");
+        if (newer) stored(input, newer.dataset.default);
+      } else {
         input.removeAttribute("aria-invalid");
-        stored(input, String(event.detail.requestConfig.parameters[input.name]));
+        stored(input, String(event.detail.requestConfig.formData.getAll(input.name).pop()));
       }
     });
     if (refused) next = null;
@@ -253,7 +309,7 @@
     source = new EventSource(url.split("?")[0] + "?after=" + after);
     source.addEventListener("toast", function (event) {
       var toast = JSON.parse(event.data);
-      showToast(toast.kind, toast.text);
+      showToast(toast.kind, toast.text, toast.title);
     });
     return source;
   };

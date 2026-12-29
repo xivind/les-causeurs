@@ -14,7 +14,7 @@ class PromptSettings:
     reasoning_allowance_tokens: int = 2000
     listen_max_tokens: int = 400
     listen_max_messages: int = 5
-    outburst_max_tokens: int = 60
+    outburst_max_tokens: int = 130
     length_slack: float = 1.5
 
     def length_limit(self, limit: int) -> int:

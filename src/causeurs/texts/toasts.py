@@ -7,6 +7,7 @@ from causeurs.facts.enums import Limit
 from causeurs.facts.records import SalonFacts
 
 DONE_TITLE = "Done"
+GUARDED_TITLE = "Stopped by guardrail"
 CALL_FAILED = "{name} skipped a turn: the model call failed."
 CUT_OFF = (
     "{name} skipped a turn: the reply was cut off at {tokens} tokens, "
@@ -41,6 +42,11 @@ OUTBURST_CUT_OFF = (
 )
 OUTBURST_CALL_FAILED = "{name}'s outburst was lost: the model call failed."
 OUTBURST_REPLY_INVALID = "{name}'s outburst was lost: the reply was not valid."
+NOTE_NOT_KEPT = (
+    "A note by {name} was not kept: it would take their notes to {tokens} tokens, "
+    "over the limit of {limit}."
+)
+TIDY_FAILED = "{name} could not tidy their notes: {why}. The next note sets off another try."
 MESSAGE_WITHHELD = "A message from {name} was withheld (guardrail: {rule})."
 GUARD_FAILED = "A message from {name} was withheld: the guard check failed."
 GUARD_FAILED_WHY = "A message from {name} was withheld, because the guard check failed: {why}."
@@ -150,6 +156,12 @@ AGENT_UNCHANGED = "Nothing to save: {name} is as it was."
 AGENT_NOT_SAVED = "Not saved: check the marked fields."
 AGENT_RESET = "{name} is back to the first record."
 AGENT_ALREADY_FIRST = "{name} is already as first defined."
+FIELD_OVERTAKEN = "This changed while the page was open, so yours is not saved. It is now:"
+FIELD_OVERTAKEN_BY = (
+    "{name} changed this while the page was open, so yours is not saved. It is now:"
+)
+AGENT_UNDONE = "{name}: {field} as you last wrote it."
+NOTHING_TO_UNDO = "Nothing to undo: {name} has not changed that."
 AGENT_DUPLICATED = "{new} is made from {original}'s first record."
 AGENT_DELETED = "{name} is deleted."
 AGENT_IN_ONE_SALON = "{name} is in a salon. Delete that salon first."

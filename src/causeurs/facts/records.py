@@ -32,6 +32,8 @@ from causeurs.facts.enums import (
 
 START_ENGAGEMENT = 5.0
 TRAIT_SCALE = 10
+TRAITS = ("politeness", "intensity", "verbosity", "curiosity", "contrarianism")
+NOTE_FIELDS = ("memory_notes", "knowledge_notes")
 FieldValue = str | int | float
 
 
@@ -62,6 +64,11 @@ class AgentFacts:
     token_cap: int
     kind: AgentKind
     hue: Hue = Hue.ROSE
+    takes_notes: bool = True
+    changes_itself: bool = True
+    memory: str = ""
+    memory_notes: str = ""
+    knowledge_notes: str = ""
 
 
 @dataclass(frozen=True)
@@ -76,6 +83,8 @@ class Blueprint:
     max_tokens: int
     reasoning_effort: ReasoningEffort
     token_cap: int
+    takes_notes: bool
+    changes_itself: bool
 
 
 @dataclass(frozen=True)
@@ -83,7 +92,7 @@ class FieldChange:
     """One field of a blueprint, before and after a change."""
 
     field: str
-    before: FieldValue
+    before: FieldValue | None
     after: FieldValue
 
 
@@ -102,6 +111,44 @@ class ChangeFacts:
     salon_id: int | None
     reason: str
     created_at: datetime
+    moved_by_seq: int | None = None
+    moved_by: str = ""
+
+
+@dataclass(frozen=True)
+class LogPage:
+    """A page of an agent's evolution log, newest first; more is True when older records remain."""
+
+    records: tuple[ChangeFacts, ...]
+    more: bool
+
+
+@dataclass(frozen=True)
+class Stamp:
+    """Who made a change, when, and from which salon."""
+
+    author: ChangeAuthor
+    now: datetime
+    salon_id: int | None
+
+
+@dataclass(frozen=True)
+class Cause:
+    """Why an agent changed itself: its reason, and for a view the message that moved it."""
+
+    reason: str
+    moved_by_seq: int | None = None
+    moved_by: str = ""
+
+
+@dataclass(frozen=True)
+class SelfChange:
+    """A field the agent holds otherwise than the user wrote it, and what moved it last."""
+
+    field: str
+    yours: FieldValue
+    now: FieldValue
+    cause: Cause
 
 
 @dataclass(frozen=True)
@@ -364,10 +411,12 @@ class SummaryView:
 
 @dataclass(frozen=True)
 class Seat:
-    """An agent in the Side bar: its place in the cast, and its tokens in this salon by kind."""
+    """An agent in the Side bar: its place in the cast, its tokens in this salon by kind, and its
+    mark."""
 
     member: CastMember
     tokens: Mapping[UsageKind, int]
+    mark: ChangeFacts | None
 
 
 @dataclass(frozen=True)
@@ -394,6 +443,19 @@ class UsageTotals:
 
 
 @dataclass(frozen=True)
+class UsageLine:
+    """One agent's model calls of one kind in a salon, summed."""
+
+    agent_id: int
+    kind: UsageKind
+    calls: int
+    prompt_tokens: int
+    cached_tokens: int
+    completion_tokens: int
+    reasoning_tokens: int
+
+
+@dataclass(frozen=True)
 class SalonFigures:
     """The dashboard's figures, as of one moment; None where no message has been measured yet."""
 
@@ -405,3 +467,63 @@ class SalonFigures:
     messages: int
     usage: UsageTotals
     token_cap: int
+
+
+@dataclass(frozen=True)
+class AgentDiagnosis:
+    """What one guest did in a salon, counted. unreported is the messages it heard and gave no
+    report on; changed and refused are the changes to itself that it made, or asked for in vain."""
+
+    agent: AgentFacts
+    sent: int
+    heard: int
+    unreported: int
+    moved: int
+    changed: int
+    refused: int
+    notes: int
+    tidied: int
+
+
+@dataclass(frozen=True)
+class PhaseMark:
+    """The phase a salon moved to, and the message it moved at."""
+
+    seq: int
+    phase: Phase
+
+
+@dataclass(frozen=True)
+class ProblemMark:
+    """A problem that began or ended, and the message it did so at."""
+
+    seq: int
+    problem: Problem
+    began: bool
+
+
+@dataclass(frozen=True)
+class Trouble:
+    """Something lost or stopped in a salon, and the text kept out of it, if there was one."""
+
+    at: datetime
+    line: str
+    written: str
+
+
+@dataclass(frozen=True)
+class SalonDiagnosis:
+    """How a salon went, for whoever tunes the app; seconds is the time it ran, pauses left out."""
+
+    salon: SalonFacts
+    started_at: datetime | None
+    seconds: int
+    messages: int
+    usage: UsageTotals
+    usage_lines: tuple[UsageLine, ...]
+    names: Mapping[int, str]
+    agents: tuple[AgentDiagnosis, ...]
+    phases: tuple[PhaseMark, ...]
+    problems: tuple[ProblemMark, ...]
+    changes: tuple[ChangeFacts, ...]
+    troubles: tuple[Trouble, ...]

@@ -6,10 +6,14 @@ from typing import Any
 from factories import T0, make_agent, make_salon
 from peewee import SqliteDatabase
 
-from causeurs.actions import SPECS
+from causeurs.actions import ACTIONS
+from causeurs.facts.actions import ActionSpec
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.enums import (
     AuthorKind,
+    ChangeAuthor,
+    ChangeKind,
+    ChangeRefusal,
     EventKind,
     GuardCategory,
     Mode,
@@ -17,7 +21,15 @@ from causeurs.facts.enums import (
     SalonState,
     UsageKind,
 )
-from causeurs.facts.records import AgentFacts, MessageFacts, SalonEventFacts, SalonFacts
+from causeurs.facts.records import (
+    AgentFacts,
+    Cause,
+    ChangeFacts,
+    MessageFacts,
+    SalonEventFacts,
+    SalonFacts,
+    SelfChange,
+)
 from causeurs.prompts.builder import (
     PromptInput,
     build_listen_request,
@@ -33,6 +45,21 @@ from causeurs.prompts.settings import PromptSettings
 from causeurs.prompts.tokens import reservation
 from causeurs.store.agents import Agent, get_agent
 from causeurs.store.salon import NewMessage, add_message, add_reaction, events_from, get_salon
+from causeurs.texts.evolution import (
+    CAME_WITH_NOTHING,
+    CHANGE_NOT_MADE,
+    KNOWLEDGE_NOTES_HEADER,
+    MEMORY_HEADER,
+    MEMORY_NOTES_HEADER,
+    NEW_KNOWLEDGE_NOTE,
+    NEW_MEMORY_NOTE,
+    NEW_TRAIT,
+    NEW_VIEW,
+    NOTHING_HELD,
+    REFUSALS,
+    TRAIT_HISTORY,
+    VIEW_HISTORY,
+)
 from causeurs.texts.guard import GUARD_RULES, HARD_LIMITS_HEAD, HARD_LIMITS_TAIL, WITHHELD_NOTE
 from causeurs.texts.prompt import (
     ALONE,
@@ -52,6 +79,7 @@ from causeurs.texts.prompt import (
     OUTBURST_TURN,
     REPLY_FORMAT_HEAD,
     REPLY_FORMAT_TAIL,
+    TRAIT_TEXTS,
     VERBOSITY_TEXTS,
     YOUR_TURN,
 )
@@ -59,6 +87,7 @@ from causeurs.texts.summary import SUMMARY_IN_PROMPT
 
 SETTINGS = PromptSettings()
 CEILING = 2
+SPECS = tuple(action.spec for action in ACTIONS)
 
 
 def full_agent() -> Agent:
@@ -101,7 +130,9 @@ def prompt_for(
     hand_raised: bool = False,
     others: tuple[AgentFacts, ...] = (),
 ) -> PromptInput:
-    return PromptInput(agent, salon, others, events, hand_raised, glasl_ceiling=CEILING)
+    return PromptInput(
+        agent, salon, others, events, hand_raised, glasl_ceiling=CEILING, trait_step=1
+    )
 
 
 def a_message(seq: int = 1, author: str = "Tom Berg", text: str = "Line 1") -> SalonEventFacts:
@@ -173,6 +204,25 @@ def test_the_listen_guide_follows_the_reply_format(db: SqliteDatabase) -> None:
         system.index(REPLY_FORMAT_HEAD) < system.index(LISTEN_GUIDE) < system.index("# Who you are")
     )
     assert LISTEN_GUIDE.startswith("# When you listen")
+
+
+def test_the_guides_follow_the_listening_guide(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    prompt = replace(prompt_for(agent, salon), trait_step=4)
+    specs = (
+        ActionSpec("first", ('  "first": null',), guide="# First\nAt most {trait_step}."),
+        ActionSpec("second", ('  "second": null',), guide="# Second\nAt most {trait_step}."),
+    )
+
+    system = build_request(prompt, specs, SETTINGS).messages[0].content
+
+    first, second = "# First\nAt most 4.", "# Second\nAt most 4."
+    assert (
+        system.index(LISTEN_GUIDE)
+        < system.index(first)
+        < system.index(second)
+        < system.index("# Who you are")
+    )
 
 
 def test_the_reply_format_comes_from_the_specs(db: SqliteDatabase) -> None:
@@ -308,9 +358,9 @@ def test_the_outburst_request(db: SqliteDatabase) -> None:
     assert request.messages[2].content == (
         f"{CEILING_LINES[CEILING]}\n\n"
         "#4 provoked you, Sally Fisher. You may burst out of turn with one short line, at most "
-        "60 tokens, or stay silent with an empty object. Reply with the JSON object."
+        "130 tokens, or stay silent with an empty object. Reply with the JSON object."
     )
-    assert request.max_tokens == 60 + 2000
+    assert request.max_tokens == 130 + 2000
     assert request.reasoning_effort == "low"
 
     raised = build_outburst_request(
@@ -318,7 +368,7 @@ def test_the_outburst_request(db: SqliteDatabase) -> None:
     )
     assert raised.messages[2].content == (
         f"{HAND_UP}\n\n{CEILING_LINES[CEILING]}\n\n"
-        f"{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=60)}"
+        f"{OUTBURST_TURN.format(seq=4, name='Sally Fisher', max_tokens=130)}"
     )
 
     off = make_agent(reasoning_effort="off")
@@ -625,3 +675,290 @@ def test_a_message_keeps_its_own_number_after_a_reaction(db: SqliteDatabase) -> 
 
     assert any(line.startswith("#2 Ida Holm:") for line in lines)
     assert not any(line.startswith("#3 ") for line in lines)
+
+
+def a_self_change(
+    field: str,
+    yours: str | int,
+    now: str | int,
+    reason: str = "The argument moved me.",
+    moved_by: str = "",
+) -> SelfChange:
+    return SelfChange(field, yours, now, Cause(reason, 3 if moved_by else None, moved_by))
+
+
+def a_change(  # noqa: PLR0913, PLR0917  # one argument per field of a record
+    agent: AgentFacts,
+    kind: ChangeKind,
+    field: str,
+    before: str | int | None,
+    after: str | int | None,
+    record_id: int,
+    reason: str = "",
+) -> ChangeFacts:
+    return ChangeFacts(
+        id=record_id,
+        agent_id=agent.id,
+        kind=kind,
+        field=field,
+        before=before,
+        after=after,
+        snapshot={},
+        author=ChangeAuthor.AGENT,
+        salon_id=None,
+        reason=reason,
+        created_at=T0,
+    )
+
+
+def test_knowledge_and_memory_have_a_part_from_the_user_and_from_the_agent(
+    db: SqliteDatabase,
+) -> None:
+    row = make_agent(
+        "Sally Fisher",
+        knowledge="Ogden and Richards, 1923.",
+        knowledge_notes="- Use decides meaning.",
+        memory="The first salon was about signs.",
+        memory_notes="- Tom doubted the triangle.",
+    )
+    agent = as_facts(row)
+
+    system = build_request(prompt_for(agent, salon_facts(row)), SPECS, SETTINGS).messages[0].content
+
+    assert (
+        f"# What you know\nOgden and Richards, 1923.\n\n"
+        f"{KNOWLEDGE_NOTES_HEADER}\n- Use decides meaning."
+    ) in system
+    assert (
+        f"{MEMORY_HEADER}\nThe first salon was about signs.\n\n"
+        f"{MEMORY_NOTES_HEADER}\n- Tom doubted the triangle."
+    ) in system
+    headers = ["# What you know", KNOWLEDGE_NOTES_HEADER, MEMORY_HEADER, MEMORY_NOTES_HEADER,
+               "# This salon"]  # fmt: skip
+    assert [system.index(header) for header in headers] == sorted(
+        system.index(header) for header in headers
+    )
+
+
+def test_each_part_of_knowledge_and_memory_may_be_missing(db: SqliteDatabase) -> None:
+    row = make_agent("Sally Fisher")
+    salon = salon_facts(row)
+    agent = as_facts(row)
+
+    def system_with(
+        knowledge: str = "",
+        memory: str = "",
+        memory_notes: str = "",
+        knowledge_notes: str = "",
+    ) -> str:
+        facts = replace(
+            agent,
+            profile=replace(agent.profile, knowledge=knowledge),
+            memory=memory,
+            memory_notes=memory_notes,
+            knowledge_notes=knowledge_notes,
+        )
+        return build_request(prompt_for(facts, salon), SPECS, SETTINGS).messages[0].content
+
+    user_knowledge = system_with(knowledge="What I was taught.")
+    assert "# What you know\nWhat I was taught." in user_knowledge
+    assert KNOWLEDGE_NOTES_HEADER not in user_knowledge
+
+    notes_only = system_with(knowledge_notes="- What I noted.")
+    assert f"{KNOWLEDGE_NOTES_HEADER}\n- What I noted." in notes_only
+    assert "# What you know\n" not in notes_only
+
+    user_memory = system_with(memory="What I was told.")
+    assert f"{MEMORY_HEADER}\nWhat I was told." in user_memory
+    assert MEMORY_NOTES_HEADER not in user_memory
+
+    salon_notes = system_with(memory_notes="- What I saw.")
+    assert f"{MEMORY_NOTES_HEADER}\n- What I saw." in salon_notes
+    assert f"{MEMORY_HEADER}\n" not in salon_notes
+
+    empty = system_with()
+    assert "# What you know" not in empty
+    assert KNOWLEDGE_NOTES_HEADER not in empty
+    assert MEMORY_HEADER not in empty
+    assert MEMORY_NOTES_HEADER not in empty
+
+
+def test_each_kind_of_history_stands_in_its_own_section(db: SqliteDatabase) -> None:
+    row = make_agent(
+        "Sally Fisher",
+        positions="- Meaning lives in use.",
+        motivation="To show that meaning is never fixed.",
+        assumptions="- Every reader brings a thought.",
+        politeness=6,
+    )
+    agent = as_facts(row)
+    history = (
+        a_self_change(
+            "positions",
+            "- Definitions come first.",
+            agent.profile.positions,
+            "The examples convinced me.",
+            "Tom Berg",
+        ),
+        a_self_change(
+            "motivation", "", agent.profile.motivation, "I saw what was at stake.", "Ida Holm"
+        ),
+        a_self_change(
+            "assumptions",
+            "- A word is a tool.",
+            agent.profile.assumptions,
+            "The talk showed it.",
+            "Tom Berg",
+        ),
+        a_self_change("politeness", 5, 6, "I grew more patient."),
+    )
+    prompt = replace(prompt_for(agent, salon_facts(row)), history=history)
+
+    system = build_request(prompt, SPECS, SETTINGS).messages[0].content
+
+    assert (
+        VIEW_HISTORY.format(
+            yours="- Definitions come first.",
+            who="Tom Berg",
+            reason="The examples convinced me.",
+        )
+        in system
+    )
+    assert (
+        VIEW_HISTORY.format(
+            yours=CAME_WITH_NOTHING, who="Ida Holm", reason="I saw what was at stake."
+        )
+        in system
+    )
+    assert (
+        VIEW_HISTORY.format(
+            yours="- A word is a tool.", who="Tom Berg", reason="The talk showed it."
+        )
+        in system
+    )
+    assert (
+        f"- Politeness 6/10: {TRAIT_TEXTS['politeness'][1]}"
+        + TRAIT_HISTORY.format(yours=5, reason="I grew more patient.")
+    ) in system
+    assert TRAIT_HISTORY.format(yours=5, reason="I grew more patient.") in system
+    assert system.count(TRAIT_HISTORY.format(yours=5, reason="I grew more patient.")) == 1
+    positions = system[system.index("# Your positions") : system.index("# What drives you")]
+    assert (
+        VIEW_HISTORY.format(
+            yours="- Definitions come first.",
+            who="Tom Berg",
+            reason="The examples convinced me.",
+        )
+        in positions
+    )
+    motivation = system[system.index("# What drives you") : system.index("# What you take")]
+    assert (
+        VIEW_HISTORY.format(
+            yours=CAME_WITH_NOTHING, who="Ida Holm", reason="I saw what was at stake."
+        )
+        in motivation
+    )
+
+
+def test_a_view_let_go_of_keeps_its_section_while_it_has_a_history(
+    db: SqliteDatabase,
+) -> None:
+    row = make_agent("Sally Fisher")
+    agent = as_facts(row)
+    history = (
+        a_self_change("positions", "- The old line.", "", "I let it go.", "Tom Berg"),
+        a_self_change("motivation", "The old aim.", "", "It no longer moved me.", "Tom Berg"),
+        a_self_change("assumptions", "- The old belief.", "", "I dropped it.", "Tom Berg"),
+    )
+    prompt = replace(prompt_for(agent, salon_facts(row)), history=history)
+
+    system = build_request(prompt, SPECS, SETTINGS).messages[0].content
+
+    for header in ("# Your positions", "# What drives you", "# What you take for granted"):
+        section_start = system.index(header)
+        assert NOTHING_HELD in system[section_start : section_start + 200]
+    assert (
+        VIEW_HISTORY.format(yours="- The old line.", who="Tom Berg", reason="I let it go.")
+        in system
+    )
+    assert (
+        "# Your positions"
+        not in build_request(prompt_for(agent, salon_facts(row)), SPECS, SETTINGS)
+        .messages[0]
+        .content
+    )
+
+
+def test_each_kind_of_news_stands_first_in_every_ending(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    news = (
+        a_change(agent, ChangeKind.NOTED, "memory_notes", None, "Tom doubted it.", 1),
+        a_change(agent, ChangeKind.NOTED, "knowledge_notes", None, "Use decides meaning.", 2),
+        a_change(agent, ChangeKind.CHANGED, "positions", "", "- Meaning lives in use.", 3),
+        a_change(agent, ChangeKind.CHANGED, "politeness", 5, 6, 4, "I grew more patient."),
+    )
+    prompt = replace(prompt_for(agent, salon, events=(a_message(),)), news=news)
+    entries = [
+        NEW_MEMORY_NOTE.format(note="Tom doubted it."),
+        NEW_KNOWLEDGE_NOTE.format(note="Use decides meaning."),
+        NEW_VIEW.format(field="positions", now="- Meaning lives in use."),
+        NEW_TRAIT.format(field="politeness", now=6, text=TRAIT_TEXTS["politeness"][1]),
+    ]
+
+    speaking = build_request(prompt, SPECS, SETTINGS).messages[2].content
+    listening = (
+        build_listen_request(prompt, [heard_message(1)], SPECS, SETTINGS).messages[2].content
+    )
+    outburst = build_outburst_request(prompt, 1, SPECS, SETTINGS).messages[2].content
+
+    for text in (speaking, listening, outburst):
+        positions = [text.index(entry) for entry in entries]
+        assert positions == sorted(positions)
+        assert text.index(entries[0]) == 0
+    assert speaking.endswith(YOUR_TURN.format(name="Sally Fisher"))
+    assert listening.endswith(LISTEN_TURN.format(name="Sally Fisher", heard="#1 from Tom Berg"))
+    assert "provoked you" in outburst
+
+
+def test_a_view_let_go_of_says_nothing_now_in_the_news(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    news = (a_change(agent, ChangeKind.CHANGED, "positions", "- Meaning lives in use.", "", 1),)
+    prompt = replace(prompt_for(agent, salon, events=(a_message(),)), news=news)
+
+    text = build_request(prompt, SPECS, SETTINGS).messages[2].content
+
+    assert NEW_VIEW.format(field="positions", now=NOTHING_HELD) in text
+
+
+def test_a_field_changed_twice_shows_only_its_newest_value(db: SqliteDatabase) -> None:
+    agent, salon = solo()
+    news = (
+        a_change(agent, ChangeKind.CHANGED, "politeness", 5, 6, 1, "First reason."),
+        a_change(agent, ChangeKind.CHANGED, "politeness", 6, 7, 2, "Second reason."),
+    )
+    prompt = replace(prompt_for(agent, salon, events=(a_message(),)), news=news)
+
+    text = build_request(prompt, SPECS, SETTINGS).messages[2].content
+
+    assert text.count("You have changed your politeness") == 1
+    assert NEW_TRAIT.format(field="politeness", now=7, text=TRAIT_TEXTS["politeness"][2]) in text
+    assert "it is now 6" not in text
+
+
+def test_each_refusal_is_told_when_speaking_and_not_when_listening(
+    db: SqliteDatabase,
+) -> None:
+    agent, salon = solo()
+    assert set(REFUSALS) == set(ChangeRefusal)
+    for refusal in ChangeRefusal:
+        prompt = replace(prompt_for(agent, salon, events=(a_message(),)), refused=refusal)
+        sentence = CHANGE_NOT_MADE.format(why=REFUSALS[refusal])
+
+        speaking = build_request(prompt, SPECS, SETTINGS).messages[2].content
+        outburst = build_outburst_request(prompt, 1, SPECS, SETTINGS).messages[2].content
+        listening = build_listen_request(prompt, [heard_message(1)], SPECS, SETTINGS)
+
+        assert speaking.startswith(sentence)
+        assert outburst.startswith(sentence)
+        assert sentence not in listening.messages[2].content
+        assert sentence not in listening.messages[0].content

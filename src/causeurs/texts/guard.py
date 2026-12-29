@@ -20,6 +20,7 @@ HARD_LIMITS_HEAD = (
 )
 HARD_LIMITS_TAIL = "A message that breaks one of these is not shown."
 WITHHELD_NOTE = "Your last message was not shown: it broke the hard limit on {rule}."
+CHANGE_FOR_GUARD = "(The author also changes their own {field} to: {new} Their reason: {reason})"
 GUARD_RULES: Mapping[GuardCategory, str] = {
     GuardCategory.HATE: "slurs, or remarks demeaning people for who they are (gender, "
     "ethnicity, religion, sexuality, disability, age), sexist remarks included",

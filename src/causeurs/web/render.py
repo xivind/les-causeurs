@@ -11,6 +11,9 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
+from causeurs.texts.prompt import CHAIR_NAME
+from causeurs.texts.stream import CHAIR_OBJECT
+
 PACKAGE = Path(__file__).resolve().parents[1]
 STATIC = PACKAGE / "static"
 LUCIDE = STATIC / "vendor" / "lucide"
@@ -37,6 +40,11 @@ def icon(name: str, size: str = "ico") -> Markup:
         'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
         f'stroke-linejoin="round">{_icon_body(name)}</svg>'
     )
+
+
+def mover(name: str) -> str:
+    """Who moved an agent, as the user reads it: an agent by name, the Chair as "you"."""
+    return CHAIR_OBJECT if name == CHAIR_NAME else name
 
 
 def initials(name: str) -> str:
@@ -66,6 +74,7 @@ def short(count: int) -> str:
 
 templates.env.globals["icon"] = icon
 templates.env.filters["initials"] = initials
+templates.env.filters["mover"] = mover
 templates.env.filters["when"] = when
 templates.env.filters["short"] = short
 

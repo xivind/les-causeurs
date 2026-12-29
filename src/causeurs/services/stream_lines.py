@@ -484,6 +484,8 @@ ENTRY_KINDS: frozenset[StreamKind] = frozenset(_ENTRY_LINES)
 def _format_value(field: str, value: FieldValue | None) -> str:
     if field == "reasoning_effort":
         return EFFORT_LABELS.get(str(value), str(value))
+    if isinstance(value, bool):
+        return "on" if value else "off"
     if isinstance(value, int):
         return f"{value:,}"
     return "" if value is None else str(value)
@@ -543,10 +545,50 @@ def _reset(change: ChangeFacts, context: LineContext) -> _Made:
     return _made(LineKey.AGENT_RESET, LineGroup.CHANGES, texts.AGENT_RESET, {"name": name})
 
 
+def _self_changed(change: ChangeFacts, context: LineContext) -> _Made:
+    name = _agent_atom(context, change.agent_id)
+    field = FIELD_LABELS[change.field].lower()
+    if change.field in texts.FREE_TEXT_FIELDS:
+        return _made(
+            LineKey.SELF_TEXT_CHANGED,
+            LineGroup.CHANGES,
+            texts.SELF_TEXT_CHANGED,
+            {"name": name, "field": field},
+        )
+    return _made(
+        LineKey.SELF_CHANGED,
+        LineGroup.CHANGES,
+        texts.SELF_CHANGED,
+        {
+            "name": name,
+            "field": field,
+            "before": _format_value(change.field, change.before),
+            "after": _format_value(change.field, change.after),
+        },
+    )
+
+
+def _self_noted(change: ChangeFacts, context: LineContext) -> _Made:
+    return _made(
+        LineKey.SELF_NOTED,
+        LineGroup.CHANGES,
+        texts.SELF_NOTED,
+        {
+            "name": _agent_atom(context, change.agent_id),
+            "field": FIELD_LABELS[change.field].lower(),
+        },
+    )
+
+
 _ChangeBuilder = Callable[[ChangeFacts, LineContext], _Made]
 _CHANGE_LINES: Mapping[ChangeKind, _ChangeBuilder] = {
     ChangeKind.CHANGED: _changed,
     ChangeKind.RESET: _reset,
+}
+_SELF_CHANGE_LINES: Mapping[ChangeKind, _ChangeBuilder] = {
+    ChangeKind.CHANGED: _self_changed,
+    ChangeKind.NOTED: _self_noted,
+    ChangeKind.TIDIED: _self_noted,
 }
 
 
@@ -581,9 +623,12 @@ def entry_line(timed: TimedEntry, context: LineContext) -> StreamLine | None:
 
 
 def change_line(change: ChangeFacts, context: LineContext) -> StreamLine | None:
-    if change.author is not ChangeAuthor.YOU:
-        return None
-    builder = _CHANGE_LINES.get(change.kind)
+    if change.author is ChangeAuthor.YOU:
+        builder = _CHANGE_LINES.get(change.kind)
+    else:
+        if change.salon_id != context.salon_id:
+            return None
+        builder = _SELF_CHANGE_LINES.get(change.kind)
     if builder is None:
         return None
     return _line(change.created_at, LineSource.CHANGE, change.id, builder(change, context))

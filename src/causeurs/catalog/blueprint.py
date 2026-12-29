@@ -7,6 +7,7 @@ from typing import Any
 from causeurs.catalog.values import SettingRefused, check_value
 from causeurs.facts.enums import Hue, ReasoningEffort
 from causeurs.facts.records import (
+    TRAITS,
     AgentFacts,
     AgentProfile,
     Blueprint,
@@ -35,15 +36,18 @@ BLUEPRINT_FIELDS: tuple[str, ...] = (
     "max_tokens",
     "reasoning_effort",
     "token_cap",
+    "takes_notes",
+    "changes_itself",
 )
 
-TRAITS = ("politeness", "intensity", "verbosity", "curiosity", "contrarianism")
 TRAIT_MIN = 0
 TRAIT_MAX = 10
 NAME_MAX_CHARS = 60
 
 _PROFILE_FIELDS = frozenset(field.name for field in fields(AgentProfile))
-_SETTING_FIELDS = frozenset({"temperature", "max_tokens", "reasoning_effort", "token_cap"})
+_SETTING_FIELDS = frozenset(
+    {"temperature", "max_tokens", "reasoning_effort", "token_cap", "takes_notes", "changes_itself"}
+)
 _HUES = frozenset(hue.value for hue in Hue)
 
 
@@ -58,6 +62,8 @@ def blueprint_of(agent: AgentFacts) -> Blueprint:
         max_tokens=agent.max_tokens,
         reasoning_effort=agent.reasoning_effort,
         token_cap=agent.token_cap,
+        takes_notes=agent.takes_notes,
+        changes_itself=agent.changes_itself,
     )
 
 
@@ -74,6 +80,8 @@ def blueprint_values(blueprint: Blueprint) -> dict[str, FieldValue]:
             "max_tokens": blueprint.max_tokens,
             "reasoning_effort": blueprint.reasoning_effort.value,
             "token_cap": blueprint.token_cap,
+            "takes_notes": blueprint.takes_notes,
+            "changes_itself": blueprint.changes_itself,
         }
     )
     return values
@@ -103,6 +111,8 @@ def blueprint_from(values: Mapping[str, FieldValue]) -> Blueprint:
         max_tokens=int(values["max_tokens"]),
         reasoning_effort=ReasoningEffort(str(values["reasoning_effort"])),
         token_cap=int(values["token_cap"]),
+        takes_notes=bool(values["takes_notes"]),
+        changes_itself=bool(values["changes_itself"]),
     )
 
 

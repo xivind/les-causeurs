@@ -4,15 +4,17 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 
-from causeurs.actions import SPECS, apply_reply
+from causeurs.actions import apply_reply, specs_for
 from causeurs.engine.budget import Budget
 from causeurs.engine.ceiling import CallPriority
 from causeurs.engine.context import SalonContext
 from causeurs.engine.reply import ReplyOutcome
+from causeurs.engine.tidying import Tidying
 from causeurs.facts.chat import ChatRequest
 from causeurs.facts.enums import AgentState, StreamKind, UsageKind
 from causeurs.facts.records import AgentFacts, CastMember
 from causeurs.prompts.builder import build_listen_request
+from causeurs.prompts.reply import Reply
 from causeurs.prompts.tokens import reservation
 from causeurs.rules.engagement import (
     Engagement,
@@ -43,11 +45,13 @@ class Listening:
         self,
         context: SalonContext,
         budget: Budget,
-        burst_out: Callable[[AgentFacts, int], Awaitable[None]],
+        burst_out: Callable[[AgentFacts, int], Awaitable[Reply | None]],
+        tidying: Tidying,
     ) -> None:
         self._context = context
         self._budget = budget
         self._burst_out = burst_out
+        self._tidying = tidying
         self.tasks: dict[int, asyncio.Task[None]] = {}
 
     def start(self) -> None:
@@ -134,8 +138,10 @@ class Listening:
                         agent, UsageKind.LISTENING, request, reserved
                     )
                 target = self._heard(agent, seqs, outcome)
+                burst: Reply | None = None
                 if target is not None:
-                    await self._burst_out(agent, target)
+                    burst = await self._burst_out(agent, target)
+                await self._tidying.after(agent, outcome.reply, burst)
         finally:
             self._context.busy.discard(agent.id)
             self.tasks.pop(agent.id, None)
@@ -271,7 +277,7 @@ class Listening:
         return build_listen_request(
             self._context.prompt_input(member.agent),
             heard,
-            SPECS,
+            specs_for(member.agent),
             self._context.options.prompt,
         )
 

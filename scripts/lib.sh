@@ -49,3 +49,10 @@ load_settings_and_secrets() {
     [ -n "${!name:-}" ] || die 3 "$name is empty"
   done
 }
+
+# newest_warnings <count>: from log lines on stdin, the last warnings and errors, or "none".
+newest_warnings() {
+  local found
+  found="$(grep -E '^[0-9-]+ [0-9:]+ - (WARNING|ERROR|CRITICAL) - ' | tail -n "$1")" || true
+  printf '%s\n' "${found:-none}"
+}

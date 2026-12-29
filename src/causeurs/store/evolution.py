@@ -2,25 +2,30 @@
 
 import json
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
 
-from peewee import CharField, ForeignKeyField, TextField
+from peewee import CharField, ForeignKeyField, IntegerField, TextField
 
 from causeurs.catalog.blueprint import blueprint_from, blueprint_values
 from causeurs.facts.enums import AgentKind, ChangeAuthor, ChangeKind
 from causeurs.facts.records import (
     AgentFacts,
     Blueprint,
+    Cause,
     ChangeFacts,
     FieldChange,
     FieldValue,
+    LogPage,
     RowBound,
+    Stamp,
 )
+from causeurs.rules.evolution import with_note
 from causeurs.store.agents import Agent, agent_facts, get_agent
 from causeurs.store.db import BaseModel, UtcDateTimeField, database
 from causeurs.store.salon import Salon
+
+STANDING_KINDS = (ChangeKind.CREATED.value, ChangeKind.RESET.value, ChangeKind.CHANGED.value)
 
 
 class AgentChange(BaseModel):
@@ -34,6 +39,8 @@ class AgentChange(BaseModel):
     salon = ForeignKeyField(Salon, null=True, on_delete="SET NULL")
     reason = TextField(default="")
     created_at = UtcDateTimeField()
+    moved_by_seq = IntegerField(null=True)
+    moved_by = CharField(default="")
 
     class Meta:
         indexes = ((("agent", "created_at", "id"), False),)
@@ -60,77 +67,125 @@ def _values(blueprint: Blueprint) -> dict[str, Any]:
         "max_tokens": blueprint.max_tokens,
         "reasoning_effort": blueprint.reasoning_effort.value,
         "token_cap": blueprint.token_cap,
+        "takes_notes": blueprint.takes_notes,
+        "changes_itself": blueprint.changes_itself,
     }
 
 
-@dataclass(frozen=True)
-class _Stamp:
-    """When a record was written, and the salon it was written from."""
-
-    now: datetime
-    salon_id: int | None
-
-
-def _record(
+def _record_change(
     agent_id: int,
     kind: ChangeKind,
-    stamp: _Stamp,
-    change: FieldChange | None = None,
-    snapshot: Mapping[str, FieldValue] | None = None,
+    stamp: Stamp,
+    change: FieldChange,
+    cause: Cause | None = None,
 ) -> None:
-    """One evolution-log row; before, after and snapshot are JSON, None is SQL NULL."""
+    """One evolution-log row for a field change; before and after are JSON, None is SQL NULL."""
     AgentChange.create(
         agent=agent_id,
         kind=kind.value,
-        field="" if change is None else change.field,
-        before=None if change is None else json.dumps(change.before, ensure_ascii=False),
-        after=None if change is None else json.dumps(change.after, ensure_ascii=False),
-        snapshot=json.dumps(snapshot or {}, ensure_ascii=False),
-        author=ChangeAuthor.YOU.value,
+        field=change.field,
+        before=None if change.before is None else json.dumps(change.before, ensure_ascii=False),
+        after=None if change.after is None else json.dumps(change.after, ensure_ascii=False),
+        snapshot="{}",
+        author=stamp.author.value,
         salon=stamp.salon_id,
-        reason="",
+        reason="" if cause is None else cause.reason,
+        moved_by_seq=None if cause is None else cause.moved_by_seq,
+        moved_by="" if cause is None else cause.moved_by,
         created_at=stamp.now,
     )
 
 
-def add_agent(blueprint: Blueprint, now: datetime) -> AgentFacts:
+def _record_snapshot(
+    agent_id: int, kind: ChangeKind, stamp: Stamp, snapshot: Mapping[str, FieldValue]
+) -> None:
+    """One evolution-log row carrying a blueprint snapshot as JSON."""
+    AgentChange.create(
+        agent=agent_id,
+        kind=kind.value,
+        field="",
+        before=None,
+        after=None,
+        snapshot=json.dumps(snapshot, ensure_ascii=False),
+        author=stamp.author.value,
+        salon=stamp.salon_id,
+        reason="",
+        moved_by_seq=None,
+        moved_by="",
+        created_at=stamp.now,
+    )
+
+
+def add_agent(blueprint: Blueprint, stamp: Stamp) -> AgentFacts:
     """Store a new member and its first record, in one transaction."""
     with database.atomic():
-        agent = Agent.create(**_values(blueprint), kind=AgentKind.MEMBER.value, created_at=now)
-        _record(
-            agent.id, ChangeKind.CREATED, _Stamp(now, None), snapshot=blueprint_values(blueprint)
+        agent = Agent.create(
+            **_values(blueprint), kind=AgentKind.MEMBER.value, created_at=stamp.now
         )
+        _record_snapshot(agent.id, ChangeKind.CREATED, stamp, blueprint_values(blueprint))
     return agent_facts(agent)
 
 
-def update_agent(
+def change_agent(
     agent_id: int,
-    blueprint: Blueprint,
     changes: Sequence[FieldChange],
-    now: datetime,
-    salon_id: int | None = None,
+    stamp: Stamp,
+    cause: Cause | None = None,
 ) -> AgentFacts:
-    """Store the blueprint and one CHANGED record per change, in one transaction."""
+    """Store the changed fields and one CHANGED record for each, in one transaction."""
     with database.atomic():
-        Agent.update(**_values(blueprint)).where(Agent.id == agent_id).execute()
+        if changes:
+            Agent.update(**{change.field: change.after for change in changes}).where(
+                Agent.id == agent_id
+            ).execute()
         for change in changes:
-            _record(agent_id, ChangeKind.CHANGED, _Stamp(now, salon_id), change=change)
+            _record_change(agent_id, ChangeKind.CHANGED, stamp, change, cause)
     return get_agent(agent_id)
+
+
+def add_note(agent_id: int, field: str, note: str, stamp: Stamp) -> AgentFacts:
+    """Store one more note in that field, and a NOTED record of it alone, in one transaction."""
+    folded = " ".join(note.split())
+    with database.atomic():
+        agent = Agent.get_by_id(agent_id)
+        notes = with_note(str(getattr(agent, field)), folded)
+        Agent.update(**{field: notes}).where(Agent.id == agent_id).execute()
+        _record_change(agent_id, ChangeKind.NOTED, stamp, FieldChange(field, None, folded))
+    return get_agent(agent_id)
+
+
+def tidy_notes(agent_id: int, changes: Sequence[FieldChange], stamp: Stamp) -> bool:
+    """Store the tidied notes and a TIDIED record for each that changed; False, and nothing stored, when a field no longer holds what the agent read."""  # noqa: E501  # the plan's exact docstring
+    with database.atomic():
+        agent = Agent.get_by_id(agent_id)
+        for change in changes:
+            if str(getattr(agent, change.field)) != str(change.before):
+                return False
+        for change in changes:
+            if change.after == change.before:
+                continue
+            Agent.update(**{change.field: change.after}).where(Agent.id == agent_id).execute()
+            _record_change(agent_id, ChangeKind.TIDIED, stamp, change)
+    return True
 
 
 def reset_agent(
-    agent_id: int, blueprint: Blueprint, now: datetime, salon_id: int | None = None
+    agent_id: int, blueprint: Blueprint, cleared: Sequence[FieldChange], stamp: Stamp
 ) -> AgentFacts:
-    """Store the blueprint and a RESET record with its snapshot, in one transaction."""
+    """Store the blueprint, clear the notes given, and record both, in one transaction."""
     with database.atomic():
         Agent.update(**_values(blueprint)).where(Agent.id == agent_id).execute()
-        _record(
-            agent_id,
-            ChangeKind.RESET,
-            _Stamp(now, salon_id),
-            snapshot=blueprint_values(blueprint),
-        )
+        for change in cleared:
+            Agent.update(**{change.field: change.after}).where(Agent.id == agent_id).execute()
+            _record_change(agent_id, ChangeKind.CHANGED, stamp, change)
+        _record_snapshot(agent_id, ChangeKind.RESET, stamp, blueprint_values(blueprint))
     return get_agent(agent_id)
+
+
+def last_change_id() -> int:
+    """The newest record's id, 0 when there is none."""
+    row = AgentChange.select(AgentChange.id).order_by(AgentChange.id.desc()).first()
+    return 0 if row is None else row.id
 
 
 def _value(text: str | None) -> FieldValue | None:
@@ -150,12 +205,80 @@ def _change_facts(row: AgentChange) -> ChangeFacts:
         salon_id=row.salon_id,  # type: ignore[attr-defined]  # Peewee adds the FK id accessor
         reason=row.reason,
         created_at=row.created_at,
+        moved_by_seq=row.moved_by_seq,
+        moved_by=row.moved_by,
     )
 
 
-def changes(agent_id: int) -> list[ChangeFacts]:
-    """The agent's records, newest first."""
-    rows = AgentChange.select().where(AgentChange.agent == agent_id).order_by(AgentChange.id.desc())
+def changes_after(agent_id: int, change_id: int) -> list[ChangeFacts]:
+    """The agent's records newer than that one, newest first."""
+    rows = (
+        AgentChange.select()
+        .where((AgentChange.agent == agent_id) & (AgentChange.id > change_id))
+        .order_by(AgentChange.id.desc())
+    )
+    return [_change_facts(row) for row in rows]
+
+
+def changes_page(
+    agent_id: int,
+    author: ChangeAuthor | None,
+    before: int | None,
+    limit: int,
+) -> LogPage:
+    """The agent's records by that author, older than that one, newest first, a page at a time."""
+    query = AgentChange.select().where(AgentChange.agent == agent_id)
+    if author is not None:
+        query = query.where(AgentChange.author == author.value)
+    if before is not None:
+        query = query.where(AgentChange.id < before)
+    rows = query.order_by(AgentChange.id.desc()).limit(limit + 1)
+    records = [_change_facts(row) for row in rows]
+    return LogPage(tuple(records[:limit]), len(records) > limit)
+
+
+def own_change_in_salon(agent_id: int, salon_id: int) -> ChangeFacts | None:
+    """The agent's newest record of its own made in that salon, or None."""
+    row = (
+        AgentChange.select()
+        .where(
+            (AgentChange.agent == agent_id)
+            & (AgentChange.author == ChangeAuthor.AGENT.value)
+            & (AgentChange.salon == salon_id)
+        )
+        .order_by(AgentChange.id.desc())
+        .first()
+    )
+    return None if row is None else _change_facts(row)
+
+
+def changes_in_salon(salon_id: int) -> list[ChangeFacts]:
+    """Every agent's records made in that salon, oldest first."""
+    rows = AgentChange.select().where(AgentChange.salon == salon_id).order_by(AgentChange.id)
+    return [_change_facts(row) for row in rows]
+
+
+def last_author(agent_id: int, field: str) -> ChangeAuthor:
+    """Who wrote that field last: a reset writes them all, and the user made the agent."""
+    row = (
+        AgentChange.select(AgentChange.author)
+        .where(
+            (AgentChange.agent == agent_id)
+            & ((AgentChange.field == field) | (AgentChange.kind == ChangeKind.RESET.value))
+        )
+        .order_by(AgentChange.id.desc())
+        .first()
+    )
+    return ChangeAuthor.YOU if row is None else ChangeAuthor(row.author)
+
+
+def standing_changes(agent_id: int) -> list[ChangeFacts]:
+    """The records that say how the agent stands: its creation, its resets and its changed fields, newest first."""  # noqa: E501  # the plan's exact docstring
+    rows = (
+        AgentChange.select()
+        .where((AgentChange.agent == agent_id) & AgentChange.kind.in_(STANDING_KINDS))
+        .order_by(AgentChange.id.desc())
+    )
     return [_change_facts(row) for row in rows]
 
 

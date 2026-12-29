@@ -15,6 +15,7 @@ from causeurs.llm.simulated import ListenerOptions, SimulatedModelClient, Speake
 from causeurs.rules.floor import RulesDirector
 from causeurs.services.agents import AgentService
 from causeurs.services.backup import BackupError, write_backup
+from causeurs.services.diagnosis import SalonDiagnoser
 from causeurs.services.gate import Gate
 from causeurs.services.model_check import ModelCheck
 from causeurs.services.salons import SalonService
@@ -35,6 +36,7 @@ __all__ = [
     "build",
     "build_in_memory",
     "data_dir",
+    "salon_diagnoser",
     "summary_trial",
 ]
 
@@ -89,18 +91,36 @@ def summary_trial(env: Mapping[str, str]) -> Iterator[SummaryTrial]:
     """The Rapporteur on its own, over a copy of the database: the app may be running, and
     building its parts again would pause its salon."""
     clock = SystemClock()
-    with TemporaryDirectory() as folder:
-        path = Path(folder) / "causeurs.db"
+    try:
+        settings = load_settings(env)
+    except SettingsError as error:
+        raise WiringError(str(error)) from error
+    with _database_copy(settings.data_dir, clock):
+        client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
+        yield SummaryTrial(client, clock)
+
+
+@contextmanager
+def salon_diagnoser(env: Mapping[str, str]) -> Iterator[SalonDiagnoser]:
+    """What reads how a salon went, over a copy of the database; it needs no secret."""
+    clock = SystemClock()
+    with _database_copy(data_dir(env), clock):
+        yield SalonDiagnoser(clock)
+
+
+@contextmanager
+def _database_copy(folder: Path, clock: Clock) -> Iterator[None]:
+    """Open a copy of the folder's database for as long as it is needed, then throw it away."""
+    with TemporaryDirectory() as temporary:
+        path = Path(temporary) / "causeurs.db"
         try:
-            settings = load_settings(env)
             with path.open("wb") as copy:
-                write_backup(settings.data_dir, copy)
+                write_backup(folder, copy)
             init_db(path, clock.now())
-        except (SettingsError, BackupError, MigrationError) as error:
+        except (BackupError, MigrationError) as error:
             raise WiringError(str(error)) from error
         try:
-            client = OpenAIModelClient(settings.model_base_url, settings.model_api_key)
-            yield SummaryTrial(client, clock)
+            yield
         finally:
             database.close()
 

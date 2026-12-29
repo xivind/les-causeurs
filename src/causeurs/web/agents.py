@@ -6,11 +6,13 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
 
-from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, TRAITS, blueprint_of, blueprint_values
+from causeurs.catalog.blueprint import BLUEPRINT_FIELDS, blueprint_of, blueprint_values
 from causeurs.catalog.values import format_value
 from causeurs.facts.enums import ChangeAuthor, ChangeKind, Hue
-from causeurs.facts.records import AgentFacts, Blueprint, FieldValue
-from causeurs.services.agents import AgentNotFound, AgentService, ModelChoices
+from causeurs.facts.records import NOTE_FIELDS, TRAITS, AgentFacts, Blueprint, FieldValue
+from causeurs.prompts.tokens import estimate_tokens, notes_tokens
+from causeurs.rules.evolution import OWN_FIELDS, VIEWS
+from causeurs.services.agents import MEMORY_FIELDS, AgentNotFound, AgentService, ModelChoices
 from causeurs.services.salons import SalonNotFound
 from causeurs.texts.agents import (
     ALL_AGENTS,
@@ -25,8 +27,15 @@ from causeurs.web.render import page, toast_header
 
 router = APIRouter()
 
-TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap")
-LOG_FILTERS = ("all", "agent", "you")
+SWITCHES = ("takes_notes", "changes_itself")
+TECH_KEYS = ("temperature", "max_tokens", "reasoning_effort", "token_cap", *SWITCHES)
+SHARED_FIELDS = ("traits", *NOTE_FIELDS, *VIEWS)
+MEMORY_SIZE = "evolution.memory_max_tokens"
+LOG_AUTHORS: Mapping[str, ChangeAuthor | None] = {
+    "all": None,
+    "agent": ChangeAuthor.AGENT,
+    "you": ChangeAuthor.YOU,
+}
 FIRST_VERSION = "first"
 FROM_AGENT = "agent"
 
@@ -52,7 +61,10 @@ def _came_from(request: Request) -> dict[str, str]:
 
 
 def _text(value: FieldValue) -> str:
-    """A field's value as the form writes it: no thousands separators, floats short."""
+    """A field's value as the form writes it: no thousands separators, floats short, a switch as
+    on or off."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
     return f"{value:g}" if isinstance(value, float) else str(value)
 
 
@@ -61,8 +73,38 @@ def _texts(blueprint: Blueprint) -> dict[str, str]:
 
 
 def _form(data: Mapping[str, Any]) -> dict[str, str]:
-    """The blueprint's fields from a submitted form; anything else is dropped."""
-    return {field: str(data[field]) for field in BLUEPRINT_FIELDS if field in data}
+    """The agent's fields from a submitted form; anything else is dropped."""
+    return {
+        field: str(data[field]) for field in (*BLUEPRINT_FIELDS, *MEMORY_FIELDS) if field in data
+    }
+
+
+def _own(request: Request, agent: AgentFacts | None) -> dict[str, Any]:
+    """What is the agent's own: the fields it has changed, by name, and the size of its notes."""
+    if agent is None:
+        return {
+            "changed": {},
+            "own_fields": OWN_FIELDS,
+            "shared_fields": SHARED_FIELDS,
+            "newer": {},
+        }
+    entries = {entry.spec.key: entry for entry in settings_service(request).entries()}
+    return {
+        "changed": {
+            change.field: change for change in agent_service(request).self_changes(agent.id)
+        },
+        "own_fields": OWN_FIELDS,
+        "shared_fields": SHARED_FIELDS,
+        "newer": {},
+        "notes_parts": {field: estimate_tokens(getattr(agent, field)) for field in NOTE_FIELDS},
+        "notes_size": notes_tokens(agent.memory_notes, agent.knowledge_notes),
+        "memory_size": entries[MEMORY_SIZE].value,
+    }
+
+
+def _shown(value: FieldValue) -> str:
+    """A default as its help says it."""
+    return _text(value) if isinstance(value, bool) else format_value(value)
 
 
 def _tech_help(request: Request) -> dict[str, dict[str, str]]:
@@ -72,7 +114,7 @@ def _tech_help(request: Request) -> dict[str, dict[str, str]]:
     for field in TECH_KEYS:
         entry = entries[f"agent.{field}"]
         spec = entry.spec
-        shown = EFFORT_LABELS.get(str(entry.value), format_value(entry.value))
+        shown = EFFORT_LABELS.get(str(entry.value), _shown(entry.value))
         help_text = TECH_HELP[field].format(
             minimum=format_value(spec.minimum) if spec.minimum is not None else "",
             maximum=format_value(spec.maximum) if spec.maximum is not None else "",
@@ -98,8 +140,10 @@ def _builder(
         "labels": FIELD_LABELS,
         "hues": [hue.value for hue in Hue],
         "traits": [(field, *TRAIT_ENDS[field]) for field in TRAITS],
+        "switches": SWITCHES,
         "efforts": EFFORT_LABELS,
         "tech": _tech_help(request),
+        **_own(request, agent),
         **_came_from(request),
         "name_lock": agent_service(request).name_lock(agent.id) if agent else None,
         "nav": "agents",
@@ -162,18 +206,45 @@ async def agent(request: Request, agent_id: int) -> Response:
 
 @router.put("/agents/{agent_id}", response_class=HTMLResponse)
 async def save_agent(request: Request, agent_id: int) -> Response:
-    """Store the fields sent, and answer with what they change on the page."""
+    """Store the fields sent, and answer with what they change on the page. The page sends one
+    field at a time, with the text it was showing in it."""
     service = agent_service(request)
-    fields = _form(await request.form())
-    result = service.save(agent_id, fields, _salon_from(request))
+    form = await request.form()
+    fields = _form(form)
+    seen = dict.fromkeys(fields, str(form["seen"])) if "seen" in form else None
+    result = service.save(agent_id, fields, _salon_from(request), seen)
+    current = result.agent or _member(service, agent_id)
     context = {
-        "agent": result.agent or _member(service, agent_id),
+        "agent": current,
         "sent": list(fields),
         "errors": result.errors,
+        **_own(request, current),
         **_came_from(request),
+        "newer": result.newer,
+        "by_agent": result.by_agent,
     }
     headers = toast_header("ok" if result.ok else "warning", result.message)
     return page(request, "_agent_saved.html", context, headers=headers)
+
+
+@router.delete("/agents/{agent_id}/changes/{field}", response_class=HTMLResponse)
+def undo_change(request: Request, agent_id: int, field: str) -> Response:
+    """Take back what the agent made of a field, and answer with the field as it is now."""
+    service = agent_service(request)
+    result = service.undo(agent_id, field, _salon_from(request))
+    header = toast_header("ok" if result.ok else "warning", result.text)
+    if not result.ok:
+        return Response(status_code=200, headers=header)
+    current = _member(service, agent_id)
+    context = {
+        "agent": current,
+        "field": field,
+        "traits": TRAITS,
+        "value": _texts(blueprint_of(current))[field],
+        **_own(request, current),
+        **_came_from(request),
+    }
+    return page(request, "_agent_undone.html", context, headers=header)
 
 
 @router.post("/agents/{agent_id}/copies", response_class=HTMLResponse)
@@ -201,19 +272,16 @@ def delete_agent(request: Request, agent_id: int) -> Response:
     return page(request, "agents.html", context, headers=headers)
 
 
-def _log_context(request: Request, agent_id: int, by: str) -> dict[str, Any]:
+def _log_context(
+    request: Request, agent_id: int, by: str, before: int | None = None
+) -> dict[str, Any]:
     service = agent_service(request)
     current = _member(service, agent_id)
-    records = service.evolution_log(agent_id)
-    shown = {
-        "all": records,
-        "agent": [r for r in records if r.author is ChangeAuthor.AGENT],
-        "you": [r for r in records if r.author is ChangeAuthor.YOU],
-    }[by if by in LOG_FILTERS else "all"]
+    chosen = by if by in LOG_AUTHORS else "all"
     return {
         "agent": current,
-        "records": shown,
-        "by": by if by in LOG_FILTERS else "all",
+        "log": service.log_page(agent_id, LOG_AUTHORS[chosen], before),
+        "by": chosen,
         "labels": FIELD_LABELS,
         "efforts": EFFORT_LABELS,
         "kinds": ChangeKind,
@@ -227,15 +295,22 @@ def evolution_log(request: Request, agent_id: int, by: str = "all") -> Response:
     return page(request, "log.html", _log_context(request, agent_id, by))
 
 
+@router.get("/agents/{agent_id}/log/records", response_class=HTMLResponse)
+def earlier_records(request: Request, agent_id: int, before: int, by: str = "all") -> Response:
+    """The next page of the log's records, older than that one."""
+    return page(request, "_log_records.html", _log_context(request, agent_id, by, before))
+
+
 @router.put("/agents/{agent_id}/version", response_class=HTMLResponse)
 async def set_version(request: Request, agent_id: int) -> Response:
-    """Bring the agent back to its first record, the one version it can go back to,
-    and stay on the page that asked: the agent's own, or its log."""
+    """Bring the agent back to its first record, the one version it can go back to, its memory
+    notes too when the reset is a hard one, and stay on the page that asked: the agent's own, or
+    its log."""
     form = await request.form()
     if form.get("version") != FIRST_VERSION:
         return Response(status_code=422)
     service = agent_service(request)
-    result = service.reset(agent_id, _salon_from(request))
+    result = service.reset(agent_id, _salon_from(request), hard=form.get("hard") == "yes")
     header = toast_header("ok" if result.ok else "warning", result.text)
     if form.get("from") != FROM_AGENT:
         return page(request, "log.html", _log_context(request, agent_id, "all"), headers=header)

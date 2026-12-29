@@ -17,6 +17,8 @@ from causeurs.facts.chat import ChatRequest, ChatResult
 from causeurs.facts.enums import (
     AgentKind,
     AgentState,
+    ChangeAuthor,
+    ChangeKind,
     EventKind,
     Mode,
     Phase,
@@ -26,11 +28,12 @@ from causeurs.facts.enums import (
     StreamKind,
     UsageKind,
 )
-from causeurs.facts.records import SalonStateFacts
+from causeurs.facts.records import Cause, FieldChange, SalonStateFacts, Stamp
 from causeurs.hub import Toast
 from causeurs.rules.floor import Director
 from causeurs.services.salons import SalonNotFound, SalonRefused, SalonResult, SalonService
 from causeurs.services.settings import SettingsService
+from causeurs.store import evolution as evolution_store
 from causeurs.store.agents import agent_facts, built_in
 from causeurs.store.salon import (
     Invitation,
@@ -517,6 +520,66 @@ def test_closed_at_is_when_it_was_closed(db: SqliteDatabase) -> None:
     assert salons.summary(salon.id).closed_at == t1
     assert salons.summary(never.id).closed_at is None
     assert salons.summary(twice.id).closed_at == T0 + timedelta(hours=1)
+
+
+def test_the_mark_goes_with_the_next_message(db: SqliteDatabase) -> None:
+    sally, tom = make_agent("Sally Fisher"), make_agent("Tom Berg")
+    salon = make_salon(sally, tom)
+    other = make_salon(sally, tom, topic="Another topic")
+    salons, hub, clock = service()
+    recorder = Recorder(salon.id, hub, clock)
+    facts = agent_facts(sally)
+
+    recorder.note(facts, "memory_notes", "A note.", 1000)
+
+    seats = salons.seats(salon.id)
+    assert seats[0].mark is not None
+    assert seats[0].mark.kind is ChangeKind.NOTED
+    assert seats[1].mark is None
+
+    clock.advance(1)
+    recorder.post_message(facts, "A message.", None, (), 1)
+    assert salons.seats(salon.id)[0].mark is None
+
+    clock.advance(1)
+    recorder.post_message(facts, "It moved me.", None, (), 2)
+    recorder.changed_itself(facts, FieldChange("politeness", 5, 6), Cause("I grew."))
+    mark = salons.seats(salon.id)[0].mark
+    assert mark is not None
+    assert (mark.kind, mark.field) == (ChangeKind.CHANGED, "politeness")
+
+    clock.advance(1)
+    recorder.post_message(facts, "Another message.", None, (), 3)
+    assert salons.seats(salon.id)[0].mark is None
+
+    clock.advance(1)
+    Recorder(other.id, hub, clock).note(facts, "memory_notes", "Elsewhere.", 1000)
+    assert salons.seats(salon.id)[0].mark is None
+    assert salons.seats(other.id)[0].mark is not None
+
+
+def test_the_mark_is_never_a_users_record_from_the_salon(db: SqliteDatabase) -> None:
+    sally = make_agent("Sally Fisher")
+    salon = make_salon(sally)
+    salons, _, clock = service()
+    evolution_store.change_agent(
+        sally.id,
+        [FieldChange("politeness", 5, 6)],
+        Stamp(ChangeAuthor.YOU, clock.now(), salon.id),
+    )
+
+    assert salons.seats(salon.id)[0].mark is None
+
+    evolution_store.change_agent(
+        sally.id,
+        [FieldChange("politeness", 6, 7)],
+        Stamp(ChangeAuthor.AGENT, clock.now(), salon.id),
+        Cause("I grew."),
+    )
+
+    mark = salons.seats(salon.id)[0].mark
+    assert mark is not None
+    assert mark.author is ChangeAuthor.AGENT
 
 
 def test_an_unknown_salon_is_not_found(db: SqliteDatabase) -> None:

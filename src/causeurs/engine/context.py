@@ -8,7 +8,14 @@ from causeurs.catalog.records import BEAT_REST_SECONDS, CALL_CEILING, REACTION_R
 from causeurs.clock import Clock
 from causeurs.engine.ceiling import PriorityCeiling
 from causeurs.engine.recorder import Recorder
-from causeurs.facts.enums import RUNNING_STATES, AgentState, GuardCategory, Mode
+from causeurs.facts.enums import (
+    RUNNING_STATES,
+    AgentState,
+    ChangeRefusal,
+    GuardCategory,
+    Mode,
+    StreamKind,
+)
 from causeurs.facts.records import START_ENGAGEMENT, AgentFacts, CastMember, SalonFacts
 from causeurs.hub import Hub
 from causeurs.llm.client import ModelClient
@@ -18,9 +25,18 @@ from causeurs.prompts.builder import PromptInput
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings, awake_state
+from causeurs.rules.evolution import (
+    EvolutionSettings,
+    before_news,
+    news,
+    self_changes,
+)
 from causeurs.rules.floor import Director
 from causeurs.store import salon as salon_store
+from causeurs.store.agents import get_agent
+from causeurs.store.evolution import changes_after, last_change_id, standing_changes
 from causeurs.store.salon import get_salon
+from causeurs.store.streams import entries_of_kind
 
 
 @dataclass(frozen=True)
@@ -43,6 +59,7 @@ class EngineOptions:
     guard: GuardSettings = field(default_factory=GuardSettings)
     arc: ArcSettings = field(default_factory=ArcSettings)
     reaction_rest: int = REACTION_REST
+    evolution: EvolutionSettings = field(default_factory=EvolutionSettings)
 
     @classmethod
     def from_tuning(cls, tuning: Tuning) -> "EngineOptions":
@@ -56,6 +73,7 @@ class EngineOptions:
             guard=tuning.guard,
             arc=tuning.arc,
             reaction_rest=tuning.run.reaction_rest,
+            evolution=tuning.evolution,
         )
 
 
@@ -70,6 +88,18 @@ class SalonContext:
         self.recorder = Recorder(salon_id, deps.hub, deps.clock)
         self.ceiling = PriorityCeiling(options.ceiling)
         self.busy: set[int] = set()
+        self._up_to = 0
+        self._woke_at: dict[int, int] = {}
+        self.bring_up_to_date()
+
+    def bring_up_to_date(self) -> None:
+        """From here on every agent reads what was noted and changed in its own sections."""
+        self._up_to = last_change_id()
+        self._woke_at.clear()
+
+    def woke(self, agent_id: int) -> None:
+        """From here on that agent reads what it noted and changed in its own sections."""
+        self._woke_at[agent_id] = last_change_id()
 
     def salon(self) -> SalonFacts:
         return get_salon(self.salon_id)
@@ -100,21 +130,51 @@ class SalonContext:
         return self.options.prompt.length_limit(limit)
 
     def prompt_input(self, agent: AgentFacts, withheld: GuardCategory | None = None) -> PromptInput:
-        """What a prompt for the agent is built from: the salon as it is now. The rest of
-        the cast is as the stretch began: later changes are in the conversation."""
+        """What a prompt for the agent is built from: the salon as it is now, and the agent as
+        the store has it. The rest of the cast is as the stretch began: later changes are in the
+        conversation."""
         salon = self.salon()
         events = salon_store.events_from(self.salon_id, salon.stretch.start_seq)
         member = self.member(agent.id)
+        current = get_agent(agent.id)
+        woke_id = self._woke_at.get(current.id, self._up_to)
+        fresh = news(changes_after(current.id, woke_id), woke_id)
+        fresh_ids = {record.id for record in fresh}
+        before = before_news(current, fresh)
+        history = self_changes(
+            before,
+            [record for record in standing_changes(current.id) if record.id not in fresh_ids],
+        )
         return PromptInput(
-            agent,
+            before,
             salon,
-            others=self._others(salon, agent),
+            others=self._others(salon, current),
             events=tuple(events),
             hand_raised=member is not None and member.hand_raised_at is not None,
             glasl_ceiling=self.preset(salon).arc.glasl_ceiling,
+            trait_step=self.options.evolution.trait_step,
             guardrails=self.options.guard.categories(),
             withheld=withheld,
+            history=history,
+            news=fresh,
+            refused=self._refusal(current),
         )
+
+    def _refusal(self, agent: AgentFacts) -> ChangeRefusal | None:
+        """The reason the agent's last change was refused, until the agent has spoken since."""
+        own = [
+            entry
+            for entry in entries_of_kind(self.salon_id, StreamKind.CHANGE_REFUSED)
+            if entry.agent_id == agent.id
+        ]
+        if not own:
+            return None
+        why = own[-1].data["why"]
+        after_seq = int(own[-1].data["after_seq"])
+        spoken = salon_store.messages_after(self.salon_id, after_seq)
+        if any(message.author_id == agent.id for message in spoken):
+            return None
+        return ChangeRefusal(why)
 
     def action_context(
         self,
@@ -134,6 +194,8 @@ class SalonContext:
             agent,
             beat,
             self.options.reaction_rest,
+            self.options.evolution,
+            self.length_limit(self.options.evolution.memory_max_tokens),
             heard=tuple(heard),
         )
 

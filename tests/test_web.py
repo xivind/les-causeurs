@@ -10,12 +10,12 @@ from fakes import FakeClock, FakeModelClient
 from fastapi.testclient import TestClient
 from web_rigs import HTMX, PASSWORD, parts_over_a_file, sign_in, toast
 
-from causeurs.catalog.blueprint import BLUEPRINT_FIELDS
 from causeurs.catalog.specs import CATALOG
 from causeurs.facts.enums import Mode, SalonState, UsageKind
 from causeurs.llm.client import ModelCallError
 from causeurs.store.salon import NewUsage, record_usage, set_state
 from causeurs.store.settings import overrides
+from causeurs.texts.agents import FIELD_LABELS
 from causeurs.web.app import create_app
 from causeurs.web.session import COOKIE
 from causeurs.wiring import Parts
@@ -259,7 +259,7 @@ def test_an_agent_saves_by_field_and_a_new_one_by_its_button(chair: TestClient) 
     page = chair.get(f"/agents/{agent_id}").text
     new = chair.get("/agents/new").text
 
-    assert page.count(f'hx-put="/agents/{agent_id}" ') == len(BLUEPRINT_FIELDS)
+    assert page.count(f'hx-put="/agents/{agent_id}" ') == len(FIELD_LABELS)  # the memory's too
     assert "Save agent" not in page
     assert '<form id="builder"' not in page
     assert "hx-put" not in new
@@ -714,7 +714,10 @@ def test_reset_to_default_shows_only_where_a_value_differs(chair: TestClient) ->
 
     assert "Reset to default" not in before
     assert saved.text.count(">Reset to default</button>") == 1
-    assert len(links) == 4
+    badges = re.findall(r'data-changed="f-(\w+)"( hidden)?>Changed</span>', page)
+    assert len(links) == 6
+    assert {name for name, _ in badges} == {name for name, _ in links}
+    assert all(hidden for _, hidden in badges)
     assert all(hidden for _, hidden in links)  # app.js alone shows one
 
 

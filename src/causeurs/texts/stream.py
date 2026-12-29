@@ -41,6 +41,9 @@ AGENT_RESET = "You reset {name}."
 AGENT_CHANGED_ELSEWHERE = "In {salon}, you changed {name}'s {field} from {before} to {after}."
 AGENT_TEXT_CHANGED_ELSEWHERE = "In {salon}, you changed {name}'s {field}."
 AGENT_RESET_ELSEWHERE = "In {salon}, you reset {name}."
+SELF_CHANGED = "{name} changed their {field} from {before} to {after}."
+SELF_TEXT_CHANGED = "{name} changed their {field}."
+SELF_NOTED = "{name} updated their {field}."
 STARTED = "You started the salon."
 STARTED_UNATTENDED = "You started the salon and left it to run on its own."
 RESUMED = "You resumed the salon."
@@ -58,7 +61,17 @@ NAMES_JOIN = ", "
 NAMES_LAST_JOIN = " and "
 
 FREE_TEXT_FIELDS = frozenset(
-    {"role", "company", "knowledge", "positions", "motivation", "assumptions"}
+    {
+        "role",
+        "company",
+        "knowledge",
+        "positions",
+        "motivation",
+        "assumptions",
+        "memory",
+        "memory_notes",
+        "knowledge_notes",
+    }
 )
 
 PAUSE_REASONS: Mapping[PauseReason, str] = {

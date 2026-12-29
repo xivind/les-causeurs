@@ -4,10 +4,17 @@ import math
 
 from causeurs.facts.chat import ChatRequest
 
+WORDS_PER_TOKEN = 2 / 3  # an English word and its space are six characters, a token four
+
 
 def estimate_tokens(text: str) -> int:
     """Rough token count from text length, for responses that report no usage."""
     return math.ceil(len(text) / 4)
+
+
+def notes_tokens(memory_notes: str, knowledge_notes: str) -> int:
+    """The two notes fields together, as tokens."""
+    return estimate_tokens("\n".join(part for part in (memory_notes, knowledge_notes) if part))
 
 
 def reservation(request: ChatRequest) -> int:

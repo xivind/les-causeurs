@@ -45,7 +45,7 @@ from causeurs.store.agents import (
     set_model,
 )
 from causeurs.store.db import database
-from causeurs.store.evolution import AgentChange, changes
+from causeurs.store.evolution import AgentChange, changes_after
 from causeurs.store.salon import (
     Invitation,
     Mention,
@@ -938,7 +938,7 @@ def test_deleting_a_salon_removes_everything_of_it(db: SqliteDatabase) -> None:
     assert rows_of(db, salon_b.id) == counts_b
     assert get_agent(sally.id).name == "Sally Fisher"
     assert get_agent(tom.id).name == "Tom Berg"
-    assert [record.salon_id for record in changes(sally.id)] == [None]
+    assert [record.salon_id for record in changes_after(sally.id, 0)] == [None, None]
 
 
 def test_the_floor_facts_carry_remarks_and_early_agreement(db: SqliteDatabase) -> None:

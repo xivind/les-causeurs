@@ -7,7 +7,7 @@
 
 {% macro who(agent, back, oob=False) -%}
 <div id="agent-who" class="builder-who"{{ oob_mark(oob) }}>
-  {% if back %}<a href="{{ back }}" class="small back">{{ icon("arrow-left", "ico-sm") }}Back to the salon</a>{% endif %}
+  <a href="{{ back or "/agents" }}" class="small back">{{ icon("arrow-left", "ico-sm") }}Back to {{ "the salon" if back else "agents" }}</a>
   <h1 class="salon-title voice">{{ agent.name }}</h1>
   <p class="body muted">{{ agent.profile.role or "No role yet" }}{% if agent.profile.company %} at {{ agent.profile.company }}{% endif %}</p>
 </div>
@@ -15,15 +15,83 @@
 
 {% macro actions(agent, came_from, oob=False) -%}
 <div id="agent-actions" class="builder-actions"{{ oob_mark(oob) }}>
-  <a href="/agents/{{ agent.id }}/log{{ came_from }}" class="btn">{{ icon("history") }}Evolution log</a>
+  <a href="/agents/{{ agent.id }}/log{{ came_from }}" class="btn">{{ icon("sparkles") }}Evolution log</a>
   <button type="button" class="btn" hx-post="/agents/{{ agent.id }}/copies{{ came_from }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{{ icon("copy") }}Duplicate</button>
   <button type="button" class="btn btn-danger" hx-put="/agents/{{ agent.id }}/version{{ came_from }}" hx-vals='{"version": "first", "from": "agent"}' hx-target="#main" hx-select="#main" hx-swap="outerHTML"
-          hx-confirm="Every field of {{ agent.name }} goes back to the first record." data-confirm-title="Reset {{ agent.name.split()[0] }}?" data-confirm-label="Reset">{{ icon("rotate-ccw") }}Reset</button>
+          {{ reset_question(agent) }}>{{ icon("rotate-ccw") }}Reset</button>
   <button type="button" class="btn btn-danger" hx-delete="/agents/{{ agent.id }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML"
           hx-confirm="{{ agent.name }} and its evolution log will be gone for good. An agent that has been in a salon cannot be deleted." data-confirm-title="Delete {{ agent.name }}?" data-confirm-label="Delete agent">{{ icon("trash-2") }}Delete</button>
 </div>
 {%- endmacro %}
 
-{% macro said(name, error, oob=False) -%}
-<div id="{{ name }}-said" class="said"{{ oob_mark(oob) }}>{% if error %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}</div>
+{# Under a field: why it was refused, and what it holds now when the agent was quicker. #}
+{% macro said(name, error, newer=none, writer=none, oob=False) -%}
+<div id="{{ name }}-said" class="said"{{ oob_mark(oob) }}>{% if error %}<p class="err small" role="alert">{{ icon("octagon-alert", "ico-sm") }}{{ error }}</p>{% endif %}
+{%- if newer is not none %}
+<div class="own small muted">
+  <p class="own-yours">{{ newer or "(empty)" }}</p>
+  <p class="own-acts"><button type="button" class="link-button small" data-save="f-{{ name }}">Save mine</button><button type="button" class="link-button small" data-reset="f-{{ name }}" data-default="{{ newer }}" data-newer>Use {{ writer ~ "'s" if writer else "the new one" }}</button></p>
+</div>
+{%- endif %}</div>
+{%- endmacro %}
+
+{# An agent's first name in the text of its page, where a new one is put when it is renamed. #}
+{% macro first_name(agent) -%}<span class="first-name">{{ agent.name.split()[0] }}</span>{%- endmacro %}
+
+{# What a reset does, and the choice that makes it a hard one. #}
+{% macro reset_question(agent) -%}
+{% set first = agent.name.split()[0] %}
+hx-confirm="Every field of {{ agent.name }} goes back to the first record, and {{ first }}'s stored knowledge is cleared. The memories stay, unless you tick the box. The log keeps all of it." data-confirm-title="Reset {{ first }}?" data-confirm-label="Reset" data-confirm-choice="Clear {{ first }}'s stored memories too" data-choice-name="hard"
+{%- endmacro %}
+
+{% macro long_text(name, value, bad=False, oob=False) -%}
+<textarea id="f-{{ name }}" name="{{ name }}" class="field area body{% if bad %} bad{% endif %}" rows="3"{% if bad %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-badge {{ name }}-said"{{ oob_mark(oob) }}>
+{{ value }}</textarea>
+{%- endmacro %}
+
+{% macro number(name, value, oob=False) -%}
+<output id="{{ name }}-number" class="heading num" for="f-{{ name }}"{{ oob_mark(oob) }}>{{ value }}</output>
+{%- endmacro %}
+
+{% macro slider(name, value, bad=False, oob=False) -%}
+<input id="f-{{ name }}" name="{{ name }}" type="range" min="0" max="10" step="1" value="{{ value }}"{% if bad %} aria-invalid="true"{% endif %} aria-describedby="{{ name }}-badge {{ name }}-said"{{ oob_mark(oob) }}>
+{%- endmacro %}
+
+{# A field the agent holds otherwise than the user wrote it: a badge by its label, and under it
+   what the user wrote, what moved the agent, the log and the way back. Empty for any other. #}
+{% macro badge(agent, name, change, oob=False) -%}
+<span id="{{ name }}-badge" class="hue-{{ agent.hue }}" data-hue-target{{ oob_mark(oob) }}>{% if change %}<span class="tag tag-own small">Changed by {{ first_name(agent) }}</span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro own(agent, name, change, came_from, oob=False) -%}
+<div id="{{ name }}-own" class="own small muted"{{ oob_mark(oob) }}>
+{%- if change %}
+  {% if change.yours is string %}
+  <p class="own-yours">{% if change.yours %}You wrote: “{{ change.yours }}”{% else %}You wrote nothing here.{% endif %}</p>
+  <p>Moved by #{{ change.cause.moved_by_seq }}, {{ change.cause.moved_by | mover }}: “{{ change.cause.reason }}”</p>
+  {% else %}
+  <p>You set {{ change.yours }}. The reason: “{{ change.cause.reason }}”</p>
+  {% endif %}
+  <p class="own-acts"><a href="/agents/{{ agent.id }}/log{{ came_from }}">{{ icon("sparkles", "ico-sm") }}Evolution log</a><button type="button" class="link-button small" data-undo="f-{{ name }}" hx-delete="/agents/{{ agent.id }}/changes/{{ name }}{{ came_from }}" hx-swap="none">{{ icon("undo-2", "ico-sm") }}<span>Undo {{ first_name(agent) }}'s changes<span class="visually-hidden"> to {{ name }}</span></span></button></p>
+{% endif -%}
+</div>
+{%- endmacro %}
+
+{# The size is one for both notes fields, on two cards: the total, and each field's part of it. #}
+{% macro notes_size(agent, used, size, oob=False) -%}
+<span id="notes-size"{{ oob_mark(oob) }}><span class="num">{{ "{:,}".format(used) }} of {{ "{:,}".format(size) }}</span> tokens used for memories and knowledge stored by {{ first_name(agent) }}.</span>
+{%- endmacro %}
+
+{% macro notes_part(name, tokens, oob=False) -%}
+<span id="{{ name }}-size" class="num"{{ oob_mark(oob) }}>{{ "{:,}".format(tokens) }}</span>
+{%- endmacro %}
+
+{# Who can change a field, or a card's fields: the agent too, while the switch for it is on. #}
+{% macro who_can(agent, name, oob=False) -%}
+{% set these = "these" if name == "traits" else "this" %}
+{% set notes = name in ("memory_notes", "knowledge_notes") %}
+<span id="{{ name }}-who"{{ oob_mark(oob) }}>
+{%- if (agent.takes_notes if notes else agent.changes_itself) %}Both you and {{ first_name(agent) }} can change {{ these }}.
+{%- else %}Only you can change {{ these }} while {{ "Take notes" if notes else "Change itself" }} is off.
+{%- endif %}</span>
 {%- endmacro %}

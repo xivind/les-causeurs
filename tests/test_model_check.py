@@ -195,6 +195,23 @@ async def test_a_failed_test_is_an_error() -> None:
     assert (result.ok, result.tested) == (False, True)
 
 
+async def test_a_switched_off_action_is_left_out_of_the_agents_test() -> None:
+    client = FakeModelClient()
+    parts = parts_with(client)
+    assert parts.settings.save("agent.takes_notes", "off").ok
+    assert parts.settings.save("agent.changes_itself", "off").ok
+
+    result = await parts.models.agent({"model": "m"})
+
+    assert result.ok
+    for request in (client.requests[0], client.listen_requests[0]):
+        system = request.messages[0].content
+        assert '  "change":' not in system
+        assert "# Changing yourself" not in system
+        assert '  "note":' not in system
+        assert "# Your notes" not in system
+
+
 async def test_a_model_that_cannot_listen_does_not_pass() -> None:
     client = FakeModelClient(listen_scripts={"Ada Moe": [ModelCallError("HTTP 400")]})
 

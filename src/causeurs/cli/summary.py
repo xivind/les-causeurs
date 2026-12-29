@@ -13,7 +13,7 @@ from typing import TextIO
 
 from causeurs.services.summary_trial import SummaryTrial, TrialPart, TrialRefused, TrialSummary
 from causeurs.texts import summary_trial as texts
-from causeurs.texts.errors import COMMAND_FAILED
+from causeurs.texts.errors import COMMAND_FAILED, NOT_POSITIVE
 from causeurs.wiring import WiringError, summary_trial
 
 DEFAULT_PARTS = 2
@@ -22,7 +22,7 @@ DEFAULT_PARTS = 2
 def positive(value: str) -> int:
     """A whole number above 0, for argparse."""
     if not value.isdecimal() or int(value) == 0:
-        raise argparse.ArgumentTypeError(texts.NOT_POSITIVE)
+        raise argparse.ArgumentTypeError(NOT_POSITIVE)
     return int(value)
 
 

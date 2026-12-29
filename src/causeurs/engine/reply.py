@@ -9,6 +9,7 @@ from causeurs.facts.chat import ChatMessage, ChatRequest, ChatResult
 from causeurs.llm.client import ModelCallError, ModelClient
 from causeurs.prompts.guard import GuardVerdict, parse_verdict
 from causeurs.prompts.reply import Reply, ReplyError, parse_reply
+from causeurs.prompts.tidying import Tidied, parse_tidied
 from causeurs.prompts.tokens import estimate_tokens, reservation
 from causeurs.texts import failures as texts
 from causeurs.texts.prompt import REPAIR_TEXT
@@ -48,6 +49,22 @@ class ReplyOutcome:
     """What one turn produced. reply is None when the turn failed; detail then says why."""
 
     reply: Reply | None
+    usage: UsageNumbers
+    failure: Failure | None = None
+    detail: str | None = None
+    reasoning_text: str = ""
+    refused_effort: str | None = None
+
+    @property
+    def why(self) -> str:
+        return _why(self.failure, self.detail, self.usage)
+
+
+@dataclass(frozen=True)
+class TidiedOutcome:
+    """What one tidying call produced. tidied is None when the call failed; detail then says why."""
+
+    tidied: Tidied | None
     usage: UsageNumbers
     failure: Failure | None = None
     detail: str | None = None
@@ -245,6 +262,21 @@ async def get_reply(
     """Call the model; if the reply does not validate, ask once more if the repair fits the cap."""
     attempt = await _attempt(client, request, parse_reply, budget)
     return ReplyOutcome(
+        attempt.value,
+        attempt.usage,
+        failure=attempt.failure,
+        detail=attempt.detail,
+        reasoning_text=attempt.reasoning_text,
+        refused_effort=attempt.refused_effort,
+    )
+
+
+async def get_tidied(
+    client: ModelClient, request: ChatRequest, budget: RepairBudget
+) -> TidiedOutcome:
+    """Call the model for tidied notes; an invalid answer is repaired as a reply is."""
+    attempt = await _attempt(client, request, parse_tidied, budget)
+    return TidiedOutcome(
         attempt.value,
         attempt.usage,
         failure=attempt.failure,

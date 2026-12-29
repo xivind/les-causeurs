@@ -49,9 +49,13 @@ Two themes, `light` and `dark`, from one set of names. Every text pair named bel
 
 Only states that are happening now move. A resting agent is still. What an agent does now shows only while the salon runs; *Snoozed* and *Cap reached* show in every state of the salon, since they still hold.
 
-**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: `history` and a few words ("Politeness 5 to 6"), in `ink-muted`, linking to its evolution log. It is not a state: it says what happened, so it has no state colour and never moves.
+**The mark.** After an agent takes a note or changes itself, a mark stands under its name until its next message: an icon and a few words, `sparkles` for a change ("Politeness 5 to 6") and `notebook-pen` for a note or a tidying ("Took a note"), in `ink-muted`, linking to its evolution log. Its line is kept free when there is no mark, so a mark that comes or goes never moves the agents below. It is not a state: it says what happened, so it has no state colour and never moves.
 
-**A field the agent has changed** carries a badge, *Changed by Nina*, in the agent's hue on its `-tint`. Under the field, in `ink-muted`: what the user wrote, what moved the agent, a link to the evolution log, and *Undo Nina's changes*.
+**Who can change a field** is said on the agent's page: by the card's heading when it holds for the whole card, else in the field's help. *Both you and Nina can change this*, or *Only you can change this*, and while a switch is off, which one.
+
+**What the user gives an agent, and what the agent keeps**, are told apart by the verb: *Memories written by you* and *Knowledge added by you*, *Memories stored by Nina* and *Knowledge stored by Nina*. Where no name fits, as in the log: *Stored memories*, *Stored knowledge*. An agent *takes a note*; what it noted is *stored*.
+
+**A field the agent has changed** carries a badge, *Changed by Nina*, in the agent's hue on its `-tint`. Under the field, in `ink-muted`: what the user wrote, what moved the agent, a link to the evolution log, and *Undo Nina's changes*. When the agent changes a field while its page is open, what the user then leaves there is not saved over it: the field is refused, what it holds now stands under it in `ink-muted`, and the user picks *Save mine* or *Use Nina's* (*Use the new one* when it was the user's own change, from another page).
 
 Under a seat is the one thing to do for that agent: **Wake agent** when it is snoozed, **Raise the cap** when it has reached it, and otherwise **Give the floor**, where the Chair gives it. A closed salon has none.
 
@@ -128,7 +132,7 @@ Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in b
 | Workspace | `folder-open` |
 | Salon dashboard (map and statistics) | `chart-scatter` |
 | Salon stream | `activity` |
-| Evolution log | `history` |
+| Personality, evolution log, a change an agent made to itself | `sparkles` |
 | Settings | `sliders-horizontal` |
 | Password | `lock-keyhole` |
 | Locked, read-only | `lock` |
@@ -144,13 +148,14 @@ Lucide (ISC licence), served with the app as SVG, 2px stroke, `icon` (18px) in b
 | Delete | `trash-2` |
 | Duplicate | `copy` |
 | Reset | `rotate-ccw` |
+| Undo an agent's changes | `undo-2` |
 | Success, warning, error | `circle-check`, `triangle-alert`, `octagon-alert` |
 
 The nine states' icons are in the table under Colour.
 
 ## Notifications
 
-- **Toasts** for what the Chair is told and agents never see: success, warning, error. On a phone at the top, below the header, so it never hides the typing line or the send button; on desktop bottom right (`space-8` from the corner, `toast-width`), above the message box. Success and warning close after `duration-toast` (6s), with a countdown bar that pauses while the pointer is over the toast or it has focus; errors stay until closed. A toast takes the place of one that says the same. A warning is titled "Not done", or "Done" when the thing was done and deserves a second look. Toasts never carry salon content.
+- **Toasts** for what the Chair is told and agents never see: success, warning, error. On a phone at the top, below the header, so it never hides the typing line or the send button; on desktop bottom right (`space-8` from the corner, `toast-width`), above the message box. Success and warning close after `duration-toast` (6s), with a countdown bar that pauses while the pointer is over the toast or it has focus; errors stay until closed. A toast takes the place of one that says the same. A warning is titled "Not done", or "Done" when the thing was done and deserves a second look, or "Stopped by guardrail" when a guardrail withheld it. Toasts never carry salon content.
 - **Inline message** under a rejected field: `error-text` with `octagon-alert`, said before anything is saved.
 - **Confirm dialog** before anything is deleted or closed for good, a guardrail is turned off, or a Glasl ceiling is raised above 5.
 - **Warning that does not block** (a cast large enough to cost many listen calls): `warning-text` with `triangle-alert`.

@@ -24,6 +24,11 @@ FIELD_LABELS: Mapping[str, str] = {
     "max_tokens": "Max length",
     "reasoning_effort": "Reasoning effort",
     "token_cap": "Token cap",
+    "takes_notes": "Take notes",
+    "changes_itself": "Change itself",
+    "memory": "Memories",
+    "memory_notes": "Stored memories",
+    "knowledge_notes": "Stored knowledge",
 }
 
 TRAIT_ENDS: Mapping[str, tuple[str, str]] = {
@@ -47,4 +52,8 @@ TECH_HELP: Mapping[str, str] = {
     "max_tokens": "Tokens per message, {minimum} to {maximum}. Default {default}.",
     "reasoning_effort": "Default: {default}.",
     "token_cap": "Listening and speaking together, {minimum} to {maximum}. Default {default}.",
+    "takes_notes": "The agent notes what it wants to keep, and reads its notes in every salon. "
+    "Default: {default}.",
+    "changes_itself": "The agent may change its views and its temperament when it speaks. "
+    "Default: {default}.",
 }

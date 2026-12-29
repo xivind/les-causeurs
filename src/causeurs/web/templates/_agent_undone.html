@@ -1,0 +1,10 @@
+{# The answer to an undo: the field as the user last wrote it, and nothing of the agent's by it. #}
+{% import "_agent_parts.html" as parts %}
+{% if field in traits %}
+{{ parts.number(field, value, oob=True) }}
+{{ parts.slider(field, value, oob=True) }}
+{% else %}
+{{ parts.long_text(field, value, oob=True) }}
+{% endif %}
+{{ parts.badge(agent, field, changed[field], oob=True) }}
+{{ parts.own(agent, field, changed[field], came_from, oob=True) }}

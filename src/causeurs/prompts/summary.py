@@ -1,12 +1,14 @@
 """The Rapporteur's request for the running summary: the old one, and what is about to go."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from causeurs.facts.chat import ChatMessage, ChatRequest
 from causeurs.facts.records import AgentFacts, SalonEventFacts, SalonFacts
 from causeurs.prompts.builder import introduced, reasoning_effort
 from causeurs.prompts.conversation import oldest_within, render_entry
 from causeurs.prompts.settings import PromptSettings
+from causeurs.prompts.tokens import WORDS_PER_TOKEN
 from causeurs.texts.prompt import GOAL_LINE, TOPIC_LINE
 from causeurs.texts.summary import (
     SUMMARY_CAST,
@@ -14,12 +16,11 @@ from causeurs.texts.summary import (
     SUMMARY_NONE_YET,
     SUMMARY_PART,
     SUMMARY_SALON,
+    SUMMARY_SHORTEN,
     SUMMARY_SO_FAR,
     SUMMARY_SYSTEM,
     SUMMARY_TURN,
 )
-
-WORDS_PER_TOKEN = 2 / 3  # an English word and its space are six characters, a token four
 
 
 def next_summary(
@@ -34,6 +35,19 @@ def next_summary(
     return part, build_summary_request(rapporteur, salon, cast, part, settings)
 
 
+def _max_words(salon: SalonFacts) -> int:
+    return int(salon.summary_max_tokens * WORDS_PER_TOKEN)
+
+
+def build_shorter_request(request: ChatRequest, text: str, salon: SalonFacts) -> ChatRequest:
+    """The same request again, with the summary it gave and by how much that is too long."""
+    turn = SUMMARY_SHORTEN.format(words=len(text.split()), max_words=_max_words(salon))
+    return replace(
+        request,
+        messages=(*request.messages, ChatMessage("assistant", text), ChatMessage("user", turn)),
+    )
+
+
 def build_summary_request(
     rapporteur: AgentFacts,
     salon: SalonFacts,
@@ -42,7 +56,7 @@ def build_summary_request(
     settings: PromptSettings,
 ) -> ChatRequest:
     """Two messages: the Rapporteur's instructions, then the salon, the old summary and the part."""
-    max_words = int(salon.summary_max_tokens * WORDS_PER_TOKEN)
+    max_words = _max_words(salon)
     salon_lines = [
         SUMMARY_SALON,
         TOPIC_LINE.format(topic=salon.topic) if salon.topic else SUMMARY_NO_TOPIC,

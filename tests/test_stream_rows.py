@@ -6,10 +6,10 @@ from factories import T0, make_agent, make_salon
 from fakes import FakeClock
 from peewee import SqliteDatabase
 
-from causeurs.facts.enums import EventKind, Hue, ReasoningEffort, StreamKind
-from causeurs.facts.records import AgentProfile, Blueprint, FieldChange, RowBound
+from causeurs.facts.enums import ChangeAuthor, EventKind, StreamKind
+from causeurs.facts.records import FieldChange, RowBound, Stamp
 from causeurs.store.agents import agent_facts
-from causeurs.store.evolution import changes_beyond, update_agent
+from causeurs.store.evolution import change_agent, changes_beyond
 from causeurs.store.salon import (
     NewMessage,
     SalonEvent,
@@ -26,19 +26,6 @@ from causeurs.store.streams import (
 )
 
 ENTRY_KINDS = (StreamKind.STATE, StreamKind.HAND, StreamKind.REPORT)
-
-
-def _blueprint(name: str, politeness: int) -> Blueprint:
-    return Blueprint(
-        name=name,
-        hue=Hue.ROSE,
-        profile=AgentProfile(politeness=politeness),
-        model="test-model",
-        temperature=0.8,
-        max_tokens=300,
-        reasoning_effort=ReasoningEffort.MODEL_DEFAULT,
-        token_cap=100_000,
-    )
 
 
 def _ids(model: type[StreamEntry] | type[SalonEvent], salon_id: int) -> list[int]:
@@ -141,11 +128,10 @@ def test_changes_beyond_keep_to_the_cast_and_the_time(db: SqliteDatabase) -> Non
     at13 = T0 + timedelta(hours=13)
     for at, before, after in ((at10, 5, 4), (at11, 4, 3), (at13, 3, 2)):
         for agent in (sally, tom, ida):
-            update_agent(
+            change_agent(
                 agent.id,
-                _blueprint(agent.name, after),
                 [FieldChange("politeness", before, after)],
-                at,
+                Stamp(ChangeAuthor.YOU, at, None),
             )
     cast = {sally.id, tom.id}
     since = at10 + timedelta(minutes=30)

@@ -164,6 +164,7 @@
     <span title="Speaking tokens"><span class="visually-hidden">Speaking tokens: </span>{{ icon("message-square", "ico-sm") }}{{ seat.tokens[UsageKind.SPEAKING] | short }}</span>
   </span>
   {% if open %}<button type="button" class="btn btn-quiet seat-more" id="more-{{ agent.id }}" popovertarget="seat-menu" data-of="{{ agent.id }}" data-snoozed="{{ "yes" if snoozed else "no" }}" aria-label="More on {{ agent.name }}">{{ icon("chevron-down", "ico-sm") }}</button>{% endif %}
+  {% if seat.mark %}<a class="seat-mark small muted" href="/agents/{{ agent.id }}/log?salon={{ salon.id }}"><span class="visually-hidden">{{ agent.name }}: </span>{{ icon("notebook-pen" if seat.mark.kind.value in ("noted", "tidied") else "sparkles", "ico-sm") }}{{ mark_words(seat.mark) }}</a>{% elif open %}<span class="seat-room" aria-hidden="true"></span>{% endif %}
   {% if open and (snoozed or spent or view.gives_floor) %}
   <span class="seat-act">
     {% if snoozed %}<button type="button" class="btn btn-quiet small" id="wake-{{ agent.id }}" hx-put="/salons/{{ salon.id }}/cast/{{ agent.id }}" hx-vals='{"snoozed": "no"}' hx-swap="none" aria-label="Wake {{ agent.name }}">{{ icon("sun", "ico-sm") }}Wake agent</button>

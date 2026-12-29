@@ -20,12 +20,15 @@ from causeurs.modes.preset import DirectorSettings, ModeArc
 from causeurs.prompts.settings import GuardSettings, PromptSettings
 from causeurs.rules.arc import ArcSettings
 from causeurs.rules.engagement import EngagementSettings
+from causeurs.rules.evolution import EvolutionSettings
 from causeurs.texts.settings import SETTING_TEXTS, SettingText
 
 
 def test_the_records_hold_the_codes_defaults() -> None:
     assert RunSettings() == RunSettings(3, 2.0, 90.0, 4)
-    assert AgentTech() == AgentTech("", 300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000)
+    assert AgentTech() == AgentTech(
+        "", 300, 0.8, ReasoningEffort.MODEL_DEFAULT, 100_000, True, True
+    )
     assert SalonSettings() == SalonSettings(500_000, 6)
     assert Tuning().presets == PRESETS
     assert Tuning().prompt == PromptSettings()
@@ -46,6 +49,7 @@ def test_the_catalogue_follows_the_records() -> None:
     expected = [f"run.{field.name}" for field in fields(RunSettings)]
     expected += [f"prompt.{field.name}" for field in fields(PromptSettings)]
     expected += [f"engagement.{field.name}" for field in fields(EngagementSettings)]
+    expected += [f"evolution.{field.name}" for field in fields(EvolutionSettings)]
     expected += [f"agent.{field.name}" for field in fields(AgentTech)]
     expected += [f"salon.{field.name}" for field in fields(SalonSettings)]
     expected += [f"guard.{field.name}" for field in fields(GuardSettings)]
@@ -56,7 +60,7 @@ def test_the_catalogue_follows_the_records() -> None:
         expected += [f"mode.{mode.value}.{field.name}" for field in fields(ModeArc)]
 
     assert [spec.key for spec in CATALOG] == expected
-    assert len(CATALOG) == 201
+    assert len(CATALOG) == 209
 
 
 def test_every_setting_has_its_texts() -> None:
@@ -174,6 +178,32 @@ def test_limits() -> None:
     assert limits("agent.reasoning_effort") == (None, None)
 
 
+def test_the_evolution_limits() -> None:
+    expected = {
+        "evolution.memory_max_tokens": (SettingKind.INT, 600, 200, 2000, True),
+        "evolution.tidied_share": (SettingKind.FLOAT, 0.4, 0.3, 0.9, False),
+        "evolution.view_max_tokens": (SettingKind.INT, 300, 100, 1000, True),
+        "evolution.trait_step": (SettingKind.INT, 1, 1, 5, True),
+        "evolution.trait_rest": (SettingKind.INT, 10, 0, 100, True),
+        "evolution.trait_reach": (SettingKind.INT, 3, 1, 10, True),
+    }
+    for key, (kind, default, minimum, maximum, editable) in expected.items():
+        spec = spec_for(key)
+        assert spec is not None
+        assert (spec.kind, spec.default, spec.minimum, spec.maximum, spec.editable) == (
+            kind,
+            default,
+            minimum,
+            maximum,
+            editable,
+        )
+
+
+def test_every_setting_reaches_the_tuning() -> None:
+    for spec in CATALOG:
+        tuning_from({spec.key: spec.default})
+
+
 def test_every_default_lies_within_its_limits() -> None:
     for spec in CATALOG:
         if spec.minimum is None or spec.maximum is None:
@@ -189,11 +219,18 @@ def test_what_is_editable() -> None:
         "run.reaction_rest",
         "prompt.reasoning_allowance_tokens",
         "prompt.listen_max_tokens",
+        "evolution.memory_max_tokens",
+        "evolution.view_max_tokens",
+        "evolution.trait_step",
+        "evolution.trait_rest",
+        "evolution.trait_reach",
         "agent.model",
         "agent.max_tokens",
         "agent.temperature",
         "agent.reasoning_effort",
         "agent.token_cap",
+        "agent.takes_notes",
+        "agent.changes_itself",
         "salon.token_cap",
         "salon.max_agents",
         "salon.conversation_max_tokens",
@@ -350,6 +387,7 @@ def test_overrides_reach_every_group() -> None:
         {
             "run.call_ceiling": 5,
             "prompt.listen_max_tokens": 600,
+            "evolution.trait_step": 2,
             "agent.reasoning_effort": "low",
             "agent.temperature": 1.2,
             "salon.max_agents": 4,
@@ -358,6 +396,7 @@ def test_overrides_reach_every_group() -> None:
 
     assert tuning.run.call_ceiling == 5
     assert tuning.prompt.listen_max_tokens == 600
+    assert tuning.evolution.trait_step == 2
     assert tuning.agent.reasoning_effort == ReasoningEffort.LOW
     assert tuning.agent.temperature == 1.2
     assert tuning.salon.max_agents == 4

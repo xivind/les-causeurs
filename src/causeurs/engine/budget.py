@@ -7,10 +7,12 @@ from causeurs.engine.reply import (
     RepairBudget,
     ReplyOutcome,
     TextOutcome,
+    TidiedOutcome,
     UsageNumbers,
     VerdictOutcome,
     get_reply,
     get_text,
+    get_tidied,
     get_verdict,
 )
 from causeurs.facts.chat import ChatRequest
@@ -87,20 +89,29 @@ class Budget:
         self._finish(agent, UsageKind.SPEAKING, reserved, outcome, seconds)
         return outcome
 
+    async def tidied(self, agent: AgentFacts, request: ChatRequest, reserved: int) -> TidiedOutcome:
+        """Make an agent's tidying call, on the same terms as a reply."""
+        started = self._context.deps.clock.now()
+        outcome = await get_tidied(self._context.deps.client, request, self._repair_budget)
+        seconds = (self._context.deps.clock.now() - started).total_seconds()
+        self._finish(agent, UsageKind.SPEAKING, reserved, outcome, seconds)
+        return outcome
+
     def _finish(
         self,
         agent: AgentFacts,
         kind: UsageKind,
         reserved: int,
-        outcome: ReplyOutcome | TextOutcome,
+        outcome: ReplyOutcome | TextOutcome | TidiedOutcome,
         seconds: float,
     ) -> None:
-        """Release the reservation, record what the call cost and said, pause on a budget error."""
+        """Release the reservation, record what the call cost and said, pause on a budget error.
+        A refused effort is told, but not a tidying's: the user did not choose that one."""
         self.release(reserved)
         self._record_usage(agent, kind, outcome.usage, seconds)
         if outcome.reasoning_text:
             self._context.recorder.reasoning(agent, outcome.reasoning_text)
-        if outcome.refused_effort is not None:
+        if outcome.refused_effort is not None and not isinstance(outcome, TidiedOutcome):
             self._tell_refused(agent, effort_sent(outcome.refused_effort))
         if outcome.failure == "budget":
             self._pause_on_error(outcome.detail or "")

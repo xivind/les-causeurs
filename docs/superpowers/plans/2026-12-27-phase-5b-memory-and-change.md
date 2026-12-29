@@ -413,3 +413,91 @@ Then post the note `Phase 5b: built` on the note board, with the branch's head a
 ---
 
 ## Progress log
+
+### Task 1: The rules of change
+
+- Done: `facts/enums.py` (`ChangeKind.NOTED`/`TIDIED`, `ChangeRefusal`); `facts/records.py` (`TRAITS` moved from `catalog/blueprint.py`, `NOTE_FIELDS`, the notes and switches on `AgentFacts`, nullable `FieldChange.before`, `moved_by_seq`/`moved_by`, `Stamp`, `Cause`, `SelfChange`); `rules/evolution.py` (`EvolutionSettings`, `Wish`, `Standing`, `judge`, `fits`, `value_of`, `with_note`, `yours`, `self_changes`, `news`, `before_news`); `Tuning.evolution`, catalogue specs and limits, `_apply` branch, six setting texts and `MEMORY_AND_CHANGE`, the Agents settings panel, `TRAITS` imports.
+- Tests: `tests/test_evolution_rules.py` (the nine named tests, plus `test_self_changes_names_the_cause` and `test_with_note_folds_white_space` for those interfaces); `tests/test_catalog.py`'s three named tests and `test_the_evolution_limits`/`test_every_setting_reaches_the_tuning`.
+- Commit: `Settle how an agent may change, as rules`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1306 passed).
+- RF 1: fails with `"knowledge"` added to `OWN_FIELDS` (`test_a_view_is_refused`); fails with the author check removed from `yours` (`test_yours_is_the_users_last_word`).
+- RF 3: fails with the user's record no longer stopping `news` (`test_what_is_new_stops_at_a_user_or_a_tidying`).
+- Also proven: `test_a_trait_out_of_reach_may_only_come_back` fails without the "coming nearer" allowance; `test_a_trait_moves_within_its_limits` fails with `<` made `<=` for `trait_rest`.
+- Deviations: none. Left undone: none.
+
+### Task 2: Notes, switches and causes are stored
+
+- Done: `Agent` and `AgentChange` columns and facts; `Blueprint`, `AgentTech`, `_LIMITS`, `SETTING_TEXTS`, `FIELD_LABELS` switches and labels; `store/evolution.py` (`Stamp` on every write, `add_agent`, `change_agent`, `add_note`, `tidy_notes`, `reset_agent`, `last_change_id`, `changes_after`, `standing_changes`); migration step 12; `services/agents.py` `_stamp`; `services/model_check.py` switches; agent page `_text` and the two switch rows in `builder.html`.
+- Tests: the six named tests in `tests/test_evolution.py`, plus `test_the_records_since_and_how_the_agent_stands` for `last_change_id`, `changes_after` and `standing_changes`; `tests/test_migrations.py`, `tests/test_blueprint.py`, `tests/test_catalog.py`, `tests/test_stream_rows.py`, `tests/test_salon_stream.py` and `tests/test_agent_service.py` updated as planned.
+- Commit: `Store an agent's notes, its switches and what moved it`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1313 passed).
+- RF 2: fails with the before-comparison removed from `tidy_notes` (`test_an_edit_while_it_tidies_wins`).
+- Snapshots guard: fails with step 12's snapshot update removed (`test_step_12_gives_every_agent_its_notes_and_switches`).
+- Deviations: one extra test, `test_the_records_since_and_how_the_agent_stands`, covering three named interfaces the plan lists no test for. Left undone: none.
+- Needs a browser check: the two switch rows in Tech on the agent's page.
+
+### Task 3: An action has a switch and a guide
+
+- Done: `ActionSpec.switch`/`guide`; `actions.specs_for`, `SPECS` removed, `apply_reply` skips a switched-off action; `PromptInput.trait_step` and guides after `LISTEN_GUIDE` with `{trait_step}` filled in; `EngineOptions.evolution` from the tuning; engine and `model_check` use `specs_for` and the step.
+- Tests: `test_a_switched_off_action_leaves_the_prompt_and_the_reply` (`tests/test_actions.py`); `test_the_guides_follow_the_listening_guide` (`tests/test_prompt.py`); `tests/test_prompt.py`'s `SPECS` and `prompt_for` updated as planned.
+- Commit: `Give an action a switch and a guide of its own`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1315 passed).
+- Deviations: none. Left undone: none.
+
+### Task 4: What the agent reads
+
+- Done: `texts/evolution.py` (exact constants, `REFUSALS`); `StreamKind.CHANGE_REFUSED`; `PromptInput` gains `history`, `news`, `refused`; `builder.py` knowledge notes, `memory_section`, view and trait history, news first in all three endings, refusal in the two speaking endings; `SalonContext` tracks the log's newest id and each agent's wake, `bring_up_to_date`, `woke`, `prompt_input` reads the agent from the store, gives `before_news`, `news`, `self_changes` of the records that are not new, and a refusal until the agent speaks; `_cut_if_due` brings up to date; `apply` wakes after an `Invite` or `Wake` that was done.
+- Tests: `tests/test_memory_in_prompts.py` (the seven named tests plus `test_a_new_engine_reads_them_at_once` and `test_an_invite_reads_them_at_once`); `tests/test_prompt.py` (seven named tests); `tests/factories.py`, `tests/test_store.py`, `tests/test_listening.py`, `tests/test_facts.py` as planned.
+- Commit: `Let an agent read its memory, its notes and how it has changed`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1331 passed).
+- RF 3: fails with `before_news` skipped (`test_the_start_holds_still_while_notes_and_changes_come`); the cut without `bring_up_to_date` (`test_a_cut_moves_them_up`); the wake without `woke` (`test_a_snooze_and_a_wake_move_them_up`); the agent not read again (`test_an_agent_read_before_an_edit_is_read_again`).
+- Deviations: two extra engine tests (`test_a_new_engine_reads_them_at_once`, `test_an_invite_reads_them_at_once`); `test_a_refused_change_is_told_once` does not check a listening request (the listening exclusion is covered in `test_prompt.py`). Left undone: none.
+
+### Task 5: The agent notes, and changes itself
+
+- Done: `prompts/reply.py` (`ChangeItem`, `Reply.memory_note`/`knowledge_note`/`change`); `actions/notes.py` and `actions/change.py` (after `notes` in `ACTIONS`); `ActionContext.evolution`/`notes_limit`; `Recorder.note`/`changed_itself`/`change_refused`; `store/salon.py:messages_since`; `Guard.check` reads the change (`CHANGE_FOR_GUARD`), keeps the message alone, `check_text` takes `stored`; `Speaking` reserves `2 * view_max_tokens` more for the guard and `_land` returns the applied reply; `NOTE_NOT_KEPT`.
+- Tests: `tests/test_changing.py` (the ten named tests); `tests/test_reply.py` (three tests); `tests/test_actions.py` updated as planned. `tests/test_guard.py` unchanged: the guard's share and change line are tested through the engine in `test_the_guard_reads_the_change`.
+- Commit: `Let an agent take notes and change itself`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1344 passed).
+- RF 4: fails with the limit check removed from `Recorder.note`; fails with the notes read from the agent as it was given (`test_a_note_past_the_limit_is_not_kept`).
+- RF 5: fails with the change left out of the guard's text, with `fits` left out, and with a change applied without a message (`test_the_guard_reads_the_change`, `test_no_change_without_a_message`).
+- Also proven: `test_a_view_changes_with_the_message_that_moved_it` fails with the Rapporteur's remark accepted; `test_the_wait_between_trait_changes_counts_across_salons` fails with the change's own message counted.
+- Deviations: `tests/test_guard.py` not changed (listed under Test but no named test there; guard behaviour tested in `test_changing.py`); the notes' "both fields together" token count joins the non-empty fields with a newline (`_notes_tokens`). Left undone: none.
+
+### Task 6: The agent tidies its notes
+
+- Done: `AgentState.UPDATING_MEMORY` and its word; `SEAT_LOOKS` line; `WORDS_PER_TOKEN` moved to `prompts/tokens.py`; `prompts/tidying.py` (`Tidied`, `parse_tidied`, `build_tidy_request`, shared `identity_lines`); `texts/evolution.py` tidy texts; `TidiedOutcome`, `get_tidied`, `Budget.tidied`; `Recorder.tidied` and `settle`; `engine/tidying.py`; `Speaking.turn` and `Listening._loop` call it, `burst_out` returns the applied reply; `SalonEngine` shares one `Tidying`; fake client `tidy_script`.
+- Tests: `tests/test_tidying.py` (all named tests); `tests/fakes.py`, `tests/test_layers.py` updated.
+- Commit: `Have an agent tidy its notes when they outgrow their size`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1356 passed).
+- RF 2: fails with `before` taken from the agent read after the call (`test_an_edit_by_the_user_meanwhile_stays`).
+- RF 4: fails with the size check after the call removed (`test_a_failed_tidying_keeps_the_old_and_the_next_note_tries_again`).
+- RF 6: fails with `at_cap` removed, with `may_start` skipped, with `UPDATING_MEMORY` set for a dozing agent too, and with the snoozed check after the slot removed (`test_left_as_it_was`). Also proven: listeners not woken before the call (`test_the_others_hear_while_it_tidies`).
+- Deviations: the outburst test uses 40-character notes so both notes fit under the note limit (two 100-character notes would add a `NOTE_NOT_KEPT` toast); `notes_tokens` lives in `prompts/tokens.py` and `identity_lines` in `prompts/builder.py` so `tidying` and `persona_section` share them. `Recorder.settle`'s `UPDATING_MEMORY` branch has no named test. Left undone: none.
+
+### Task 7: What the user can see and do
+
+- Done: `AgentService.save` memory/memory_notes/knowledge_notes (stripped, one record each; `add` ignores them); `self_changes`, `undo` (`AGENT_UNDONE`, `NOTHING_TO_UNDO`), `reset(hard=...)` clearing knowledge notes (and memory notes on hard) while keeping `memory`, `log_page`/`LOG_PAGE = 50` with `LogPage`; `store/evolution.py` `changes_page` (filter in the query) and `own_change_in_salon`; `store/salon.py` `wrote_message_after`; `Seat.mark`; `texts/evolution.py` `mark_words`; `LineKey.SELF_*`, the three self lines, memory fields in `FREE_TEXT_FIELDS`, switches as `on`/`off`; dashboard `LINE_ICONS`.
+- Tests: all named tests in `tests/test_agent_service.py`, `tests/test_services.py`, `tests/test_stream_lines.py`; `_build_cases` gains the three keys; `test_unknown_and_built_in_agents_are_not_found` extended for the new methods.
+- Commit: `Show what an agent noted and changed, and let the user undo it`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1369 passed).
+- RF 1: fails with `undo` taking the first record instead of the user's last write (`test_undo_brings_back_what_the_user_last_wrote`).
+- Deviations: `test_what_is_left_out`'s agent-change case now sits in another salon (an agent's change in the same salon is now shown); the self field words (`memory`, `knowledge notes`) live in `texts/stream.py` so the code-rules scan sees no shown words outside `texts/`; `mark_words` is tested in `tests/test_stream_lines.py`. Left undone: none.
+- Needs a browser check: the new self-change/note lines and their `history`/`notebook-pen` icons in the dashboard stream.
+
+### Review fixes: A1–A5 and B1–B8
+
+- Done: A1 one leading dash dropped in revised and added lines and in `with_note`, with `_undo` using `with_note`; A2 folding before dash detection so indented lines match; A3 `prompt_input` reads `changes_after` and `standing_changes`, computes `before_news` once, and `AgentService.self_changes`/`undo` use `standing_changes`; A4 empty `after` in `NEW_VIEW` shows `NOTHING_HELD`; A5 outburst reads `specs_for(prompt.agent)`.
+- Done: B1 `_messages_since` takes the records already read and returns `count - 1`; B2 `_moved_by` keeps only `AgentKind.MEMBER`; B3 `yours` raises `LookupError(field)` instead of empty fallbacks; B4 removed redundant branches in `news`, `before_news` and `_undo`; B5 `_refusal` reads `"why"` directly; B6 `change_line` drops the last `else`; B7 `MEMORY_FIELDS` built from `NOTE_FIELDS`, `_cleared_notes` uses `NOTE_FIELDS`, `undo` refuses an unknown field before reading the log, exact reset docstring; B8 `Recorder.note` leaves folding to `with_note`.
+- Tests: `test_a_new_line_keeps_one_dash`, `test_a_note_keeps_one_dash_and_before_news_undoes_it`, `test_an_indented_line_can_be_changed`, `test_prompt_input_reads_standing_and_fresh_records_only`, `test_a_view_let_go_of_says_nothing_now_in_the_news`, `test_an_outburst_reads_the_switch_as_it_is_when_its_call_starts`.
+- Commit: `Fix what the review of phase 5b found`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1375 passed).
+- Deviations: none. Left undone: the C tests follow in the next commit.
+
+### Review fixes: C1–C23 guard tests
+
+- Done: added C1–C5 to `tests/test_evolution_rules.py`, C6–C9 to `tests/test_changing.py`, C10–C13 to `tests/test_memory_in_prompts.py`, C14–C19 to `tests/test_tidying.py`, C20–C21 and C23's create/add checks to `tests/test_agent_service.py`, C22 to `tests/test_services.py`, and C23's model-check guard to `tests/test_model_check.py`.
+- Tests: all 24 new tests pass; each was seen to fail with its break (29 breaks, including C7's two, C10's three, C13's two and C23's create/add/model-check parts).
+- Commit: `Test the guards the review found bare`.
+- Check: `./causeurs.sh check; echo "exit=$?"` → exit=0 (1399 passed).
+- Deviations: none. Left undone: none.

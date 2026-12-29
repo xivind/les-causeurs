@@ -27,7 +27,6 @@ from causeurs.llm.client import ModelCallError
 from causeurs.modes import PRESETS
 from causeurs.rules.engagement import EngagementSettings
 from causeurs.rules.floor import FloorView
-from causeurs.store.agents import Agent
 from causeurs.store.salon import (
     Message,
     Reaction,
@@ -497,19 +496,13 @@ class CandidatesAtPick(ScriptedDirector):
         return super().pick(view)
 
 
-def make_dozer(agent: Agent) -> Agent:
-    agent.curiosity = 0
-    agent.save()
-    return agent
-
-
 async def test_low_relevance_puts_an_agent_to_doze(
     db: SqliteDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
-        make_dozer(make_agent("Ida Holm")),
+        make_agent("Ida Holm", curiosity=0),
         make_agent("Nils Ek"),
     )
     salon = make_salon(sally, tom, ida, nils)
@@ -528,7 +521,7 @@ async def test_the_agent_with_the_floor_does_not_doze(db: SqliteDatabase) -> Non
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
-        make_dozer(make_agent("Ida Holm")),
+        make_agent("Ida Holm", curiosity=0),
         make_agent("Nils Ek"),
     )
     salon = make_salon(sally, tom, ida, nils)
@@ -545,7 +538,7 @@ async def test_a_dozing_agent_neither_listens_nor_speaks(db: SqliteDatabase) -> 
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
-        make_dozer(make_agent("Ida Holm")),
+        make_agent("Ida Holm", curiosity=0),
         make_agent("Nils Ek"),
     )
     salon = make_salon(sally, tom, ida, nils)
@@ -565,7 +558,7 @@ async def test_an_at_mention_wakes_a_dozing_agent(db: SqliteDatabase) -> None:
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
-        make_dozer(make_agent("Ida Holm")),
+        make_agent("Ida Holm", curiosity=0),
         make_agent("Nils Ek"),
     )
     salon = make_salon(sally, tom, ida, nils)
@@ -590,7 +583,7 @@ async def test_shared_words_wake_a_dozing_agent(db: SqliteDatabase) -> None:
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
-        make_dozer(make_agent("Ida Holm", role="primary school teacher")),
+        make_agent("Ida Holm", role="primary school teacher", curiosity=0),
         make_agent("Nils Ek"),
     )
     salon = make_salon(sally, tom, ida, nils)
@@ -609,8 +602,8 @@ async def test_shared_words_wake_a_dozing_agent(db: SqliteDatabase) -> None:
 async def test_the_last_two_awake_never_doze(db: SqliteDatabase) -> None:
     sally, tom, ida = (
         make_agent("Sally Fisher"),
-        make_dozer(make_agent("Tom Berg")),
-        make_dozer(make_agent("Ida Holm")),
+        make_agent("Tom Berg", curiosity=0),
+        make_agent("Ida Holm", curiosity=0),
     )
     salon = make_salon(sally, tom, ida)
     client = FakeModelClient(relevances={"Tom Berg": 0, "Ida Holm": 0})
@@ -637,7 +630,7 @@ async def test_a_chair_mention_unheard_at_a_pause_wakes_on_resume(db: SqliteData
     sally, tom, ida, nils = (
         make_agent("Sally Fisher"),
         make_agent("Tom Berg"),
-        make_dozer(make_agent("Ida Holm")),
+        make_agent("Ida Holm", curiosity=0),
         make_agent("Nils Ek"),
     )
     salon = make_salon(sally, tom, ida, nils)

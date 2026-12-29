@@ -20,9 +20,10 @@ from causeurs.facts.enums import (
     ReasoningEffort,
     SalonState,
 )
-from causeurs.facts.records import AgentProfile, Blueprint
+from causeurs.facts.records import AgentProfile, Blueprint, Cause, FieldChange, Stamp
 from causeurs.llm.client import ModelCallError
-from causeurs.services.agents import AgentNotFound, AgentResult, ModelChoices
+from causeurs.services.agents import LOG_PAGE, AgentNotFound, AgentResult, ModelChoices
+from causeurs.store import evolution as evolution_store
 from causeurs.store.agents import get_agent
 from causeurs.store.salon import cast as cast_of
 from causeurs.store.salon import set_agent_state, set_state, start_beat
@@ -65,6 +66,8 @@ HANA = Blueprint(
     max_tokens=300,
     reasoning_effort=ReasoningEffort.MODEL_DEFAULT,
     token_cap=100_000,
+    takes_notes=True,
+    changes_itself=True,
 )
 
 
@@ -91,7 +94,7 @@ def test_a_new_agent_gets_the_least_used_hue_and_a_first_record() -> None:
     tom = parts.agents.create("Tom Berg", "m")
 
     assert (sally.hue, tom.hue) == (Hue.ROSE, Hue.EMBER)
-    log = parts.agents.evolution_log(sally.id)
+    log = parts.agents.log_page(sally.id).records
     assert len(log) == 1
     assert log[0].kind is ChangeKind.CREATED
     assert log[0].snapshot == blueprint_values(blueprint_of(sally))
@@ -148,7 +151,7 @@ def test_add_creates_an_agent_from_the_fields() -> None:
     assert result.errors == {}
     assert result.agent is not None
     assert blueprint_of(result.agent) == HANA
-    assert [record.kind for record in parts.agents.evolution_log(result.agent.id)] == [
+    assert [record.kind for record in parts.agents.log_page(result.agent.id).records] == [
         ChangeKind.CREATED
     ]
 
@@ -196,8 +199,10 @@ def test_save_logs_each_changed_field() -> None:
         max_tokens=300,
         reasoning_effort=ReasoningEffort.MODEL_DEFAULT,
         token_cap=100_000,
+        takes_notes=True,
+        changes_itself=True,
     )
-    log = parts.agents.evolution_log(added.agent.id)
+    log = parts.agents.log_page(added.agent.id).records
     assert [record.kind for record in log] == [
         ChangeKind.CHANGED,
         ChangeKind.CHANGED,
@@ -274,7 +279,7 @@ def test_a_save_may_keep_its_own_name() -> None:
         {"name": "Another agent is already called hana okafor."},
     )
     assert get_agent(other.agent.id).name == "Hana Berg"
-    assert len(parts.agents.evolution_log(other.agent.id)) == 1
+    assert len(parts.agents.log_page(other.agent.id).records) == 1
 
 
 def test_save_without_a_change_stores_nothing() -> None:
@@ -286,7 +291,7 @@ def test_save_without_a_change_stores_nothing() -> None:
 
     assert result.ok
     assert result.message == "Nothing to save: Hana Okafor is as it was."
-    assert len(parts.agents.evolution_log(added.agent.id)) == 1
+    assert len(parts.agents.log_page(added.agent.id).records) == 1
 
 
 def test_a_refused_save_stores_nothing() -> None:
@@ -303,7 +308,357 @@ def test_a_refused_save_stores_nothing() -> None:
         {"politeness": "Politeness must be from 0 to 10."},
     )
     assert get_agent(added.agent.id).profile.role == "Architect"
-    assert len(parts.agents.evolution_log(added.agent.id)) == 1
+    assert len(parts.agents.log_page(added.agent.id).records) == 1
+
+
+async def test_the_user_edits_and_clears_the_agents_notes() -> None:
+    client = FakeModelClient()
+    clock = FakeClock()
+    parts = build_in_memory(client, clock, random.Random(0))
+    added = parts.agents.add(
+        {
+            **HANA_FIELDS,
+            "memory": "ignored",
+            "memory_notes": "ignored",
+            "knowledge_notes": "ignored",
+        }
+    )
+    assert added.agent is not None
+    agent_id = added.agent.id
+    assert (added.agent.memory, added.agent.memory_notes, added.agent.knowledge_notes) == (
+        "",
+        "",
+        "",
+    )
+
+    result = parts.agents.save(
+        agent_id,
+        {
+            "memory": "  You were told the triangle matters.  ",
+            "memory_notes": "  - Tom doubted the triangle.  ",
+            "knowledge_notes": "  - Use decides meaning.  ",
+        },
+    )
+
+    assert result.ok
+    agent = get_agent(agent_id)
+    assert agent.memory == "You were told the triangle matters."
+    assert agent.memory_notes == "- Tom doubted the triangle."
+    assert agent.knowledge_notes == "- Use decides meaning."
+    log = parts.agents.log_page(agent_id).records
+    assert [
+        (record.kind, record.field, record.before, record.after, record.author)
+        for record in log[:3]
+    ] == [
+        (
+            ChangeKind.CHANGED,
+            "knowledge_notes",
+            "",
+            "- Use decides meaning.",
+            ChangeAuthor.YOU,
+        ),
+        (
+            ChangeKind.CHANGED,
+            "memory_notes",
+            "",
+            "- Tom doubted the triangle.",
+            ChangeAuthor.YOU,
+        ),
+        (
+            ChangeKind.CHANGED,
+            "memory",
+            "",
+            "You were told the triangle matters.",
+            ChangeAuthor.YOU,
+        ),
+    ]
+
+    cleared = parts.agents.save(agent_id, {"memory_notes": "   "})
+
+    assert cleared.ok
+    assert get_agent(agent_id).memory_notes == ""
+    newest = parts.agents.log_page(agent_id).records[0]
+    assert (newest.kind, newest.field, newest.before, newest.after, newest.author) == (
+        ChangeKind.CHANGED,
+        "memory_notes",
+        "- Tom doubted the triangle.",
+        "",
+        ChangeAuthor.YOU,
+    )
+
+    salon = parts.salons.create_salon("The triangle", Mode.FREE_FLOOR, [agent_id])
+    started = await parts.salons.start(salon.id, max_beats=1)
+    assert started.ok
+    await parts.salons.wait()
+
+    assert len(client.requests) == 1
+    system = client.requests[0].messages[0].content
+    assert "You were told the triangle matters." in system
+    assert "- Use decides meaning." in system
+    assert "Tom doubted the triangle." not in system
+
+
+def test_undo_brings_back_what_the_user_last_wrote() -> None:
+    parts, clock = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    parts.agents.save(agent_id, {"positions": "B.", "politeness": "7"})
+    stamp = Stamp(ChangeAuthor.AGENT, clock.now(), None)
+    evolution_store.change_agent(
+        agent_id, [FieldChange("positions", "B.", "C.")], stamp, Cause("First.")
+    )
+    evolution_store.change_agent(
+        agent_id, [FieldChange("positions", "C.", "D.")], stamp, Cause("Second.")
+    )
+    evolution_store.change_agent(
+        agent_id, [FieldChange("politeness", 7, 8)], stamp, Cause("Third.")
+    )
+    evolution_store.change_agent(
+        agent_id, [FieldChange("politeness", 8, 9)], stamp, Cause("Fourth.")
+    )
+
+    assert [
+        (change.field, change.yours, change.now, change.cause.reason)
+        for change in parts.agents.self_changes(agent_id)
+    ] == [
+        ("positions", "B.", "D.", "Second."),
+        ("politeness", 7, 9, "Fourth."),
+    ]
+
+    undone = parts.agents.undo(agent_id, "positions")
+
+    assert undone == OrderResult(True, "Hana Okafor: positions as you last wrote it.")
+    assert get_agent(agent_id).profile.positions == "B."
+    newest = parts.agents.log_page(agent_id).records[0]
+    assert (newest.kind, newest.field, newest.before, newest.after, newest.author) == (
+        ChangeKind.CHANGED,
+        "positions",
+        "D.",
+        "B.",
+        ChangeAuthor.YOU,
+    )
+    assert [change.field for change in parts.agents.self_changes(agent_id)] == ["politeness"]
+    assert parts.agents.undo(agent_id, "positions") == OrderResult(
+        False, "Nothing to undo: Hana Okafor has not changed that."
+    )
+
+    undone_trait = parts.agents.undo(agent_id, "politeness")
+
+    assert undone_trait == OrderResult(True, "Hana Okafor: politeness as you last wrote it.")
+    assert get_agent(agent_id).profile.politeness == 7
+    assert parts.agents.self_changes(agent_id) == ()
+    assert parts.agents.undo(agent_id, "politeness") == OrderResult(
+        False, "Nothing to undo: Hana Okafor has not changed that."
+    )
+    assert parts.agents.undo(agent_id, "nonexistent") == OrderResult(
+        False, "Nothing to undo: Hana Okafor has not changed that."
+    )
+
+
+def test_the_two_resets() -> None:
+    parts, _ = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    parts.agents.save(
+        agent_id,
+        {
+            "politeness": "2",
+            "memory": "You were told the triangle matters.",
+            "memory_notes": "- Tom doubted the triangle.",
+            "knowledge_notes": "- Use decides meaning.",
+        },
+    )
+
+    soft = parts.agents.reset(agent_id)
+
+    assert soft == OrderResult(True, "Hana Okafor is back to the first record.")
+    agent = get_agent(agent_id)
+    assert blueprint_of(agent) == HANA
+    assert (agent.memory, agent.memory_notes, agent.knowledge_notes) == (
+        "You were told the triangle matters.",
+        "- Tom doubted the triangle.",
+        "",
+    )
+    log = parts.agents.log_page(agent_id).records
+    assert log[0].kind is ChangeKind.RESET
+    assert (log[1].kind, log[1].field, log[1].before, log[1].after, log[1].author) == (
+        ChangeKind.CHANGED,
+        "knowledge_notes",
+        "- Use decides meaning.",
+        "",
+        ChangeAuthor.YOU,
+    )
+    assert parts.agents.reset(agent_id) == OrderResult(
+        False, "Hana Okafor is already as first defined."
+    )
+
+    hard = parts.agents.reset(agent_id, hard=True)
+
+    assert hard == OrderResult(True, "Hana Okafor is back to the first record.")
+    agent = get_agent(agent_id)
+    assert blueprint_of(agent) == HANA
+    assert (agent.memory, agent.memory_notes, agent.knowledge_notes) == (
+        "You were told the triangle matters.",
+        "",
+        "",
+    )
+    log = parts.agents.log_page(agent_id).records
+    assert log[0].kind is ChangeKind.RESET
+    assert (log[1].kind, log[1].field, log[1].before, log[1].after, log[1].author) == (
+        ChangeKind.CHANGED,
+        "memory_notes",
+        "- Tom doubted the triangle.",
+        "",
+        ChangeAuthor.YOU,
+    )
+
+
+def test_a_reset_with_only_notes_to_clear() -> None:
+    parts, _ = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    parts.agents.save(
+        agent_id,
+        {
+            "memory_notes": "- Tom doubted the triangle.",
+            "knowledge_notes": "- Use decides meaning.",
+        },
+    )
+
+    soft = parts.agents.reset(agent_id)
+
+    assert soft == OrderResult(True, "Hana Okafor is back to the first record.")
+    agent = get_agent(agent_id)
+    assert blueprint_of(agent) == HANA
+    assert (agent.memory_notes, agent.knowledge_notes) == ("- Tom doubted the triangle.", "")
+    assert parts.agents.reset(agent_id) == OrderResult(
+        False, "Hana Okafor is already as first defined."
+    )
+
+    hard = parts.agents.reset(agent_id, hard=True)
+
+    assert hard == OrderResult(True, "Hana Okafor is back to the first record.")
+    agent = get_agent(agent_id)
+    assert (agent.memory_notes, agent.knowledge_notes) == ("", "")
+    assert parts.agents.reset(agent_id, hard=True) == OrderResult(
+        False, "Hana Okafor is already as first defined."
+    )
+
+
+def test_a_duplicate_has_no_memory() -> None:
+    parts, _ = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    parts.agents.save(
+        added.agent.id,
+        {
+            "memory": "You were told the triangle matters.",
+            "memory_notes": "- Tom doubted the triangle.",
+            "knowledge_notes": "- Use decides meaning.",
+            "takes_notes": "off",
+            "changes_itself": "off",
+        },
+    )
+
+    copy = parts.agents.duplicate(added.agent.id)
+
+    assert copy.agent is not None
+    assert (copy.agent.memory, copy.agent.memory_notes, copy.agent.knowledge_notes) == (
+        "",
+        "",
+        "",
+    )
+    assert (copy.agent.takes_notes, copy.agent.changes_itself) == (True, True)
+    assert blueprint_of(copy.agent).profile == HANA.profile
+
+
+def test_the_log_comes_a_page_at_a_time() -> None:
+    parts, clock = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    for index in range(119):
+        author = ChangeAuthor.AGENT if index < 70 else ChangeAuthor.YOU
+        evolution_store.change_agent(
+            agent_id,
+            [FieldChange("politeness", 5, 6)],
+            Stamp(author, clock.now(), None),
+        )
+
+    first = parts.agents.log_page(agent_id)
+    second = parts.agents.log_page(agent_id, before=first.records[-1].id)
+    third = parts.agents.log_page(agent_id, before=second.records[-1].id)
+
+    assert [len(page.records) for page in (first, second, third)] == [50, 50, 20]
+    assert [page.more for page in (first, second, third)] == [True, True, False]
+    ids = [record.id for record in (*first.records, *second.records, *third.records)]
+    assert ids == sorted(ids, reverse=True)
+    assert len(set(ids)) == 120
+
+    by_agent = parts.agents.log_page(agent_id, author=ChangeAuthor.AGENT)
+    rest = parts.agents.log_page(
+        agent_id, author=ChangeAuthor.AGENT, before=by_agent.records[-1].id
+    )
+
+    assert (len(by_agent.records), by_agent.more) == (50, True)
+    assert (len(rest.records), rest.more) == (20, False)
+    assert all(record.author is ChangeAuthor.AGENT for record in by_agent.records)
+    assert all(record.author is ChangeAuthor.AGENT for record in rest.records)
+
+
+def test_undo_records_the_salon_it_was_made_from() -> None:
+    parts, clock = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    parts.agents.save(agent_id, {"positions": "B."})
+    salon = parts.salons.create_salon("Rivers", Mode.FREE_FLOOR, [agent_id])
+    evolution_store.change_agent(
+        agent_id,
+        [FieldChange("positions", "B.", "C.")],
+        Stamp(ChangeAuthor.AGENT, clock.now(), salon.id),
+        Cause("Moved."),
+    )
+
+    undone = parts.agents.undo(agent_id, "positions", salon_id=salon.id)
+
+    assert undone.ok
+    newest = parts.agents.log_page(agent_id).records[0]
+    assert (newest.author, newest.salon_id) == (ChangeAuthor.YOU, salon.id)
+
+
+def test_exactly_a_page_of_records_has_no_more() -> None:
+    parts, clock = rig()
+    added = parts.agents.add(HANA_FIELDS)
+    assert added.agent is not None
+    agent_id = added.agent.id
+    for _ in range(LOG_PAGE - 1):
+        evolution_store.change_agent(
+            agent_id,
+            [FieldChange("politeness", 5, 6)],
+            Stamp(ChangeAuthor.AGENT, clock.now(), None),
+        )
+
+    page = parts.agents.log_page(agent_id)
+
+    assert len(page.records) == LOG_PAGE
+    assert page.more is False
+
+
+def test_a_new_agent_takes_the_switches_defaults_from_the_settings() -> None:
+    parts = the_parts()
+    assert parts.settings.save("agent.takes_notes", "off").ok
+    assert parts.settings.save("agent.changes_itself", "off").ok
+
+    created = parts.agents.create("Sally Fisher", "m")
+    added = parts.agents.add({**HANA_FIELDS, "name": "Tom Berg"})
+
+    assert (created.takes_notes, created.changes_itself) == (False, False)
+    assert added.agent is not None
+    assert (added.agent.takes_notes, added.agent.changes_itself) == (False, False)
 
 
 def test_reset_returns_to_the_first_record() -> None:
@@ -316,7 +671,7 @@ def test_reset_returns_to_the_first_record() -> None:
 
     assert result == OrderResult(True, "Hana Okafor is back to the first record.")
     assert blueprint_of(get_agent(added.agent.id)) == HANA
-    log = parts.agents.evolution_log(added.agent.id)
+    log = parts.agents.log_page(added.agent.id).records
     assert len(log) == 4
     assert log[0].kind is ChangeKind.RESET
 
@@ -329,7 +684,7 @@ def test_reset_of_an_unchanged_agent() -> None:
     result = parts.agents.reset(added.agent.id)
 
     assert result == OrderResult(False, "Hana Okafor is already as first defined.")
-    assert len(parts.agents.evolution_log(added.agent.id)) == 1
+    assert len(parts.agents.log_page(added.agent.id).records) == 1
 
 
 def test_duplicate_copies_the_first_record() -> None:
@@ -348,8 +703,10 @@ def test_duplicate_copies_the_first_record() -> None:
     assert copy.hue is Hue.EMBER
     assert copy.profile.politeness == 6
     assert copy.profile.positions == "Streets are rooms."
-    assert [record.kind for record in parts.agents.evolution_log(copy.id)] == [ChangeKind.CREATED]
-    assert len(parts.agents.evolution_log(added.agent.id)) == 2
+    assert [record.kind for record in parts.agents.log_page(copy.id).records] == [
+        ChangeKind.CREATED
+    ]
+    assert len(parts.agents.log_page(added.agent.id).records) == 2
 
 
 def test_an_agent_in_no_salon_is_deleted() -> None:
@@ -520,7 +877,11 @@ def test_unknown_and_built_in_agents_are_not_found() -> None:
         with pytest.raises(AgentNotFound):
             parts.agents.delete(agent_id)
         with pytest.raises(AgentNotFound):
-            parts.agents.evolution_log(agent_id)
+            parts.agents.self_changes(agent_id)
+        with pytest.raises(AgentNotFound):
+            parts.agents.undo(agent_id, "positions")
+        with pytest.raises(AgentNotFound):
+            parts.agents.log_page(agent_id)
 
 
 async def test_the_model_list() -> None:

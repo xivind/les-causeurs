@@ -132,7 +132,7 @@ async def test_the_guard_is_not_asked_about_an_overlong_outburst(db: SqliteDatab
     sally, tom, ida = make_agent("Sally Fisher"), make_agent("Tom Berg"), make_agent("Ida Holm")
     salon = make_salon(sally, tom, ida)
     client = FakeModelClient(
-        ['{"message": "First point."}', json.dumps({"message": "x" * 400})],
+        ['{"message": "First point."}', json.dumps({"message": "x" * 800})],
         listen_scripts={"Tom Berg": [provoked(1)]},
     )
     r = rig(salon.id, client, ScriptedDirector([[sally.id]]), with_director(outburst_max=1))
@@ -148,7 +148,7 @@ async def test_a_waiting_outburst_is_told_the_length_it_is_held_to(db: SqliteDat
     salon = make_salon(sally, tom, ida)
     options = replace(with_director(outburst_max=1), ceiling=1)
     longer = replace(options, prompt=PromptSettings(outburst_max_tokens=200))
-    text = "x" * 400
+    text = "x" * 800
     client = HeldClient(
         ['{"message": "First point."}', json.dumps({"message": text})],
         when=listens("Ida Holm"),

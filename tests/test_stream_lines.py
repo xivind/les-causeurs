@@ -33,6 +33,7 @@ from causeurs.facts.records import (
     TimedEvent,
 )
 from causeurs.services.stream_lines import change_line, entry_line, event_line
+from causeurs.texts.evolution import mark_words
 
 NAMES = {1: "Hana Okafor", 2: "Carl Mendes", 3: "Jonas Berg", 9: "The Rapporteur"}
 Row = TimedEvent | TimedEntry | ChangeFacts
@@ -594,7 +595,19 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 LineGroup.CHANGES,
             ),
             c(
-                _change(3, ChangeKind.CHANGED, field="politeness", before=6, after=4, salon_id=7),
+                _change(
+                    3,
+                    ChangeKind.CHANGED,
+                    field="takes_notes",
+                    before=True,
+                    after=False,
+                    salon_id=3,
+                ),
+                "You changed Jonas Berg's take notes from on to off.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(4, ChangeKind.CHANGED, field="politeness", before=6, after=4, salon_id=7),
                 "You changed Jonas Berg's politeness from 6 to 4.",
                 LineGroup.CHANGES,
                 in_seven,
@@ -612,7 +625,125 @@ def _build_cases() -> dict[LineKey, list[_Case]]:
                 ),
                 "You changed Jonas Berg's positions.",
                 LineGroup.CHANGES,
+            ),
+            c(
+                _change(
+                    2,
+                    ChangeKind.CHANGED,
+                    field="memory",
+                    before="Old.",
+                    after="New.",
+                    salon_id=3,
+                ),
+                "You changed Jonas Berg's memories.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(
+                    3,
+                    ChangeKind.CHANGED,
+                    field="memory_notes",
+                    before="Old.",
+                    after="New.",
+                    salon_id=3,
+                ),
+                "You changed Jonas Berg's stored memories.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(
+                    4,
+                    ChangeKind.CHANGED,
+                    field="knowledge_notes",
+                    before="Old.",
+                    after="New.",
+                    salon_id=3,
+                ),
+                "You changed Jonas Berg's stored knowledge.",
+                LineGroup.CHANGES,
+            ),
+        ],
+        LineKey.SELF_CHANGED: [
+            c(
+                _change(
+                    1,
+                    ChangeKind.CHANGED,
+                    field="politeness",
+                    before=5,
+                    after=6,
+                    author=ChangeAuthor.AGENT,
+                    salon_id=3,
+                ),
+                "Jonas Berg changed their politeness from 5 to 6.",
+                LineGroup.CHANGES,
             )
+        ],
+        LineKey.SELF_TEXT_CHANGED: [
+            c(
+                _change(
+                    1,
+                    ChangeKind.CHANGED,
+                    field="positions",
+                    before="Old.",
+                    after="New.",
+                    author=ChangeAuthor.AGENT,
+                    salon_id=3,
+                ),
+                "Jonas Berg changed their positions.",
+                LineGroup.CHANGES,
+            )
+        ],
+        LineKey.SELF_NOTED: [
+            c(
+                _change(
+                    1,
+                    ChangeKind.NOTED,
+                    field="memory_notes",
+                    after="A note.",
+                    author=ChangeAuthor.AGENT,
+                    salon_id=3,
+                ),
+                "Jonas Berg updated their stored memories.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(
+                    2,
+                    ChangeKind.NOTED,
+                    field="knowledge_notes",
+                    after="A fact.",
+                    author=ChangeAuthor.AGENT,
+                    salon_id=3,
+                ),
+                "Jonas Berg updated their stored knowledge.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(
+                    3,
+                    ChangeKind.TIDIED,
+                    field="memory_notes",
+                    before="Old.",
+                    after="New.",
+                    author=ChangeAuthor.AGENT,
+                    salon_id=3,
+                ),
+                "Jonas Berg updated their stored memories.",
+                LineGroup.CHANGES,
+            ),
+            c(
+                _change(
+                    4,
+                    ChangeKind.TIDIED,
+                    field="knowledge_notes",
+                    before="Old.",
+                    after="New.",
+                    author=ChangeAuthor.AGENT,
+                    salon_id=3,
+                ),
+                "Jonas Berg updated their stored knowledge.",
+                LineGroup.CHANGES,
+            ),
         ],
         LineKey.AGENT_RESET: [
             c(_change(1, ChangeKind.RESET, salon_id=3), "You reset Jonas Berg.", LineGroup.CHANGES)
@@ -842,6 +973,32 @@ def test_no_line_carries_what_was_written() -> None:
             after=f"{secret} too",
             salon_id=3,
         ),
+        _change(
+            10,
+            ChangeKind.CHANGED,
+            field="positions",
+            before=secret,
+            after=f"{secret} too",
+            author=ChangeAuthor.AGENT,
+            salon_id=3,
+        ),
+        _change(
+            11,
+            ChangeKind.NOTED,
+            field="memory_notes",
+            after=secret,
+            author=ChangeAuthor.AGENT,
+            salon_id=3,
+        ),
+        _change(
+            12,
+            ChangeKind.TIDIED,
+            field="knowledge_notes",
+            before=secret,
+            after=f"{secret} too",
+            author=ChangeAuthor.AGENT,
+            salon_id=3,
+        ),
     ]
     context = _context(authors={1: "Hana Okafor"})
     for row in rows:
@@ -911,7 +1068,30 @@ def test_no_line_carries_what_was_written() -> None:
                 before=6,
                 after=4,
                 author=ChangeAuthor.AGENT,
-                salon_id=3,
+                salon_id=7,
+            ),
+            _context(),
+        ),
+        (
+            _change(
+                16,
+                ChangeKind.NOTED,
+                field="memory_notes",
+                after="A note.",
+                author=ChangeAuthor.AGENT,
+                salon_id=7,
+            ),
+            _context(),
+        ),
+        (
+            _change(
+                17,
+                ChangeKind.TIDIED,
+                field="knowledge_notes",
+                before="Old.",
+                after="New.",
+                author=ChangeAuthor.AGENT,
+                salon_id=7,
             ),
             _context(),
         ),
@@ -924,6 +1104,59 @@ def test_what_is_left_out(row: Row, context: LineContext) -> None:
         assert entry_line(row, context) is None
     else:
         assert change_line(row, context) is None
+
+
+def test_the_mark_words_for_each_kind() -> None:
+    assert (
+        mark_words(
+            _change(
+                1,
+                ChangeKind.CHANGED,
+                field="politeness",
+                before=5,
+                after=6,
+                author=ChangeAuthor.AGENT,
+            )
+        )
+        == "Politeness 5 to 6"
+    )
+    assert (
+        mark_words(_change(2, ChangeKind.CHANGED, field="positions", author=ChangeAuthor.AGENT))
+        == "Changed a position"
+    )
+    assert (
+        mark_words(_change(3, ChangeKind.CHANGED, field="motivation", author=ChangeAuthor.AGENT))
+        == "Changed their motivation"
+    )
+    assert (
+        mark_words(_change(4, ChangeKind.CHANGED, field="assumptions", author=ChangeAuthor.AGENT))
+        == "Changed an assumption"
+    )
+    assert (
+        mark_words(
+            _change(
+                5,
+                ChangeKind.NOTED,
+                field="memory_notes",
+                after="A note.",
+                author=ChangeAuthor.AGENT,
+            )
+        )
+        == "Took a note"
+    )
+    assert (
+        mark_words(
+            _change(
+                6,
+                ChangeKind.TIDIED,
+                field="memory_notes",
+                before="A.",
+                after="B.",
+                author=ChangeAuthor.AGENT,
+            )
+        )
+        == "Tidied their notes"
+    )
 
 
 def test_the_salon_starts_once() -> None:
