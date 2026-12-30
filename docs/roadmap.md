@@ -281,7 +281,7 @@ Split with the owner (2026-12-22), each part with its own plan:
 
 - **5a, the running summary:** the Rapporteur's configuration, its summary, and the summary's place in prompts. First, because today the older part of a long conversation is dropped with nothing in its place, and the endings need the summary.
 - **5b, memory:** memory and knowledge notes, agents changing themselves. Before the endings, which have agents update their memory.
-- **5c, endings:** silence, wind-down, closing, the transcript, reopening. With its screens, a small wish of the owner's (2026-12-26): on the salon dashboard, *Summary so far* also says when the summary was written (*Summary so far · 14:02*, with the date when it is not from today); with no summary, the heading stays as it is.
+- **5c, endings:** silence, wind-down, closing, the transcript, reopening. With its screens, a small wish of the owner's (2026-12-26): on the salon dashboard, *Summary so far* also says when the summary was written (*Summary so far · 14:02*, with the date when it is not from today); with no summary, the heading stays as it is. The card and its live redraw both get their text from `_summary_context` in `web/dashboard.py`, so the time is added there and in the template, not in `web/live.py`; it is already stored (`SummaryView.at`).
 - **5d, the map:** the utility model, the opinion map, the cast check, titles and tile lines. Its details are settled when it is planned.
 
 The whole phase:
